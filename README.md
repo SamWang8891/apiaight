@@ -267,18 +267,21 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
 from an impostor, and an impostor would receive the admin key and the SSH password. apiaight never
 accepts an unknown key and never trusts the first one it sees. To get the key:
 
-1. On a machine you trust, print it: `ssh-keyscan -t ed25519 -p <port> <host>`.
-2. Check that it is your server's. On the SSH server, print the fingerprint of its own key; on your
-   side, print the fingerprint of what the scan returned. The two `SHA256:` fingerprints must be
+1. On a machine you trust, scan it into a file:
+   `ssh-keyscan -t ed25519 -p <port> <host> > host_key`.
+2. Check that the file holds your server's key. On the SSH server, print the fingerprint of its own
+   key; on your side, print the fingerprint of the file. The two `SHA256:` fingerprints must be
    equal:
 
    ```sh
-   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub          # on the SSH server
-   ssh-keyscan -t ed25519 -p <port> <host> | ssh-keygen -lf -   # on your side
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub   # on the SSH server
+   ssh-keygen -lf host_key                            # on your side
    ```
 
-3. Paste the scanned line into `SSH_HOST_KEY`, or save it (several lines are fine) in a file, mount
-   the file, and name it in `SSH_HOST_KEY_FILE`. A `known_hosts` file works too.
+   Check the file you will use, not a second scan: someone intercepting the connection could answer
+   two scans differently.
+3. Paste the line from `host_key` into `SSH_HOST_KEY`, or mount `host_key` and name it in
+   `SSH_HOST_KEY_FILE` (a file may hold several lines). A `known_hosts` file works too.
 
 Lines are as `ssh-keyscan` prints them, with or without the host name in front, and host names may
 be plain or hashed. Only keys for `SSH_HOST` count (for a port other than 22, the line names

@@ -72,14 +72,16 @@ services:
       # SSH_PASSWORD_FILE: /run/secrets/ssh_password   # or SSH_PASSWORD
       # The SSH server's public host key, required: without it apiaight cannot tell your server from
       # an impostor, which would receive the admin key and the SSH password. To get it:
-      #   1. On a machine you trust, print the key:  ssh-keyscan -t ed25519 -p <port> <host>
-      #   2. Check it is your server's: on the SSH server run
+      #   1. On a machine you trust, scan the key into a file:
+      #        ssh-keyscan -t ed25519 -p <port> <host> > host_key
+      #   2. Check that the file holds your server's key: on the SSH server run
       #        ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
       #      and on your side
-      #        ssh-keyscan -t ed25519 -p <port> <host> | ssh-keygen -lf -
-      #      The two SHA256 fingerprints must be equal.
-      #   3. Paste the scanned line below, or mount a known_hosts file and name it with
-      #      SSH_HOST_KEY_FILE (plain or hashed host names; only keys for SSH_HOST count).
+      #        ssh-keygen -lf host_key
+      #      The two SHA256 fingerprints must be equal. Check that file, not a second scan: someone
+      #      intercepting the connection could answer two scans differently.
+      #   3. Paste the line from host_key below, or mount host_key (or a known_hosts file) and name
+      #      it with SSH_HOST_KEY_FILE (plain or hashed host names; only keys for SSH_HOST count).
       # SSH_HOST_KEY: "ssh.example.com ssh-ed25519 AAAAC3Nza..."
       # SSH_HOST_KEY_FILE: /run/secrets/ssh_host_key
 
