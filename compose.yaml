@@ -1,13 +1,17 @@
-# apiaight in Docker: the web app and its Admin API proxy, on http://127.0.0.1:8080.
-#   docker build -t apiaight:local .     (or: make docker)
+# apiaight in Docker, for a deployment: the released image, the web app and its Admin API proxy,
+# on http://127.0.0.1:8080.
 #   docker compose up -d
+#   docker compose pull && docker compose up -d     (to update to the latest release)
+# Every release publishes ghcr.io/samwang8891/apiaight for linux/amd64 and linux/arm64, tagged with
+# its version (1.0.0), its minor (1.0) and major (1) version, and latest. Pin a version to update on
+# your own schedule. To run this checkout's own build instead, see compose.dev.yaml.
 # APISIX itself is not here: point APISIX_ADMIN_URL at yours. For a local APISIX to try it with,
 # see dev/compose.yaml.
 name: apiaight
 
 services:
   apiaight:
-    image: apiaight:local
+    image: ghcr.io/samwang8891/apiaight:latest
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

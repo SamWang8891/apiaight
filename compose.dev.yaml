@@ -1,0 +1,35 @@
+# apiaight built from this checkout, against the dev APISIX (dev/compose.yaml), on
+# http://127.0.0.1:28080. For a deployment, use compose.yaml: the released image.
+#   make dev-up                                        # the dev APISIX and etcd, first
+#   docker compose -f compose.dev.yaml up -d --build   # builds apiaight:local (as make docker does), starts it
+#   docker compose -f compose.dev.yaml down
+# The Connect page asks for the dev admin key, apiaight-dev-admin-key (apiaight-dev-viewer-key for a
+# read-only UI); see dev/apisix-config.yaml.
+name: apiaight-local
+
+services:
+  apiaight:
+    build: .
+    image: apiaight:local
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      # Host port 28080: 127.0.0.1:8080 and 18080 are taken on the dev machine.
+      - "127.0.0.1:28080:8080"
+    environment:
+      # The dev APISIX as a container on its network reaches it.
+      APISIX_ADMIN_URL: http://apisix:9180
+    healthcheck:
+      test: ["CMD", "/apiaight", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+    networks:
+      - apisix-dev
+
+networks:
+  apisix-dev:
+    name: apiaight-dev_default   # dev/compose.yaml's network: run make dev-up first
+    external: true

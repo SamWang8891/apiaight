@@ -56,15 +56,17 @@ A route, with a plugin's form open:
 
 | | Single file | Static folder | Docker |
 |---|---|---|---|
-| What you get | `apiaight.html` | the files of `web/dist` | the `apiaight:local` image |
+| What you get | `apiaight.html` | the files of `web/dist` | the image `ghcr.io/samwang8891/apiaight` |
 | Who calls the Admin API | your browser | your browser | the apiaight server |
 | Where the admin key lives | your browser | your browser | your browser, or the server |
 | APISIX must allow | your browser's IP | your browser's IP | the container's IP |
 
-Nothing is published to a registry yet: you build each of these from this repository. You need
-Node.js 22 for the web builds and Docker for the image (`make` targets are listed under
-[Development](#development)). On a fresh checkout, the first `make` target that builds the web app
-installs its dependencies first (`cd web && npm ci`).
+Each release publishes the Docker image to GitHub's container registry, for `linux/amd64` and
+`linux/arm64`, and attaches the static folder, as `apiaight-<version>-static.zip`, to its page under
+[Releases](../../releases). You build the single file from this repository, and can build the
+other two from it as well. You need Node.js 22 for the web builds and Docker for the image (`make`
+targets are listed under [Development](#development)). On a fresh checkout, the first `make` target
+that builds the web app installs its dependencies first (`cd web && npm ci`).
 
 ## Quick start: single file
 
@@ -83,11 +85,14 @@ browser talks to the Admin API directly, so APISIX must allow it; see
 
 ## Quick start: static folder
 
+Download `apiaight-<version>-static.zip` from the latest release under [Releases](../../releases),
+or build it:
+
 ```sh
 make static          # writes dist/apiaight-static.zip (and dist/apiaight.html, and its licence files)
 ```
 
-Unzip `apiaight-static.zip` into any web server's directory, at any path (it uses relative URLs
+Unzip it into any web server's directory, at any path (it uses relative URLs
 and hash routing, so it needs no rewrite rules). Open it and connect as above. The page first asks
 for `config.json` next to itself to find out whether apiaight's own server is behind it; on a plain
 file server that request answers 404, which is expected.
@@ -145,6 +150,11 @@ deployment:
 The image serves the app and proxies `/apisix/admin` to APISIX, so the browser talks only to
 apiaight, and only the container needs to be in `allow_admin`.
 
+Each release publishes it as `ghcr.io/samwang8891/apiaight`, for `linux/amd64` and `linux/arm64`,
+tagged with its version (`1.0.0`), its minor and major version (`1.0`, `1`), and `latest`. The
+examples below run `latest`; pin a version to update on your own schedule. To run this checkout's
+own build instead, build it and use `apiaight:local` in place of the image's name:
+
 ```sh
 make docker          # docker build -t apiaight:local .
 ```
@@ -156,7 +166,7 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
   --network apisix_default \
   -e APISIX_ADMIN_URL=http://apisix:9180 \
-  apiaight:local
+  ghcr.io/samwang8891/apiaight
 ```
 
 Open <http://127.0.0.1:8080>. apiaight asks only for the admin key ([Admin keys](#admin-keys));
@@ -174,7 +184,7 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   -e BASIC_AUTH_USER=admin \
   -e BASIC_AUTH_PASSWORD_FILE=/run/secrets/apiaight_password \
   -v "$PWD/apiaight_password.txt:/run/secrets/apiaight_password:ro" \
-  apiaight:local
+  ghcr.io/samwang8891/apiaight
 ```
 
 With `APISIX_ADMIN_KEY` (or `APISIX_ADMIN_KEY_FILE`) set, the server adds the key to every request
@@ -221,13 +231,18 @@ supported.
 
 ### With compose
 
-[`compose.yaml`](compose.yaml) runs the image with a read-only root file system, no capabilities,
-`no-new-privileges`, the port bound to `127.0.0.1:8080`, and the built-in health check. Its
-comments show both key modes, Basic auth, secrets files and joining an external network.
+[`compose.yaml`](compose.yaml), for a deployment, runs the released image (`latest`) with a read-only
+root file system, no capabilities, `no-new-privileges`, the port bound to `127.0.0.1:8080`, and the
+built-in health check. Its comments show both key modes, Basic auth, secrets files and joining an
+external network.
 
 ```sh
 docker compose up -d
+docker compose pull && docker compose up -d     # later: update to the latest release
 ```
+
+[`compose.dev.yaml`](compose.dev.yaml), for development, builds this checkout's image instead and
+runs it against the dev APISIX; see [Development](#development).
 
 ### Behind a reverse proxy
 
@@ -350,9 +365,11 @@ the client's data.
 
 ## Supported APISIX versions
 
-Developed and tested against APISIX 3.20 with the etcd-backed Admin API (the `traditional`
-deployment role). Older 3.x releases should mostly work: resource types an APISIX does not have
-are detected and hidden. APISIX 2.x and the standalone (YAML) mode are not supported.
+Developed against APISIX 3.20 with the etcd-backed Admin API (the `traditional` deployment
+role); every CI run tests it against 3.20 and against the newest APISIX release (see
+[CI and releases](#ci-and-releases)). Older 3.x releases should mostly work: resource types an
+APISIX does not have are detected and hidden. APISIX 2.x and the standalone (YAML) mode are not
+supported.
 
 apiaight needs the Admin API's v3 format, which is APISIX 3.20's default:
 `deployment.admin.admin_api_version: v3`. With any other value (such as `v2`), APISIX answers in
@@ -391,10 +408,18 @@ You need Node.js 22, Go 1.27 and Docker.
 
 ```sh
 make dev-up     # APISIX 3.20 + etcd from dev/compose.yaml (the file says which host ports it uses)
+                # APISIX_VERSION=3.21.0 make dev-up: another APISIX release
 make seed       # sample routes, upstreams, consumers, SSL, ... (node dev/seed.mjs; --reset wipes first)
 make web        # the Vite dev server (cd web && npm run dev); connect to the dev Admin API
 make check      # web: type check, lint, unit tests; server: gofmt, go vet, go test
 make dev-down   # stop the dev stack and drop its data
+```
+
+To try the Docker image built from your checkout against the dev stack, in proxy mode:
+
+```sh
+docker compose -f compose.dev.yaml up -d --build   # builds apiaight:local; http://127.0.0.1:28080
+docker compose -f compose.dev.yaml down
 ```
 
 Every `make` target that runs npm (`web`, `check`, `test`, `build`, `single`, `static`) first
@@ -467,6 +492,43 @@ Other targets: `make build` (the server with the web app embedded, at `bin/apiai
 `make docker` (the image `apiaight:local`), `make single` and `make static` (the exports in
 `dist/`), `make test` (the tests, without the type check and lint).
 
+## CI and releases
+
+Every push to any branch, and every pull request, runs
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+- **Check:** `make check`.
+- **Build:** `make build`, `make static` (the run's summary offers the exports, `dist/`, for
+  download) and the image for `linux/amd64` and `linux/arm64`, not pushed.
+- **APISIX:** for both the release `dev/compose.yaml` pins and the newest APISIX release with an
+  image, the dev stack on that release, the seed, the live tests (`APISIX_LIVE=1`) and `make e2e`.
+  The newest is looked up on each run, so a new APISIX release is tested from the next push on.
+
+The version is the `version` in [`web/package.json`](web/package.json), `x.y.z`; a release is the
+tag `vx.y.z`. On a push to `main`, once every job above passed, and when that version has no tag
+yet, the run releases it:
+
+- the image `ghcr.io/samwang8891/apiaight`, built for `linux/amd64` and `linux/arm64` and pushed
+  with the tags `x.y.z`, `x.y`, `x` and `latest`;
+- the tag `vx.y.z` on the pushed commit, and its GitHub release, with the static folder attached as
+  `apiaight-x.y.z-static.zip` and notes generated from the changes since the last release.
+
+A push that leaves the version as it was releases nothing (the run says so), and a version below the
+latest release fails the run, since it would move `latest` backwards.
+[`dev/release.mjs`](dev/release.mjs) makes that decision; `node dev/release.mjs` prints what the next
+push to `main` would release.
+
+Work happens on `dev`; to release, bump the version there and merge into `main` (a pull request
+into `main` says in its run's summary what merging it releases):
+
+```sh
+cd web && npm version 1.1.0 --no-git-tag-version   # web/package.json and package-lock.json
+```
+
+A new package on GitHub's container registry is private, whatever the repository's visibility:
+after the first release, make it public once, in the package's settings (Change visibility), so
+that `docker pull` works without signing in.
+
 ## Project layout
 
 ```
@@ -477,9 +539,13 @@ web/               the app: React, TypeScript, Vite
   vite.single.config.ts, singleFile.ts   the single-file build (web/dist-single/apiaight.html)
 server/            the Go server (standard library only): static files, config.json, the proxy
   dist/            the web build embedded at compile time (copied in by make build or Docker)
-dev/               the dev APISIX (compose.yaml, apisix-config.yaml), seed data, generators
+dev/               the dev APISIX (compose.yaml, apisix-config.yaml), seed data, generators,
+                   and what a push to main releases (release.mjs)
 docs/              the design and plans, and the README's screenshots
-Dockerfile, compose.yaml, Makefile
+.github/workflows/ CI for every push and pull request, and the release from main (ci.yml)
+Dockerfile, Makefile
+compose.yaml       the released image, for a deployment
+compose.dev.yaml   the image built from this checkout, against the dev APISIX
 ```
 
 ## License
@@ -493,7 +559,7 @@ Every build ships the licence, the notice and the licences of the libraries it b
 - **The Docker image and `bin/apiaight`:** served by the app at `/LICENSE.txt`, `/NOTICE.txt`,
   `/THIRD-PARTY-LICENSES.txt` and `/GO-LICENSE.txt` (the licence of the Go runtime and standard
   library, which the server is built with); the image also holds them under `/licenses/`.
-- **The static zip** (`dist/apiaight-static.zip`): `LICENSE.txt`, `NOTICE.txt` and
-  `THIRD-PARTY-LICENSES.txt` at its root, beside `index.html`.
+- **The static zip** (`dist/apiaight-static.zip`; a release's `apiaight-<version>-static.zip`):
+  `LICENSE.txt`, `NOTICE.txt` and `THIRD-PARTY-LICENSES.txt` at its root, beside `index.html`.
 - **The single file** (`dist/apiaight.html`): it starts with a comment holding the notice and naming the
   licence; `make single` puts the three files beside it in `dist/`.
