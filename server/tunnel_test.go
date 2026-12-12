@@ -320,6 +320,30 @@ func TestTunnelReportsNothingListening(t *testing.T) {
 	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": nothing answers at "+addr+" on the SSH server's side")
 }
 
+func TestTunnelGivesUpOnATargetTheSSHServerCannotConnectTo(t *testing.T) {
+	up := newUpstream(t)
+	const blackHole = "192.0.2.1:9180" // TEST-NET-1; the SSH server never answers a request for it
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw", Hold: blackHole})
+	tun, _ := openTunnel(t, tunnelConfig(s))
+	tun.dialTimeout = time.Second
+
+	// The request gives up first: its own reason, as before.
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := tun.DialContext(ctx, "tcp", blackHole)
+	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": "+context.DeadlineExceeded.Error())
+
+	// The tunnel gives up first.
+	_, err = dial(t, tun, blackHole)
+	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": the SSH server did not connect to "+blackHole+" within 1 s")
+
+	// The SSH connection was not to blame: the next request uses it.
+	mustFetch(t, tun, up)
+	if n := s.Connections(); n != 1 {
+		t.Errorf("%d connections, want 1: the connection outlives a target that does not answer", n)
+	}
+}
+
 func TestTunnelReportsAnUnreachableSSHServer(t *testing.T) {
 	addr := closedAddr(t)
 	tun, _ := openTunnel(t, &SSHConfig{Addr: addr, User: "deploy", Password: "pw",

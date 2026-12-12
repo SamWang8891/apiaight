@@ -35,7 +35,8 @@ type tunnel struct {
 	cfg    *SSHConfig
 	logger *slog.Logger
 
-	// Tests may change these before the first connection.
+	// Tests may change these before the first connection. dialTimeout limits both the TCP connect to
+	// the SSH server and the SSH server's connect to a target.
 	keepaliveInterval, keepaliveTimeout, dialTimeout, handshakeTimeout time.Duration
 
 	ctx    context.Context // ends at Close, which ends a connection being opened
@@ -78,15 +79,18 @@ func newTunnel(cfg *SSHConfig, logger *slog.Logger) *tunnel {
 	}
 }
 
-// DialContext connects to addr from the SSH server's side. A connection that turns out to be dead
-// is dropped and the dial tried once more on a new one. The network is always TCP.
+// DialContext connects to addr from the SSH server's side. The SSH server gets dialTimeout to
+// connect, as a direct dial does. A connection that turns out to be dead is dropped and the dial
+// tried once more on a new one. The network is always TCP.
 func (t *tunnel) DialContext(ctx context.Context, _, addr string) (net.Conn, error) {
 	for retried := false; ; retried = true {
 		c, err := t.connection(ctx)
 		if err != nil {
 			return nil, err
 		}
-		conn, err := c.client.DialContext(ctx, "tcp", addr)
+		open, cancel := context.WithTimeout(ctx, t.dialTimeout)
+		conn, err := c.client.DialContext(open, "tcp", addr)
+		cancel()
 		if err == nil {
 			return conn, nil
 		}
@@ -96,6 +100,9 @@ func (t *tunnel) DialContext(ctx context.Context, _, addr string) (net.Conn, err
 			return nil, t.refusal(refused, addr)
 		case ctx.Err() != nil:
 			return nil, t.fail(ctx.Err().Error()) // the caller gave up; the connection is not to blame
+		case errors.Is(err, context.DeadlineExceeded):
+			// The SSH server is still connecting; the connection is not to blame either.
+			return nil, t.fail(fmt.Sprintf("the SSH server did not connect to %s within %d s", addr, int(t.dialTimeout/time.Second)))
 		}
 		t.drop(c, err.Error())
 		if retried {

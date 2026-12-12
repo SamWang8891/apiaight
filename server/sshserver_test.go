@@ -36,6 +36,9 @@ type testSSHOptions struct {
 	IgnoreKeepalivesOnFirst bool
 	// DropAfterHandshake closes each connection right after its handshake.
 	DropAfterHandshake bool
+	// Hold, a host:port, leaves each direct-tcpip request for it unanswered until its connection
+	// ends, as sshd connecting to a target that drops every packet.
+	Hold string
 }
 
 // testSSHServer is an SSH server on 127.0.0.1 that serves direct-tcpip channels (local forwarding)
@@ -161,12 +164,12 @@ func (s *testSSHServer) serve(raw net.Conn) {
 	}()
 	for ch := range chans {
 		s.wg.Add(1)
-		go s.channel(ch)
+		go s.channel(conn, ch)
 	}
 }
 
-// channel serves one channel the client opened.
-func (s *testSSHServer) channel(nc ssh.NewChannel) {
+// channel serves one channel the client opened on conn.
+func (s *testSSHServer) channel(conn *ssh.ServerConn, nc ssh.NewChannel) {
 	defer s.wg.Done()
 	if nc.ChannelType() != "direct-tcpip" {
 		nc.Reject(ssh.UnknownChannelType, "only direct-tcpip")
@@ -189,6 +192,10 @@ func (s *testSSHServer) channel(nc ssh.NewChannel) {
 	s.mu.Unlock()
 	if s.opts.Reject != 0 {
 		nc.Reject(s.opts.Reject, testRejectMessage)
+		return
+	}
+	if addr == s.opts.Hold {
+		conn.Wait()
 		return
 	}
 	up, err := net.DialTimeout("tcp", addr, 5*time.Second)
