@@ -287,13 +287,36 @@ be plain or hashed. Only keys for `SSH_HOST` count (for a port other than 22, th
 
 #### What the SSH server must allow
 
-- TCP forwarding for the account: sshd's `AllowTcpForwarding`, which is on by default.
-- Nothing else. To keep the account to this one use, put these options before its key in
-  `authorized_keys` (adapt the port to the Admin API's):
+apiaight needs local TCP forwarding (what `ssh -L` uses; sshd's `AllowTcpForwarding`, on by
+default) to the Admin API's address, and nothing else: it never runs a command or opens a shell.
+Keep the account to that one use with a `Match` block at the end of `sshd_config` (it runs to the
+next `Match` or the end of the file), then reload sshd. It holds for a password as for a key, and
+refuses remote forwarding (`ssh -R`) too:
 
-  ```
-  restrict,port-forwarding,permitopen="127.0.0.1:9180" ssh-ed25519 AAAA... apiaight
-  ```
+```
+Match User apiaight
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:9180
+    ForceCommand /bin/false
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+```
+
+With a key, also put these options before it in the account's `authorized_keys`, so that the key
+stays limited where the `Match` block is missing (alone, they leave `ssh -R` and the password open).
+The forced command applies to commands and shells, never to the forwarded connections apiaight
+opens:
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAA... apiaight
+```
+
+`PermitOpen` and `permitopen` must name the host and port of `APISIX_ADMIN_URL` exactly as written
+there: sshd compares them as text and looks up no name, so `localhost:9180` is not `127.0.0.1:9180`.
+A mismatch shows as the tunnel's refusal: "the SSH server refused to forward to 127.0.0.1:9180
+(check AllowTcpForwarding and PermitOpen for apiaight in sshd_config, or permitopen in its
+authorized_keys)".
 
 #### When it fails
 
@@ -438,8 +461,9 @@ the client's data.
   `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
   no "accept any key" and no trust on first use. Without the check, anyone who could intercept the
   connection could pose as your SSH server and receive the admin key and the SSH password. Get the
-  key as described in [The SSH server's host key](#the-ssh-servers-host-key), and restrict the
-  account's key in `authorized_keys`.
+  key as described in [The SSH server's host key](#the-ssh-servers-host-key), and keep the account
+  to forwarding to the Admin API as described in
+  [What the SSH server must allow](#what-the-ssh-server-must-allow).
 - **Content Security Policy (Docker mode).** Every response from apiaight's server carries:
 
   ```
@@ -538,7 +562,11 @@ APISIX's network, so `127.0.0.1:9180` reached through it is APISIX's own Admin A
 port 2222 (`apisix:2222` on the dev network, `127.0.0.1:2222` from the host); the user is `apiaight`,
 the password `apiaight-dev-ssh-password`, the private key `dev/sshd/client_ed25519` and the host key
 `dev/sshd/ssh_host_ed25519_key.pub` (the line for `SSH_HOST_KEY`). These keys and the password are
-public test values too: never use them for anything real. `make dev-up` rebuilds its image.
+public test values too: never use them for anything real. `make dev-up` rebuilds its image. The
+account is restricted as [What the SSH server must allow](#what-the-ssh-server-must-allow)
+describes: it runs no command and forwards only to `127.0.0.1:9180`. To reach the Admin API through
+it by hand, `ssh -N -L 19999:127.0.0.1:9180 -p 2222 apiaight@127.0.0.1` (with the password) puts it
+on `127.0.0.1:19999`.
 
 Tests marked `.live.test.ts` run against a real APISIX and are skipped unless `APISIX_LIVE=1`:
 

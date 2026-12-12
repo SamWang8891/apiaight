@@ -48,9 +48,22 @@ services:
       # An SSH tunnel, for an APISIX whose Admin API listens only on 127.0.0.1 of another machine.
       # SSH_HOST turns it on. APISIX_ADMIN_URL is then read from the SSH machine's side:
       # http://127.0.0.1:9180 is the APISIX on that machine (allow_admin's default already admits
-      # it), and a name is resolved there. The SSH server must allow TCP forwarding
-      # (AllowTcpForwarding, on by default); to restrict the account, put
-      # restrict,port-forwarding,permitopen="127.0.0.1:9180" before its key in authorized_keys.
+      # it), and a name is resolved there. The SSH server must allow local TCP forwarding
+      # (AllowTcpForwarding, on by default), and apiaight needs nothing else. To keep the account to
+      # that one use, for a password as for a key and refusing ssh -R too, end sshd_config with
+      #   Match User apiaight
+      #       AllowTcpForwarding local
+      #       PermitOpen 127.0.0.1:9180
+      #       ForceCommand /bin/false
+      #       PermitTTY no
+      #       X11Forwarding no
+      #       AllowAgentForwarding no
+      # and, with a key, also put these options before it in the account's authorized_keys:
+      #   restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAA...
+      # (the forced command stops commands and shells, not apiaight's forwarded connections).
+      # PermitOpen and permitopen must name APISIX_ADMIN_URL's host:port exactly as written there
+      # (sshd looks up no name: localhost:9180 is not 127.0.0.1:9180); a mismatch shows as "the SSH
+      # server refused to forward to 127.0.0.1:9180 (check AllowTcpForwarding and PermitOpen ...)".
       # SSH_HOST: ssh.example.com            # or ssh.example.com:2222 (port 22 by default)
       # SSH_USER: apiaight
       # A private key (OpenSSH, PEM or PKCS#8; mount it, see volumes below), a password, or both
