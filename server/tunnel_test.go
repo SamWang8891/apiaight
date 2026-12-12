@@ -380,10 +380,14 @@ func TestTunnelReconnectsAfterTheConnectionDrops(t *testing.T) {
 
 func TestTunnelDropsAConnectionThatStopsAnsweringKeepalives(t *testing.T) {
 	up := newUpstream(t)
-	s := startTestSSHServer(t, testSSHOptions{Password: "pw", IgnoreKeepalives: true})
+	// Only the first connection goes silent, so the fetch on the second has no keepalive to lose.
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw", IgnoreKeepalivesOnFirst: true})
 	tun, logs := openTunnel(t, tunnelConfig(s))
 	tun.keepaliveInterval, tun.keepaliveTimeout = 50*time.Millisecond, 100*time.Millisecond
-	mustFetch(t, tun, up)
+	// Connect, not a fetch: no request is in flight when the keepalive drops the connection.
+	if _, err := tun.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, "the unanswered keepalive to drop the connection", func() bool {
 		return strings.Contains(logs.String(), "did not answer a keepalive")
 	})
