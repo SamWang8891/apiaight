@@ -22,12 +22,13 @@ $(WEB_DEPS): web/package-lock.json
 web: | $(WEB_DEPS)
 	cd web && npm run dev
 
-# Type check, lint and tests for the web app; gofmt, vet and tests for the server.
+# Type check, lint and tests for the web app; gofmt, vet and tests (with the race detector, which
+# needs a C toolchain) for the server.
 check: | $(WEB_DEPS)
 	cd web && npm run check
 	node --test 'dev/*.test.mjs'
 	@cd server && out="$$(gofmt -l .)" && if [ -n "$$out" ]; then echo "gofmt needed: $$out"; exit 1; fi
-	cd server && go vet ./... && go test ./...
+	cd server && go vet ./... && go test -race ./...
 
 test: | $(WEB_DEPS)
 	cd web && npm test

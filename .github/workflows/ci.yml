@@ -94,7 +94,7 @@ jobs:
           cache: true
           cache-dependency-path: server/go.sum
       # Type check, lint and unit tests for the web app, the dev scripts' tests, and gofmt, vet and
-      # tests for the server.
+      # tests (with the race detector) for the server.
       - run: make check
 
   build:
@@ -207,9 +207,10 @@ jobs:
             | node -e 'require("readline").createInterface({input: process.stdin}).on("line", (l) => { const [ns, ...rest] = l.split(" "); console.log(new Date(Number(BigInt(ns) / 1000000n)).toISOString(), rest.join(" ")); })'
           echo "--- network changes ---"
           cat "$RUNNER_TEMP/network-changes.log"
-      - name: APISIX's log
+      - name: APISIX's and the SSH server's logs
         if: failure()
-        run: docker compose -f dev/compose.yaml logs --no-color apisix | tail -n 200
+        # The last 200 lines of each, so APISIX's do not push the SSH server's out.
+        run: docker compose -f dev/compose.yaml logs --no-color --tail 200 apisix sshd
       # The report and traces hold the dev keys only (public test values; README, "Development").
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
