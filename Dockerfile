@@ -18,10 +18,15 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.24 AS server
 ARG TARGETOS TARGETARCH
 WORKDIR /src/server
+# The module download is its own layer: it is redone only when go.mod or go.sum changes.
+COPY server/go.mod server/go.sum ./
+RUN go mod download
 COPY server/ ./
 COPY --from=web /src/web/dist ./dist
 # The Go runtime and standard library are linked in: their licence ships beside the others (embedded, served).
 RUN cp "$(go env GOROOT)/LICENSE" ./dist/GO-LICENSE.txt
+# golang.org/x/crypto is linked in too. Its licence is Go's, so GO-LICENSE.txt covers it; the build fails if that changes.
+RUN cmp "$(go list -m -f '{{.Dir}}' golang.org/x/crypto)/LICENSE" ./dist/GO-LICENSE.txt
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/apiaight .
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab

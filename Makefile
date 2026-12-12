@@ -51,6 +51,10 @@ build: | $(WEB_DEPS)
 	@root="$$(cd server && go env GOROOT)"; for f in "$$root/LICENSE" "$$root/../LICENSE"; do \
 	  if [ -f "$$f" ]; then cp "$$f" server/dist/GO-LICENSE.txt; break; fi; done; \
 	  [ -f server/dist/GO-LICENSE.txt ] || { echo "Go's LICENSE is neither in $$root nor one level up"; exit 1; }
+	@# golang.org/x/crypto is linked in too. Its licence is Go's, so GO-LICENSE.txt covers it; the build
+	@# fails if that changes.
+	@cd server && cmp "$$(go list -m -f '{{.Dir}}' golang.org/x/crypto)/LICENSE" dist/GO-LICENSE.txt || { \
+	  echo "golang.org/x/crypto's LICENSE differs from server/dist/GO-LICENSE.txt (Go's LICENSE): GO-LICENSE.txt no longer covers it"; exit 1; }
 	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/apiaight .
 
 # IMAGE=<tag> builds under another tag (the end-to-end suite reads E2E_IMAGE).

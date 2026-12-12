@@ -544,7 +544,7 @@ web/               the app: React, TypeScript, Vite
   public/          icons and the web manifest
   vite.config.ts   the normal build (web/dist)
   vite.single.config.ts, singleFile.ts   the single-file build (web/dist-single/apiaight.html)
-server/            the Go server (standard library only): static files, config.json, the proxy
+server/            the Go server (standard library and `golang.org/x/crypto/ssh`): static files, config.json, the proxy
   dist/            the web build embedded at compile time (copied in by make build or Docker)
 dev/               the dev APISIX (compose.yaml, apisix-config.yaml), seed data, generators,
                    and what a push to main releases (release.mjs)
@@ -564,8 +564,9 @@ Every build ships the licence, the notice and the licences of the libraries it b
 (`THIRD-PARTY-LICENSES.txt`, written by Vite):
 
 - **The Docker image and `bin/apiaight`:** served by the app at `/LICENSE.txt`, `/NOTICE.txt`,
-  `/THIRD-PARTY-LICENSES.txt` and `/GO-LICENSE.txt` (the licence of the Go runtime and standard
-  library, which the server is built with); the image also holds them under `/licenses/`.
+  `/THIRD-PARTY-LICENSES.txt` and `/GO-LICENSE.txt` (the licence of the Go runtime, standard
+  library and `golang.org/x/crypto`, which the server is built with: the same text, which the build
+  checks); the image also holds them under `/licenses/`.
 - **The static zip** (`dist/apiaight-static.zip`; a release's `apiaight-<version>-static.zip`):
   `LICENSE.txt`, `NOTICE.txt` and `THIRD-PARTY-LICENSES.txt` at its root, beside `index.html`.
 - **The single file** (`dist/apiaight.html`): it starts with a comment holding the notice and naming the
