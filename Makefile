@@ -53,8 +53,10 @@ build: | $(WEB_DEPS)
 	  [ -f server/dist/GO-LICENSE.txt ] || { echo "Go's LICENSE is neither in $$root nor one level up"; exit 1; }
 	@# golang.org/x/crypto is linked in too. Its licence is Go's, so GO-LICENSE.txt covers it; the build
 	@# fails if that changes.
-	@cd server && cmp "$$(go list -m -f '{{.Dir}}' golang.org/x/crypto)/LICENSE" dist/GO-LICENSE.txt || { \
-	  echo "golang.org/x/crypto's LICENSE differs from server/dist/GO-LICENSE.txt (Go's LICENSE): GO-LICENSE.txt no longer covers it"; exit 1; }
+	@cd server && go mod download golang.org/x/crypto && dir="$$(go list -m -f '{{.Dir}}' golang.org/x/crypto)" && \
+	  { [ -n "$$dir" ] || { echo "golang.org/x/crypto's module directory was not found after go mod download"; exit 1; }; } && \
+	  { cmp "$$dir/LICENSE" dist/GO-LICENSE.txt || { \
+	  echo "golang.org/x/crypto's LICENSE differs from server/dist/GO-LICENSE.txt (Go's LICENSE): GO-LICENSE.txt no longer covers it"; exit 1; }; }
 	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/apiaight .
 
 # IMAGE=<tag> builds under another tag (the end-to-end suite reads E2E_IMAGE).
