@@ -151,7 +151,7 @@ The image serves the app and proxies `/apisix/admin` to APISIX, so the browser t
 apiaight, and only the container needs to be in `allow_admin`.
 
 Each release publishes it as `ghcr.io/samwang8891/apiaight`, for `linux/amd64` and `linux/arm64`,
-tagged with its version (`1.0.0`), its minor and major version (`1.0`, `1`), and `latest`. The
+tagged with its version (`1.1.0`), its minor and major version (`1.1`, `1`), and `latest`. The
 examples below run `latest`; pin a version to update on your own schedule. To run this checkout's
 own build instead, build it and use `apiaight:local` in place of the image's name:
 
@@ -229,6 +229,90 @@ The certificate must name the host in `APISIX_ADMIN_URL` (here `apisix`). apiaig
 client certificate, so an Admin API that requires one (`admin_api_mtls.admin_ssl_ca_cert`) is not
 supported.
 
+### Through an SSH tunnel
+
+Use it when APISIX's Admin API listens only on `127.0.0.1` of another machine, as it should when
+nothing else needs it. apiaight's server signs in to that machine over SSH and reaches the Admin API
+from there, so the Admin API stays closed to the network and apiaight needs only an SSH account on
+that machine.
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  -e APISIX_ADMIN_URL=http://127.0.0.1:9180 \
+  -e SSH_HOST=ssh.example.com \
+  -e SSH_USER=apiaight \
+  -e SSH_KEY_FILE=/run/secrets/ssh_key \
+  -v "$PWD/ssh_key:/run/secrets/ssh_key:ro" \
+  -e SSH_HOST_KEY='ssh.example.com ssh-ed25519 AAAAC3Nza...' \
+  ghcr.io/samwang8891/apiaight
+```
+
+- **`APISIX_ADMIN_URL` is read from the SSH machine's side.** `http://127.0.0.1:9180` is the APISIX
+  on that machine, so `allow_admin`'s default (`127.0.0.0/24`) already admits it and APISIX needs no
+  change. A name is resolved there, not in the container. `https://` works as before, inside the
+  tunnel.
+- **Signing in.** `SSH_USER` is required, with a private key (`SSH_KEY_FILE`, the absolute path of
+  a mounted file: OpenSSH, PEM or PKCS#8; `SSH_KEY_PASSPHRASE` or `SSH_KEY_PASSPHRASE_FILE` for one
+  with a passphrase), a password (`SSH_PASSWORD` or `SSH_PASSWORD_FILE`), or both. With both, the
+  key is tried first; the password also answers keyboard-interactive prompts. The key file must be
+  readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
+  `0400`).
+- **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
+  then `SSH_USER`, a way to sign in, and the host key are all required.
+
+#### The SSH server's host key
+
+`SSH_HOST_KEY` (or `SSH_HOST_KEY_FILE`) is required: without it apiaight cannot tell your server
+from an impostor, and an impostor would receive the admin key and the SSH password. apiaight never
+accepts an unknown key and never trusts the first one it sees. To get the key:
+
+1. On a machine you trust, print it: `ssh-keyscan -t ed25519 -p <port> <host>`.
+2. Check that it is your server's. On the SSH server, print the fingerprint of its own key; on your
+   side, print the fingerprint of what the scan returned. The two `SHA256:` fingerprints must be
+   equal:
+
+   ```sh
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub          # on the SSH server
+   ssh-keyscan -t ed25519 -p <port> <host> | ssh-keygen -lf -   # on your side
+   ```
+
+3. Paste the scanned line into `SSH_HOST_KEY`, or save it (several lines are fine) in a file, mount
+   the file, and name it in `SSH_HOST_KEY_FILE`. A `known_hosts` file works too.
+
+Lines are as `ssh-keyscan` prints them, with or without the host name in front, and host names may
+be plain or hashed. Only keys for `SSH_HOST` count (for a port other than 22, the line names
+`[host]:port`). A key marked `@revoked` is refused. `@cert-authority` lines and host patterns
+(`*`, `?`, `!`) are not supported, and apiaight stops at start with a message saying so.
+
+#### What the SSH server must allow
+
+- TCP forwarding for the account: sshd's `AllowTcpForwarding`, which is on by default.
+- Nothing else. To keep the account to this one use, put these options before its key in
+  `authorized_keys` (adapt the port to the Admin API's):
+
+  ```
+  restrict,port-forwarding,permitopen="127.0.0.1:9180" ssh-ed25519 AAAA... apiaight
+  ```
+
+#### When it fails
+
+A settings mistake stops the server at start (exit 2) with a message naming the setting. An SSH
+machine that is down does not: the server tries the tunnel at start and logs the outcome (the
+start-up line names the tunnel with `ssh=` and `ssh_host_keys=`, and a second line says whether it
+connected), and connects again when a request needs it. One SSH connection serves every request; a
+dropped one is replaced on the next request. When the tunnel cannot be used, proxied requests answer
+`502`, and the app says "APISIX can't be reached from the apiaight server" followed by the server's
+sentence, such as:
+
+```
+apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
+apiaight@ssh.example.com:22: the SSH server's host key (SHA256:abc...) does not match
+SSH_HOST_KEY: the key changed, or someone is intercepting the connection
+```
+
+`/healthz` reports apiaight itself, not the tunnel.
+
 ### With compose
 
 [`compose.yaml`](compose.yaml), for a deployment, runs the released image (`latest`) with a read-only
@@ -283,6 +367,15 @@ with a message naming the variable.
 | `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiaight may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiaight always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
 | `SSL_CERT_FILE` | Optional. A CA certificate (PEM) to trust for an `https://` Admin API; see [An `https://` Admin API](#an-https-admin-api). |
+| `SSH_HOST` | Optional. The SSH server for a tunnel to the Admin API, as `host` or `host:port` (port 22 by default). Setting it turns the tunnel on; see [Through an SSH tunnel](#through-an-ssh-tunnel). Any other `SSH_*` variable without it is an error. |
+| `SSH_USER` | Required with `SSH_HOST`. The account apiaight signs in as. |
+| `SSH_PASSWORD` | A password for that account. With `SSH_KEY_FILE` too, the key is tried first. |
+| `SSH_PASSWORD_FILE` | The absolute path of a file holding the password; wins over `SSH_PASSWORD`. Trimmed and checked like the key file. |
+| `SSH_KEY_FILE` | The absolute path of a mounted private key (OpenSSH, PEM or PKCS#8), readable by UID 65532. With `SSH_HOST`, a key, a password, or both are required. |
+| `SSH_KEY_PASSPHRASE` | The passphrase of the key in `SSH_KEY_FILE`, if it has one. |
+| `SSH_KEY_PASSPHRASE_FILE` | The absolute path of a file holding the passphrase; wins over `SSH_KEY_PASSPHRASE`. |
+| `SSH_HOST_KEY` | Required with `SSH_HOST` (or `SSH_HOST_KEY_FILE`). The SSH server's public host key: lines as `ssh-keyscan` prints them, with or without the host name. See [The SSH server's host key](#the-ssh-servers-host-key). |
+| `SSH_HOST_KEY_FILE` | The absolute path of a file holding those lines, or a `known_hosts` file; wins over `SSH_HOST_KEY`. |
 
 Errors about a variable name it and say what is wrong, but never repeat a key, a password, or
 anything in a URL beyond `scheme://host:port`. Nor do they repeat the value of a `_FILE` variable,
@@ -341,6 +434,12 @@ the client's data.
   never forwarded to APISIX, and the connection to APISIX never goes through `HTTP_PROXY`. The
   server never logs or prints keys, credentials, query strings or request bodies, not even in an
   error about a malformed setting.
+- **The SSH tunnel's host key is required.** With `SSH_HOST`, apiaight refuses to start without
+  `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
+  no "accept any key" and no trust on first use. Without the check, anyone who could intercept the
+  connection could pose as your SSH server and receive the admin key and the SSH password. Get the
+  key as described in [The SSH server's host key](#the-ssh-servers-host-key), and restrict the
+  account's key in `authorized_keys`.
 - **Content Security Policy (Docker mode).** Every response from apiaight's server carries:
 
   ```
