@@ -27,6 +27,8 @@ type Config struct {
 	AllowedHosts []string
 	// AnyHost turns the Host check off (ALLOWED_HOSTS=*).
 	AnyHost bool
+	// SSH is the tunnel to the Admin API (SSH_*); nil when SSH_HOST and the rest are unset.
+	SSH *SSHConfig
 }
 
 func (c Config) basicAuth() bool { return c.BasicUser != "" }
@@ -48,6 +50,9 @@ func loadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if cfg.AllowedHosts, cfg.AnyHost, err = parseAllowedHosts(getenv("ALLOWED_HOSTS")); err != nil {
+		return Config{}, err
+	}
+	if cfg.SSH, err = loadSSH(getenv); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
@@ -116,22 +121,9 @@ func secret(getenv func(string) string, name string) (string, error) {
 	if file := getenv(name + "_FILE"); file != "" {
 		source = name + "_FILE"
 		hint := fmt.Sprintf("it takes the absolute path to a file that holds the value, such as /run/secrets/%s", strings.ToLower(name))
-		if !strings.HasPrefix(file, "/") {
-			return "", fmt.Errorf("%s: %s", source, hint)
-		}
-		data, err := os.ReadFile(file)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return "", fmt.Errorf("%s: the file it names does not exist; %s", source, hint)
-		case err != nil:
-			// The image runs as UID 65532: a 0600 file of another user is the usual cause. Only the
-			// system's fixed reason ("permission denied"): the error's own text holds the path.
-			reason := ""
-			var errno syscall.Errno
-			if errors.As(err, &errno) {
-				reason = ": " + errno.Error()
-			}
-			return "", fmt.Errorf("%s: the file it names cannot be read as UID %d%s", source, os.Getuid(), reason)
+		data, err := readSettingFile(source, file, hint)
+		if err != nil {
+			return "", err
 		}
 		if value = strings.TrimSpace(string(data)); value == "" {
 			return "", fmt.Errorf("%s: the file it names is empty", source)
@@ -141,6 +133,32 @@ func secret(getenv func(string) string, name string) (string, error) {
 		return "", fmt.Errorf("%s: the value contains control characters (such as a line break inside it)", source)
 	}
 	return value, nil
+}
+
+// readSettingFile reads the file a NAME_FILE variable (source) names: an absolute path. Its errors
+// name the variable and the system's reason only, never the path or the contents; hint says what
+// the variable takes. An empty file is an error; callers that trim the contents check that again.
+func readSettingFile(source, file, hint string) ([]byte, error) {
+	if !strings.HasPrefix(file, "/") {
+		return nil, fmt.Errorf("%s: %s", source, hint)
+	}
+	data, err := os.ReadFile(file)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, fmt.Errorf("%s: the file it names does not exist; %s", source, hint)
+	case err != nil:
+		// The image runs as UID 65532: a 0600 file of another user is the usual cause. Only the
+		// system's fixed reason ("permission denied"): the error's own text holds the path.
+		reason := ""
+		var errno syscall.Errno
+		if errors.As(err, &errno) {
+			reason = ": " + errno.Error()
+		}
+		return nil, fmt.Errorf("%s: the file it names cannot be read as UID %d%s", source, os.Getuid(), reason)
+	case len(data) == 0:
+		return nil, fmt.Errorf("%s: the file it names is empty", source)
+	}
+	return data, nil
 }
 
 func loadBasicAuth(getenv func(string) string, cfg *Config) error {

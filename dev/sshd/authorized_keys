@@ -1,0 +1,1 @@
+restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKIESByqCbsQFLu/2Yq27avJEyh5a1ya+lfduP3oJqvT apiaight-dev-client

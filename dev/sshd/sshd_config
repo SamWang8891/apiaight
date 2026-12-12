@@ -1,0 +1,21 @@
+# The dev SSH server (dev/sshd/Dockerfile). Public test configuration.
+Port 2222
+HostKey /etc/ssh/ssh_host_ed25519_key
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AllowTcpForwarding yes
+PermitTTY no
+X11Forwarding no
+AuthorizedKeysFile /etc/ssh/authorized_keys/%u
+
+# apiaight's account, restricted as the README recommends ("What the SSH server must allow"), so the
+# end-to-end tests prove the tunnel works under it: local forwarding to the Admin API only, for the
+# password as for the key (whose line in authorized_keys repeats these limits).
+Match User apiaight
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:9180
+    ForceCommand /bin/false
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    AllowStreamLocalForwarding no

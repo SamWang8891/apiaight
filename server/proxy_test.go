@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 )
 
 // seen is what the fake APISIX received.
@@ -409,7 +411,7 @@ func TestOriginRefusalNamesBothSides(t *testing.T) {
 }
 
 func TestProxyTransportHasNoEnvironmentProxy(t *testing.T) {
-	rp, ok := newProxy(testConfig(t, adminURL, nil), slog.New(slog.DiscardHandler)).(*httputil.ReverseProxy)
+	rp, ok := newProxy(testConfig(t, adminURL, nil), nil, slog.New(slog.DiscardHandler)).(*httputil.ReverseProxy)
 	if !ok {
 		t.Fatal("newProxy is not a *httputil.ReverseProxy")
 	}
@@ -675,5 +677,53 @@ func TestInboundBodyErrorIsSafeToReadWhileTheBodyIsRead(t *testing.T) {
 	<-done
 	if err := body.failure(); err == nil || !strings.Contains(err.Error(), "i/o timeout") {
 		t.Errorf("failure() = %v, want the read error", err)
+	}
+}
+
+// sshProxyConfig is a config whose SSH_* settings name s (signing in with a password) and the given
+// host key, with the Admin API at upstreamURL.
+func sshProxyConfig(t *testing.T, s *testSSHServer, hostKey ssh.PublicKey, upstreamURL string) Config {
+	t.Helper()
+	return testConfig(t, upstreamURL, map[string]string{
+		"APISIX_ADMIN_KEY": serverKey,
+		"SSH_HOST":         s.Addr,
+		"SSH_USER":         "deploy",
+		"SSH_PASSWORD":     "pw",
+		"SSH_HOST_KEY":     string(ssh.MarshalAuthorizedKey(hostKey)),
+	})
+}
+
+func TestProxyThroughTheTunnel(t *testing.T) {
+	up := newUpstream(t)
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+	cfg := sshProxyConfig(t, s, s.HostKey(), up.URL)
+	tun, _ := openTunnel(t, cfg.SSH)
+	h, _ := serverThrough(t, cfg, tun.DialContext)
+	w := serve(h, appRequest("GET", "/apisix/admin/routes", nil))
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != adminRoutes {
+		t.Fatalf("status %d, body %q", w.Code, w.Body)
+	}
+	if got := up.last(t).Header.Get("X-API-KEY"); got != serverKey {
+		t.Errorf("the Admin API got X-API-KEY %q, want %q", got, serverKey)
+	}
+	if n := s.Connections(); n != 1 {
+		t.Errorf("%d SSH connections, want 1", n)
+	}
+}
+
+func TestProxyTunnelFailureIsTheUpstreamRefusal(t *testing.T) {
+	up := newUpstream(t)
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+	cfg := sshProxyConfig(t, s, newSigner(t).PublicKey(), up.URL)
+	tun, _ := openTunnel(t, cfg.SSH)
+	h, _ := serverThrough(t, cfg, tun.DialContext)
+	w := serve(h, appRequest("GET", "/apisix/admin/routes", nil))
+	assertErrorMsg(t, w, 502, "apiaight: cannot reach the APISIX Admin API at "+cfg.AdminURL.Host+": through SSH to deploy@"+s.Addr+
+		": the SSH server's host key ("+ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection")
+	if got := w.Header().Get("X-Apiaight-Refusal"); got != "upstream" {
+		t.Errorf("X-Apiaight-Refusal = %q, want upstream", got)
+	}
+	if n := up.count(); n != 0 {
+		t.Errorf("the Admin API saw %d requests, want none", n)
 	}
 }

@@ -145,13 +145,17 @@ func sameOrigin(origin, host string) bool {
 // newProxy forwards to the Admin API: same method, path, query and body. It never forwards the
 // browser's Authorization (Basic auth) or cookies; with a server key, that key replaces any the
 // browser sent. APISIX's CORS headers are dropped: the app and the proxy share an origin.
-func newProxy(cfg Config, logger *slog.Logger) http.Handler {
+// A nil dial connects straight; otherwise the connection to the Admin API is made by dial.
+func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 	target := cfg.AdminURL
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// Never through HTTP_PROXY / HTTPS_PROXY: Docker can put them in every container, and the server's
 	// key would then go to a forward proxy nobody chose for it (in clear text to an http:// Admin API).
 	transport.Proxy = nil
-	transport.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	if dial == nil {
+		dial = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
+	transport.DialContext = dial
 	transport.ResponseHeaderTimeout = 60 * time.Second
 	return &httputil.ReverseProxy{
 		Transport: transport,

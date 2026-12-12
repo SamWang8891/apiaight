@@ -36,6 +36,18 @@ services:
       - "127.0.0.1:9080:9080" # HTTP gateway
       - "127.0.0.1:9443:9443" # HTTPS gateway (SSL certificates)
       - "127.0.0.1:9100:9100" # TCP stream proxy
+      # The sshd service below shares this container's network, so its port is published here.
+      - "127.0.0.1:2222:2222" # SSH server (SSH tunnel tests)
+
+  # An SSH server for trying and testing apiaight's SSH tunnel (SSH_HOST=apisix:2222, or
+  # 127.0.0.1:2222 from the host). It shares APISIX's network, so 127.0.0.1:9180 reached through it is
+  # APISIX's own loopback. User apiaight; password apiaight-dev-ssh-password; key dev/sshd/client_ed25519;
+  # host key dev/sshd/ssh_host_ed25519_key.pub. All public test values, like the dev admin keys.
+  sshd:
+    build: ./sshd
+    network_mode: service:apisix
+    depends_on:
+      - apisix
 
 volumes:
   etcd-data:
