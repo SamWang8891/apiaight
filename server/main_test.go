@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -9,6 +10,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 )
 
 func startupLines(t *testing.T, vars map[string]string) []string {
@@ -162,4 +165,57 @@ type emptyDist struct{}
 
 func (emptyDist) Open(name string) (fs.File, error) {
 	return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+}
+
+func TestStartupLogNamesTheTunnel(t *testing.T) {
+	key := newSigner(t).PublicKey()
+	lines := startupLines(t, map[string]string{
+		"SSH_HOST":     "ssh.example.com",
+		"SSH_USER":     "deploy",
+		"SSH_PASSWORD": "tunnel-pw-secret",
+		"SSH_HOST_KEY": string(ssh.MarshalAuthorizedKey(key)),
+	})
+	all := strings.Join(lines, "\n")
+	for _, want := range []string{"ssh=deploy@ssh.example.com:22", "ssh_host_keys=" + ssh.FingerprintSHA256(key)} {
+		if !strings.Contains(all, want) {
+			t.Errorf("startup log lacks %q:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "tunnel-pw-secret") {
+		t.Errorf("startup log holds the SSH password:\n%s", all)
+	}
+	if plain := strings.Join(startupLines(t, nil), "\n"); strings.Contains(plain, "ssh") {
+		t.Errorf("startup log without a tunnel mentions ssh:\n%s", plain)
+	}
+}
+
+func TestStartupTriesTheTunnelAndLogsTheOutcome(t *testing.T) {
+	t.Run("connected", func(t *testing.T) {
+		s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+		cfg := tunnelConfig(s)
+		logs := &syncBuffer{}
+		tun := newTunnel(cfg, slog.New(slog.DiscardHandler))
+		t.Cleanup(func() { tun.Close() })
+		connectAtStart(context.Background(), tun, cfg, slog.New(slog.NewTextHandler(logs, nil)))
+		out := logs.String()
+		for _, want := range []string{"level=INFO", "ssh tunnel connected", "ssh=deploy@" + s.Addr, "host_key=" + ssh.FingerprintSHA256(s.HostKey())} {
+			if !strings.Contains(out, want) {
+				t.Errorf("log lacks %q:\n%s", want, out)
+			}
+		}
+	})
+	t.Run("not connected", func(t *testing.T) {
+		cfg := &SSHConfig{Addr: closedAddr(t), User: "deploy", Password: "pw",
+			HostKeys: []ssh.PublicKey{newSigner(t).PublicKey()}, HostKeySource: "SSH_HOST_KEY"}
+		logs := &syncBuffer{}
+		tun := newTunnel(cfg, slog.New(slog.DiscardHandler))
+		t.Cleanup(func() { tun.Close() })
+		connectAtStart(context.Background(), tun, cfg, slog.New(slog.NewTextHandler(logs, nil)))
+		out := logs.String()
+		for _, want := range []string{"level=WARN", `msg="ssh tunnel not connected; it is tried again when the app needs it"`, "ssh=deploy@" + cfg.Addr, "error=", "through SSH to deploy@" + cfg.Addr} {
+			if !strings.Contains(out, want) {
+				t.Errorf("log lacks %q:\n%s", want, out)
+			}
+		}
+	})
 }
