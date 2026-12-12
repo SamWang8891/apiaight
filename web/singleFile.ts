@@ -1,5 +1,5 @@
 // The single-file export's Vite plugin (vite.single.config.ts): after the build, the entry script
-// and the stylesheet go inside the HTML, which becomes dist-single/apiseven.html. A file opened from
+// and the stylesheet go inside the HTML, which becomes dist-single/apiaight.html. A file opened from
 // disk (file://) cannot load sibling files, so nothing may point at one: the head's favicon links
 // become one inline PNG icon (no manifest, no apple-touch icon), and the build fails if any file is
 // left over or any src/href in the page still names one.
@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import type { Plugin, Rolldown } from 'vite';
 import { LICENSE_FILES, THIRD_PARTY_FILE } from './licenseFiles.ts';
 
-export const SINGLE_FILE_NAME = 'apiseven.html';
+export const SINGLE_FILE_NAME = 'apiaight.html';
 
 /** The head's icon and manifest links (and their comment) replaced by one `data:` PNG icon. */
 export function inlineIcon(html: string, png: Buffer): string {
@@ -51,7 +51,7 @@ export function noticeComment(notice: string): string {
   const text = [
     notice.trim(),
     '',
-    'apiseven is licensed under the Apache License, Version 2.0 (Apache-2.0): LICENSE.txt.',
+    'apiaight is licensed under the Apache License, Version 2.0 (Apache-2.0): LICENSE.txt.',
     `The licences of the libraries bundled in this file: ${THIRD_PARTY_FILE}, beside it (make single puts both in dist/).`,
   ].join('\n');
   return `<!--\n${text.replace(/-(?=-)/g, '- ').replace(/-$/, '- ')}\n-->`;
@@ -64,7 +64,7 @@ export function fileReferences(html: string): string[] {
 
 export function singleFile(iconPath: string, noticePath: string): Plugin {
   return {
-    name: 'apiseven-single-file',
+    name: 'apiaight-single-file',
     enforce: 'post',
     transformIndexHtml: {
       order: 'pre',

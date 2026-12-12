@@ -44,7 +44,7 @@ export class AdminClient {
   readonly conn: Connection;
   private readonly fetchImpl: typeof fetch;
   private readonly adminUrl: string;
-  /** apiseven's own server (same origin as the page): its proxy wants X-Apiseven-Request and the Basic-auth credentials. */
+  /** apiaight's own server (same origin as the page): its proxy wants X-Apiaight-Request and the Basic-auth credentials. */
   private readonly viaServer: boolean;
   /** Every plugin with its schemas, per subsystem ('http' | 'stream'), fetched once per client. */
   private readonly plugins = new Map<string, Promise<Record<string, PluginInfo>>>();
@@ -210,7 +210,7 @@ export class AdminClient {
     const search = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query).toString()}` : '';
     const headers: Record<string, string> = {};
     if (this.conn.key) headers['X-API-KEY'] = this.conn.key;
-    if (this.viaServer) headers['X-Apiseven-Request'] = '1';
+    if (this.viaServer) headers['X-Apiaight-Request'] = '1';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     let res: Response;
@@ -219,7 +219,7 @@ export class AdminClient {
       res = await this.fetchImpl(`${this.adminUrl}/${path}${search}`, {
         method,
         headers,
-        // See isPageOrigin: credentials only for apiseven's server, never for APISIX's `*` CORS.
+        // See isPageOrigin: credentials only for apiaight's server, never for APISIX's `*` CORS.
         credentials: this.viaServer ? 'same-origin' : 'omit',
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -233,9 +233,9 @@ export class AdminClient {
     }
     const status = res.status;
     const parsed = parseJson(text);
-    // An answer apiseven's own server made is not the Admin API's: it proves nothing about APISIX, and
+    // An answer apiaight's own server made is not the Admin API's: it proves nothing about APISIX, and
     // "cannot reach APISIX" (kind network) is a request APISIX did not answer (api/reachability.ts).
-    const refusal = this.viaServer ? res.headers.get('X-Apiseven-Refusal') : null;
+    const refusal = this.viaServer ? res.headers.get('X-Apiaight-Refusal') : null;
     if (refusal) {
       const error = serverRefusal(refusal, status, parsed);
       if (error.kind === 'network') noteUnreached(this.conn.id, error);
@@ -258,7 +258,7 @@ export class AdminClient {
 }
 
 /**
- * An answer apiseven's own server made (it marks them X-Apiseven-Refusal; it drops the header from
+ * An answer apiaight's own server made (it marks them X-Apiaight-Refusal; it drops the header from
  * APISIX's answers): its own kind, not a key problem; `network` when it could not reach APISIX.
  */
 function serverRefusal(reason: string, status: number, body: unknown): ApiError {

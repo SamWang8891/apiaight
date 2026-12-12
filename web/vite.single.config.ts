@@ -1,4 +1,4 @@
-// The single-file export: `npm run build:single` writes dist-single/apiseven.html, one HTML file with
+// The single-file export: `npm run build:single` writes dist-single/apiaight.html, one HTML file with
 // every script, style and image inside, that runs opened straight from disk (file://) or from any
 // static host. It is vite.config.ts (so a plugin, define or alias added there reaches it too) minus
 // what a single file cannot have: the chunk groups (every lazy part goes in the one script), the

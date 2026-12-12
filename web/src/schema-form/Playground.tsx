@@ -90,7 +90,7 @@ export default function Playground() {
     <div className="sf-pg">
       <header className="sf-pg__bar">
         <h1>
-          apiseven <span>schema form</span>
+          apiaight <span>schema form</span>
         </h1>
         <div className="sf-pg__pickers">
           <Select aria-label="Subsystem" value={subsystem} options={[{ value: 'http', label: 'http' }, { value: 'stream', label: 'stream' }]} onChange={(v) => set('sub', v === 'stream' ? 'stream' : undefined)} />

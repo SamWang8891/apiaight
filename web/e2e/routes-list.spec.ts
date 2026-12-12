@@ -78,7 +78,7 @@ test.describe('columns', () => {
       t('column.updated'),
     ]);
     const row = main.getByRole('row').filter({ has: page.getByRole('checkbox', { name: selectRow('api-v1'), exact: true }) });
-    await expect(row).toContainText('api.apiseven.test');
+    await expect(row).toContainText('api.apiaight.test');
     await expect(row).toContainText('/v1/*');
     await expect(row).toContainText('GET');
     await expect(row.getByRole('link', { name: 'api-backend', exact: true })).toBeVisible();
@@ -86,7 +86,7 @@ test.describe('columns', () => {
     await expect(row.locator('time')).toBeVisible();
     // A route bound to a service shows the service's hosts, marked as inherited.
     const viaService = main.getByRole('row').filter({ has: page.getByRole('checkbox', { name: selectRow('web-home'), exact: true }) });
-    await expect(viaService).toContainText('www.apiseven.test');
+    await expect(viaService).toContainText('www.apiaight.test');
     await expect(viaService).toContainText(t('cell.viaService'));
   });
 
@@ -203,7 +203,7 @@ test.describe('search and filters', () => {
 
   const cases: [string, string, string[]][] = [
     ['table.status', t('table.status.disabled'), ['old-wiki']],
-    ['filter.host', 'api.apiseven.test', ['api-v1', 'api-v2']],
+    ['filter.host', 'api.apiaight.test', ['api-v1', 'api-v2']],
     ['filter.host', t('filter.anyHost'), ['healthz']],
     ['filter.method', 'DELETE', ['api-v1']],
     ['filter.plugin', 'limit-count', ['api-v1']],
@@ -232,8 +232,8 @@ test.describe('group by host', () => {
     // The route without a host is in "(any host)".
     const anyHost = main.locator('tbody').filter({ has: page.getByRole('rowheader', { name: new RegExp(`^${t('group.anyHost').replace(/[()]/g, '\\$&')}`) }) });
     await expect(anyHost.getByRole('link', { name: 'healthz', exact: true })).toBeVisible();
-    // api.apiseven.test is covered by the seed's *.apiseven.test certificate: its header shows the expiry.
-    const covered = groups.filter({ hasText: /^api\.apiseven\.test/ });
+    // api.apiaight.test is covered by the seed's *.apiaight.test certificate: its header shows the expiry.
+    const covered = groups.filter({ hasText: /^api\.apiaight\.test/ });
     await expect(covered).toContainText(t('group.cert'));
     await expect(covered).toContainText(/\d+d \d{4}-\d{2}-\d{2}/);
     // wiki.example.org has none.

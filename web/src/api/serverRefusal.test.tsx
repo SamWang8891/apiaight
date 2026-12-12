@@ -1,4 +1,4 @@
-// Answers apiseven's own server makes (Docker mode), marked X-Apiseven-Refusal: never APISIX's, so
+// Answers apiaight's own server makes (Docker mode), marked X-Apiaight-Refusal: never APISIX's, so
 // never a key problem. They get their own error kind ('server'), or 'network' when the server could
 // not reach APISIX ('upstream'), and every place that shows an error names them as what they are.
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -25,18 +25,18 @@ afterEach(() => {
   resetApp();
 });
 
-const ORIGIN_MSG = 'apiseven: refused a request from another origin (Origin https://a.example, Host apiseven:8080). A reverse proxy in front of apiseven must pass the Host header through unchanged.';
-const UPSTREAM_MSG = 'apiseven: cannot reach the APISIX Admin API at apisix:9180: dial tcp: lookup apisix: no such host';
+const ORIGIN_MSG = 'apiaight: refused a request from another origin (Origin https://a.example, Host apiaight:8080). A reverse proxy in front of apiaight must pass the Host header through unchanged.';
+const UPSTREAM_MSG = 'apiaight: cannot reach the APISIX Admin API at apisix:9180: dial tcp: lookup apisix: no such host';
 
-/** An answer as apiseven's server writes its own refusals. */
+/** An answer as apiaight's server writes its own refusals. */
 function refusal(status: number, reason: string, errorMsg: string): Response {
   return new Response(JSON.stringify({ error_msg: errorMsg }), {
     status,
-    headers: { 'Content-Type': 'application/json', 'X-Apiseven-Refusal': reason, ...(reason === 'auth' && { 'WWW-Authenticate': 'Basic realm="apiseven"' }) },
+    headers: { 'Content-Type': 'application/json', 'X-Apiaight-Refusal': reason, ...(reason === 'auth' && { 'WWW-Authenticate': 'Basic realm="apiaight"' }) },
   });
 }
 
-/** A client whose every request gets `answer`; baseUrl '' is apiseven's server (the page's origin). */
+/** A client whose every request gets `answer`; baseUrl '' is apiaight's server (the page's origin). */
 function clientAnswering(answer: () => Response, baseUrl = '') {
   return new AdminClient({ id: 'c', name: 'c', baseUrl }, () => Promise.resolve(answer()));
 }
@@ -51,7 +51,7 @@ async function failure(promise: Promise<unknown>): Promise<ApiError> {
 }
 
 describe('AdminClient', () => {
-  it("a refusal by apiseven's server is kind server, with its reason and sentence, never APISIX's message", async () => {
+  it("a refusal by apiaight's server is kind server, with its reason and sentence, never APISIX's message", async () => {
     const err = await failure(clientAnswering(() => refusal(403, 'origin', ORIGIN_MSG)).list('routes'));
     expect(err.kind).toBe('server');
     expect(err.status).toBe(403);
@@ -61,9 +61,9 @@ describe('AdminClient', () => {
   });
 
   it('its Basic auth refusal says to sign in again', async () => {
-    const err = await failure(clientAnswering(() => refusal(401, 'auth', 'apiseven: sign-in required')).list('routes'));
+    const err = await failure(clientAnswering(() => refusal(401, 'auth', 'apiaight: sign-in required')).list('routes'));
     expect(err.kind).toBe('server');
-    expect(err.message).toBe(`${t('api.server.signIn')}: apiseven: sign-in required`);
+    expect(err.message).toBe(`${t('api.server.signIn')}: apiaight: sign-in required`);
   });
 
   it('"cannot reach APISIX" is kind network, carrying the server\'s sentence (the address it tried)', async () => {
@@ -77,7 +77,7 @@ describe('AdminClient', () => {
     const down = new AdminClient({ id: 'down', name: 'down', baseUrl: '' }, () => Promise.resolve(refusal(502, 'upstream', UPSTREAM_MSG)));
     const err = await failure(down.list('routes'));
     expect(unreachableError('down')).toBe(err);
-    // A refusal after it is apiseven's answer, not APISIX's: the connection stays unreachable.
+    // A refusal after it is apiaight's answer, not APISIX's: the connection stays unreachable.
     const refused = new AdminClient({ id: 'down', name: 'down', baseUrl: '' }, () => Promise.resolve(refusal(403, 'origin', ORIGIN_MSG)));
     await failure(refused.list('routes'));
     expect(unreachableError('down')).toBe(err);
@@ -86,7 +86,7 @@ describe('AdminClient', () => {
     expect(unreachableError('down')).toBeUndefined();
   });
 
-  it("the marker counts only from the page's own origin: APISIX itself cannot be apiseven's server", async () => {
+  it("the marker counts only from the page's own origin: APISIX itself cannot be apiaight's server", async () => {
     const err = await failure(clientAnswering(() => refusal(403, 'origin', ORIGIN_MSG), 'http://apisix.test:9180').list('routes'));
     expect(err.kind).toBe('auth');
   });
@@ -97,7 +97,7 @@ describe('AdminClient', () => {
   });
 
   it('supports() passes a refusal on instead of reading it as "this APISIX lacks the kind"', async () => {
-    const err = await failure(clientAnswering(() => refusal(403, 'header', 'apiseven: missing X-Apiseven-Request header')).supports('protos'));
+    const err = await failure(clientAnswering(() => refusal(403, 'header', 'apiaight: missing X-Apiaight-Request header')).supports('protos'));
     expect(err.kind).toBe('server');
   });
 });
@@ -133,11 +133,11 @@ describe('a refused write', () => {
     expect(getToasts().at(-1)).toMatchObject({ tone: 'error', message: `${t('api.server.refused')}: ${ORIGIN_MSG}` });
   });
 
-  it("a refused save's banner says the apiseven server refused it, with the server's sentence below", () => {
+  it("a refused save's banner says the apiaight server refused it, with the server's sentence below", () => {
     const err = new ApiError('server', 'x', { status: 403, refusal: { reason: 'origin', message: ORIGIN_MSG } });
     expect(saveFailure(err)).toEqual({ title: t('api.server.refused'), message: ORIGIN_MSG });
-    const signIn = new ApiError('server', 'x', { status: 401, refusal: { reason: 'auth', message: 'apiseven: sign-in required' } });
-    expect(saveFailure(signIn)).toEqual({ title: t('api.server.signIn'), message: 'apiseven: sign-in required' });
+    const signIn = new ApiError('server', 'x', { status: 401, refusal: { reason: 'auth', message: 'apiaight: sign-in required' } });
+    expect(saveFailure(signIn)).toEqual({ title: t('api.server.signIn'), message: 'apiaight: sign-in required' });
   });
 });
 
@@ -149,7 +149,7 @@ describe('a save that never reached APISIX, or got no answer', () => {
     expect(saveFailure(err)).toEqual({ title: t('editor.unreachable'), message: 'Network error: Failed to fetch' });
   });
 
-  it("is titled from the apiseven server's side when it could not reach APISIX, with its sentence", async () => {
+  it("is titled from the apiaight server's side when it could not reach APISIX, with its sentence", async () => {
     const err = await failure(clientAnswering(() => refusal(502, 'upstream', UPSTREAM_MSG)).replace('routes', 'r1', { uri: '/' }));
     expect(saveFailure(err)).toEqual({ title: t('api.server.upstream'), message: UPSTREAM_MSG });
   });
@@ -178,7 +178,7 @@ describe('load errors', () => {
 });
 
 describe('the whole app, server-managed', () => {
-  it('a refused list read stays on the page (no Connect, no "key rejected") and says the apiseven server refused it', async () => {
+  it('a refused list read stays on the page (no Connect, no "key rejected") and says the apiaight server refused it', async () => {
     renderApp({
       hash: '#/routes',
       config: { adminBase: 'apisix/admin', keyRequired: false },
@@ -194,7 +194,7 @@ describe('the whole app, server-managed', () => {
     renderApp({
       hash: '#/routes',
       config: { adminBase: 'apisix/admin', keyRequired: false },
-      replies: { routes: () => refusal(401, 'auth', 'apiseven: sign-in required') },
+      replies: { routes: () => refusal(401, 'auth', 'apiaight: sign-in required') },
     });
     expect(await screen.findByRole('heading', { name: t('api.server.signIn') })).toBeInTheDocument();
     expect(window.location.hash).toBe('#/routes');
@@ -211,9 +211,9 @@ describe('the whole app, server-managed', () => {
     }
 
     it('a refusal is not "the Admin API rejected this key"', async () => {
-      const alert = await submitKey(() => refusal(403, 'header', 'apiseven: missing X-Apiseven-Request header'));
+      const alert = await submitKey(() => refusal(403, 'header', 'apiaight: missing X-Apiaight-Request header'));
       expect(alert).toHaveTextContent(t('api.server.refused'));
-      expect(alert).toHaveTextContent('apiseven: missing X-Apiseven-Request header');
+      expect(alert).toHaveTextContent('apiaight: missing X-Apiaight-Request header');
       expect(alert).not.toHaveTextContent(t('connect.badKey'));
     });
 

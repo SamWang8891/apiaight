@@ -626,7 +626,7 @@ describe('group by host', () => {
 
     await user.click(await groupSwitch());
     expect(await groupSwitch()).toBeChecked();
-    expect(localStorage.getItem('apiseven.table.routes.group')).toBe('host');
+    expect(localStorage.getItem('apiaight.table.routes.group')).toBe('host');
     const heads = layout().filter((line) => line.startsWith('# '));
     expect(heads).toHaveLength(3);
     expect(heads[0]).toMatch(/^# a\.example2/);
@@ -652,17 +652,17 @@ describe('group by host', () => {
   });
 
   it('switching it off forgets the choice', async () => {
-    localStorage.setItem('apiseven.table.routes.group', 'host');
+    localStorage.setItem('apiaight.table.routes.group', 'host');
     const { user } = await open('#/routes', { objects });
     expect(await groupSwitch()).toBeChecked();
     await user.click(await groupSwitch());
     expect(await groupSwitch()).not.toBeChecked();
     expect(main().queryByRole('rowheader')).not.toBeInTheDocument();
-    expect(localStorage.getItem('apiseven.table.routes.group')).toBeNull();
+    expect(localStorage.getItem('apiaight.table.routes.group')).toBeNull();
   });
 
   it('ignores a stored grouping the kind does not have, and kinds without groupings show no switch', async () => {
-    localStorage.setItem('apiseven.table.routes.group', 'nope');
+    localStorage.setItem('apiaight.table.routes.group', 'nope');
     const { user } = await open('#/routes', { objects });
     expect(await groupSwitch()).not.toBeChecked();
     await main().findByRole('link', { name: 'anywhere' });

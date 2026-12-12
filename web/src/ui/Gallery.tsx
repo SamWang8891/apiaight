@@ -227,7 +227,7 @@ export default function Gallery() {
     <div className="ui-gallery">
       <header className="ui-gallery__bar">
         <h1>
-          apiseven <span>UI kit</span>
+          apiaight <span>UI kit</span>
         </h1>
         <div className="ui-gallery__themes" role="group" aria-label="Theme">
           {(['light', 'dark'] as const).map((t) => (

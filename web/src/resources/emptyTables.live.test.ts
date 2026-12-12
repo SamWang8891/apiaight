@@ -21,9 +21,9 @@ import { streamRouteIssues } from './stream_routes/validate';
 
 const env = import.meta.env as Record<string, string | undefined>;
 const baseUrl = env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180';
-const key = env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key';
+const key = env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key';
 const api = new AdminClient({ id: 'live', name: 'live', baseUrl, key });
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const check: ValidateEnv = { isNew: true, ctx: ctxOf({ loaded: { services: false, upstreams: false, streamRoutes: false } }) };
 const NODES = { nodes: [{ host: '127.0.0.1', port: 1980, weight: 1 }] };
 

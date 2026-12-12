@@ -15,14 +15,14 @@ import (
 
 // testDist stands in for the embedded web/dist.
 var testDist = fstest.MapFS{
-	"index.html":                 {Data: []byte("<!doctype html><title>apiseven</title>")},
+	"index.html":                 {Data: []byte("<!doctype html><title>apiaight</title>")},
 	"assets/index-abc123.js":     {Data: []byte("console.log(1)")},
 	"assets/index-abc123.css":    {Data: []byte("body{}")},
 	"assets/logo-xyz.png":        {Data: []byte("\x89PNG")},
 	"favicon.ico":                {Data: []byte("\x00\x00\x01\x00")},
 	"favicon-32x32.png":          {Data: []byte("\x89PNG")},
 	"android-chrome-192x192.png": {Data: []byte("\x89PNG")},
-	"site.webmanifest":           {Data: []byte(`{"name":"apiseven"}`)},
+	"site.webmanifest":           {Data: []byte(`{"name":"apiaight"}`)},
 	".keep":                      {Data: []byte("")},
 }
 
@@ -135,7 +135,7 @@ func TestStaticIndex(t *testing.T) {
 	h, _ := server(t, testConfig(t, adminURL, nil))
 	for _, path := range []string{"/", "/index.html"} {
 		w := serve(h, request("GET", path, nil))
-		if w.Code != 200 || !strings.Contains(w.Body.String(), "<title>apiseven</title>") {
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "<title>apiaight</title>") {
 			t.Errorf("GET %s = %d %q, want the index", path, w.Code, w.Body)
 		}
 		if ct := w.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
@@ -221,7 +221,7 @@ func TestBasicAuthGuardsEverythingButHealthz(t *testing.T) {
 			if w.Code != 401 {
 				t.Errorf("GET %s with %v = %d, want 401", path, creds, w.Code)
 			}
-			if got := w.Header().Get("WWW-Authenticate"); got != `Basic realm="apiseven"` {
+			if got := w.Header().Get("WWW-Authenticate"); got != `Basic realm="apiaight"` {
 				t.Errorf("GET %s: WWW-Authenticate %q", path, got)
 			}
 			assertSecurityHeaders(t, path, w.Header())
@@ -245,7 +245,7 @@ func TestBasicAuthGuardsEverythingButHealthz(t *testing.T) {
 func TestBasicAuthRefusalOnTheAdminPathIsJSON(t *testing.T) {
 	h, _ := server(t, basicAuthConfig(t, adminURL))
 	w := serve(h, appRequest("GET", "/apisix/admin/routes", nil))
-	assertErrorMsg(t, w, 401, "apiseven: sign-in required")
+	assertErrorMsg(t, w, 401, "apiaight: sign-in required")
 }
 
 func TestHostCheck(t *testing.T) {

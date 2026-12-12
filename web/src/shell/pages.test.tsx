@@ -20,34 +20,34 @@ async function open(hash: string) {
 const main = () => within(screen.getByRole('main'));
 
 describe('document.title', () => {
-  it('a list is "<Kind> · apiseven"', async () => {
+  it('a list is "<Kind> · apiaight"', async () => {
     await open('#/routes');
     await main().findByRole('link', { name: 'web-home' });
     expect(document.title).toBe(t('title.page', { page: t('kind.routes.plural') }));
-    expect(document.title).toBe('Routes · apiseven');
+    expect(document.title).toBe('Routes · apiaight');
   });
 
-  it('an object is "<name> · <Kind> · apiseven", and follows the page the user moves to', async () => {
+  it('an object is "<name> · <Kind> · apiaight", and follows the page the user moves to', async () => {
     const { user } = await open('#/routes/r1');
     await main().findByRole('heading', { level: 1, name: 'web-home' });
-    expect(document.title).toBe('web-home · Route · apiseven');
+    expect(document.title).toBe('web-home · Route · apiaight');
     await user.click(screen.getByRole('link', { name: /^Consumers/ }));
     await main().findByRole('link', { name: 'alice' });
-    await waitFor(() => expect(document.title).toBe('Consumers · apiseven'));
+    await waitFor(() => expect(document.title).toBe('Consumers · apiaight'));
   });
 
   it('a new object, a missing one and an unknown page say so', async () => {
     const { unmount } = await open(`#${newPathFor('routes')}`);
     await main().findByRole('button', { name: t('editor.create') });
-    expect(document.title).toBe('New Route · apiseven');
+    expect(document.title).toBe('New Route · apiaight');
     unmount();
     const missing = await open('#/routes/gone');
     await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'gone' }) });
-    expect(document.title).toBe('Not found · apiseven');
+    expect(document.title).toBe('Not found · apiaight');
     missing.unmount();
     await open('#/nowhere/at/all');
     await main().findByRole('heading', { level: 1, name: t('notFound.title') });
-    expect(document.title).toBe('Not found · apiseven');
+    expect(document.title).toBe('Not found · apiaight');
   });
 });
 
@@ -57,7 +57,7 @@ describe('document.title of a copy whose source failed to load (fix round 1, R4.
     renderApp({ hash: `#${newPathFor('routes')}?from=r9`, counts: {}, objects: { routes: [] }, replies: { 'routes/r9': () => json(500, { error_msg: 'etcd down' }) } });
     await screen.findByRole('main');
     await main().findByText(/etcd down/, {}, { timeout: 4000 });
-    expect(document.title).toBe('New Route · apiseven');
+    expect(document.title).toBe('New Route · apiaight');
   });
 });
 

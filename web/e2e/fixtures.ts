@@ -49,8 +49,8 @@ export async function saveConnections(context: BrowserContext, list: SavedConnec
     ([connections, activeId]) => {
       if (sessionStorage.getItem('e2e.connection')) return;
       sessionStorage.setItem('e2e.connection', '1');
-      localStorage.setItem('apiseven.connections', JSON.stringify(connections));
-      if (activeId) localStorage.setItem('apiseven.activeConnection', activeId);
+      localStorage.setItem('apiaight.connections', JSON.stringify(connections));
+      if (activeId) localStorage.setItem('apiaight.activeConnection', activeId);
     },
     [list.map((c) => ({ ...c, baseUrl: c.baseUrl ?? env.adminUrl })), active] as const,
   );

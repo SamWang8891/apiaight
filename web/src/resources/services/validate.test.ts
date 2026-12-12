@@ -23,7 +23,7 @@ describe('serviceIssues', () => {
       name: 'web',
       desc: 'Public website',
       labels: { team: 'web' },
-      hosts: ['apiseven.test', '*.apiseven.test', '*'],
+      hosts: ['apiaight.test', '*.apiaight.test', '*'],
       enable_websocket: true,
       upstream_id: 'u1',
       plugins: { gzip: { comp_level: 5 } },

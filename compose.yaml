@@ -1,13 +1,13 @@
-# apiseven in Docker: the web app and its Admin API proxy, on http://127.0.0.1:8080.
-#   docker build -t apiseven:local .     (or: make docker)
+# apiaight in Docker: the web app and its Admin API proxy, on http://127.0.0.1:8080.
+#   docker build -t apiaight:local .     (or: make docker)
 #   docker compose up -d
 # APISIX itself is not here: point APISIX_ADMIN_URL at yours. For a local APISIX to try it with,
 # see dev/compose.yaml.
-name: apiseven
+name: apiaight
 
 services:
-  apiseven:
-    image: apiseven:local
+  apiaight:
+    image: apiaight:local
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -30,27 +30,27 @@ services:
       # Optional HTTP Basic auth in front of everything but /healthz.
       # BASIC_AUTH_USER: admin
       # BASIC_AUTH_PASSWORD: change-me
-      # BASIC_AUTH_PASSWORD_FILE: /run/secrets/apiseven_password   # wins over BASIC_AUTH_PASSWORD
+      # BASIC_AUTH_PASSWORD_FILE: /run/secrets/apiaight_password   # wins over BASIC_AUTH_PASSWORD
 
-      # Host names apiseven may be opened under, besides IP addresses and localhost (comma-separated,
+      # Host names apiaight may be opened under, besides IP addresses and localhost (comma-separated,
       # no ports; * turns the check off). Needed behind a reverse proxy without Basic auth, e.g.
       # served as https://apisix-admin.example.com:
       # ALLOWED_HOSTS: apisix-admin.example.com
 
       # An https:// Admin API with a certificate from a private CA: mount the CA certificate
-      # (volumes: ["./apisix-ca.pem:/etc/apiseven/apisix-ca.pem:ro"]) and name it here.
-      # SSL_CERT_FILE: /etc/apiseven/apisix-ca.pem
+      # (volumes: ["./apisix-ca.pem:/etc/apiaight/apisix-ca.pem:ro"]) and name it here.
+      # SSL_CERT_FILE: /etc/apiaight/apisix-ca.pem
 
       # LISTEN: ":8080"
     # The image runs as UID 65532: each secret file must be readable by it (chmod 0444, or chown
-    # 65532 and keep 0400). On Linux, a 0600 file of your own stops apiseven with "…_FILE: the file
+    # 65532 and keep 0400). On Linux, a 0600 file of your own stops apiaight with "…_FILE: the file
     # it names cannot be read as UID 65532" (Docker on macOS maps the file's owner, so there it is
     # readable).
     # secrets:
     #   - apisix_admin_key
-    #   - apiseven_password
+    #   - apiaight_password
     healthcheck:
-      test: ["CMD", "/apiseven", "-healthcheck"]
+      test: ["CMD", "/apiaight", "-healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 5s
@@ -62,8 +62,8 @@ services:
 # secrets:
 #   apisix_admin_key:
 #     file: ./secrets/apisix_admin_key.txt
-#   apiseven_password:
-#     file: ./secrets/apiseven_password.txt
+#   apiaight_password:
+#     file: ./secrets/apiaight_password.txt
 
 # networks:
 #   apisix:

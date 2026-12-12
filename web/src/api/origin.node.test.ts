@@ -14,7 +14,7 @@ describe('isPageOrigin without a document', () => {
       return Promise.resolve(new Response(JSON.stringify({ total: 0, list: [] }), { headers: { 'Content-Type': 'application/json' } }));
     });
     await api.list('routes');
-    expect(new Headers(calls[0]?.headers).has('X-Apiseven-Request')).toBe(false);
+    expect(new Headers(calls[0]?.headers).has('X-Apiaight-Request')).toBe(false);
     expect(calls[0]?.credentials).toBe('omit');
   });
 });

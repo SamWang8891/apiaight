@@ -17,9 +17,9 @@ describe('which strings are references, and at which nodes', () => {
   it.each([
     ['$secret://vault/1/a', true],
     ['$secret://', true],
-    ['$env://APISEVEN_HOST', true],
-    ['$ENV://APISEVEN_HOST', true],
-    ['$Env://APISEVEN_HOST', true],
+    ['$env://APIAIGHT_HOST', true],
+    ['$ENV://APIAIGHT_HOST', true],
+    ['$Env://APIAIGHT_HOST', true],
     ['$SECRET://vault/1/a', false],
     ['x$env://y', false],
     [' $env://X', false],
@@ -135,7 +135,7 @@ describe('literal data in a schema is data (Task 16b, item 148)', () => {
 describe('APISIX 3.20 plugin schemas', () => {
   it('proxy-rewrite: host (a pattern), method (an enum), uri (minLength and a pattern) take a reference', () => {
     const schema = schemaOf('proxy-rewrite');
-    expect(fieldErrors(schema, { host: '$env://APISEVEN_UPSTREAM_HOST', method: '$env://M', uri: '$secret://vault/1/uri' })).toEqual([]);
+    expect(fieldErrors(schema, { host: '$env://APIAIGHT_UPSTREAM_HOST', method: '$env://M', uri: '$secret://vault/1/uri' })).toEqual([]);
     expect(fieldErrors(schema, { host: '$SECRET://x' })?.map((e) => e.path)).toEqual(['host']);
     expect(fieldErrors(schema, { host: 'x$env://y' })?.map((e) => e.path)).toEqual(['host']);
   });

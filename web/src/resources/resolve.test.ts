@@ -17,7 +17,7 @@ describe('nameOfValue', () => {
 });
 
 describe('routeHosts', () => {
-  const ctx = ctxOf({ services: [itemOf('web', { hosts: ['apiseven.test', 'www.apiseven.test'] }), itemOf('bare')] });
+  const ctx = ctxOf({ services: [itemOf('web', { hosts: ['apiaight.test', 'www.apiaight.test'] }), itemOf('bare')] });
 
   it("uses the route's own hosts, not the service's", () => {
     expect(routeHosts({ hosts: ['a.test', 'b.test'], service_id: 'web' }, ctx)).toEqual({
@@ -32,7 +32,7 @@ describe('routeHosts', () => {
 
   it("falls back to the bound service's hosts", () => {
     expect(routeHosts({ uri: '/*', service_id: 'web' }, ctx)).toEqual({
-      hosts: ['apiseven.test', 'www.apiseven.test'],
+      hosts: ['apiaight.test', 'www.apiaight.test'],
       viaService: true,
     });
   });
@@ -409,8 +409,8 @@ describe('sslForHost', () => {
   });
 
   it('matches a wildcard host only to the same wildcard SNI', () => {
-    const ctx = ctxOf({ ssls: [ssl('one', { snis: ['a.apiseven.test'] }), ssl('wild', { snis: ['*.apiseven.test'] })] });
-    expect(sslForHost('*.apiseven.test', ctx)?.item.id).toBe('wild');
+    const ctx = ctxOf({ ssls: [ssl('one', { snis: ['a.apiaight.test'] }), ssl('wild', { snis: ['*.apiaight.test'] })] });
+    expect(sslForHost('*.apiaight.test', ctx)?.item.id).toBe('wild');
     expect(sslForHost('*.other.test', ctx)).toBeUndefined();
   });
 

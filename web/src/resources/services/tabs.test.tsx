@@ -29,7 +29,7 @@ const CTX = ctxOf({
 });
 
 /** As dev/seed.mjs stores it, with every General field set. */
-const WEB: Obj = { id: 'web', name: 'web', desc: 'Public website', labels: { team: 'web' }, hosts: ['apiseven.test', 'www.apiseven.test'], upstream_id: 'web-pool', plugins: { gzip: { comp_level: 5 } }, enable_websocket: true };
+const WEB: Obj = { id: 'web', name: 'web', desc: 'Public website', labels: { team: 'web' }, hosts: ['apiaight.test', 'www.apiaight.test'], upstream_id: 'web-pool', plugins: { gzip: { comp_level: 5 } }, enable_websocket: true };
 
 const tab = (Tab: ComponentType<TabProps>, draft: Obj, opts: TabOptions = {}) =>
   renderTab('services', Tab, draft, serviceIssues, { ctx: CTX, original: { id: typeof draft.id === 'string' ? draft.id : 'web', value: draft }, ...opts });
@@ -49,19 +49,19 @@ describe('General', () => {
   it('edits name, description, labels and hosts; a host APISIX refuses is held, named Hosts', async () => {
     const h = tab(GeneralTab, { id: 'web', name: 'web' });
     await h.user.type(screen.getByRole('textbox', { name: t('svc.general.desc') }), 'Site');
-    await h.user.type(screen.getByRole('textbox', { name: t('svc.general.hosts') }), 'apiseven.test{Enter}*.apiseven.test,');
-    expect(h.value()).toEqual({ id: 'web', name: 'web', desc: 'Site', hosts: ['apiseven.test', '*.apiseven.test'] });
+    await h.user.type(screen.getByRole('textbox', { name: t('svc.general.hosts') }), 'apiaight.test{Enter}*.apiaight.test,');
+    expect(h.value()).toEqual({ id: 'web', name: 'web', desc: 'Site', hosts: ['apiaight.test', '*.apiaight.test'] });
 
     const hosts = screen.getByRole('textbox', { name: t('svc.general.hosts') });
     await h.user.type(hosts, 'bad host{Enter}');
     expect(hosts).toHaveAttribute('aria-invalid', 'true');
     expect(h.held()).toEqual([t('ui.pending.tag', { field: t('svc.general.hosts'), text: 'bad host', reason: t('rt.issue.host', { host: 'bad host' }) })]);
-    expect(h.value().hosts).toEqual(['apiseven.test', '*.apiseven.test']);
+    expect(h.value().hosts).toEqual(['apiaight.test', '*.apiaight.test']);
   });
 
   it('removing the last host removes hosts', async () => {
-    const h = tab(GeneralTab, { id: 'web', hosts: ['apiseven.test'] });
-    await h.user.click(screen.getByRole('button', { name: t('ui.tags.remove', { tag: 'apiseven.test' }) }));
+    const h = tab(GeneralTab, { id: 'web', hosts: ['apiaight.test'] });
+    await h.user.click(screen.getByRole('button', { name: t('ui.tags.remove', { tag: 'apiaight.test' }) }));
     expect(h.value()).toEqual({ id: 'web' });
   });
 
@@ -90,7 +90,7 @@ describe('General', () => {
 
   it('locked: hosts as mono chips; none says what that means; WebSocket on or off', () => {
     tab(GeneralTab, WEB, { locked: true });
-    expect(screen.getByText('www.apiseven.test')).toHaveClass('mono');
+    expect(screen.getByText('www.apiaight.test')).toHaveClass('mono');
     expect(screen.getByText(t('ui.on'))).toBeInTheDocument();
   });
 

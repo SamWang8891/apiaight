@@ -23,7 +23,7 @@ export async function expectIconsServed(page: Page): Promise<void> {
   }
   const manifestUrl = links.find((l) => l.rel === 'manifest')!.href;
   const manifest = (await (await page.request.get(manifestUrl)).json()) as { name: string; icons: { src: string }[] };
-  expect(manifest.name).toBe('apiseven');
+  expect(manifest.name).toBe('apiaight');
   expect(manifest.icons.length).toBeGreaterThan(0);
   for (const icon of manifest.icons) {
     const url = new URL(icon.src, manifestUrl).href;

@@ -10,22 +10,22 @@
 import { adminPathOfKey } from '../web/e2e/adminPath.mjs';
 
 const ADMIN_URL = (process.env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180').replace(/\/+$/, '');
-const ADMIN_KEY = process.env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key';
+const ADMIN_KEY = process.env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key';
 const API = `${ADMIN_URL}/apisix/admin`;
 
-// Throwaway self-signed certificate for *.apiseven.test (EC P-256, expires 2036-11-11).
+// Throwaway self-signed certificate for *.apiaight.test (EC P-256, expires 2036-11-11).
 // Dev fixture only; it protects nothing.
 const DEV_CERT = `-----BEGIN CERTIFICATE-----
 MIIBsDCCAVagAwIBAgIUSTUStmCUeAJ3EF9sbzfaXtJswN4wCgYIKoZIzj0EAwIw
-GDEWMBQGA1UEAwwNYXBpc2V2ZW4udGVzdDAeFw0yNjExMTQxMTI1NTRaFw0zNjEx
-MTExMTI1NTRaMBgxFjAUBgNVBAMMDWFwaXNldmVuLnRlc3QwWTATBgcqhkjOPQIB
+GDEWMBQGA1UEAwwNYXBpYWlnaHQudGVzdDAeFw0yNjExMTQxMTI1NTRaFw0zNjEx
+MTExMTI1NTRaMBgxFjAUBgNVBAMMDWFwaWFpZ2h0LnRlc3QwWTATBgcqhkjOPQIB
 BggqhkjOPQMBBwNCAATz930mhXIBbkC5yZAPK3jSdrifXp8BBwSvDZLg3bXnVDH0
 6clBbHOb2bwIzdPscHQMxE6DvlFhXR5ahsj7RGbUo34wfDAdBgNVHQ4EFgQUGbgW
 mfWOfoZoiyb0jIQWARdcgzwwHwYDVR0jBBgwFoAUGbgWmfWOfoZoiyb0jIQWARdc
-gzwwDwYDVR0TAQH/BAUwAwEB/zApBgNVHREEIjAggg1hcGlzZXZlbi50ZXN0gg8q
-LmFwaXNldmVuLnRlc3QwCgYIKoZIzj0EAwIDSAAwRQIgZJBayKmadgtwa6rnPb6F
-1bXeTNcg1KxFE6YXUqumNjQCIQDUDHfu3SP4BkSZYyD+qgjh7DM6PqEKSC1qviuz
-l8/y2Q==
+gzwwDwYDVR0TAQH/BAUwAwEB/zApBgNVHREEIjAggg1hcGlhaWdodC50ZXN0gg8q
+LmFwaWFpZ2h0LnRlc3QwCgYIKoZIzj0EAwIDSAAwRQIhAIZjaPllGri+6NKv09ai
+jtqxRC3tsAxXVx8n8TEkt1I8AiB/Bcwc6KdJDvECm5q9YlktIKvRFOAMLUEpdsUZ
+XVPIMQ==
 -----END CERTIFICATE-----
 `;
 const DEV_KEY = `-----BEGIN PRIVATE KEY-----
@@ -95,7 +95,7 @@ const SEED = [
   ['services/web', {
     name: 'web',
     desc: 'Public website',
-    hosts: ['apiseven.test', 'www.apiseven.test'],
+    hosts: ['apiaight.test', 'www.apiaight.test'],
     upstream_id: 'web-pool',
     plugins: { gzip: { comp_level: 5 } },
   }],
@@ -116,7 +116,7 @@ const SEED = [
   }],
   ['routes/api-v1', {
     name: 'api-v1',
-    host: 'api.apiseven.test',
+    host: 'api.apiaight.test',
     uris: ['/v1', '/v1/*'],
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     upstream_id: 'api-backend',
@@ -128,19 +128,19 @@ const SEED = [
   }],
   ['routes/api-v2', {
     name: 'api-v2',
-    hosts: ['api.apiseven.test', 'api-eu.apiseven.test'],
+    hosts: ['api.apiaight.test', 'api-eu.apiaight.test'],
     uri: '/v2/*',
     priority: 10,
     upstream_id: 'api-backend',
     labels: { team: 'core' },
     plugins: {
-      cors: { allow_origins: 'https://www.apiseven.test', allow_methods: 'GET,POST' },
+      cors: { allow_origins: 'https://www.apiaight.test', allow_methods: 'GET,POST' },
       'proxy-rewrite': { regex_uri: ['^/v2/(.*)', '/$1'] },
     },
   }],
   ['routes/shop', {
     name: 'shop',
-    host: 'shop.apiseven.test',
+    host: 'shop.apiaight.test',
     uri: '/*',
     plugin_config_id: 'common-headers',
     upstream: {
@@ -170,7 +170,7 @@ const SEED = [
   }],
   ['routes/admin-panel', {
     name: 'admin-panel',
-    hosts: ['admin.apiseven.test'],
+    hosts: ['admin.apiaight.test'],
     uris: ['/admin', '/admin/*'],
     remote_addrs: ['127.0.0.1', '10.0.0.0/8'],
     upstream_id: 'web-pool',
@@ -178,7 +178,7 @@ const SEED = [
   }],
   ['routes/grpc-greeter', {
     name: 'grpc-greeter',
-    host: 'grpc.apiseven.test',
+    host: 'grpc.apiaight.test',
     uri: '/hello',
     methods: ['GET'],
     plugins: {
@@ -188,7 +188,7 @@ const SEED = [
   }],
   ['routes/billing-api', {
     name: 'billing-api',
-    host: 'billing.apiseven.test',
+    host: 'billing.apiaight.test',
     uri: '/billing/*',
     service_id: 'billing',
     vars: [['http_x_tenant', '~~', '^[a-z0-9-]+$']],
@@ -196,7 +196,7 @@ const SEED = [
   }],
   ['routes/static-assets', {
     name: 'static-assets',
-    host: '*.apiseven.test',
+    host: '*.apiaight.test',
     uri: '/static/*',
     upstream_id: 'web-pool',
     timeout: { connect: 2, send: 5, read: 5 },
@@ -205,9 +205,9 @@ const SEED = [
   ['consumers', { username: 'bob', desc: 'Internal tooling' }],
   ['consumers/alice/credentials/alice-key', { name: 'alice-key', plugins: { 'key-auth': { key: 'alice-dev-key' } } }],
   ['consumers/bob/credentials/bob-key', { name: 'bob-key', plugins: { 'key-auth': { key: 'bob-dev-key' } } }],
-  ['ssls/apiseven-test', {
+  ['ssls/apiaight-test', {
     type: 'server',
-    snis: ['apiseven.test', '*.apiseven.test'],
+    snis: ['apiaight.test', '*.apiaight.test'],
     cert: DEV_CERT,
     key: DEV_KEY,
     labels: { env: 'dev' },

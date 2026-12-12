@@ -374,7 +374,7 @@ describe('Save anyway', () => {
   });
 
   it('a $env:// reference in proxy-rewrite\'s host, which APISIX does not check: a plain Save, no issue, nothing offered (fix round 1, R1)', async () => {
-    const { user, admin, value } = await routeJson((stored) => ({ ...stored, plugins: { 'proxy-rewrite': { host: '$env://APISEVEN_UPSTREAM_HOST' } } }));
+    const { user, admin, value } = await routeJson((stored) => ({ ...stored, plugins: { 'proxy-rewrite': { host: '$env://APIAIGHT_UPSTREAM_HOST' } } }));
     // No problem on the Plugins tab (its name would carry the count).
     expect(main().getByRole('tab', { name: /^Plugins/ })).toHaveAccessibleName('Plugins');
     await user.click(main().getByRole('button', { name: t('editor.save') }));

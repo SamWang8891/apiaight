@@ -22,9 +22,9 @@ const renderSnis = (draft: Obj, opts: Parameters<typeof renderTab>[4] = {}) => r
 const note = (names: string) => t('ssl.snis.notNamed', { names });
 
 describe('SNIs the certificate does not name', () => {
-  it('names them (the seed names apiseven.test and *.apiseven.test), as clients match: one label under a wildcard', () => {
-    renderSnis({ cert: SEED_CERT, snis: ['apiseven.test', 'Api.ApiSeven.test', 'other.test', 'a.b.apiseven.test', '*.apiseven.test'] });
-    expect(screen.getByText(note('other.test, a.b.apiseven.test'))).toBeInTheDocument();
+  it('names them (the seed names apiaight.test and *.apiaight.test), as clients match: one label under a wildcard', () => {
+    renderSnis({ cert: SEED_CERT, snis: ['apiaight.test', 'Api.ApiAight.test', 'other.test', 'a.b.apiaight.test', '*.apiaight.test'] });
+    expect(screen.getByText(note('other.test, a.b.apiaight.test'))).toBeInTheDocument();
   });
 
   it('a note, never a hold: nothing held, Use SANs works as before, and the note goes once every SNI is named', async () => {
@@ -33,7 +33,7 @@ describe('SNIs the certificate does not name', () => {
     expect(screen.getByText(note('elsewhere.test'))).toBeInTheDocument();
     expect(held()).toEqual([]);
     await user.click(screen.getByRole('button', { name: t('ssl.snis.useSans') }));
-    expect(value()).toEqual({ cert: SEED_CERT, snis: ['apiseven.test', '*.apiseven.test'] });
+    expect(value()).toEqual({ cert: SEED_CERT, snis: ['apiaight.test', '*.apiaight.test'] });
     expect(screen.queryByText(/do not include/)).toBeNull();
     lock(true);
     expect(screen.queryByText(/do not include/)).toBeNull();
@@ -67,7 +67,7 @@ describe('SNIs the certificate does not name', () => {
     ['an unreadable certificate', { cert: `-----BEGIN CERTIFICATE-----\n${'A'.repeat(200)}\n-----END CERTIFICATE-----`, sni: 'elsewhere.test' }],
     ['no certificate yet', { sni: 'elsewhere.test' }],
     ['a client certificate', { type: 'client', cert: SEED_CERT, sni: 'elsewhere.test' }],
-    ['every SNI named', { cert: SEED_CERT, snis: ['apiseven.test', 'x.apiseven.test'] }],
+    ['every SNI named', { cert: SEED_CERT, snis: ['apiaight.test', 'x.apiaight.test'] }],
   ])('nothing for %s', (_, draft) => {
     const { container } = renderSnis(draft);
     expect(container).not.toHaveTextContent(/do not include/);

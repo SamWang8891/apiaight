@@ -31,22 +31,22 @@ function cell(id: string, item: Item, ctx: Ctx = ctxOf()) {
   return { user, el: within(view.container).getByTestId('cell') };
 }
 
-const SEED = ssl('apiseven-test', { type: 'server', snis: ['apiseven.test', '*.apiseven.test'], cert: SEED_CERT, labels: { env: 'dev' }, update_time: 10 });
-const EXACT = ssl('exact', { snis: ['a.apiseven.test'], cert: RSA_LEAF });
+const SEED = ssl('apiaight-test', { type: 'server', snis: ['apiaight.test', '*.apiaight.test'], cert: SEED_CERT, labels: { env: 'dev' }, update_time: 10 });
+const EXACT = ssl('exact', { snis: ['a.apiaight.test'], cert: RSA_LEAF });
 const CLIENT = ssl('mtls-client', { type: 'client', cert: EC_IPV6 });
 
 const ROUTES = [
-  itemOf('r1', { hosts: ['a.apiseven.test', 'b.apiseven.test'] }),
-  itemOf('r2', { host: 'b.apiseven.test' }),
+  itemOf('r1', { hosts: ['a.apiaight.test', 'b.apiaight.test'] }),
+  itemOf('r2', { host: 'b.apiaight.test' }),
   itemOf('r3', { service_id: 's1' }),
-  itemOf('r4', { host: '*.apiseven.test' }),
+  itemOf('r4', { host: '*.apiaight.test' }),
   itemOf('r5', { host: 'other.test' }),
   itemOf('r6', { uri: '/any' }),
 ];
 const CTX = ctxOf({
   ssls: [SEED, EXACT, CLIENT],
   routes: ROUTES,
-  services: [itemOf('s1', { hosts: ['www.apiseven.test'] })],
+  services: [itemOf('s1', { hosts: ['www.apiaight.test'] })],
   upstreams: [itemOf('u1', { name: 'secure-pool', tls: { client_cert_id: 'mtls-client' } })],
 });
 
@@ -60,17 +60,17 @@ describe('SSL columns', () => {
 
   it('snis: the first SNI links to the editor, the others stacked under it in mono; a certificate without SNIs links by id', () => {
     const { el } = cell('snis', SEED, CTX);
-    const link = within(el).getByRole('link', { name: 'apiseven.test' });
-    expect(link).toHaveAttribute('href', '/ssls/apiseven-test');
+    const link = within(el).getByRole('link', { name: 'apiaight.test' });
+    expect(link).toHaveAttribute('href', '/ssls/apiaight-test');
     expect(link).toHaveClass('mono');
-    expect(el).toHaveTextContent('*.apiseven.test');
-    expect(value('snis', SEED)).toEqual(['apiseven.test', '*.apiseven.test']);
+    expect(el).toHaveTextContent('*.apiaight.test');
+    expect(value('snis', SEED)).toEqual(['apiaight.test', '*.apiaight.test']);
     const client = cell('snis', CLIENT);
     expect(within(client.el).getAllByRole('link').at(-1)).toHaveTextContent('mtls-client');
   });
 
   it('the name of an SSL is its first SNI, else its id (delete dialogs, search)', () => {
-    expect(registry.ssls.nameOf(SEED)).toBe('apiseven.test');
+    expect(registry.ssls.nameOf(SEED)).toBe('apiaight.test');
     expect(registry.ssls.nameOf(ssl('one', { sni: 'one.test' }))).toBe('one.test');
     expect(registry.ssls.nameOf(CLIENT)).toBe('mtls-client');
   });
@@ -81,17 +81,17 @@ describe('SSL columns', () => {
     const ref = ssl('ref', { snis: ['r.test'], cert: '$secret://vault/1/cert' });
     expect(value('expires', far)).toBe(parseCert(FAR)?.notAfter);
     const sorted = sortItems([ref, far, SEED, soon], [{ id: 'expires', desc: false }], sslColumns, ctxOf());
-    expect(sorted.map((i) => i.id)).toEqual(['soon', 'apiseven-test', 'far', 'ref']);
+    expect(sorted.map((i) => i.id)).toEqual(['soon', 'apiaight-test', 'far', 'ref']);
     vi.useFakeTimers({ now: Date.UTC(2027, 10, 10), toFake: ['Date'] });
     expect(cell('expires', soon).el.querySelector('.ui-badge')).toHaveClass('expiry--warn');
     expect(cell('expires', ref).el).toHaveTextContent(t('ui.empty'));
   });
 
   it("issuer: the issuer's CN, else its O, the whole name in the title; subject and serial alike", () => {
-    expect(value('issuer', EXACT)).toBe('apiseven Test Root');
-    expect(cell('issuer', EXACT).el.querySelector('[title]')).toHaveAttribute('title', 'C=TW, O=apiseven test CA, CN=apiseven Test Root');
+    expect(value('issuer', EXACT)).toBe('apiaight Test Root');
+    expect(cell('issuer', EXACT).el.querySelector('[title]')).toHaveAttribute('title', 'C=TW, O=apiaight test CA, CN=apiaight Test Root');
     expect(value('issuer', ssl('o', { cert: 'not a PEM' }))).toBeUndefined();
-    expect(value('subject', SEED)).toBe('CN=apiseven.test');
+    expect(value('subject', SEED)).toBe('CN=apiaight.test');
     expect(value('serial', SEED)).toBe('493512B66094780277105F6C6F37DA5ED26CC0DE');
     expect(value('not_before', SEED)).toBe(parseCert(SEED_CERT)?.notBefore);
   });
@@ -104,18 +104,18 @@ describe('SSL columns', () => {
   });
 
   it('used_by: the route hosts, own or a service’s, for which APISIX serves this certificate, each once', async () => {
-    // a.apiseven.test goes to the exact SNI; b (twice), www (from the service) and the wildcard host to the seed.
+    // a.apiaight.test goes to the exact SNI; b (twice), www (from the service) and the wildcard host to the seed.
     expect(value('used_by', SEED, CTX)).toBe(3);
     expect(value('used_by', EXACT, CTX)).toBe(1);
     const { user, el } = cell('used_by', SEED, CTX);
     const count = within(el).getByRole('button', { name: t('ssl.usedBy.hosts', { count: 3 }) });
     await user.hover(count);
     const tip = await screen.findByRole('tooltip');
-    expect(within(tip).getAllByText(/apiseven\.test/).map((n) => n.textContent)).toEqual(['*.apiseven.test', 'b.apiseven.test', 'www.apiseven.test']);
+    expect(within(tip).getAllByText(/apiaight\.test/).map((n) => n.textContent)).toEqual(['*.apiaight.test', 'b.apiaight.test', 'www.apiaight.test']);
   });
 
   it('used_by: a host shared with another certificate of the same SNI counts for both, marked as shared', async () => {
-    const twin = ssl('twin', { snis: ['a.apiseven.test'], cert: RSA_LEAF });
+    const twin = ssl('twin', { snis: ['a.apiaight.test'], cert: RSA_LEAF });
     const ctx = { ...CTX, ssls: [SEED, EXACT, twin] };
     expect(value('used_by', EXACT, ctx)).toBe(1);
     expect(value('used_by', twin, ctx)).toBe(1);
@@ -124,7 +124,7 @@ describe('SSL columns', () => {
     const count = within(el).getByRole('button', { name: t('ssl.usedBy.hostsOne') });
     expect(count).toHaveAccessibleName('Presented for 1 route host');
     await user.hover(count);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(`a.apiseven.test ${t('ssl.usedBy.sharedOne')}`);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(`a.apiaight.test ${t('ssl.usedBy.sharedOne')}`);
     expect(t('ssl.usedBy.sharedOne')).toMatch(/^\(shared with 1 other certificate: /);
   });
 
@@ -172,13 +172,13 @@ describe('SSL filters', () => {
   });
 
   it('status: a client certificate is in neither (APISIX ignores its status)', () => {
-    expect(ids({ status: ['enabled'] })).toEqual(['apiseven-test', 'exact', 'ref']);
+    expect(ids({ status: ['enabled'] })).toEqual(['apiaight-test', 'exact', 'ref']);
     expect(ids({ status: ['disabled'] })).toEqual(['off']);
   });
 
   it('type: server (also when unset) or client', () => {
     expect(ids({ type: ['client'] })).toEqual(['mtls-client']);
-    expect(ids({ type: ['server'] })).toEqual(['apiseven-test', 'exact', 'off', 'ref']);
+    expect(ids({ type: ['server'] })).toEqual(['apiaight-test', 'exact', 'off', 'ref']);
   });
 
   it('expiry: expired, within 14 days, later, and unknown (unreadable or a reference)', () => {
@@ -186,7 +186,7 @@ describe('SSL filters', () => {
     expect(filter('expiry').options(ITEMS, CTX).map((o) => o.value)).toEqual(['expired', 'soon', 'ok', 'unknown']);
     // EC_IPV6 ends 2027-11-14, RSA_LEAF 2029-02-16, the seed 2036, FAR 2051.
     expect(ids({ expiry: ['soon'] })).toEqual(['mtls-client']);
-    expect(ids({ expiry: ['ok'] })).toEqual(['apiseven-test', 'exact', 'off']);
+    expect(ids({ expiry: ['ok'] })).toEqual(['apiaight-test', 'exact', 'off']);
     expect(ids({ expiry: ['unknown'] })).toEqual(['ref']);
     vi.useFakeTimers({ now: Date.UTC(2030, 0, 1), toFake: ['Date'] });
     expect(ids({ expiry: ['expired'] })).toEqual(['exact', 'mtls-client']);
@@ -195,7 +195,7 @@ describe('SSL filters', () => {
   it('unused: no route host and no upstream that names it; nothing while the lists load', () => {
     expect(filter('unused').options(ITEMS, CTX).map((o) => o.label)).toEqual([t('ssl.filter.none'), t('ssl.filter.some')]);
     expect(ids({ unused: ['unused'] })).toEqual(['off', 'ref']);
-    expect(ids({ unused: ['used'] })).toEqual(['apiseven-test', 'exact', 'mtls-client']);
+    expect(ids({ unused: ['used'] })).toEqual(['apiaight-test', 'exact', 'mtls-client']);
     expect(ids({ unused: ['unused', 'used'] }, ctxOf({ ...CTX, ssls: ITEMS, loaded: { routes: false } }))).toEqual([]);
   });
 });

@@ -20,7 +20,7 @@ describe('inlineIcon', () => {
     expect(out).not.toMatch(/rel="(manifest|apple-touch-icon)"/);
     expect(out).not.toContain('Relative hrefs');
     expect(out.match(/<link rel="icon"/g)).toEqual(['<link rel="icon"']);
-    expect(out).toContain('<title>apiseven</title>\n    <link rel="icon" type="image/png" href="data:image/png;base64,cG5nIQ==" />');
+    expect(out).toContain('<title>apiaight</title>\n    <link rel="icon" type="image/png" href="data:image/png;base64,cG5nIQ==" />');
     expect(out).toContain('<script type="module" src="/src/main.tsx"></script>');
   });
 });
@@ -63,7 +63,7 @@ describe('the built file', () => {
   let html = '';
 
   beforeAll(async () => {
-    outDir = mkdtempSync(join(tmpdir(), 'apiseven-single-'));
+    outDir = mkdtempSync(join(tmpdir(), 'apiaight-single-'));
     // Vitest runs with NODE_ENV=test, which would make Vite bundle React's development build.
     const nodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
@@ -79,7 +79,7 @@ describe('the built file', () => {
     if (outDir) rmSync(outDir, { recursive: true, force: true });
   });
 
-  it('is apiseven.html, beside the licence, the notice and the third-party licences (C2)', () => {
+  it('is apiaight.html, beside the licence, the notice and the third-party licences (C2)', () => {
     expect(readdirSync(outDir).sort()).toEqual([...LICENSE_FILES, SINGLE_FILE_NAME].sort());
     expect(readFileSync(join(outDir, 'LICENSE.txt'), 'utf8')).toBe(readFileSync(here('../LICENSE'), 'utf8'));
     expect(readFileSync(join(outDir, 'NOTICE.txt'), 'utf8')).toBe(readFileSync(here('../NOTICE'), 'utf8'));
@@ -122,12 +122,12 @@ describe('the built file', () => {
 describe('vite.single.config.ts', () => {
   it('is derived from vite.config.ts: its plugins and anything added there (a define here) reach the single file too', async () => {
     const shared = (await import('./vite.config.ts')).default as Record<string, unknown>;
-    shared.define = { __APISEVEN_PROBE__: '"1"' };
+    shared.define = { __APIAIGHT_PROBE__: '"1"' };
     try {
       const single = (await import('./vite.single.config.ts')).default as Record<string, unknown>;
       const names = (plugins: unknown) => (plugins as unknown[]).flat(4).map((p) => (p as { name?: string }).name);
-      expect(names(single.plugins)).toEqual([...names(shared.plugins), 'apiseven-single-file']);
-      expect(single.define).toEqual({ __APISEVEN_PROBE__: '"1"' });
+      expect(names(single.plugins)).toEqual([...names(shared.plugins), 'apiaight-single-file']);
+      expect(single.define).toEqual({ __APIAIGHT_PROBE__: '"1"' });
       expect(single.base).toBe(shared.base);
       expect(single.test).toBeUndefined();
       expect(single.build).toMatchObject({ outDir: 'dist-single', rolldownOptions: { output: { codeSplitting: false } } });

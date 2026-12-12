@@ -50,7 +50,7 @@ const EDITORS = [
   'consumers/alice',
   'consumers/alice/credentials/alice-key',
   'consumer_groups/partners',
-  'ssls/apiseven-test',
+  'ssls/apiaight-test',
   'global_rules/default',
   'plugin_configs/common-headers',
   `plugin_metadata/${METADATA}`,

@@ -1,4 +1,4 @@
-// Where the end-to-end suite finds APISIX, the gateway and the apiseven image. Every value can be
+// Where the end-to-end suite finds APISIX, the gateway and the apiaight image. Every value can be
 // overridden by an environment variable; the defaults are the dev stack (dev/compose.yaml) and the
 // image `make docker` builds. playwright.config.ts lists them too.
 
@@ -19,8 +19,8 @@ const previewPort = Number(read('E2E_PREVIEW_PORT', '4173'));
 export const env = {
   /** The Admin API as this machine (and the browser) reaches it, without /apisix/admin. */
   adminUrl,
-  adminKey: read('E2E_ADMIN_KEY', 'apiseven-dev-admin-key'),
-  viewerKey: read('E2E_VIEWER_KEY', 'apiseven-dev-viewer-key'),
+  adminKey: read('E2E_ADMIN_KEY', 'apiaight-dev-admin-key'),
+  viewerKey: read('E2E_VIEWER_KEY', 'apiaight-dev-viewer-key'),
   /** The gateway's plain HTTP listener. */
   gatewayUrl: read('E2E_GATEWAY_URL', 'http://127.0.0.1:9080').replace(/\/+$/, ''),
   /** The gateway's HTTPS listener (SSL objects' certificates). */
@@ -30,11 +30,11 @@ export const env = {
   previewPort,
   baseURL: `http://127.0.0.1:${previewPort}`,
   /** The Docker network of the APISIX container; the proxy-mode container joins it. */
-  dockerNetwork: read('E2E_DOCKER_NETWORK', 'apiseven-dev_default'),
+  dockerNetwork: read('E2E_DOCKER_NETWORK', 'apiaight-dev_default'),
   /** The Admin API as a container on that network reaches it. */
   dockerAdminUrl: read('E2E_DOCKER_ADMIN_URL', 'http://apisix:9180'),
-  /** The apiseven image the proxy-mode spec runs (`make docker`). */
-  image: read('E2E_IMAGE', 'apiseven:local'),
+  /** The apiaight image the proxy-mode spec runs (`make docker`). */
+  image: read('E2E_IMAGE', 'apiaight:local'),
 };
 
 /**

@@ -8,8 +8,8 @@ export function useDocumentTitle(title: string): void {
   }, [title]);
 }
 
-/** "Routes · apiseven", "New Route · apiseven", "Not found · apiseven". */
+/** "Routes · apiaight", "New Route · apiaight", "Not found · apiaight". */
 export const pageTitle = (page: string): string => t('title.page', { page });
 
-/** "web-home · Route · apiseven": an object's page, by its name and its kind (singular). */
+/** "web-home · Route · apiaight": an object's page, by its name and its kind (singular). */
 export const objectTitle = (name: string, kind: string): string => t('title.object', { name, kind });

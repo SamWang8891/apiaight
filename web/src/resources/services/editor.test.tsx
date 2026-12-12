@@ -39,7 +39,7 @@ const WEB: Obj = {
   name: 'web',
   desc: 'Public website',
   labels: { team: 'web' },
-  hosts: ['apiseven.test', 'www.apiseven.test'],
+  hosts: ['apiaight.test', 'www.apiaight.test'],
   upstream_id: 'web-pool',
   plugins: { gzip: { comp_level: 5 } },
   enable_websocket: false,
@@ -99,7 +99,7 @@ describe('the service editor', () => {
 
   it('locked, the spec sheet: hosts in mono, the upstream it resolves to, the routes using it', async () => {
     await openService(WEB);
-    expect(main().getByText('www.apiseven.test')).toHaveClass('mono');
+    expect(main().getByText('www.apiaight.test')).toHaveClass('mono');
     const overview = main().getByRole('region', { name: t('svc.overview') });
     expect(overview).toHaveTextContent('web-pool');
     expect(overview).toHaveTextContent(t('svc.overview.script'));
@@ -113,13 +113,13 @@ describe('a save from each tab sends every field the tab does not own exactly as
   it('General: hosts', async () => {
     const { user, admin } = await openService(WEB);
     await user.keyboard('e');
-    await user.type(main().getByRole('textbox', { name: t('svc.general.hosts') }), 'blog.apiseven.test{Enter}');
+    await user.type(main().getByRole('textbox', { name: t('svc.general.hosts') }), 'blog.apiaight.test{Enter}');
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     const [put] = writesOf(admin);
     expect(put?.method).toBe('PUT');
     expect(put?.path).toBe('services/web');
-    expect(put?.body).toEqual(loadedWith(WEB, { hosts: ['apiseven.test', 'www.apiseven.test', 'blog.apiseven.test'] }));
+    expect(put?.body).toEqual(loadedWith(WEB, { hosts: ['apiaight.test', 'www.apiaight.test', 'blog.apiaight.test'] }));
   });
 
   it('Upstream: another upstream', async () => {
@@ -272,9 +272,9 @@ describe('what the General tab shows is what gets saved', () => {
     await user.click(within(dialog).getByRole('button', { name: t('editor.pending.stay') }));
 
     await user.clear(hosts);
-    await user.type(hosts, 'b.apiseven.test');
+    await user.type(hosts, 'b.apiaight.test');
     saveKeys();
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]?.body?.hosts).toEqual(['apiseven.test', 'www.apiseven.test', 'b.apiseven.test']);
+    expect(writesOf(admin)[0]?.body?.hosts).toEqual(['apiaight.test', 'www.apiaight.test', 'b.apiaight.test']);
   });
 });

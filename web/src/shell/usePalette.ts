@@ -7,7 +7,7 @@ import { overlayOpen, usePaletteHotkey } from './usePaletteHotkey';
 /** How the palette was left: 'dismiss' (Esc, a theme, a new tab) gives focus back; 'navigate' leaves it to the page opened. */
 export type PaletteExit = 'dismiss' | 'navigate';
 
-const SWITCH = 'apiseven.switchConnection';
+const SWITCH = 'apiaight.switchConnection';
 
 /**
  * The router state of a navigation that switches to connection `id` once it is through: a leave

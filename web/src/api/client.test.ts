@@ -175,7 +175,7 @@ describe('requests', () => {
     expect(calls.filter((c) => c.body !== undefined).map((c) => c.method)).toEqual(['POST', 'PUT', 'PATCH']);
   });
 
-  it("through apiseven's server (same origin as the page): X-Apiseven-Request and same-origin credentials on every request", async () => {
+  it("through apiaight's server (same origin as the page): X-Apiaight-Request and same-origin credentials on every request", async () => {
     // A relative base URL, and the absolute one config.json's adminBase resolves to.
     for (const baseUrl of ['', location.origin]) {
       const { api, calls } = setup(respondForAll, { ...CONN, baseUrl });
@@ -183,7 +183,7 @@ describe('requests', () => {
       await api.ping().catch(() => undefined);
       expect(calls).toHaveLength(7);
       for (const call of calls) {
-        expect(call.headers.get('X-Apiseven-Request')).toBe('1');
+        expect(call.headers.get('X-Apiaight-Request')).toBe('1');
         expect(call.credentials).toBe('same-origin');
       }
     }
@@ -194,7 +194,7 @@ describe('requests', () => {
     await exercise(api);
     expect(calls).toHaveLength(6);
     for (const call of calls) {
-      expect(call.headers.has('X-Apiseven-Request')).toBe(false);
+      expect(call.headers.has('X-Apiaight-Request')).toBe(false);
       expect(call.credentials).toBe('omit');
     }
   });

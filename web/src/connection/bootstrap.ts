@@ -1,7 +1,7 @@
 import { isObj } from '../api/sanitize';
 
 /**
- * What apiseven's own server (Docker mode) says at ./config.json: where it proxies the Admin API,
+ * What apiaight's own server (Docker mode) says at ./config.json: where it proxies the Admin API,
  * and whether the user must paste a key (false when the server injects APISIX_ADMIN_KEY itself).
  */
 export type ServerConfig = { adminBase: string; keyRequired: boolean };

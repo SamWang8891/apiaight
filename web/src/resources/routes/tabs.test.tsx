@@ -22,7 +22,7 @@ beforeAll(async () => {
 const WEB_POOL = itemOf('u1', { name: 'web-pool', nodes: [{ host: '10.0.0.11', port: 8080, weight: 1 }, { host: '10.0.0.12', port: 8080, weight: 1 }] });
 const CTX = ctxOf({
   upstreams: [WEB_POOL, itemOf('u2', { name: 'api-backend', nodes: { 'backend.internal:443': 1 } })],
-  services: [itemOf('s1', { name: 'web', upstream_id: 'u1', hosts: ['apiseven.test'], plugins: { gzip: {} } }), itemOf('s2', { name: 'bare' })],
+  services: [itemOf('s1', { name: 'web', upstream_id: 'u1', hosts: ['apiaight.test'], plugins: { gzip: {} } }), itemOf('s2', { name: 'bare' })],
   pluginConfigs: [itemOf('pc1', { name: 'common-headers', plugins: { 'response-rewrite': {} } })],
 });
 
@@ -114,7 +114,7 @@ describe('Matching: hosts and URIs (one value → host/uri, several → hosts/ur
   it('says what an empty host list means when locked, and shows the service hosts it inherits', () => {
     renderRouteTab(MatchingTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: CTX });
     const hosts = screen.getByRole('group', { name: t('rt.match.hosts') });
-    expect(hosts).toHaveTextContent('apiseven.test');
+    expect(hosts).toHaveTextContent('apiaight.test');
     expect(hosts).toHaveTextContent(t('rt.match.fromService', { name: 'web' }));
   });
 });

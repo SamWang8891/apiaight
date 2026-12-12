@@ -53,8 +53,8 @@ const refusing = { on: false };
 const REFUSAL = 'refused late by the test';
 const refuse = (req: FakeRequest) =>
   refusing.on && req.method !== 'GET' ? new Promise<Response>((done) => setTimeout(() => done(json(400, { error_msg: REFUSAL })), 60)) : undefined;
-const REPLIES = { ssls: refuse, 'ssls/apiseven-test': refuse };
-const STORED: Obj = { id: 'apiseven-test', type: 'server', snis: ['apiseven.test'], cert: SEED_CERT, key: SEED_KEY };
+const REPLIES = { ssls: refuse, 'ssls/apiaight-test': refuse };
+const STORED: Obj = { id: 'apiaight-test', type: 'server', snis: ['apiaight.test'], cert: SEED_CERT, key: SEED_KEY };
 const NONE = { ssls: [], routes: [], services: [] };
 const tab = (label: string) => main().getByRole('tab', { name: new RegExp(`^${label}`) });
 
@@ -73,7 +73,7 @@ async function fill(user: UserEvent, label: string, text: string) {
 async function newSsl(pair: { cert?: string; key?: string }) {
   const app = await openEditor(`#${newPathFor('ssls')}?tab=snis`, { objects: NONE, replies: REPLIES });
   await settled();
-  await app.user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'p.apiseven.test{Enter}');
+  await app.user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'p.apiaight.test{Enter}');
   await app.user.click(tab(t('ssl.tab.certificate')));
   await settled();
   if (pair.cert) await fill(app.user, t('ssl.pem.cert'), pair.cert);
@@ -84,7 +84,7 @@ async function newSsl(pair: { cert?: string; key?: string }) {
 /** A stored SSL with this client CA, being edited on Client mTLS with its depth changed (so a save always writes). */
 async function storedCa(ca: string | undefined) {
   const stored = ca === undefined ? STORED : { ...STORED, client: { ca, depth: 1 } };
-  const app = await openEditor('#/ssls/apiseven-test?tab=client', { objects: { ...NONE, ssls: [stored] }, replies: REPLIES });
+  const app = await openEditor('#/ssls/apiaight-test?tab=client', { objects: { ...NONE, ssls: [stored] }, replies: REPLIES });
   await main().findByRole('heading', { level: 1 });
   await settled();
   await app.user.keyboard('e');
@@ -160,7 +160,7 @@ const PLACES: Place[] = [
       const box = await jsonEditor(t('kind.ssls.singular'));
       await app.user.click(box);
       await app.user.keyboard('{Control>}a{/Control}');
-      await app.user.paste(JSON.stringify({ status: 1, sni: 'p.apiseven.test', cert: COMBINED, key: SEED_KEY }));
+      await app.user.paste(JSON.stringify({ status: 1, sni: 'p.apiaight.test', cert: COMBINED, key: SEED_KEY }));
       await app.user.click(tab(t('ssl.tab.certificate')));
       await settled();
       return { app, model: newModel('cert', COMBINED, '', COMBINED, { other: SEED_KEY }) };

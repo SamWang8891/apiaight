@@ -13,7 +13,7 @@ export const THIRD_PARTY_FILE = 'THIRD-PARTY-LICENSES.txt';
 /** Emits LICENSE.txt and NOTICE.txt, copied from `licensePath` and `noticePath`. */
 export function licenseFiles(licensePath: string, noticePath: string): Plugin {
   return {
-    name: 'apiseven-license-files',
+    name: 'apiaight-license-files',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'LICENSE.txt', source: readFileSync(licensePath, 'utf8') });
       this.emitFile({ type: 'asset', fileName: 'NOTICE.txt', source: readFileSync(noticePath, 'utf8') });

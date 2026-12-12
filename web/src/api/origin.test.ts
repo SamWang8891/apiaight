@@ -4,7 +4,7 @@ import { isPageOrigin } from './origin';
 describe('isPageOrigin', () => {
   const page = 'http://127.0.0.1:8080/sub/index.html';
 
-  it('is true for a relative base URL (apiseven behind a path)', () => {
+  it('is true for a relative base URL (apiaight behind a path)', () => {
     for (const baseUrl of ['', '/', '/proxy', 'proxy/', './']) expect(isPageOrigin(baseUrl, page)).toBe(true);
   });
 
@@ -21,8 +21,8 @@ describe('isPageOrigin', () => {
   });
 
   it('is false on a page without an origin of its own (file://), and for what is not a URL', () => {
-    expect(isPageOrigin('', 'file:///Users/me/apiseven.html')).toBe(false);
-    expect(isPageOrigin('http://127.0.0.1:19180', 'file:///Users/me/apiseven.html')).toBe(false);
+    expect(isPageOrigin('', 'file:///Users/me/apiaight.html')).toBe(false);
+    expect(isPageOrigin('http://127.0.0.1:19180', 'file:///Users/me/apiaight.html')).toBe(false);
     expect(isPageOrigin('http://[bad', page)).toBe(false);
   });
 

@@ -140,7 +140,7 @@ for (const scheme of ['light', 'dark'] as const) {
     });
 
     test('the SSL editor, locked and in Edit', async ({ page }) => {
-      await openEditor(page, 'ssls/apiseven-test');
+      await openEditor(page, 'ssls/apiaight-test');
       await scan(page, 'the SSL certificate, Certificate, locked');
       await unlock(page);
       for (const label of [t('ssl.tab.certificate'), t('ssl.tab.snis'), t('ssl.tab.client'), t('ssl.tab.general')]) {

@@ -154,7 +154,7 @@ export function normalize(schema: Obj): { schema: Obj; gaps: SchemaGaps; formats
 // reference they are the same texts at the same paths as without the wrapping.
 
 /** Marks a node the wrapping made (Ajv ignores keywords it does not know). */
-const WRAPPER = 'x-apiseven-secret-ref';
+const WRAPPER = 'x-apiaight-secret-ref';
 /** A string APISIX's is_secret_ref takes, as far as the value goes. */
 const SECRET_REF: Obj = { type: 'string', pattern: '^(?:\\$secret://|\\$[Ee][Nn][Vv]://)' };
 

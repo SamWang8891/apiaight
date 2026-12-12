@@ -1,8 +1,8 @@
-# Local APISIX + etcd for developing and testing apiseven.
+# Local APISIX + etcd for developing and testing apiaight.
 #   docker compose -f dev/compose.yaml up -d
 #   node dev/seed.mjs            # sample data (add --reset to wipe first)
 #   docker compose -f dev/compose.yaml down -v   # stop and drop etcd data
-name: apiseven-dev
+name: apiaight-dev
 
 services:
   etcd:

@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// contentSecurityPolicy is sent with every response. Everything comes from apiseven's own origin:
+// contentSecurityPolicy is sent with every response. Everything comes from apiaight's own origin:
 // the app needs no inline script, and here it connects only to itself (config.json and the proxy).
 // 'unsafe-eval' is there because the form validator (Ajv) compiles each JSON schema APISIX reports
 // into a function with new Function, in the browser, at run time; it lets scripts already running in
@@ -103,8 +103,8 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.cfg.basicAuth() && !h.signedIn(r) {
-		w.Header().Set("WWW-Authenticate", `Basic realm="apiseven"`)
-		refuse(w, admin, http.StatusUnauthorized, "auth", "apiseven: sign-in required")
+		w.Header().Set("WWW-Authenticate", `Basic realm="apiaight"`)
+		refuse(w, admin, http.StatusUnauthorized, "auth", "apiaight: sign-in required")
 		return
 	}
 	switch {
@@ -139,10 +139,10 @@ func (h *handler) hostAllowed(host string) bool {
 func hostRefusal(host string) string {
 	name, _ := splitHost(host)
 	if name == "" {
-		return "apiseven: refused a request without a host name. apiseven answers requests for IP addresses, localhost and the names in ALLOWED_HOSTS."
+		return "apiaight: refused a request without a host name. apiaight answers requests for IP addresses, localhost and the names in ALLOWED_HOSTS."
 	}
-	return fmt.Sprintf("apiseven: refused a request for host %q. apiseven answers requests for IP addresses, localhost "+
-		"and the names in ALLOWED_HOSTS (this stops DNS rebinding). If apiseven is served under this name, set ALLOWED_HOSTS=%s.", name, name)
+	return fmt.Sprintf("apiaight: refused a request for host %q. apiaight answers requests for IP addresses, localhost "+
+		"and the names in ALLOWED_HOSTS (this stops DNS rebinding). If apiaight is served under this name, set ALLOWED_HOSTS=%s.", name, name)
 }
 
 // splitHost returns a Host header's name (lower case, IPv6 without brackets) and port, if any.
@@ -233,19 +233,19 @@ func getOrHead(w http.ResponseWriter, r *http.Request, jsonBody bool) bool {
 		return true
 	}
 	w.Header().Set("Allow", "GET, HEAD")
-	refuse(w, jsonBody, http.StatusMethodNotAllowed, "method", fmt.Sprintf("apiseven: method %s is not allowed here", r.Method))
+	refuse(w, jsonBody, http.StatusMethodNotAllowed, "method", fmt.Sprintf("apiaight: method %s is not allowed here", r.Method))
 	return false
 }
 
 func notFound(w http.ResponseWriter, jsonBody bool) {
-	refuse(w, jsonBody, http.StatusNotFound, "path", "apiseven: not found")
+	refuse(w, jsonBody, http.StatusNotFound, "path", "apiaight: not found")
 }
 
 // refusalHeader marks every answer the server makes itself (never a proxied one: the proxy drops
 // it from APISIX's answers), with one word for why: host, auth, header, origin, path, method, size,
-// request (the request body could not be read) or upstream. The app tells apiseven's refusals from
+// request (the request body could not be read) or upstream. The app tells apiaight's refusals from
 // APISIX's by it, not by the message text.
-const refusalHeader = "X-Apiseven-Refusal"
+const refusalHeader = "X-Apiaight-Refusal"
 
 // refuse writes an error the server itself decided: JSON {"error_msg": …} on the Admin API path,
 // where the app shows error_msg verbatim, plain text elsewhere.
