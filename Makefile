@@ -41,7 +41,7 @@ test: | $(WEB_DEPS)
 e2e: single docker | $(WEB_DEPS)
 	cd web && E2E_IMAGE=$(IMAGE) E2E_REQUIRE_PROXY=1 E2E_REQUIRE_SINGLE=1 npm run e2e
 
-# bin/apiseven: the server with the web build embedded (server/dist is a copy of web/dist).
+# bin/apiaight: the server with the web build embedded (server/dist is a copy of web/dist).
 build: | $(WEB_DEPS)
 	cd web && npm run build
 	find server/dist -mindepth 1 ! -name .keep -delete
@@ -51,21 +51,21 @@ build: | $(WEB_DEPS)
 	@root="$$(cd server && go env GOROOT)"; for f in "$$root/LICENSE" "$$root/../LICENSE"; do \
 	  if [ -f "$$f" ]; then cp "$$f" server/dist/GO-LICENSE.txt; break; fi; done; \
 	  [ -f server/dist/GO-LICENSE.txt ] || { echo "Go's LICENSE is neither in $$root nor one level up"; exit 1; }
-	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/apiseven .
+	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/apiaight .
 
 # IMAGE=<tag> builds under another tag (the end-to-end suite reads E2E_IMAGE).
-IMAGE ?= apiseven:local
+IMAGE ?= apiaight:local
 docker:
 	docker build -t $(IMAGE) .
 
-# The single-file export: dist/apiseven.html, which runs opened straight from disk.
+# The single-file export: dist/apiaight.html, which runs opened straight from disk.
 single: | $(WEB_DEPS)
 	cd web && npm run build:single
 	mkdir -p dist
-	cp web/dist-single/apiseven.html web/dist-single/LICENSE.txt web/dist-single/NOTICE.txt web/dist-single/THIRD-PARTY-LICENSES.txt dist/
+	cp web/dist-single/apiaight.html web/dist-single/LICENSE.txt web/dist-single/NOTICE.txt web/dist-single/THIRD-PARTY-LICENSES.txt dist/
 
-# Both static exports: dist/apiseven.html and dist/apiseven-static.zip (web/dist, for any file server).
+# Both static exports: dist/apiaight.html and dist/apiaight-static.zip (web/dist, for any file server).
 static: single
 	cd web && npm run build
-	rm -f dist/apiseven-static.zip
-	cd web/dist && zip -qrX ../../dist/apiseven-static.zip .
+	rm -f dist/apiaight-static.zip
+	cd web/dist && zip -qrX ../../dist/apiaight-static.zip .

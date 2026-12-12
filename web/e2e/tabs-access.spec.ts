@@ -81,7 +81,7 @@ kind(
   {
     editor: `ssls/${ssl}`,
     api: `ssls/${ssl}`,
-    create: (a) => a.put(`ssls/${ssl}`, { type: 'server', snis: ['tabs-ssl.apiseven.test'], cert: EC_PAIR.cert, key: EC_PAIR.key }).then(() => undefined),
+    create: (a) => a.put(`ssls/${ssl}`, { type: 'server', snis: ['tabs-ssl.apiaight.test'], cert: EC_PAIR.cert, key: EC_PAIR.key }).then(() => undefined),
   },
   [
     {

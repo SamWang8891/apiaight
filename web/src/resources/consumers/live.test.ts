@@ -21,10 +21,10 @@ const api = new AdminClient({
   id: 'live',
   name: 'live',
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
-  key: env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key',
+  key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
 const gateway = env.APISIX_GATEWAY_URL ?? 'http://127.0.0.1:9080';
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const undo: (() => Promise<unknown>)[] = [];
 /** What the editor checks with: the live plugin list, so the plugin configs are checked too. */
 async function checkEnv() {

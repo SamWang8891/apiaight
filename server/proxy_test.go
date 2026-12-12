@@ -65,9 +65,9 @@ func newUpstream(t *testing.T) *upstream {
 		w.Header().Set("Access-Control-Expose-Headers", "*")
 		w.Header().Set("Access-Control-Max-Age", "3600")
 		w.Header().Set("Content-Type", "application/json")
-		// Something behind the proxy tries to pass for apiseven's own refusal, and sends its own
+		// Something behind the proxy tries to pass for apiaight's own refusal, and sends its own
 		// copies of two security headers.
-		w.Header().Set("X-Apiseven-Refusal", "header")
+		w.Header().Set("X-Apiaight-Refusal", "header")
 		w.Header().Set("Content-Security-Policy", "default-src *")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		if r.URL.Path == "/apisix/admin/truncated" {
@@ -80,7 +80,7 @@ func newUpstream(t *testing.T) *upstream {
 		var code int
 		if _, err := fmt.Sscanf(r.URL.Path, "/apisix/admin/status/%d", &code); err == nil {
 			w.WriteHeader(code)
-			_, _ = io.WriteString(w, `{"error_msg":"apiseven: the upstream says so"}`)
+			_, _ = io.WriteString(w, `{"error_msg":"apiaight: the upstream says so"}`)
 			return
 		}
 		if r.URL.Path == "/apisix/admin/routes/missing" {
@@ -98,7 +98,7 @@ func newUpstream(t *testing.T) *upstream {
 // Sec-Fetch-Site a browser adds, and (for anything but GET and HEAD) the Origin a browser adds.
 func appRequest(method, target string, body io.Reader) *http.Request {
 	r := request(method, target, body)
-	r.Header.Set("X-Apiseven-Request", "1")
+	r.Header.Set("X-Apiaight-Request", "1")
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	if method != "GET" && method != "HEAD" {
 		r.Header.Set("Origin", pageOrig)
@@ -127,8 +127,8 @@ func TestProxyForwardsMethodPathQueryAndBody(t *testing.T) {
 		if host := mustParse(t, up.URL).Host; got.Host != host {
 			t.Errorf("%s: APISIX saw Host %q, want %q", method, got.Host, host)
 		}
-		if got.Header.Get("X-Apiseven-Request") != "" {
-			t.Errorf("%s: X-Apiseven-Request reached APISIX", method)
+		if got.Header.Get("X-Apiaight-Request") != "" {
+			t.Errorf("%s: X-Apiaight-Request reached APISIX", method)
 		}
 	}
 	serve(h, appRequest("GET", "/apisix/admin", nil))
@@ -267,25 +267,25 @@ func TestProxyUpstreamDown(t *testing.T) {
 	_ = l.Close()
 	h, logs := server(t, testConfig(t, "http://"+addr, map[string]string{"APISIX_ADMIN_KEY": serverKey}))
 	w := serve(h, appRequest("GET", "/apisix/admin/routes?api_key=query-secret", nil))
-	assertErrorMsg(t, w, 502, "apiseven: cannot reach the APISIX Admin API at "+addr+": ")
+	assertErrorMsg(t, w, 502, "apiaight: cannot reach the APISIX Admin API at "+addr+": ")
 	assertSecurityHeaders(t, "502", w.Header())
 	if strings.Contains(w.Body.String(), "query-secret") || strings.Contains(logs.String(), "query-secret") {
 		t.Errorf("the query string leaked: body %s, logs %s", w.Body, logs)
 	}
 }
 
-func TestProxyRequiresTheApisevenHeader(t *testing.T) {
+func TestProxyRequiresTheApiaightHeader(t *testing.T) {
 	up := newUpstream(t)
 	h, _ := server(t, testConfig(t, up.URL, map[string]string{"APISIX_ADMIN_KEY": serverKey}))
 	for _, value := range []string{"", "0", "true"} {
 		for _, method := range []string{"GET", "POST", "DELETE", "OPTIONS"} {
 			r := appRequest(method, "/apisix/admin/routes", strings.NewReader("{}"))
-			r.Header.Del("X-Apiseven-Request")
+			r.Header.Del("X-Apiaight-Request")
 			if value != "" {
-				r.Header.Set("X-Apiseven-Request", value)
+				r.Header.Set("X-Apiaight-Request", value)
 			}
 			w := serve(h, r)
-			assertErrorMsg(t, w, 403, "apiseven: missing X-Apiseven-Request header")
+			assertErrorMsg(t, w, 403, "apiaight: missing X-Apiaight-Request header")
 			assertNoCORS(t, w)
 		}
 	}
@@ -318,9 +318,9 @@ func TestProxyRefusesOtherOrigins(t *testing.T) {
 			r.Header.Set("Origin", origin)
 			if method == "OPTIONS" {
 				// A CORS preflight: no custom header, only the request for it.
-				r.Header.Del("X-Apiseven-Request")
+				r.Header.Del("X-Apiaight-Request")
 				r.Header.Set("Access-Control-Request-Method", "POST")
-				r.Header.Set("Access-Control-Request-Headers", "x-apiseven-request,content-type")
+				r.Header.Set("Access-Control-Request-Headers", "x-apiaight-request,content-type")
 			}
 			w := serve(h, r)
 			if w.Code != 403 {
@@ -341,7 +341,7 @@ func TestProxyRefusesCrossSiteFetches(t *testing.T) {
 		r := appRequest("POST", "/apisix/admin/routes", strings.NewReader("{}"))
 		r.Header.Set("Sec-Fetch-Site", site)
 		w := serve(h, r)
-		assertErrorMsg(t, w, 403, "apiseven: refused a request from another site")
+		assertErrorMsg(t, w, 403, "apiaight: refused a request from another site")
 	}
 	if n := up.count(); n != 0 {
 		t.Errorf("%d cross-site requests reached APISIX", n)
@@ -400,7 +400,7 @@ func TestOriginRefusalNamesBothSides(t *testing.T) {
 	r := appRequest("POST", "/apisix/admin/routes", strings.NewReader("{}"))
 	r.Header.Set("Origin", "http://evil.example")
 	w := serve(h, r)
-	assertErrorMsg(t, w, 403, "apiseven: refused a request from another origin")
+	assertErrorMsg(t, w, 403, "apiaight: refused a request from another origin")
 	var body map[string]string
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
 	if !strings.Contains(body["error_msg"], "http://evil.example") || !strings.Contains(body["error_msg"], pageHost) {
@@ -422,12 +422,12 @@ func TestProxyTransportHasNoEnvironmentProxy(t *testing.T) {
 // sends a request for an Admin API on a name that does not resolve. Through the environment's proxy
 // it would reach the fake forward proxy and succeed; straight, it fails to look the name up.
 func TestProxyIgnoresHTTPProxy(t *testing.T) {
-	if os.Getenv("APISEVEN_PROXY_ENV_CHILD") == "1" {
+	if os.Getenv("APIAIGHT_PROXY_ENV_CHILD") == "1" {
 		proxyEnvChild(t)
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProxyIgnoresHTTPProxy$", "-test.count=1", "-test.v")
-	cmd.Env = append(os.Environ(), "APISEVEN_PROXY_ENV_CHILD=1")
+	cmd.Env = append(os.Environ(), "APIAIGHT_PROXY_ENV_CHILD=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("child process: %v\n%s", err, out)
 	}
@@ -450,7 +450,7 @@ func proxyEnvChild(t *testing.T) {
 	if n := reached.Load(); n != 0 {
 		t.Fatalf("%d request(s) with the server key went to HTTP_PROXY", n)
 	}
-	assertErrorMsg(t, w, 502, "apiseven: cannot reach the APISIX Admin API at apisix.invalid:9180: ")
+	assertErrorMsg(t, w, 502, "apiaight: cannot reach the APISIX Admin API at apisix.invalid:9180: ")
 	if !strings.Contains(w.Body.String(), "apisix.invalid") {
 		t.Errorf("502 body %s does not show the direct lookup of the Admin API's name", w.Body)
 	}
@@ -458,13 +458,13 @@ func proxyEnvChild(t *testing.T) {
 
 func assertRefusal(t *testing.T, label string, w *httptest.ResponseRecorder, reason string) {
 	t.Helper()
-	if got := w.Header().Values("X-Apiseven-Refusal"); len(got) != 1 || got[0] != reason {
-		t.Errorf("%s: X-Apiseven-Refusal %q, want exactly %q", label, got, reason)
+	if got := w.Header().Values("X-Apiaight-Refusal"); len(got) != 1 || got[0] != reason {
+		t.Errorf("%s: X-Apiaight-Refusal %q, want exactly %q", label, got, reason)
 	}
 }
 
 // Every answer the server makes itself on the Admin API path says so, with a reason word the app
-// can rely on (an error_msg starting "apiseven: " could come from anywhere).
+// can rely on (an error_msg starting "apiaight: " could come from anywhere).
 func TestServerRefusalsAreMarked(t *testing.T) {
 	up := newUpstream(t)
 	keyed, _ := server(t, testConfig(t, up.URL, map[string]string{"APISIX_ADMIN_KEY": serverKey}))
@@ -478,7 +478,7 @@ func TestServerRefusalsAreMarked(t *testing.T) {
 	unreachable, _ := server(t, testConfig(t, down, nil))
 
 	noHeader := appRequest("GET", "/apisix/admin/routes", nil)
-	noHeader.Header.Del("X-Apiseven-Request")
+	noHeader.Header.Del("X-Apiaight-Request")
 	otherOrigin := appRequest("POST", "/apisix/admin/routes", strings.NewReader("{}"))
 	otherOrigin.Header.Set("Origin", "http://evil.example")
 	otherSite := appRequest("POST", "/apisix/admin/routes", strings.NewReader("{}"))
@@ -492,7 +492,7 @@ func TestServerRefusalsAreMarked(t *testing.T) {
 		status int
 		reason string
 	}{
-		{"no X-Apiseven-Request", keyed, noHeader, 403, "header"},
+		{"no X-Apiaight-Request", keyed, noHeader, 403, "header"},
 		{"another Origin", keyed, otherOrigin, 403, "origin"},
 		{"Sec-Fetch-Site cross-site", keyed, otherSite, 403, "origin"},
 		{"another Host", keyed, otherHost, 403, "host"},
@@ -521,8 +521,8 @@ func TestProxiedErrorsAreNeverMarked(t *testing.T) {
 		if want := map[bool]int{true: 200}[path == "/apisix/admin/routes"]; want != 0 && w.Code != want {
 			t.Errorf("GET %s = %d", path, w.Code)
 		}
-		if got := w.Header().Values("X-Apiseven-Refusal"); len(got) != 0 {
-			t.Errorf("GET %s (proxied, status %d) carries X-Apiseven-Refusal %q", path, w.Code, got)
+		if got := w.Header().Values("X-Apiaight-Refusal"); len(got) != 0 {
+			t.Errorf("GET %s (proxied, status %d) carries X-Apiaight-Refusal %q", path, w.Code, got)
 		}
 	}
 	if n := up.count(); n != 4 {
@@ -537,7 +537,7 @@ func TestProxyRefusesBodiesOver16MiB(t *testing.T) {
 
 	// Announced by Content-Length (as browsers send it): refused before anything is forwarded.
 	w := serve(h, appRequest("PUT", "/apisix/admin/protos/p1", strings.NewReader(big)))
-	assertErrorMsg(t, w, 413, "apiseven: the request body is larger than 16 MiB")
+	assertErrorMsg(t, w, 413, "apiaight: the request body is larger than 16 MiB")
 	assertRefusal(t, "Content-Length", w, "size")
 	if n := up.count(); n != 0 {
 		t.Errorf("%d oversized requests reached APISIX", n)
@@ -547,7 +547,7 @@ func TestProxyRefusesBodiesOver16MiB(t *testing.T) {
 	r := appRequest("PUT", "/apisix/admin/protos/p1", io.MultiReader(strings.NewReader(big)))
 	r.ContentLength = -1
 	w = serve(h, r)
-	assertErrorMsg(t, w, 413, "apiseven: the request body is larger than 16 MiB")
+	assertErrorMsg(t, w, 413, "apiaight: the request body is larger than 16 MiB")
 	assertRefusal(t, "streamed", w, "size")
 
 	// Exactly the limit passes.
@@ -589,7 +589,7 @@ func (b *failingBody) Read(p []byte) (int, error) {
 }
 
 // The fixed answer to a body that cannot be read (pinned here as text, apart from proxy.go's constant).
-const wantUnreadable = "apiseven: could not read the request body (it was malformed, cut short or too slow to arrive)"
+const wantUnreadable = "apiaight: could not read the request body (it was malformed, cut short or too slow to arrive)"
 
 // A failure to read the request from the client is not "cannot reach APISIX": 400, marked request.
 func TestProxyRequestBodyThatCannotBeReadIsABadRequest(t *testing.T) {
@@ -614,7 +614,7 @@ func TestProxyRequestBodyThatCannotBeReadIsABadRequest(t *testing.T) {
 // "X-API-KEY TOPSECRET" fails with "malformed MIME header line: X-API-KEY TOPSECRET". Neither the
 // answer nor the log repeats the parser's text: a fixed sentence, and a fixed reason word in the log.
 func TestProxyRequestBodyErrorTextIsNeverRepeated(t *testing.T) {
-	head := "PUT /apisix/admin/routes/r1 HTTP/1.1\r\nHost: " + pageHost + "\r\nX-Apiseven-Request: 1\r\nContent-Type: application/json\r\n"
+	head := "PUT /apisix/admin/routes/r1 HTTP/1.1\r\nHost: " + pageHost + "\r\nX-Apiaight-Request: 1\r\nContent-Type: application/json\r\n"
 	for _, tc := range []struct {
 		label, request, reason string
 	}{
@@ -639,8 +639,8 @@ func TestProxyRequestBodyErrorTextIsNeverRepeated(t *testing.T) {
 		body, _ := io.ReadAll(res.Body)
 		_ = conn.Close()
 		srv.Close() // waits for the handler, and so for its log lines
-		if res.StatusCode != 400 || res.Header.Get("X-Apiseven-Refusal") != "request" {
-			t.Errorf("%s: status %d, X-Apiseven-Refusal %q; want 400, request", tc.label, res.StatusCode, res.Header.Get("X-Apiseven-Refusal"))
+		if res.StatusCode != 400 || res.Header.Get("X-Apiaight-Refusal") != "request" {
+			t.Errorf("%s: status %d, X-Apiaight-Refusal %q; want 400, request", tc.label, res.StatusCode, res.Header.Get("X-Apiaight-Refusal"))
 		}
 		var msg struct {
 			ErrorMsg string `json:"error_msg"`

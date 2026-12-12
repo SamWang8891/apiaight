@@ -8,15 +8,15 @@
 //
 // Where things are, each with its default (the dev stack in dev/compose.yaml):
 //   E2E_ADMIN_URL         the Admin API                              http://127.0.0.1:19180
-//   E2E_ADMIN_KEY         an admin key                               apiseven-dev-admin-key
-//   E2E_VIEWER_KEY        a viewer (read-only) key                   apiseven-dev-viewer-key
+//   E2E_ADMIN_KEY         an admin key                               apiaight-dev-admin-key
+//   E2E_VIEWER_KEY        a viewer (read-only) key                   apiaight-dev-viewer-key
 //   E2E_GATEWAY_URL       the gateway's HTTP listener                http://127.0.0.1:9080
 //   E2E_GATEWAY_HTTPS     the gateway's HTTPS listener, host:port    127.0.0.1:9443
 //   E2E_GATEWAY_STREAM    the gateway's TCP stream proxy, host:port  127.0.0.1:9100
 //   E2E_PREVIEW_PORT      the port `vite preview` serves the app on  4173
-//   E2E_DOCKER_NETWORK    APISIX's Docker network (proxy mode)       apiseven-dev_default
+//   E2E_DOCKER_NETWORK    APISIX's Docker network (proxy mode)       apiaight-dev_default
 //   E2E_DOCKER_ADMIN_URL  the Admin API as seen on that network      http://apisix:9180
-//   E2E_IMAGE             the apiseven image (proxy mode)            apiseven:local (make docker)
+//   E2E_IMAGE             the apiaight image (proxy mode)            apiaight:local (make docker)
 //   E2E_REUSE_SERVER=1    reuse a server already on the preview port (default: build and start the
 //                         suite's own, and fail if the port is taken)
 //   E2E_REQUIRE_PROXY=1   a missing Docker or image fails proxy mode instead of skipping it (make e2e)

@@ -1,5 +1,5 @@
 // The theme switch, and the owner's logo and favicon in the preview build (proxy-mode.spec.ts and
-// single-file.spec.ts check them in the other two ways apiseven runs).
+// single-file.spec.ts check them in the other two ways apiaight runs).
 import { fileURLToPath } from 'node:url';
 import { expectIconsServed, expectMarkBesideName } from './brand';
 import { expect, goto, t, test } from './fixtures';

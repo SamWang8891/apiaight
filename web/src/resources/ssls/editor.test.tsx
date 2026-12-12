@@ -37,9 +37,9 @@ const NEW_KEY_TEXT = 'NEWKEYMATERIALnewkeymaterialNEWKEYMATERIALnewkeymaterialNE
 const NEW_KEY = `-----BEGIN PRIVATE KEY-----\n${NEW_KEY_TEXT}\n-----END PRIVATE KEY-----\n`;
 
 const STORED: Obj = {
-  id: 'apiseven-test',
+  id: 'apiaight-test',
   type: 'server',
-  snis: ['apiseven.test', '*.apiseven.test'],
+  snis: ['apiaight.test', '*.apiaight.test'],
   cert: SEED_CERT,
   key: SEED_KEY,
   labels: { env: 'dev' },
@@ -62,7 +62,7 @@ async function settled() {
   return panel;
 }
 
-async function openSsl(hash = '#/ssls/apiseven-test', objects: Obj[] = [STORED], replies?: FakeAdminOptions['replies']) {
+async function openSsl(hash = '#/ssls/apiaight-test', objects: Obj[] = [STORED], replies?: FakeAdminOptions['replies']) {
   const app = await openEditor(hash, { objects: { ssls: objects, routes: [], services: [] }, replies });
   await main().findByRole('heading', { level: 1 });
   await settled();
@@ -86,14 +86,14 @@ describe('the SSL editor', () => {
     await openSsl();
     expect(main().getAllByRole('tab').map((el) => el.textContent)).toEqual(TAB_LABELS());
     expect(tab(t('ssl.tab.certificate'))).toHaveAttribute('aria-selected', 'true');
-    expect(main().getByRole('heading', { level: 1 })).toHaveTextContent('apiseven.test');
+    expect(main().getByRole('heading', { level: 1 })).toHaveTextContent('apiaight.test');
   });
 
   it('opened locked: the certificate reads as its details, every tab has no form controls, and the key is nowhere', async () => {
     const { user } = await openSsl();
     const details = main().getByRole('region', { name: t('ssl.cert.region') });
-    expect(within(details).getByRole('definition', { name: t('ssl.cert.subject') })).toHaveTextContent('CN=apiseven.test');
-    expect(within(details).getByRole('definition', { name: t('ssl.cert.sans') })).toHaveTextContent('apiseven.test*.apiseven.test');
+    expect(within(details).getByRole('definition', { name: t('ssl.cert.subject') })).toHaveTextContent('CN=apiaight.test');
+    expect(within(details).getByRole('definition', { name: t('ssl.cert.sans') })).toHaveTextContent('apiaight.test*.apiaight.test');
     expect(within(details).getByRole('definition', { name: t('ssl.cert.notAfter') })).toHaveTextContent('2036-11-11');
     expect(keyLine()).toHaveTextContent(t('ssl.key.stored'));
     for (const label of TAB_LABELS().slice(0, 4)) {
@@ -115,17 +115,17 @@ describe('the SSL editor', () => {
 
 describe('what each save sends: a PATCH of what changed, unless a new key is in the draft', () => {
   it('SNIs only: PATCH {snis}, no cert, no key', async () => {
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=snis');
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=snis');
     await user.keyboard('e');
-    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'www.apiseven.test{Enter}');
+    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'www.apiaight.test{Enter}');
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { snis: ['apiseven.test', '*.apiseven.test', 'www.apiseven.test'] } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { snis: ['apiaight.test', '*.apiaight.test', 'www.apiaight.test'] } });
   });
 
   it('General and Client mTLS send only their change; switching mTLS off removes client', async () => {
     const withMtls = { ...STORED, client: { ca: SEED_CERT, depth: 1 } };
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=general', [withMtls]);
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=general', [withMtls]);
     await user.keyboard('e');
     await user.type(main().getByRole('textbox', { name: t('ssl.general.desc') }), 'Dev');
     await save(user);
@@ -139,7 +139,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await user.click(main().getByRole('switch', { name: t('ssl.client.enable') }));
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(2));
-    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { client: null } });
+    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { client: null } });
   });
 
   it('Replace: PATCH {cert, key} (APISIX encrypts the key and merges); the key is never on the page', async () => {
@@ -151,19 +151,19 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { cert: RSA_LEAF, key: NEW_KEY } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: RSA_LEAF, key: NEW_KEY } });
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
   });
 
   it('Replace on an SSL with an extra pair: PATCH {cert, key}; the extra pair keeps its stored key, nothing to re-enter', async () => {
     const withPair = { ...STORED, certs: [RSA_LEAF] };
-    const { user, admin } = await openSsl('#/ssls/apiseven-test', [{ ...withPair, keys: [SEED_KEY] }]);
+    const { user, admin } = await openSsl('#/ssls/apiaight-test', [{ ...withPair, keys: [SEED_KEY] }]);
     await user.keyboard('e');
     await replaceWith(user, EC_IPV6, NEW_KEY);
     expect(main().getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent(t('ssl.extra.stored'));
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { cert: EC_IPV6, key: NEW_KEY } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: EC_IPV6, key: NEW_KEY } });
     // The stored extra key is still there (the fake keeps it encrypted, as APISIX does).
     expect(admin.stored('ssls')[0]).toMatchObject({ certs: [RSA_LEAF], keys: [expect.stringMatching(/^AES:/)] });
   });
@@ -182,7 +182,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await user.type(main().getByRole('textbox', { name: t('ssl.general.desc') }), 'x');
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(2));
-    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { desc: 'x' } });
+    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { desc: 'x' } });
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
   });
 
@@ -207,8 +207,8 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
 
   it('a refused save keeps the replacement: still editing, and the next Save sends the key again', async () => {
     let refuse = true;
-    const { user, admin } = await openSsl('#/ssls/apiseven-test', [STORED], {
-      'ssls/apiseven-test': (req) => (req.method === 'PATCH' && refuse ? ((refuse = false), json(400, { error_msg: 'failed to parse key: PEM_read_bio_PrivateKey() failed' })) : undefined),
+    const { user, admin } = await openSsl('#/ssls/apiaight-test', [STORED], {
+      'ssls/apiaight-test': (req) => (req.method === 'PATCH' && refuse ? ((refuse = false), json(400, { error_msg: 'failed to parse key: PEM_read_bio_PrivateKey() failed' })) : undefined),
     });
     await user.keyboard('e');
     await replaceWith(user, RSA_LEAF, NEW_KEY);
@@ -218,7 +218,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(2));
-    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { key: NEW_KEY, cert: RSA_LEAF } });
+    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { key: NEW_KEY, cert: RSA_LEAF } });
   });
 
   it('the JSON tab shows a note for the new key, never the key; an edit there keeps it, removing the note drops it', async () => {
@@ -241,7 +241,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await user.paste(JSON.stringify({ ...shown, desc: 'from json' }));
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { cert: RSA_LEAF, key: NEW_KEY, desc: 'from json' } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: RSA_LEAF, key: NEW_KEY, desc: 'from json' } });
 
     await main().findByRole('button', { name: t('editor.edit') });
     await user.click(tab(t('ssl.tab.certificate')));
@@ -257,7 +257,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await user.paste(JSON.stringify({ ...withNote, desc: 'kept key' }));
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toHaveLength(2));
-    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { desc: 'kept key' } });
+    expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { desc: 'kept key' } });
   });
 
   describe('two consecutive edits in the JSON tab after the extra pairs moved (F1)', () => {
@@ -296,7 +296,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
       await edit(user, box, (o) => ({ ...o, desc: 'after the swap' }));
       await save(user);
       await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { certs: [EC_IPV6, RSA_LEAF], keys: [KB, KA], desc: 'after the swap' } });
+      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { certs: [EC_IPV6, RSA_LEAF], keys: [KB, KA], desc: 'after the swap' } });
     });
 
     it('after a removal and another edit, the remaining key is its own, never the note', async () => {
@@ -306,7 +306,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
       await edit(user, box, (o) => ({ ...o, desc: 'after the removal' }));
       await save(user);
       await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { certs: [EC_IPV6], keys: [KB], desc: 'after the removal' } });
+      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { certs: [EC_IPV6], keys: [KB], desc: 'after the removal' } });
     });
   });
 
@@ -314,15 +314,15 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     const { user, admin } = await openSsl();
     await user.keyboard('e');
     await replaceWith(user, RSA_LEAF, NEW_KEY);
-    admin.touch('ssls', 'apiseven-test', { snis: ['apiseven.test'] });
+    admin.touch('ssls', 'apiaight-test', { snis: ['apiaight.test'] });
     await save(user);
-    const dialog = await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: t('kind.ssls.singular'), name: 'apiseven.test' }) });
-    expect(dialog).toHaveTextContent('apiseven.test');
+    const dialog = await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: t('kind.ssls.singular'), name: 'apiaight.test' }) });
+    expect(dialog).toHaveTextContent('apiaight.test');
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
     expect(document.body.innerHTML).not.toContain(SEED_KEY_TEXT);
     await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.overwrite') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { key: NEW_KEY, cert: RSA_LEAF, snis: STORED.snis } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { key: NEW_KEY, cert: RSA_LEAF, snis: STORED.snis } });
   });
 });
 
@@ -330,7 +330,7 @@ describe('creating an SSL', () => {
   it('Create is refused until both certificate and key are there (an issue on Certificate), then POSTs them', async () => {
     const { user, admin } = await openEditor(`#${newPathFor('ssls')}?tab=snis`, { objects: { ssls: [], routes: [], services: [] } });
     await settled();
-    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'tls.apiseven.test{Enter}');
+    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'tls.apiaight.test{Enter}');
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     expect(writesOf(admin)).toEqual([]);
     await waitFor(() => expect(tab(t('ssl.tab.certificate'))).toHaveAccessibleName(`${t('ssl.tab.certificate')} ${t('ui.tabs.errors', { count: 2 })}`));
@@ -351,35 +351,35 @@ describe('creating an SSL', () => {
     expect(document.body.innerHTML).not.toContain(SEED_KEY_TEXT);
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'POST', path: 'ssls', body: { status: 1, sni: 'tls.apiseven.test', cert: SEED_CERT, key: SEED_KEY } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'POST', path: 'ssls', body: { status: 1, sni: 'tls.apiaight.test', cert: SEED_CERT, key: SEED_KEY } });
     await waitFor(() => expect(window.location.hash).toMatch(/^#\/ssls\/0+\d+$/));
-    expect(await screen.findByRole('heading', { level: 1, name: 'tls.apiseven.test' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'tls.apiaight.test' })).toBeInTheDocument();
     expect(document.body.innerHTML).not.toContain(SEED_KEY_TEXT);
   });
 
   it('a typed ID that is taken is refused without a write (create never overwrites)', async () => {
     const { user, admin } = await openEditor(`#${newPathFor('ssls')}`, { objects: { ssls: [STORED], routes: [], services: [] } });
     await settled();
-    await user.type(main().getByRole('textbox', { name: /^ID/ }), 'apiseven-test');
+    await user.type(main().getByRole('textbox', { name: /^ID/ }), 'apiaight-test');
     await user.click(main().getByRole('textbox', { name: t('ssl.pem.cert') }));
     await user.paste(SEED_CERT);
     await user.click(main().getByRole('textbox', { name: t('ssl.pem.key') }));
     await user.paste(SEED_KEY);
     await user.click(tab(t('ssl.tab.snis')));
     await settled();
-    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'x.apiseven.test{Enter}');
+    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'x.apiaight.test{Enter}');
     await user.click(main().getByRole('button', { name: t('editor.create') }));
-    await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.taken.message', { kind: t('kind.ssls.singular'), id: 'apiseven-test' })));
+    await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.taken.message', { kind: t('kind.ssls.singular'), id: 'apiaight-test' })));
     expect(writesOf(admin)).toEqual([]);
   });
 
   it('Duplicate: a notice above the tabs (on any tab) names the keys left out and the SNIs still shared; Create waits for a key', async () => {
-    const { user, admin } = await openEditor(`#${newPathFor('ssls')}?from=apiseven-test&tab=snis`, { objects: { ssls: [STORED], routes: [], services: [] } });
+    const { user, admin } = await openEditor(`#${newPathFor('ssls')}?from=apiaight-test&tab=snis`, { objects: { ssls: [STORED], routes: [], services: [] } });
     await main().findByRole('button', { name: t('editor.create') });
     await settled();
     const notice = main().getByRole('note', { name: t('editor.copyNotice.title') });
     expect(notice).toHaveTextContent(t('editor.copyNotice.sslKey'));
-    expect(notice).toHaveTextContent(t('editor.copyNotice.sslSnis', { list: 'apiseven.test, *.apiseven.test' }));
+    expect(notice).toHaveTextContent(t('editor.copyNotice.sslSnis', { list: 'apiaight.test, *.apiaight.test' }));
     await user.click(tab(t('ssl.tab.certificate')));
     await settled();
     expect(main().getByText(t('ssl.key.needed'))).toBeInTheDocument();
@@ -407,7 +407,7 @@ async function newSsl(user: UserEvent) {
   await user.paste(SEED_KEY);
   await user.click(tab(t('ssl.tab.snis')));
   await settled();
-  await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'tls.apiseven.test{Enter}');
+  await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'tls.apiaight.test{Enter}');
   await user.click(tab(t('ssl.tab.certificate')));
   await settled();
 }
@@ -432,7 +432,7 @@ describe('N1: text a box did not take is held through Save, never swapped for th
 
   it('a combined text pasted over a stored CA, then Ctrl-S: refused, no request, the toast names the field', async () => {
     const withCa = { ...STORED, client: { ca: SEED_CERT, depth: 1 } };
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=client', [withCa]);
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=client', [withCa]);
     await user.keyboard('e');
     const depth = main().getByRole('spinbutton', { name: t('ssl.client.depth') });
     await user.clear(depth);
@@ -490,7 +490,7 @@ describe('O1: text dropped on a box that does not have focus is masked at once a
   it('the new SSL key box (no key entered yet): a key plus a certificate dropped; Create sends nothing', async () => {
     const { user, admin } = await openEditor(`#${newPathFor('ssls')}?tab=snis`, { objects: { ssls: [], routes: [], services: [] } });
     await settled();
-    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'tls.apiseven.test{Enter}');
+    await user.type(main().getByRole('textbox', { name: t('ssl.snis.label') }), 'tls.apiaight.test{Enter}');
     await user.click(tab(t('ssl.tab.certificate')));
     await settled();
     await user.click(main().getByRole('textbox', { name: t('ssl.pem.cert') }));
@@ -510,7 +510,7 @@ describe('O1: text dropped on a box that does not have focus is masked at once a
 
   it('a stored CA box: a leaf plus a key dropped; Ctrl-S sends nothing', async () => {
     const withCa = { ...STORED, client: { ca: SEED_CERT, depth: 1 } };
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=client', [withCa]);
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=client', [withCa]);
     await user.keyboard('e');
     const depth = main().getByRole('spinbutton', { name: t('ssl.client.depth') });
     await user.clear(depth);
@@ -629,7 +629,7 @@ describe('a reference taken, then edited into something unfinished (final wave M
     await settled();
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]?.body).toEqual({ status: 1, sni: 'tls.apiseven.test', cert: SEED_CERT, key: '$env://KEY_A' });
+    expect(writesOf(admin)[0]?.body).toEqual({ status: 1, sni: 'tls.apiaight.test', cert: SEED_CERT, key: '$env://KEY_A' });
   });
 });
 
@@ -668,7 +668,7 @@ describe('the key box speaks of the value that stays (fix round 1, F1)', () => {
 describe('a CA file read that finishes after another edit (final wave M1)', () => {
   it('upload CA B at depth 1, change the depth to 2, the read finishes: the PATCH carries both', async () => {
     const withCa = { ...STORED, client: { ca: SEED_CERT, depth: 1 } };
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=client', [withCa]);
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=client', [withCa]);
     await user.keyboard('e');
     const ca = main().getByRole('textbox', { name: t('ssl.client.ca') });
     const slow = deferredFile(new File([RSA_LEAF], 'b.crt', { type: 'text/plain' }), RSA_LEAF);
@@ -774,7 +774,7 @@ describe('a new SSL opens without red (Task 16b, item 154)', () => {
     for (const label of TAB_LABELS()) expect(tab(label)).toHaveAccessibleName(label);
     await user.click(box);
     await user.keyboard('{Control>}a{/Control}');
-    await user.paste(JSON.stringify({ status: 1, sni: 'tls.apiseven.test', cert: 'not a certificate' }));
+    await user.paste(JSON.stringify({ status: 1, sni: 'tls.apiaight.test', cert: 'not a certificate' }));
     // The certificate is a value the user gave: its problem shows; the key is still only missing.
     await waitFor(() => expect(certTab()).toHaveAccessibleName(badge(t('ssl.tab.certificate'), 1)));
     // The refused save opens the Certificate tab, where the key's problem shows too.
@@ -799,17 +799,17 @@ describe('a reference with white space around it (Task 16b, item 104)', () => {
     await user.paste('\t$env://SSL_KEY \n');
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'POST', path: 'ssls', body: { status: 1, sni: 'tls.apiseven.test', cert: '$secret://vault/1/ssl/cert', key: '$env://SSL_KEY' } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'POST', path: 'ssls', body: { status: 1, sni: 'tls.apiaight.test', cert: '$secret://vault/1/ssl/cert', key: '$env://SSL_KEY' } });
   });
 
   it('a CA reference typed with a trailing space is saved without it', async () => {
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=client');
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=client');
     await user.keyboard('e');
     await user.click(main().getByRole('switch', { name: t('ssl.client.enable') }));
     await user.type(main().getByRole('textbox', { name: t('ssl.client.ca') }), '$env://CA_PEM ');
     saveKeys();
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { client: { ca: '$env://CA_PEM' } } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { client: { ca: '$env://CA_PEM' } } });
   });
 });
 
@@ -826,7 +826,7 @@ describe('a new SSL that is not a copy', () => {
 
 describe('what the Client mTLS tab shows is what gets saved', () => {
   it('CA text that is not PEM blocks Save and Cmd/Ctrl-S, naming the field; a CA that is saves exactly that', async () => {
-    const { user, admin } = await openSsl('#/ssls/apiseven-test?tab=client');
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=client');
     await user.keyboard('e');
     await user.click(main().getByRole('switch', { name: t('ssl.client.enable') }));
     const ca = main().getByRole('textbox', { name: t('ssl.client.ca') });
@@ -848,18 +848,18 @@ describe('what the Client mTLS tab shows is what gets saved', () => {
     await user.paste(SEED_CERT);
     saveKeys();
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiseven-test', body: { client: { ca: SEED_CERT } } });
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { client: { ca: SEED_CERT } } });
   });
 });
 
 describe('the SSL list', () => {
   it('bulk Disable writes the server certificates only: a client certificate has no status to switch', async () => {
     const { user, admin } = await openEditor('#/ssls', { objects: { ssls: [STORED, CLIENT], routes: [], services: [], upstreams: [] } });
-    await main().findByRole('link', { name: 'apiseven.test' });
+    await main().findByRole('link', { name: 'apiaight.test' });
     await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }));
     await user.click(main().getByRole('button', { name: t('action.disable') }));
     expect(await screen.findByText(t('bulk.done', { action: t('action.disable'), done: 1 }))).toBeInTheDocument();
-    expect(writesOf(admin)).toEqual([{ method: 'PATCH', path: 'ssls/apiseven-test', body: { status: 0 } }]);
+    expect(writesOf(admin)).toEqual([{ method: 'PATCH', path: 'ssls/apiaight-test', body: { status: 0 } }]);
     // The client certificate left alone is named, with the reason (Task 16b, item 87).
     expect(await screen.findByText(t('bulk.statusIgnored', { action: t('action.disable'), names: 'to-backend', reason: t('ssl.status.ignored') }))).toBeInTheDocument();
   });
@@ -877,13 +877,13 @@ describe('the SSL list', () => {
 
   it("search never finds a key (no listed SSL has one); a client certificate's status reads as not used, with no switch", async () => {
     const { user } = await openEditor('#/ssls', { objects: { ssls: [STORED, CLIENT], routes: [], services: [], upstreams: [] } });
-    const row = (await main().findByRole('link', { name: 'apiseven.test' })).closest('tr') as HTMLElement;
+    const row = (await main().findByRole('link', { name: 'apiaight.test' })).closest('tr') as HTMLElement;
     expect(within(row).getByRole('switch')).toBeChecked();
     const client = main().getByRole('link', { name: 'to-backend' }).closest('tr') as HTMLElement;
     expect(within(client).queryByRole('switch')).toBeNull();
     expect(within(client).getByText(t('table.status.ignored'))).toBeInTheDocument();
     await user.type(main().getByRole('searchbox'), SEED_KEY_TEXT.slice(0, 20));
-    await waitFor(() => expect(main().queryByRole('link', { name: 'apiseven.test' })).toBeNull());
+    await waitFor(() => expect(main().queryByRole('link', { name: 'apiaight.test' })).toBeNull());
     expect(main().queryByRole('link', { name: 'to-backend' })).toBeNull();
     expect(document.body.innerHTML).not.toContain(SEED_KEY_TEXT);
   });

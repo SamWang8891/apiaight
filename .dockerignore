@@ -19,5 +19,7 @@ server/dist
 **/.DS_Store
 Dockerfile
 compose.yaml
+compose.dev.yaml
+.github
 Makefile
 README.md

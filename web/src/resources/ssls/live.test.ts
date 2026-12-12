@@ -25,7 +25,7 @@ const api = new AdminClient(
     id: 'live',
     name: 'live',
     baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
-    key: env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key',
+    key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
   },
   (input, init) => {
     if (init?.method && init.method !== 'GET') writes.push({ method: init.method, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
@@ -33,7 +33,7 @@ const api = new AdminClient(
   },
 );
 const [tlsHost = '127.0.0.1', tlsPort = '9443'] = (env.APISIX_TLS ?? '127.0.0.1:9443').split(':');
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const undo: (() => Promise<unknown>)[] = [];
 
 function saved(result: SaveResult): Item {
@@ -80,8 +80,8 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
 
   it('create, PATCH of its SNIs without the key, a PATCH of a new pair, a refusal sslIssues predicts, delete', async () => {
     // The HTTPS port answers when the seed's certificate is presented for its own name.
-    const tlsOpen = (await presented('apiseven.test')) === 'apiseven.test';
-    // Not under *.apiseven.test, which the seed's SSL serves: only this one presents a certificate for it.
+    const tlsOpen = (await presented('apiaight.test')) === 'apiaight.test';
+    // Not under *.apiaight.test, which the seed's SSL serves: only this one presents a certificate for it.
     const sni = `${tag}.live.test`;
     const draft: Obj = { status: 1, sni, cert: SEED_CERT, key: SEED_KEY };
     expect(sslIssues(draft, { isNew: true, ctx: ctxOf() })).toEqual([]);
@@ -100,7 +100,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
     expect(patched.value).toMatchObject({ snis: [sni, other] });
     expect(patched.value).not.toHaveProperty('key');
     if (tlsOpen) {
-      expect(await until(other, 'apiseven.test')).toBe('apiseven.test');
+      expect(await until(other, 'apiaight.test')).toBe('apiaight.test');
       expect(await presented(`x.${tag}.live.test`)).toBeUndefined();
     }
 
@@ -125,7 +125,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
   });
 
   it('a new main pair on an SSL with an extra pair is PATCH {cert, key}: the stored extra key stays and still serves', async () => {
-    const tlsOpen = (await presented('apiseven.test')) === 'apiseven.test';
+    const tlsOpen = (await presented('apiaight.test')) === 'apiaight.test';
     const sni = `${tag}-pair.live.test`;
     const draft: Obj = { status: 1, sni, cert: SEED_CERT, key: SEED_KEY, certs: [RSA_PAIR.cert], keys: [RSA_PAIR.key] };
     expect(sslIssues(draft, { isNew: true, ctx: ctxOf() })).toEqual([]);
@@ -134,8 +134,8 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
     expect(created.value).toMatchObject({ certs: [RSA_PAIR.cert] });
     expect(created.value).not.toHaveProperty('keys');
     if (tlsOpen) {
-      expect(await until(sni, 'apiseven.test', ECDSA)).toBe('apiseven.test');
-      expect(await presented(sni, RSA)).toBe('rsa-extra.apiseven.test');
+      expect(await until(sni, 'apiaight.test', ECDSA)).toBe('apiaight.test');
+      expect(await presented(sni, RSA)).toBe('rsa-extra.apiaight.test');
     }
 
     // The main pair replaced: no extra key typed again, and the save is a PATCH of the pair alone.
@@ -153,13 +153,13 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
 
     if (tlsOpen) {
       // The new main certificate is presented, and the extra pair's stored key still serves its certificate.
-      expect(await until(sni, 'rotated.apiseven.test', ECDSA)).toBe('rotated.apiseven.test');
-      expect(await presented(sni, RSA)).toBe('rsa-extra.apiseven.test');
+      expect(await until(sni, 'rotated.apiaight.test', ECDSA)).toBe('rotated.apiaight.test');
+      expect(await presented(sni, RSA)).toBe('rsa-extra.apiaight.test');
     }
   });
 
   it('the key box takes what APISIX stores and serves: an EC PARAMETERS block first, a line after the key, and (Task 16 B23) a key with Bag Attributes or a blank line first, taken from its BEGIN line', async () => {
-    const tlsOpen = (await presented('apiseven.test')) === 'apiseven.test';
+    const tlsOpen = (await presented('apiaight.test')) === 'apiaight.test';
     // Taken by the key box, stored by APISIX, and presented for its SNI: OpenSSL skips what is not the key.
     for (const [name, key] of [
       ['ecparams', EC_PARAMS_KEY],
@@ -172,7 +172,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
       expect(sslIssues(draft, { isNew: true, ctx: ctxOf() })).toEqual([]);
       const created = saved(await saveResource(api, { kind: 'ssls', isNew: true, draft }));
       undo.push(() => api.remove('ssls', created.id));
-      if (tlsOpen) expect(await until(sni, 'rotated.apiseven.test', ECDSA), name).toBe('rotated.apiseven.test');
+      if (tlsOpen) expect(await until(sni, 'rotated.apiaight.test', ECDSA), name).toBe('rotated.apiaight.test');
     }
     // Text before the first BEGIN line: as given, APISIX takes the key for an encrypted one (its text does
     // not start with "---", aes_decrypt_pkey, ssl.lua 98–104) and refuses it; the box takes it from its
@@ -190,7 +190,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
       expect(key, name).toBe(RSA_PAIR.key);
       const created = saved(await saveResource(api, { kind: 'ssls', isNew: true, draft: { status: 1, sni, cert: RSA_PAIR.cert, key } }));
       undo.push(() => api.remove('ssls', created.id));
-      if (tlsOpen) expect(await until(sni, 'rsa-extra.apiseven.test', RSA), name).toBe('rsa-extra.apiseven.test');
+      if (tlsOpen) expect(await until(sni, 'rsa-extra.apiaight.test', RSA), name).toBe('rsa-extra.apiaight.test');
     }
   });
 });

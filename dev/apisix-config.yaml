@@ -20,10 +20,10 @@ deployment:
     admin_key_required: true
     admin_key:
       - name: admin
-        key: apiseven-dev-admin-key
+        key: apiaight-dev-admin-key
         role: admin
       - name: viewer
-        key: apiseven-dev-viewer-key
+        key: apiaight-dev-viewer-key
         role: viewer
     enable_admin_cors: true
     # Requests reach APISIX through Docker's port forwarding, so the source IP is

@@ -27,7 +27,7 @@ beforeAll(async () => {
 
 const WHOLE_KEY = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----[\s\S]*?-----END \1PRIVATE KEY-----/;
 /** What `openssl pkcs12 -nodes` prints: Bag Attributes, the key, then the certificate and its chain. */
-const P12 = `Bag Attributes\n    localKeyID: 01 02\nKey Attributes: <No Attributes>\n${RSA_PAIR.key}Bag Attributes\n    localKeyID: 01 02\nsubject=CN=rsa-extra.apiseven.test\nissuer=CN=rsa-extra.apiseven.test\n${RSA_PAIR.cert}${RSA_CA}`;
+const P12 = `Bag Attributes\n    localKeyID: 01 02\nKey Attributes: <No Attributes>\n${RSA_PAIR.key}Bag Attributes\n    localKeyID: 01 02\nsubject=CN=rsa-extra.apiaight.test\nissuer=CN=rsa-extra.apiaight.test\n${RSA_PAIR.cert}${RSA_CA}`;
 const ENCRYPTED = `-----BEGIN ENCRYPTED PRIVATE KEY-----\n${'E'.repeat(80)}\n-----END ENCRYPTED PRIVATE KEY-----\n`;
 
 describe('splitOf', () => {
@@ -430,7 +430,7 @@ describe('item 147: a file read that finishes after something else happened in t
   });
 
   it('the CA box: a certificate file read late after another was pasted, or after editing ended, changes nothing', async () => {
-    const stored = { id: 's1', snis: ['apiseven.test'], cert: SEED_CERT, client: { ca: SEED_CERT } };
+    const stored = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT, client: { ca: SEED_CERT } };
     const { user, value, lock } = renderTab('ssls', ClientTab, stored, sslIssues, { original: itemOf('s1', stored) });
     const ca = screen.getByRole('textbox', { name: t('ssl.client.ca') });
     const a = slowFile(RSA_LEAF, 'a.crt');
@@ -451,7 +451,7 @@ describe('item 147: a file read that finishes after something else happened in t
   });
 
   it('the CA box: a file read that finishes after another field changed lands on the draft as it is then (final wave M1)', async () => {
-    const stored = { id: 's1', snis: ['apiseven.test'], cert: SEED_CERT, client: { ca: SEED_CERT, depth: 1 } };
+    const stored = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT, client: { ca: SEED_CERT, depth: 1 } };
     const { user, value } = renderTab('ssls', ClientTab, stored, sslIssues, { original: itemOf('s1', stored) });
     const b = slowFile(RSA_CA, 'b.crt');
     dropOn(screen.getByRole('textbox', { name: t('ssl.client.ca') }), b.file);
@@ -466,7 +466,7 @@ describe('item 147: a file read that finishes after something else happened in t
 });
 
 describe('the split in the pair dialog, and where it is not offered', () => {
-  const STORED: Obj = { id: 's1', snis: ['apiseven.test'], cert: SEED_CERT };
+  const STORED: Obj = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT };
 
   it('Replace certificate: the action fills both boxes; Apply hands the pair over', async () => {
     const { user, value } = renderTab('ssls', CertificateTab, STORED, sslIssues, { original: itemOf('s1', STORED) });

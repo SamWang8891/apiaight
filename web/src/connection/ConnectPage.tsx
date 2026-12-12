@@ -103,7 +103,7 @@ function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
     case 'server':
       return <Alert title={error.refusal ? refusalTitle(error.refusal) : t('api.server.refused')} detail={error.refusal?.message} />;
     case 'network':
-      // apiseven's server could not reach APISIX: this browser's address and CORS do not matter.
+      // apiaight's server could not reach APISIX: this browser's address and CORS do not matter.
       if (error.refusal) return <Alert title={t('api.server.upstream')} detail={error.refusal.message} />;
       return (
         <Alert

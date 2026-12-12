@@ -27,10 +27,10 @@ const api = new AdminClient({
   id: 'live',
   name: 'live',
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
-  key: env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key',
+  key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
 const gateway = env.APISIX_GATEWAY_URL ?? 'http://127.0.0.1:9080';
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const undo: (() => Promise<unknown>)[] = [];
 let plugins: Record<string, PluginInfo> | undefined;
 const check = async (id?: string): Promise<ValidateEnv> => {
@@ -127,15 +127,15 @@ describe.skipIf(env.APISIX_LIVE !== '1')('the Task 15 kinds against a live APISI
 
   it('a global rule applies to every request, also one no route matches', async () => {
     const id = `${tag}-gw`;
-    saved(await saveResource(api, { kind: 'global_rules', id, isNew: true, draft: { plugins: { 'response-rewrite': { headers: { set: { 'X-Apiseven-Live': tag } } } } } }));
+    saved(await saveResource(api, { kind: 'global_rules', id, isNew: true, draft: { plugins: { 'response-rewrite': { headers: { set: { 'X-Apiaight-Live': tag } } } } } }));
     undo.push(() => api.remove('global_rules', id));
     let res = await fetch(`${gateway}/${tag}/no-such-route`);
-    for (let i = 0; i < 40 && res.headers.get('X-Apiseven-Live') !== tag; i++) {
+    for (let i = 0; i < 40 && res.headers.get('X-Apiaight-Live') !== tag; i++) {
       await new Promise((r) => setTimeout(r, 250));
       res = await fetch(`${gateway}/${tag}/no-such-route`);
     }
     expect(res.status).toBe(404);
-    expect(res.headers.get('X-Apiseven-Live')).toBe(tag);
+    expect(res.headers.get('X-Apiaight-Live')).toBe(tag);
   });
 
   it("a plugin config a route names: APISIX refuses to delete it, in the words the dialog shows", async () => {

@@ -1,7 +1,7 @@
 // APISIX 3.x answers in the Admin API's v2 format when `deployment.admin.admin_api_version` is not
 // `v3` (apisix/admin/v3_adapter.lua: enable_v3, filter; apisix/core/etcd.lua: get_format): each
 // answer is wrapped in `node`, a list is etcd's directory node with its entries in `node.nodes`, and
-// `action` is added. apiseven reads only the v3 format; such an answer says so and names the setting.
+// `action` is added. apiaight reads only the v3 format; such an answer says so and names the setting.
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';

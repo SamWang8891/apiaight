@@ -157,7 +157,7 @@ describe('B1: a refresh while the page is locked', () => {
 
 describe('A1: an SSL CA taken over a stored one that holds a key, then a save APISIX refuses late', () => {
   it('the box shows the CA that was taken (what Save sends), with its details', async () => {
-    const STORED: Obj = { id: 's1', type: 'server', snis: ['apiseven.test'], cert: SEED_CERT, client: { ca: SEED_CERT + SEED_KEY, depth: 1 } };
+    const STORED: Obj = { id: 's1', type: 'server', snis: ['apiaight.test'], cert: SEED_CERT, client: { ca: SEED_CERT + SEED_KEY, depth: 1 } };
     const { user, admin } = await openEditor('#/ssls/s1?tab=client', {
       objects: { ssls: [STORED], routes: [], services: [] },
       replies: { 'ssls/s1': (req) => (req.method === 'PATCH' ? later(() => json(400, { error_msg: 'failed to validate client_cert: refused' })) : undefined) },

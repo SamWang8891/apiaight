@@ -1,8 +1,10 @@
-# Local APISIX + etcd for developing and testing apiseven.
+# Local APISIX + etcd for developing and testing apiaight.
 #   docker compose -f dev/compose.yaml up -d
 #   node dev/seed.mjs            # sample data (add --reset to wipe first)
 #   docker compose -f dev/compose.yaml down -v   # stop and drop etcd data
-name: apiseven-dev
+# APISIX_VERSION picks another APISIX release (the CI runs both this default and the newest):
+#   APISIX_VERSION=3.21.0 docker compose -f dev/compose.yaml up -d     (or: APISIX_VERSION=3.21.0 make dev-up)
+name: apiaight-dev
 
 services:
   etcd:
@@ -22,7 +24,7 @@ services:
       retries: 20
 
   apisix:
-    image: apache/apisix:3.20.0-debian
+    image: apache/apisix:${APISIX_VERSION:-3.20.0}-debian
     depends_on:
       etcd:
         condition: service_healthy

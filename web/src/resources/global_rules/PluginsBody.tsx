@@ -24,7 +24,7 @@ import '../resources.css';
  *   cards and the list say "off".
  */
 /** Where the explainer remembers whether its details are open ('1') or not. */
-export const EXPLAINER_KEY = 'apiseven.globalRules.explainer';
+export const EXPLAINER_KEY = 'apiaight.globalRules.explainer';
 
 function storedOpen(): boolean {
   try {

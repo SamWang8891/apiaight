@@ -62,7 +62,7 @@ export function NoMatchState({ plural, onClear }: { plural: string; onClear: () 
  */
 export function ErrorState({ plural, error, onRetry }: { plural: string; error: ApiError; onRetry?: () => void }) {
   useOwnUnreachable(error);
-  // Refused by apiseven's own server: headed as that, with its sentence (which names the fix).
+  // Refused by apiaight's own server: headed as that, with its sentence (which names the fix).
   const refused = error.kind === 'server' ? error.refusal : undefined;
   return (
     <div className="tbl-state tbl-state--error" role="alert">

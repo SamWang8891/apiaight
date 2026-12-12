@@ -88,7 +88,7 @@ describe('a new SSL', () => {
 });
 
 describe('the pair dialog', () => {
-  const STORED: Obj = { id: 's1', snis: ['apiseven.test'], cert: SEED_CERT };
+  const STORED: Obj = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT };
   const renderStored = (draft: Obj = STORED) => renderTab('ssls', CertificateTab, draft, sslIssues, { original: itemOf('s1', draft) });
 
   it('Replace with a mismatched pair: the warning, Apply still on, and Apply hands the pair over; the tab then says it too', async () => {
@@ -144,12 +144,12 @@ describe('through the editor frame', () => {
     await paste(user, screen.getByRole('main'), t('ssl.pem.key'), RSA_PAIR.key);
     expect(await main().findByText(mismatch())).toBeInTheDocument();
     await user.click(main().getByRole('tab', { name: new RegExp(`^${t('ssl.tab.snis')}`) }));
-    await user.type(await main().findByRole('textbox', { name: t('ssl.snis.label') }), 'p.apiseven.test{Enter}');
+    await user.type(await main().findByRole('textbox', { name: t('ssl.snis.label') }), 'p.apiaight.test{Enter}');
     await user.click(main().getByRole('tab', { name: new RegExp(`^${t('ssl.tab.certificate')}`) }));
     // A remount: the verdict is still said (it is filed under the key's digest, not in the tab).
     expect(await main().findByText(mismatch())).toBeInTheDocument();
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]).toMatchObject({ method: 'POST', path: 'ssls', body: { cert: SEED_CERT, key: RSA_PAIR.key, sni: 'p.apiseven.test' } });
+    expect(writesOf(admin)[0]).toMatchObject({ method: 'POST', path: 'ssls', body: { cert: SEED_CERT, key: RSA_PAIR.key, sni: 'p.apiaight.test' } });
   });
 });

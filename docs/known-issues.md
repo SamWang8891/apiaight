@@ -1,6 +1,6 @@
 # Known issues
 
-This page lists behaviour in apiseven's first release that is known to be wrong, incomplete or
+This page lists behaviour in apiaight's first release that is known to be wrong, incomplete or
 surprising, and that was left for a later release. None of it stops normal use: lists, editors and
 saves work, and APISIX still checks every write itself. Most items can be worked around in the JSON
 tab, which every editor has and which always shows and edits the whole object (secrets stay
@@ -36,7 +36,7 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ### Private keys
 
-apiseven hides a PEM private key wherever APISIX expects one (an SSL's keys, an upstream's
+apiaight hides a PEM private key wherever APISIX expects one (an SSL's keys, an upstream's
 `client_key` and the like), in every JSON view and every Copy, wherever the key sits in the value,
 and in every field of a plugin form generated from its schema. Forms say "not shown" in words; JSON
 views show dots in its place, and that is what Copy copies; search ignores key text. While you type
@@ -210,14 +210,14 @@ known gaps:
 - **Consumer credentials are not in the command palette's search.** The palette does not fetch
   them. Open the consumer to find its credentials.
 - **The Admin API must answer in its v3 format** (`deployment.admin.admin_api_version: v3`,
-  APISIX 3.20's default). apiseven cannot read the older v2 format; the Connect page says so and
+  APISIX 3.20's default). apiaight cannot read the older v2 format; the Connect page says so and
   names the setting.
 - **In Docker mode the Content-Security-Policy allows `'unsafe-eval'`.** The form validator compiles
   each JSON schema your APISIX reports into a function, in the browser; without it the plugin forms
   lose their checks and their conditional fields. Dropping it needs a validator that checks schemas
   without generating code.
 - **The single file and the static folder have no Content-Security-Policy of their own.** No
-  apiseven server sends them headers; the static folder gets whatever your web server adds.
+  apiaight server sends them headers; the static folder gets whatever your web server adds.
 - **Everything is loaded into the browser**, which suits up to a few thousand objects per type.
 - **Some of APISIX's checks run only when you save.** The browser's checks of plugin configs cover
   what JSON Schema can express; APISIX's own check on save has the final word.
@@ -230,7 +230,7 @@ known gaps:
   APISIX directly.
 - **Without Basic auth, the Docker server answers only requests for IP addresses, `localhost` and
   the names in `ALLOWED_HOSTS`**, so that a domain resolving to it (DNS rebinding) gets nothing.
-- **APISIX 2.x and the standalone (YAML) mode are not supported.** apiseven is developed and tested
+- **APISIX 2.x and the standalone (YAML) mode are not supported.** apiaight is developed and tested
   against APISIX 3.20 with the etcd-backed Admin API.
 
 ## For maintainers
@@ -448,7 +448,7 @@ Paths are relative to the repository root.
 **Docker server**
 - An upstream `1xx` response makes `httputil.ReverseProxy` (`server/proxy.go`) drop the security
   headers `server/handler.go` set; the Admin API sends none.
-- Answers that `net/http` writes before the handler runs (400, 431) carry no `X-Apiseven-Refusal`
+- Answers that `net/http` writes before the handler runs (400, 431) carry no `X-Apiaight-Refusal`
   marker.
 - `server/proxy.go` `bodyErrorReason`: a body cut off inside its trailer is logged as `malformed`,
   not `truncated` (a log category only).
@@ -487,7 +487,7 @@ Paths are relative to the repository root.
   the code editor.
 - `web/src/resources/emptyTables.live.test.ts`, `web/src/upstream/checks.live.test.ts` and
   `web/src/plugins/neverShown.live.test.ts` write their objects under one id taken from the load time
-  in milliseconds (`apiseven-live-${Date.now().toString(36)}`), so two of them loaded in the same
+  in milliseconds (`apiaight-live-${Date.now().toString(36)}`), so two of them loaded in the same
   millisecond by parallel workers write and delete each other's objects (seen once: two clean-ups
   answered 404). Give each file an id of its own.
 - `web/src/ui/Button.test.tsx`: "a press on an inert button still closes an open popover" is tested

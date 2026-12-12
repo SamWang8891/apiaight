@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 const KEY_TEXT = 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg59GD85BzOUzXl7Hu';
-const STORED: Obj = { id: 's1', snis: ['apiseven.test'], cert: SEED_CERT };
+const STORED: Obj = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT };
 const stored = itemOf('s1', STORED);
 const renderSsl = (Tab: Parameters<typeof renderTab>[1], draft: Obj, opts: Parameters<typeof renderTab>[4] = {}) =>
   renderTab('ssls', Tab, draft, sslIssues, { original: opts.isNew ? undefined : stored, ...opts });
@@ -42,9 +42,9 @@ describe('CertDetails on the Certificate tab', () => {
   it("shows the seed certificate's subject, names, expiry and fingerprint", () => {
     renderSsl(CertificateTab, STORED, { locked: true });
     const region = screen.getByRole('region', { name: t('ssl.cert.region') });
-    expect(within(region).getByRole('definition', { name: t('ssl.cert.sans') })).toHaveTextContent('apiseven.test*.apiseven.test');
+    expect(within(region).getByRole('definition', { name: t('ssl.cert.sans') })).toHaveTextContent('apiaight.test*.apiaight.test');
     expect(within(region).getByRole('definition', { name: t('ssl.cert.notAfter') }).querySelector('.ui-badge')).toHaveClass('expiry--ok');
-    expect(within(region).getByRole('definition', { name: t('ssl.cert.fingerprint') })).toHaveTextContent(/^A4:EE:54:/);
+    expect(within(region).getByRole('definition', { name: t('ssl.cert.fingerprint') })).toHaveTextContent(/^CC:89:95:/);
   });
 
   it('a $secret:// reference shows as what it is; a certificate our reader cannot read says so', () => {
@@ -111,7 +111,7 @@ describe('the pair dialog (Replace certificate)', () => {
     await user.click(within(dialog).getByRole('textbox', { name: t('ssl.pem.cert') }));
     await user.paste(RSA_LEAF);
     const compare = within(dialog).getByRole('region', { name: t('ssl.pair.compare') });
-    expect(within(compare).getByRole('definition', { name: t('ssl.cert.sans') })).toHaveTextContent(`${t('ssl.pair.before')}: apiseven.test*.apiseven.test${t('ssl.pair.after')}: example.org*.example.org10.0.0.1`);
+    expect(within(compare).getByRole('definition', { name: t('ssl.cert.sans') })).toHaveTextContent(`${t('ssl.pair.before')}: apiaight.test*.apiaight.test${t('ssl.pair.after')}: example.org*.example.org10.0.0.1`);
     expect(within(dialog).getAllByRole('definition', { name: t('ssl.cert.subject') })[0]).toHaveTextContent('CN=example.org');
   });
 
@@ -924,7 +924,7 @@ describe('the SNIs tab', () => {
   });
 
   it('names another enabled server certificate with one of the same SNIs; not while the list loads', () => {
-    const ctx = ctxOf({ ssls: [stored, itemOf('twin', { snis: ['apiseven.test'] }), itemOf('off', { snis: ['apiseven.test'], status: 0 })] });
+    const ctx = ctxOf({ ssls: [stored, itemOf('twin', { snis: ['apiaight.test'] }), itemOf('off', { snis: ['apiaight.test'], status: 0 })] });
     renderSsl(SnisTab, STORED, { ctx });
     expect(screen.getByRole('note')).toHaveTextContent(t('ssl.snis.shared', { names: 'twin' }));
   });
@@ -968,7 +968,7 @@ describe('the Client mTLS tab', () => {
 
   it('locked: the CA reads as its details, an unset depth as its default', () => {
     renderSsl(ClientTab, { ...STORED, client: { ca: SEED_CERT } }, { locked: true });
-    expect(screen.getByRole('definition', { name: t('ssl.cert.subject') })).toHaveTextContent('CN=apiseven.test');
+    expect(screen.getByRole('definition', { name: t('ssl.cert.subject') })).toHaveTextContent('CN=apiaight.test');
     expect(screen.getByText(t('ssl.client.depthDefault'))).toBeInTheDocument();
   });
 });

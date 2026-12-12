@@ -6,13 +6,13 @@ import { serverBaseUrl, type ServerConfig } from './bootstrap';
 /** Where connections live in the browser. Corrupt JSON in any of them reads as empty. */
 export const STORAGE_KEYS = {
   /** localStorage: JSON array of saved connections; a session-only one is stored without its key. */
-  connections: 'apiseven.connections',
+  connections: 'apiaight.connections',
   /** localStorage: id of the active connection. */
-  active: 'apiseven.activeConnection',
+  active: 'apiaight.activeConnection',
   /** sessionStorage: JSON map id → key, for connections added without "remember". */
-  sessionKeys: 'apiseven.sessionKeys',
+  sessionKeys: 'apiaight.sessionKeys',
   /** localStorage, server-managed mode with keyRequired only: `{ id, key }` or `{ id, sessionOnly: true }`. */
-  server: 'apiseven.serverConnection',
+  server: 'apiaight.serverConnection',
 } as const;
 
 /** A saved connection. `sessionOnly`: its key is kept for this tab only (sessionStorage), never in localStorage. */

@@ -88,7 +88,7 @@ func TestRunNeverPrintsTheValueOfAFileVariable(t *testing.T) {
 	if code != 2 {
 		t.Errorf("exit code %d, want 2", code)
 	}
-	if want := "apiseven: BASIC_AUTH_PASSWORD_FILE: the file it names does not exist"; !strings.HasPrefix(stderr.String(), want) {
+	if want := "apiaight: BASIC_AUTH_PASSWORD_FILE: the file it names does not exist"; !strings.HasPrefix(stderr.String(), want) {
 		t.Errorf("stderr %q, want it to start with %q", stderr.String(), want)
 	}
 	if out := stderr.String() + stdout.String(); strings.Contains(out, "TOPSECRET") || strings.Contains(out, "k2Lw") {

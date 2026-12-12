@@ -47,7 +47,7 @@ test.describe('the Connect page', () => {
     await expect(main.getByRole('link', { name: 'api-v1', exact: true })).toBeVisible();
     expect(new URL(page.url()).hash).toBe('#/routes');
     // Remembered: the key is in localStorage.
-    const saved = await page.evaluate(() => localStorage.getItem('apiseven.connections'));
+    const saved = await page.evaluate(() => localStorage.getItem('apiaight.connections'));
     expect(holds(saved, env.adminKey), 'the key is in localStorage').toBe(true);
   });
 
@@ -58,9 +58,9 @@ test.describe('the Connect page', () => {
     await page.getByRole('button', { name: t('connect.submit') }).click();
     await expect(page.getByRole('main').getByRole('link', { name: 'api-v1', exact: true })).toBeVisible();
     const local = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-    expect(local).toContain('apiseven.connections');
+    expect(local).toContain('apiaight.connections');
     expect(holds(local, env.adminKey), 'the key is in localStorage').toBe(false);
-    const session = await page.evaluate(() => sessionStorage.getItem('apiseven.sessionKeys'));
+    const session = await page.evaluate(() => sessionStorage.getItem('apiaight.sessionKeys'));
     expect(holds(session, env.adminKey), 'the key is in sessionStorage').toBe(true);
     // A reload in the same tab stays connected.
     await page.reload();
@@ -195,7 +195,7 @@ test.describe('two saved connections', () => {
     await withViewerKey;
     await expect(page.getByRole('button', { name: t('header.connection', { name: 'beta', host }) })).toBeVisible();
     await expect(page.getByRole('main').getByRole('link', { name: 'web-pool', exact: true })).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('apiseven.activeConnection'))).toBe('beta');
+    expect(await page.evaluate(() => localStorage.getItem('apiaight.activeConnection'))).toBe('beta');
   });
 });
 
@@ -217,7 +217,7 @@ test.describe('switching connections from the header with unsaved changes', () =
     await expect(leave).toBeVisible();
     await leave.getByRole('button', { name: t('ui.cancel') }).click();
     await expect(main.getByRole('textbox', { name: t('rt.general.desc') })).toHaveValue('unsaved');
-    expect(await page.evaluate(() => localStorage.getItem('apiseven.activeConnection'))).toBe('alpha');
+    expect(await page.evaluate(() => localStorage.getItem('apiaight.activeConnection'))).toBe('alpha');
   });
 });
 

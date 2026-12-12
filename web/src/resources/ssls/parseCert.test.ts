@@ -10,7 +10,7 @@ import { fingerprintSha256, parseCert } from './parseCert';
 // Vite refuses imports from outside web/, so read the seed script from disk.
 const seedScript = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../../dev/seed.mjs'), 'utf8');
 
-/** The certificate dev/seed.mjs installs as SSL `apiseven-test`. */
+/** The certificate dev/seed.mjs installs as SSL `apiaight-test`. */
 const SEED = /`(-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----\s*)`/.exec(seedScript)?.[1] ?? '';
 
 /** From the seed script too: a key, which is not a certificate. */
@@ -30,7 +30,7 @@ describe('parseCert', () => {
   it('reads an RSA certificate signed by a CA', () => {
     expect(parseCert(RSA_LEAF)).toEqual({
       subject: 'C=TW, ST=Taipei, L=Xinyi, O=Example Org, OU=Platform, CN=example.org, 1.2.840.113549.1.9.1=ops@example.org',
-      issuer: 'C=TW, O=apiseven test CA, CN=apiseven Test Root',
+      issuer: 'C=TW, O=apiaight test CA, CN=apiaight Test Root',
       sans: ['example.org', '*.example.org', '10.0.0.1'],
       // The dNSName entries alone, for SNIs: an iPAddress SAN is not a name a client sends.
       dns: ['example.org', '*.example.org'],
@@ -103,8 +103,8 @@ describe('parseCert', () => {
   it('parses the first certificate of a chain', () => {
     expect(parseCert(RSA_LEAF + RSA_CA)).toEqual(parseCert(RSA_LEAF));
     expect(parseCert(RSA_CA)).toMatchObject({
-      subject: 'C=TW, O=apiseven test CA, CN=apiseven Test Root',
-      issuer: 'C=TW, O=apiseven test CA, CN=apiseven Test Root',
+      subject: 'C=TW, O=apiaight test CA, CN=apiaight Test Root',
+      issuer: 'C=TW, O=apiaight test CA, CN=apiaight Test Root',
       sans: [],
       notAfter: Date.UTC(2036, 10, 11, 13, 47, 19),
     });
@@ -113,10 +113,10 @@ describe('parseCert', () => {
   it('reads the certificate the seed script installs', () => {
     expect(SEED).toContain('BEGIN CERTIFICATE');
     expect(parseCert(SEED)).toEqual({
-      subject: 'CN=apiseven.test',
-      issuer: 'CN=apiseven.test',
-      sans: ['apiseven.test', '*.apiseven.test'],
-      dns: ['apiseven.test', '*.apiseven.test'],
+      subject: 'CN=apiaight.test',
+      issuer: 'CN=apiaight.test',
+      sans: ['apiaight.test', '*.apiaight.test'],
+      dns: ['apiaight.test', '*.apiaight.test'],
       ips: [],
       notBefore: Date.UTC(2026, 10, 14, 11, 25, 54),
       notAfter: Date.UTC(2036, 10, 11, 11, 25, 54),
@@ -126,7 +126,7 @@ describe('parseCert', () => {
   });
 
   it('accepts CRLF line endings and text around the block', () => {
-    const wrapped = `subject=CN=apiseven.test\r\n${SEED.replace(/\n/g, '\r\n')}trailing text`;
+    const wrapped = `subject=CN=apiaight.test\r\n${SEED.replace(/\n/g, '\r\n')}trailing text`;
     expect(parseCert(wrapped)).toEqual(parseCert(SEED));
   });
 
@@ -181,9 +181,9 @@ describe('parseCert', () => {
 describe('fingerprintSha256', () => {
   it("gives openssl's SHA-256 fingerprint of the first certificate", async () => {
     expect(await fingerprintSha256(SEED)).toBe(
-      'A4:EE:54:BC:BF:E6:8A:D5:92:63:D3:2F:F7:8B:A1:F1:D5:58:DD:B4:10:79:E5:44:A9:AC:DA:01:5E:9F:C8:87',
+      'CC:89:95:DF:D2:9F:E9:22:ED:3F:16:AF:26:88:20:CF:A7:3F:0A:B6:89:32:B2:7D:6D:30:2B:69:02:D1:45:91',
     );
-    const leaf = 'A6:BC:C1:C6:39:3D:76:D0:DD:FB:7F:E3:F8:92:D6:D5:8B:E9:65:C4:46:A5:75:F0:F1:8B:8D:B8:85:3B:3C:EE';
+    const leaf = '3F:A5:B4:AA:26:39:9C:1A:30:C1:B9:14:79:2B:20:F5:28:81:71:1A:03:63:51:81:77:9B:4D:3B:63:5C:94:D8';
     expect(await fingerprintSha256(RSA_LEAF)).toBe(leaf);
     expect(await fingerprintSha256(RSA_LEAF + RSA_CA)).toBe(leaf);
   });

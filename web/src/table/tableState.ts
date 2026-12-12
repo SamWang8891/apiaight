@@ -25,7 +25,7 @@ export const MIN_COLUMN_WIDTH = 60;
 export const MAX_COLUMN_WIDTH = 1200;
 
 /** localStorage key of a table's state; `key` is the kind, or an embedded table's stateKey. */
-export const tableStorageKey = (key: string): string => `apiseven.table.${key}`;
+export const tableStorageKey = (key: string): string => `apiaight.table.${key}`;
 
 export function defaultTableState(columns: ColumnDef[]): TableState {
   return {
@@ -100,7 +100,7 @@ function write(key: string, state: TableState | undefined): void {
 }
 
 /**
- * A table's remembered state, persisted at localStorage `apiseven.table.<key>`. Returns the state,
+ * A table's remembered state, persisted at localStorage `apiaight.table.<key>`. Returns the state,
  * a function to change part of it, and one to go back to the defaults (forgetting what was stored).
  */
 export function useTableState(

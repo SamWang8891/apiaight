@@ -15,9 +15,9 @@ const api = new AdminClient({
   id: 'live',
   name: 'live',
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
-  key: env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key',
+  key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const NODE = { host: '127.0.0.1', port: 1980, weight: 1 };
 
 /** Upstreams the old checks refused or that sit at an edge of a rule, each with what APISIX does. */

@@ -30,14 +30,14 @@ const UPSTREAMS: Obj[] = [
   { id: 'api-backend', name: 'api-backend', type: 'chash', hash_on: 'header', key: 'x-user-id', nodes: [{ host: 'backend.internal', port: 443, weight: 10 }] },
   { id: 'web-pool', name: 'web-pool', type: 'roundrobin', nodes: [{ host: '10.0.0.11', port: 8080, weight: 1 }] },
 ];
-const SERVICES: Obj[] = [{ id: 'web', name: 'web', hosts: ['apiseven.test'], upstream_id: 'web-pool', plugins: { gzip: { comp_level: 5 } } }];
+const SERVICES: Obj[] = [{ id: 'web', name: 'web', hosts: ['apiaight.test'], upstream_id: 'web-pool', plugins: { gzip: { comp_level: 5 } } }];
 const PLUGIN_CONFIGS: Obj[] = [{ id: 'common-headers', name: 'common-headers', plugins: { 'response-rewrite': { headers: { set: { 'X-Served-By': 'apisix' } } } } }];
 
 /** As dev/seed.mjs stores it, plus a field no form shows. */
 const API_V1: Obj = {
   id: 'api-v1',
   name: 'api-v1',
-  host: 'api.apiseven.test',
+  host: 'api.apiaight.test',
   uris: ['/v1', '/v1/*'],
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   upstream_id: 'api-backend',
@@ -52,7 +52,7 @@ const API_V1: Obj = {
 const SHOP: Obj = {
   id: 'shop',
   name: 'shop',
-  host: 'shop.apiseven.test',
+  host: 'shop.apiaight.test',
   uri: '/*',
   plugin_config_id: 'common-headers',
   upstream: { type: 'roundrobin', nodes: [{ host: '10.0.2.10', port: 8080, weight: 3 }] },
@@ -96,11 +96,11 @@ describe('the route editor', () => {
   it('locked, the spec sheet: hosts and URIs as mono chips, methods as chips, the resolved upstream', async () => {
     const { user } = await openRoute(API_V1);
     const overview = (await main().findByRole('region', { name: t('rt.overview') }));
-    expect(overview).toHaveTextContent('api.apiseven.test');
+    expect(overview).toHaveTextContent('api.apiaight.test');
     expect(overview).toHaveTextContent('api-backend');
     await user.click(tab(t('rt.tab.matching')));
     await settled();
-    expect(within(main().getByRole('group', { name: t('rt.match.hosts') })).getByText('api.apiseven.test')).toHaveClass('mono');
+    expect(within(main().getByRole('group', { name: t('rt.match.hosts') })).getByText('api.apiaight.test')).toHaveClass('mono');
     expect(within(main().getByRole('group', { name: t('rt.match.methods') })).getByText('DELETE')).toBeInTheDocument();
     await user.click(tab(t('rt.tab.upstream')));
     await settled();
@@ -111,7 +111,7 @@ describe('the route editor', () => {
     const { user, admin } = await openRoute(API_V1, '#/routes/api-v1?tab=matching');
     await settled();
     await user.keyboard('e');
-    await user.type(main().getByRole('textbox', { name: t('rt.match.hosts') }), 'api-eu.apiseven.test{Enter}');
+    await user.type(main().getByRole('textbox', { name: t('rt.match.hosts') }), 'api-eu.apiaight.test{Enter}');
     await user.click(main().getByRole('button', { name: t('editor.save') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     const [put] = writesOf(admin);
@@ -119,7 +119,7 @@ describe('the route editor', () => {
     expect(put?.path).toBe('routes/api-v1');
     const loaded: Obj = { ...API_V1 };
     for (const key of ['create_time', 'update_time', 'host']) delete loaded[key];
-    expect(put?.body).toEqual({ ...loaded, hosts: ['api.apiseven.test', 'api-eu.apiseven.test'] });
+    expect(put?.body).toEqual({ ...loaded, hosts: ['api.apiaight.test', 'api-eu.apiaight.test'] });
   });
 
   it('a new route starts on Inline with the node table, and an empty one can\'t be created', async () => {
@@ -315,10 +315,10 @@ describe('what the Matching tab shows is what gets saved', () => {
     await user.click(within(dialog).getByRole('button', { name: t('editor.pending.stay') }));
 
     await user.clear(hosts);
-    await user.type(hosts, 'b.apiseven.test');
+    await user.type(hosts, 'b.apiaight.test');
     saveKeys();
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
-    expect(writesOf(admin)[0]?.body?.hosts).toEqual(['api.apiseven.test', 'b.apiseven.test']);
+    expect(writesOf(admin)[0]?.body?.hosts).toEqual(['api.apiaight.test', 'b.apiaight.test']);
     expect(writesOf(admin)[0]?.body).not.toHaveProperty('host');
   });
 

@@ -393,7 +393,7 @@ export const TEXTS: Record<string, string> = {
   keyPlusCert: SEED_KEY + SEED_CERT,
   commentFirst: `# my key\n${EC_PAIR.key}`,
   // What `openssl pkcs12 -nodes` prints: Bag Attributes, the key, then the certificate and its chain.
-  p12: `${BAG_KEY}Bag Attributes\n    localKeyID: 01\nsubject=CN=rsa-extra.apiseven.test\n${RSA_PAIR.cert}${RSA_CA}`,
+  p12: `${BAG_KEY}Bag Attributes\n    localKeyID: 01\nsubject=CN=rsa-extra.apiaight.test\n${RSA_PAIR.cert}${RSA_CA}`,
   certThenEncrypted: SEED_CERT + ENCRYPTED,
   twoKeys: SEED_KEY + EC_PAIR.key,
   encrypted: ENCRYPTED,

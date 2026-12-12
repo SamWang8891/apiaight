@@ -21,7 +21,7 @@ var proxyMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OP
 // maxBodyBytes bounds a proxied request body: ample for protos and certificate chains.
 const maxBodyBytes = 16 << 20
 
-const tooLarge = "apiseven: the request body is larger than 16 MiB"
+const tooLarge = "apiaight: the request body is larger than 16 MiB"
 
 // serveAdmin guards the Admin API proxy against requests the app did not make. Another web page
 // can make the operator's browser send a "simple" cross-origin request here (no preflight); it
@@ -35,15 +35,15 @@ func (h *handler) serveAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !slices.Contains(proxyMethods, r.Method) {
 		w.Header().Set("Allow", strings.Join(proxyMethods, ", "))
-		refuse(w, true, http.StatusMethodNotAllowed, "method", fmt.Sprintf("apiseven: method %s is not allowed", r.Method))
+		refuse(w, true, http.StatusMethodNotAllowed, "method", fmt.Sprintf("apiaight: method %s is not allowed", r.Method))
 		return
 	}
 	if msg := crossOrigin(r); msg != "" {
 		refuse(w, true, http.StatusForbidden, "origin", msg)
 		return
 	}
-	if r.Header.Get("X-Apiseven-Request") != "1" {
-		refuse(w, true, http.StatusForbidden, "header", "apiseven: missing X-Apiseven-Request header")
+	if r.Header.Get("X-Apiaight-Request") != "1" {
+		refuse(w, true, http.StatusForbidden, "header", "apiaight: missing X-Apiaight-Request header")
 		return
 	}
 	if r.ContentLength > maxBodyBytes {
@@ -87,7 +87,7 @@ func (b *inboundBody) failure() error {
 // unreadableBody is the whole answer to a body that could not be read. Neither it nor the log
 // carries the read error's text: Go's parser quotes the line it refuses, and a malformed chunked
 // trailer such as "X-API-KEY <key>" would put the key in the answer and the log.
-const unreadableBody = "apiseven: could not read the request body (it was malformed, cut short or too slow to arrive)"
+const unreadableBody = "apiaight: could not read the request body (it was malformed, cut short or too slow to arrive)"
 
 // bodyErrorReason is the one word the log says about a body read error.
 func bodyErrorReason(err error) string {
@@ -109,11 +109,11 @@ func hasDotSegment(p string) bool {
 // crossOrigin explains why a request came from another site or origin, or returns "".
 func crossOrigin(r *http.Request) string {
 	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" {
-		return fmt.Sprintf("apiseven: refused a request from another site (Sec-Fetch-Site: %s)", site)
+		return fmt.Sprintf("apiaight: refused a request from another site (Sec-Fetch-Site: %s)", site)
 	}
 	if origin := r.Header.Get("Origin"); origin != "" && !sameOrigin(origin, r.Host) {
-		return fmt.Sprintf("apiseven: refused a request from another origin (Origin %s, Host %s). "+
-			"A reverse proxy in front of apiseven must pass the Host header through unchanged.", origin, r.Host)
+		return fmt.Sprintf("apiaight: refused a request from another origin (Origin %s, Host %s). "+
+			"A reverse proxy in front of apiaight must pass the Host header through unchanged.", origin, r.Host)
 	}
 	return ""
 }
@@ -162,7 +162,7 @@ func newProxy(cfg Config, logger *slog.Logger) http.Handler {
 			out := pr.Out.Header
 			out.Del("Authorization")
 			out.Del("Cookie")
-			out.Del("X-Apiseven-Request")
+			out.Del("X-Apiaight-Request")
 			if cfg.AdminKey != "" {
 				out.Set("X-API-KEY", cfg.AdminKey)
 				// APISIX reads ?api_key= before the header (apisix/admin/init.lua, check_token).
@@ -205,7 +205,7 @@ func newProxy(cfg Config, logger *slog.Logger) http.Handler {
 			if !errors.Is(err, context.Canceled) {
 				logger.Warn("cannot reach the APISIX Admin API", "admin", target.Host, "error", err.Error())
 			}
-			refuse(w, true, http.StatusBadGateway, "upstream", fmt.Sprintf("apiseven: cannot reach the APISIX Admin API at %s: %v", target.Host, err))
+			refuse(w, true, http.StatusBadGateway, "upstream", fmt.Sprintf("apiaight: cannot reach the APISIX Admin API at %s: %v", target.Host, err))
 		},
 	}
 }

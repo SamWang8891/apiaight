@@ -1,4 +1,4 @@
-// The single-file export (web/dist-single/apiseven.html, `npm run build:single` or `make single`),
+// The single-file export (web/dist-single/apiaight.html, `npm run build:single` or `make single`),
 // opened straight from disk. When the file has not been built the spec is skipped and the reason is
 // printed; with E2E_REQUIRE_SINGLE=1 (which `make e2e` sets, after building it) that is a failure.
 import { existsSync, readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expectMarkBesideName } from './brand';
 import { Admin, echoRoute, env, expect, save, t, test, uid, unlock } from './fixtures';
 
-const FILE = fileURLToPath(new URL('../dist-single/apiseven.html', import.meta.url));
+const FILE = fileURLToPath(new URL('../dist-single/apiaight.html', import.meta.url));
 const URL_ = pathToFileURL(FILE).href;
 const missing = existsSync(FILE) ? undefined : `${FILE} is missing: build it with \`npm run build:single\` (or \`make single\`)`;
 const required = process.env.E2E_REQUIRE_SINGLE === '1';
@@ -39,7 +39,7 @@ test.describe('the single file, opened from disk', () => {
     const notice = readFileSync(fileURLToPath(new URL('../../NOTICE', import.meta.url)), 'utf8');
     expect(text.startsWith('<!--\n')).toBe(true);
     const comment = text.slice(0, text.indexOf('-->'));
-    // A line only the NOTICE has (the first, "apiseven", would pass on the name alone), and every line
+    // A line only the NOTICE has (the first, "apiaight", would pass on the name alone), and every line
     // of it: the comment writes "--" as "- -", which the NOTICE does not hold.
     expect(comment).toContain('This product includes material from Apache APISIX (https://apisix.apache.org/),');
     for (const line of notice.trim().split('\n')) expect(comment, line).toContain(line);

@@ -15,9 +15,9 @@ const api = new AdminClient({
   id: 'live',
   name: 'live',
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
-  key: env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key',
+  key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const undo: (() => Promise<unknown>)[] = [];
 
 function saved(result: SaveResult): Item {
@@ -61,15 +61,15 @@ describe.skipIf(env.APISIX_LIVE !== '1')('saveResource against a live APISIX', (
   });
 
   it('SSL: a metadata edit PATCHes the seeded certificate and leaves its key usable', async () => {
-    const original = await api.get('ssls', 'apiseven-test');
+    const original = await api.get('ssls', 'apiaight-test');
     const before = stripTimestamps(original.value);
     expect(before.key).toBeUndefined();
     const snis = before.snis as string[];
-    undo.push(() => api.patch('ssls', 'apiseven-test', { snis }));
+    undo.push(() => api.patch('ssls', 'apiaight-test', { snis }));
 
-    const extra = `${tag}.apiseven.test`;
+    const extra = `${tag}.apiaight.test`;
     const changed = saved(
-      await saveResource(api, { kind: 'ssls', id: 'apiseven-test', isNew: false, draft: { ...before, snis: [...snis, extra] }, original }),
+      await saveResource(api, { kind: 'ssls', id: 'apiaight-test', isNew: false, draft: { ...before, snis: [...snis, extra] }, original }),
     );
     expect(changed.value.snis).toEqual([...snis, extra]);
     expect(changed.value.key).toBeUndefined();
@@ -77,14 +77,14 @@ describe.skipIf(env.APISIX_LIVE !== '1')('saveResource against a live APISIX', (
 
     // APISIX re-checks the stored pair on every PATCH (it decrypts and parses the key), so an empty
     // one succeeding shows the key survived, encrypted once.
-    await expect(api.patch('ssls', 'apiseven-test', {})).resolves.toMatchObject({ id: 'apiseven-test' });
+    await expect(api.patch('ssls', 'apiaight-test', {})).resolves.toMatchObject({ id: 'apiaight-test' });
 
     // That PATCH was a write, so a save from `changed` is now a conflict; reload, then put it back.
-    const stale = await saveResource(api, { kind: 'ssls', id: 'apiseven-test', isNew: false, draft: before, original: changed });
-    expect(stale).toMatchObject({ ok: false, conflict: { id: 'apiseven-test' } });
-    const latest = await api.get('ssls', 'apiseven-test');
-    const restored = saved(await saveResource(api, { kind: 'ssls', id: 'apiseven-test', isNew: false, draft: before, original: latest }));
+    const stale = await saveResource(api, { kind: 'ssls', id: 'apiaight-test', isNew: false, draft: before, original: changed });
+    expect(stale).toMatchObject({ ok: false, conflict: { id: 'apiaight-test' } });
+    const latest = await api.get('ssls', 'apiaight-test');
+    const restored = saved(await saveResource(api, { kind: 'ssls', id: 'apiaight-test', isNew: false, draft: before, original: latest }));
     expect(stripTimestamps(restored.value)).toEqual(before);
-    await expect(api.patch('ssls', 'apiseven-test', {})).resolves.toMatchObject({ id: 'apiseven-test' });
+    await expect(api.patch('ssls', 'apiaight-test', {})).resolves.toMatchObject({ id: 'apiaight-test' });
   });
 });

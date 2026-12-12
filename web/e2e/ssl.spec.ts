@@ -23,7 +23,7 @@ import {
 } from './fixtures';
 
 const PREFIX = 'e2e-ssl-';
-const SNI = 'rotated.apiseven.test';
+const SNI = 'rotated.apiaight.test';
 /** A line from the middle of each private key: never in the page. */
 const KEY_LINES = [EC_PAIR.key.split('\n')[2]!, RSA_PAIR.key.split('\n')[5]!];
 
@@ -71,7 +71,7 @@ test('upload a certificate and its key in the form: stored, served on the HTTPS 
 // Each test uses SNIs of its own: APISIX serves one certificate per SNI, the first it loaded.
 test('editing the SNIs sends a PATCH without the key, and the stored key still serves TLS', async ({ page, admin }) => {
   const id = `${PREFIX}${uid()}`;
-  const sni = 'snis.apiseven.test';
+  const sni = 'snis.apiaight.test';
   await admin.put(`ssls/${id}`, { type: 'server', snis: [sni], cert: EC_PAIR.cert, key: EC_PAIR.key });
   await servedFor(sni, SNI);
   await openEditor(page, `ssls/${id}?tab=snis`);
@@ -94,7 +94,7 @@ test('editing the SNIs sends a PATCH without the key, and the stored key still s
 
 test('Replace certificate sends the new certificate and key; APISIX then serves the new certificate; Delete removes it', async ({ page, admin }) => {
   const id = `${PREFIX}${uid()}`;
-  const sni = 'replace.apiseven.test';
+  const sni = 'replace.apiaight.test';
   await admin.put(`ssls/${id}`, { type: 'server', snis: [sni], cert: EC_PAIR.cert, key: EC_PAIR.key });
   await servedFor(sni, SNI);
   const main = await openEditor(page, `ssls/${id}`);
@@ -111,12 +111,12 @@ test('Replace certificate sends the new certificate and key; APISIX then serves 
   expect(write.method).toBe('PATCH');
   expectSameQuietly(write.body, { cert: RSA_PAIR.cert, key: RSA_PAIR.key }, 'the PATCH body');
   expect((await admin.value(`ssls/${id}`))?.cert).toBe(RSA_PAIR.cert);
-  await servedFor(sni, 'rsa-extra.apiseven.test');
+  await servedFor(sni, 'rsa-extra.apiaight.test');
   await noKeyInPage(page);
 
   await deleteFromEditor(page, t('kind.ssls.singular'));
   expect(await admin.value(`ssls/${id}`)).toBeUndefined();
   await listShows(page, 'ssls', sni, false);
   // Back to the seed's wildcard certificate.
-  await servedFor(sni, 'apiseven.test');
+  await servedFor(sni, 'apiaight.test');
 });

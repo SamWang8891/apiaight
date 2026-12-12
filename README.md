@@ -1,22 +1,22 @@
 <p align="center">
-  <img src="web/public/android-chrome-192x192.png" width="96" height="96" alt="apiseven logo">
+  <img src="web/public/android-chrome-192x192.png" width="96" height="96" alt="apiaight logo">
 </p>
 
-# apiseven
+# apiaight
 
-apiseven is a web dashboard for [Apache APISIX](https://apisix.apache.org/) 3.x. It works only
+apiaight is a web dashboard for [Apache APISIX](https://apisix.apache.org/) 3.x. It works only
 through the APISIX Admin API: it reads and writes routes, services, upstreams and the rest, the
 same objects you would `curl`. Run it as one HTML file that you open from disk, as a folder of
 static files, or as a small Docker image that also proxies the Admin API.
 
-apiseven is an independent project. It is not part of Apache APISIX and is not endorsed by the
+apiaight is an independent project. It is not part of Apache APISIX and is not endorsed by the
 Apache Software Foundation.
 
 ## Why
 
 APISIX ships a dashboard at `/ui` on the Admin API port. On a gateway with many routes it is hard
 to work with: the routes page cannot be sorted and you cannot choose its columns, a lot of the
-text is grey on grey, and each edit page is one very long form. apiseven is a second dashboard for
+text is grey on grey, and each edit page is one very long form. apiaight is a second dashboard for
 the same Admin API, built to fix those things.
 
 ## What it does
@@ -56,26 +56,28 @@ A route, with a plugin's form open:
 
 | | Single file | Static folder | Docker |
 |---|---|---|---|
-| What you get | `apiseven.html` | the files of `web/dist` | the `apiseven:local` image |
-| Who calls the Admin API | your browser | your browser | the apiseven server |
+| What you get | `apiaight.html` | the files of `web/dist` | the image `ghcr.io/samwang8891/apiaight` |
+| Who calls the Admin API | your browser | your browser | the apiaight server |
 | Where the admin key lives | your browser | your browser | your browser, or the server |
 | APISIX must allow | your browser's IP | your browser's IP | the container's IP |
 
-Nothing is published to a registry yet: you build each of these from this repository. You need
-Node.js 22 for the web builds and Docker for the image (`make` targets are listed under
-[Development](#development)). On a fresh checkout, the first `make` target that builds the web app
-installs its dependencies first (`cd web && npm ci`).
+Each release publishes the Docker image to GitHub's container registry, for `linux/amd64` and
+`linux/arm64`, and attaches the static folder, as `apiaight-<version>-static.zip`, to its page under
+[Releases](../../releases). You build the single file from this repository, and can build the
+other two from it as well. You need Node.js 22 for the web builds and Docker for the image (`make`
+targets are listed under [Development](#development)). On a fresh checkout, the first `make` target
+that builds the web app installs its dependencies first (`cd web && npm ci`).
 
 ## Quick start: single file
 
 ```sh
-make single          # writes dist/apiseven.html (and its licence files)
+make single          # writes dist/apiaight.html (and its licence files)
 ```
 
-Open `dist/apiseven.html` in your browser (double-click it; it works from `file://`, and from any
+Open `dist/apiaight.html` in your browser (double-click it; it works from `file://`, and from any
 web server too). Enter the Admin API address, such as `http://127.0.0.1:9180`, and an admin key
 (see [Admin keys](#admin-keys)).
-apiseven checks them with one small request, then saves the connection in this browser.
+apiaight checks them with one small request, then saves the connection in this browser.
 
 The file holds everything (scripts, styles, icons), about 1.8 MB, and loads nothing else. Your
 browser talks to the Admin API directly, so APISIX must allow it; see
@@ -83,19 +85,22 @@ browser talks to the Admin API directly, so APISIX must allow it; see
 
 ## Quick start: static folder
 
+Download `apiaight-<version>-static.zip` from the latest release under [Releases](../../releases),
+or build it:
+
 ```sh
-make static          # writes dist/apiseven-static.zip (and dist/apiseven.html, and its licence files)
+make static          # writes dist/apiaight-static.zip (and dist/apiaight.html, and its licence files)
 ```
 
-Unzip `apiseven-static.zip` into any web server's directory, at any path (it uses relative URLs
+Unzip it into any web server's directory, at any path (it uses relative URLs
 and hash routing, so it needs no rewrite rules). Open it and connect as above. The page first asks
-for `config.json` next to itself to find out whether apiseven's own server is behind it; on a plain
+for `config.json` next to itself to find out whether apiaight's own server is behind it; on a plain
 file server that request answers 404, which is expected.
 
 ## Admin keys
 
-apiseven has no users of its own: it acts with an APISIX admin key. The keys are in APISIX's
-`config.yaml`; each has a role, `admin` (read and write) or `viewer` (read only, which apiseven
+apiaight has no users of its own: it acts with an APISIX admin key. The keys are in APISIX's
+`config.yaml`; each has a role, `admin` (read and write) or `viewer` (read only, which apiaight
 shows as a read-only UI):
 
 ```yaml
@@ -109,7 +114,7 @@ deployment:
       - name: viewer
         key: 9b27e04d5c13f8a6b0e49d72c5f18a3e
         role: viewer
-    admin_api_version: v3       # the default in APISIX 3.20; apiseven needs it (see Supported APISIX versions)
+    admin_api_version: v3       # the default in APISIX 3.20; apiaight needs it (see Supported APISIX versions)
 ```
 
 Restart APISIX after changing `config.yaml`. The keys above are examples: make your own.
@@ -143,10 +148,15 @@ deployment:
 ## Quick start: Docker
 
 The image serves the app and proxies `/apisix/admin` to APISIX, so the browser talks only to
-apiseven, and only the container needs to be in `allow_admin`.
+apiaight, and only the container needs to be in `allow_admin`.
+
+Each release publishes it as `ghcr.io/samwang8891/apiaight`, for `linux/amd64` and `linux/arm64`,
+tagged with its version (`1.0.0`), its minor and major version (`1.0`, `1`), and `latest`. The
+examples below run `latest`; pin a version to update on your own schedule. To run this checkout's
+own build instead, build it and use `apiaight:local` in place of the image's name:
 
 ```sh
-make docker          # docker build -t apiseven:local .
+make docker          # docker build -t apiaight:local .
 ```
 
 ### The key in the browser (the default)
@@ -156,10 +166,10 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
   --network apisix_default \
   -e APISIX_ADMIN_URL=http://apisix:9180 \
-  apiseven:local
+  ghcr.io/samwang8891/apiaight
 ```
 
-Open <http://127.0.0.1:8080>. apiseven asks only for the admin key ([Admin keys](#admin-keys));
+Open <http://127.0.0.1:8080>. apiaight asks only for the admin key ([Admin keys](#admin-keys));
 the server passes it to APISIX with each request and never stores or logs it.
 
 ### The key on the server, with Basic auth
@@ -172,9 +182,9 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   -e APISIX_ADMIN_KEY_FILE=/run/secrets/apisix_admin_key \
   -v "$PWD/apisix_admin_key.txt:/run/secrets/apisix_admin_key:ro" \
   -e BASIC_AUTH_USER=admin \
-  -e BASIC_AUTH_PASSWORD_FILE=/run/secrets/apiseven_password \
-  -v "$PWD/apiseven_password.txt:/run/secrets/apiseven_password:ro" \
-  apiseven:local
+  -e BASIC_AUTH_PASSWORD_FILE=/run/secrets/apiaight_password \
+  -v "$PWD/apiaight_password.txt:/run/secrets/apiaight_password:ro" \
+  ghcr.io/samwang8891/apiaight
 ```
 
 With `APISIX_ADMIN_KEY` (or `APISIX_ADMIN_KEY_FILE`) set, the server adds the key to every request
@@ -184,14 +194,14 @@ Put Basic auth (or your own authentication) in front of it. Without Basic auth t
 
 The image runs as UID 65532, so the two files must be readable by that user: `chmod 0444` them,
 or `chown 65532` them and keep `0400`. On Linux, a `0600` file of your own is unreadable through
-the mount, and apiseven stops with "APISIX_ADMIN_KEY_FILE: the file it names cannot be read as UID
+the mount, and apiaight stops with "APISIX_ADMIN_KEY_FILE: the file it names cannot be read as UID
 65532: permission denied" (Docker on macOS maps the file's owner, so there such a file is
 readable).
 
 ### Joining APISIX's network
 
 `APISIX_ADMIN_URL` is the Admin API as the container reaches it. When APISIX runs in Docker,
-attach apiseven to its network (`docker network ls` lists them; a compose project `apisix` has
+attach apiaight to its network (`docker network ls` lists them; a compose project `apisix` has
 `apisix_default`) and use the service name, such as `http://apisix:9180`. Then:
 
 - APISIX's `admin_listen.ip` must not be `127.0.0.1` (the default `0.0.0.0` is fine).
@@ -199,39 +209,44 @@ attach apiseven to its network (`docker network ls` lists them; a compose projec
   shows the network's subnet, such as `172.18.0.0/16`; add that.
 
 If APISIX's Admin API is unreachable, proxied requests answer `502` with a message naming the
-address and the error, and the app says "APISIX can't be reached from the apiseven server" with
+address and the error, and the app says "APISIX can't be reached from the apiaight server" with
 that message.
 
 ### An `https://` Admin API
 
-With an `https://` `APISIX_ADMIN_URL`, apiseven checks APISIX's certificate against the image's CA
+With an `https://` `APISIX_ADMIN_URL`, apiaight checks APISIX's certificate against the image's CA
 bundle and the host name in the URL; the check cannot be switched off. APISIX's `https_admin`
 usually has a certificate from a private CA: mount that CA's certificate and point `SSL_CERT_FILE`
 at it (the file may hold just that CA):
 
 ```sh
-  -v "$PWD/apisix-ca.pem:/etc/apiseven/apisix-ca.pem:ro" \
-  -e SSL_CERT_FILE=/etc/apiseven/apisix-ca.pem \
+  -v "$PWD/apisix-ca.pem:/etc/apiaight/apisix-ca.pem:ro" \
+  -e SSL_CERT_FILE=/etc/apiaight/apisix-ca.pem \
   -e APISIX_ADMIN_URL=https://apisix:9180 \
 ```
 
-The certificate must name the host in `APISIX_ADMIN_URL` (here `apisix`). apiseven presents no
+The certificate must name the host in `APISIX_ADMIN_URL` (here `apisix`). apiaight presents no
 client certificate, so an Admin API that requires one (`admin_api_mtls.admin_ssl_ca_cert`) is not
 supported.
 
 ### With compose
 
-[`compose.yaml`](compose.yaml) runs the image with a read-only root file system, no capabilities,
-`no-new-privileges`, the port bound to `127.0.0.1:8080`, and the built-in health check. Its
-comments show both key modes, Basic auth, secrets files and joining an external network.
+[`compose.yaml`](compose.yaml), for a deployment, runs the released image (`latest`) with a read-only
+root file system, no capabilities, `no-new-privileges`, the port bound to `127.0.0.1:8080`, and the
+built-in health check. Its comments show both key modes, Basic auth, secrets files and joining an
+external network.
 
 ```sh
 docker compose up -d
+docker compose pull && docker compose up -d     # later: update to the latest release
 ```
+
+[`compose.dev.yaml`](compose.dev.yaml), for development, builds this checkout's image instead and
+runs it against the dev APISIX; see [Development](#development).
 
 ### Behind a reverse proxy
 
-To serve apiseven under a name, for example `https://apisix-admin.example.com`:
+To serve apiaight under a name, for example `https://apisix-admin.example.com`:
 
 - Pass the `Host` header through unchanged. With nginx:
 
@@ -242,13 +257,13 @@ To serve apiseven under a name, for example `https://apisix-admin.example.com`:
   }
   ```
 
-  nginx's default sends the upstream's own address instead. apiseven then refuses saves (the app
-  says "The apiseven server refused this request: … refused a request from another origin"),
+  nginx's default sends the upstream's own address instead. apiaight then refuses saves (the app
+  says "The apiaight server refused this request: … refused a request from another origin"),
   because the page's origin no longer matches the `Host`, and its host name check (below) sees
   only that address, so it cannot stop DNS rebinding.
-- Without Basic auth, set `ALLOWED_HOSTS=apisix-admin.example.com`: by default apiseven answers
+- Without Basic auth, set `ALLOWED_HOSTS=apisix-admin.example.com`: by default apiaight answers
   only requests for IP addresses and `localhost`.
-- apiseven serves plain HTTP. Use HTTPS in front of it whenever the page is not on `localhost`:
+- apiaight serves plain HTTP. Use HTTPS in front of it whenever the page is not on `localhost`:
   Basic auth credentials and admin keys are readable on an unencrypted network.
 
 ## Configuration
@@ -265,8 +280,8 @@ with a message naming the variable.
 | `BASIC_AUTH_USER` | Optional. With a password, HTTP Basic auth in front of everything but `/healthz`. |
 | `BASIC_AUTH_PASSWORD` | The Basic auth password. Setting only one of user and password is an error. |
 | `BASIC_AUTH_PASSWORD_FILE` | The absolute path of a file holding the password; wins over `BASIC_AUTH_PASSWORD`. Trimmed and checked like the key file. |
-| `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiseven may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
-| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiseven always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
+| `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiaight may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
+| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiaight always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
 | `SSL_CERT_FILE` | Optional. A CA certificate (PEM) to trust for an `https://` Admin API; see [An `https://` Admin API](#an-https-admin-api). |
 
 Errors about a variable name it and say what is wrong, but never repeat a key, a password, or
@@ -278,27 +293,27 @@ The server answers:
 
 - `/`, and the app's files: the web app.
 - `/config.json`: `{"adminBase":"apisix/admin","keyRequired":true}`, which tells the app it is
-  behind apiseven's server and whether to ask for a key.
+  behind apiaight's server and whether to ask for a key.
 - `/apisix/admin` and everything under it: the Admin API proxy (`GET`, `HEAD`, `POST`, `PUT`,
   `PATCH`, `DELETE`, `OPTIONS`; bodies up to 16 MiB). Every request must carry the header
-  `X-Apiseven-Request: 1`, which the app sends and other web pages cannot (see
+  `X-Apiaight-Request: 1`, which the app sends and other web pages cannot (see
   [Security notes](#security-notes)). From a script:
 
   ```sh
   # key on the server
-  curl -H 'X-Apiseven-Request: 1' http://127.0.0.1:8080/apisix/admin/routes
+  curl -H 'X-Apiaight-Request: 1' http://127.0.0.1:8080/apisix/admin/routes
   # key in the browser mode: send the key too
-  curl -H 'X-Apiseven-Request: 1' -H 'X-API-KEY: <admin key>' http://127.0.0.1:8080/apisix/admin/routes
+  curl -H 'X-Apiaight-Request: 1' -H 'X-API-KEY: <admin key>' http://127.0.0.1:8080/apisix/admin/routes
   ```
 
   With Basic auth on, add `-u <user>:<password>` to either command; without it the server answers
-  `401` (`apiseven: sign-in required`).
+  `401` (`apiaight: sign-in required`).
 
   Answers the server makes itself (a refused request, or `502` when APISIX cannot be reached)
-  carry `X-Apiseven-Refusal` with a one-word reason (`header`, `origin`, `host`, `auth`, `path`,
+  carry `X-Apiaight-Refusal` with a one-word reason (`header`, `origin`, `host`, `auth`, `path`,
   `method`, `size`, `request` when the request body could not be read, `upstream`) and a JSON
   `error_msg`; APISIX's own answers pass through without it.
-- `/healthz`: `ok`, without authentication. `apiseven -healthcheck` requests it from the server at
+- `/healthz`: `ok`, without authentication. `apiaight -healthcheck` requests it from the server at
   `LISTEN` and exits 0 when healthy; the image and `compose.yaml` use it as the health check.
 
 It logs one line per request (method, path, status, duration, client address) to standard
@@ -314,19 +329,19 @@ the client's data.
   with a server key: in the container's environment or secret file; it never reaches the browser.
 - **The server-key mode without Basic auth gives full Admin API access to anyone who can open the
   page.** Keep the port on `127.0.0.1` (as `compose.yaml` does), or set `BASIC_AUTH_*`.
-- **A viewer key gives a read-only UI.** APISIX refuses its writes; apiseven notices at the first
+- **A viewer key gives a read-only UI.** APISIX refuses its writes; apiaight notices at the first
   refused write and shows the connection as read-only until the page is reloaded.
 - **Other web pages cannot use the proxy.** It requires a custom header that a page on another
   origin cannot send without permission the server never gives, and it refuses requests whose
   `Origin` names another host or port, or whose `Sec-Fetch-Site` is `cross-site` or `same-site`
   (a sibling subdomain is another origin too). It also answers only requests for IP addresses,
   `localhost` and the names in `ALLOWED_HOSTS` (any name once Basic auth is on), so an attacker's
-  domain that resolves to your apiseven (DNS rebinding) gets nothing.
+  domain that resolves to your apiaight (DNS rebinding) gets nothing.
 - **What reaches APISIX and the logs.** The browser's `Authorization` (Basic auth) and cookies are
   never forwarded to APISIX, and the connection to APISIX never goes through `HTTP_PROXY`. The
   server never logs or prints keys, credentials, query strings or request bodies, not even in an
   error about a malformed setting.
-- **Content Security Policy (Docker mode).** Every response from apiseven's server carries:
+- **Content Security Policy (Docker mode).** Every response from apiaight's server carries:
 
   ```
   default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline';
@@ -334,29 +349,31 @@ the client's data.
   frame-ancestors 'none'; base-uri 'self'; form-action 'self'
   ```
 
-  - `script-src 'self' 'unsafe-eval'`: scripts load only from apiseven's own origin; inline and
+  - `script-src 'self' 'unsafe-eval'`: scripts load only from apiaight's own origin; inline and
     foreign scripts are blocked. `'unsafe-eval'` lets scripts already running in the page turn
     text into code (`eval`, `new Function`). It is there because the form validator (Ajv)
     compiles each JSON schema your APISIX reports into a function, in the browser; without it the
     plugin forms lose their checks and their conditional fields.
-  - `style-src 'self' 'unsafe-inline'`: stylesheets from apiseven's origin, and any inline style
+  - `style-src 'self' 'unsafe-inline'`: stylesheets from apiaight's origin, and any inline style
     (style elements and attributes), which the code editor and the app's components set.
-  - `connect-src 'self'`: the page may connect only to apiseven itself; in Docker mode it never
+  - `connect-src 'self'`: the page may connect only to apiaight itself; in Docker mode it never
     calls APISIX directly.
-  - Images and fonts come from apiseven or `data:` URLs; no site may frame the page.
-- **The static folder and the single file have no such header at all:** no server of apiseven's
+  - Images and fonts come from apiaight or `data:` URLs; no site may frame the page.
+- **The static folder and the single file have no such header at all:** no server of apiaight's
   sends them headers (the static folder gets whatever your web server adds). The single file's
   scripts are inline. It holds no key; the key you type stays in that browser.
 
 ## Supported APISIX versions
 
-Developed and tested against APISIX 3.20 with the etcd-backed Admin API (the `traditional`
-deployment role). Older 3.x releases should mostly work: resource types an APISIX does not have
-are detected and hidden. APISIX 2.x and the standalone (YAML) mode are not supported.
+Developed against APISIX 3.20 with the etcd-backed Admin API (the `traditional` deployment
+role); every CI run tests it against 3.20 and against the newest APISIX release (see
+[CI and releases](#ci-and-releases)). Older 3.x releases should mostly work: resource types an
+APISIX does not have are detected and hidden. APISIX 2.x and the standalone (YAML) mode are not
+supported.
 
-apiseven needs the Admin API's v3 format, which is APISIX 3.20's default:
+apiaight needs the Admin API's v3 format, which is APISIX 3.20's default:
 `deployment.admin.admin_api_version: v3`. With any other value (such as `v2`), APISIX answers in
-the old format, with each object wrapped in `node` and a list in `node.nodes`. apiseven cannot
+the old format, with each object wrapped in `node` and a list in `node.nodes`. apiaight cannot
 read that: the Connect page says "APISIX answered in the Admin API's v2 format", and the other pages
 name the setting. Set it to `v3`, or remove the line, then restart APISIX. APISIX names the format
 it uses in the `X-API-VERSION` header of each answer:
@@ -391,10 +408,18 @@ You need Node.js 22, Go 1.27 and Docker.
 
 ```sh
 make dev-up     # APISIX 3.20 + etcd from dev/compose.yaml (the file says which host ports it uses)
+                # APISIX_VERSION=3.21.0 make dev-up: another APISIX release
 make seed       # sample routes, upstreams, consumers, SSL, ... (node dev/seed.mjs; --reset wipes first)
 make web        # the Vite dev server (cd web && npm run dev); connect to the dev Admin API
 make check      # web: type check, lint, unit tests; server: gofmt, go vet, go test
 make dev-down   # stop the dev stack and drop its data
+```
+
+To try the Docker image built from your checkout against the dev stack, in proxy mode:
+
+```sh
+docker compose -f compose.dev.yaml up -d --build   # builds apiaight:local; http://127.0.0.1:28080
+docker compose -f compose.dev.yaml down
 ```
 
 Every `make` target that runs npm (`web`, `check`, `test`, `build`, `single`, `static`) first
@@ -404,7 +429,7 @@ redone. So after a pull that changes `web/package-lock.json`, the next `make` ta
 Run `cd web && npm ci` yourself before you use `npm` or `npx` in `web/` directly; that leaves the stamp
 alone, so a `make` target after a changed lock file still installs once more.
 
-The dev APISIX uses the admin key `apiseven-dev-admin-key` (and `apiseven-dev-viewer-key` for a
+The dev APISIX uses the admin key `apiaight-dev-admin-key` (and `apiaight-dev-viewer-key` for a
 viewer), from `dev/apisix-config.yaml`; these are public test values. `make web` cannot use the
 server's proxy; it is the static mode, so connect with the Admin API address from
 `dev/compose.yaml` and the dev key.
@@ -428,8 +453,8 @@ make e2e                                    # builds the single file and the ima
 ```
 
 `make e2e` builds what it tests (`make single`, and `make docker` for the image `$(IMAGE)`,
-`apiseven:local` unless you pass `IMAGE=…`) and requires both to run. `cd web && npm run e2e`
-(or `npm run e2e:ui`) runs the suite alone: then the image and `web/dist-single/apiseven.html` are
+`apiaight:local` unless you pass `IMAGE=…`) and requires both to run. `cd web && npm run e2e`
+(or `npm run e2e:ui`) runs the suite alone: then the image and `web/dist-single/apiaight.html` are
 whatever was built last, and the proxy-mode and single-file specs are skipped, with the reason printed,
 when either is missing. The suite builds and serves the app itself (`vite preview`); it does not reuse
 a server already on the port unless `E2E_REUSE_SERVER=1`.
@@ -449,13 +474,13 @@ variables point it elsewhere:
 | Variable | Default |
 |---|---|
 | `E2E_ADMIN_URL` | `http://127.0.0.1:19180` (the Admin API) |
-| `E2E_ADMIN_KEY`, `E2E_VIEWER_KEY` | `apiseven-dev-admin-key`, `apiseven-dev-viewer-key` |
+| `E2E_ADMIN_KEY`, `E2E_VIEWER_KEY` | `apiaight-dev-admin-key`, `apiaight-dev-viewer-key` |
 | `E2E_GATEWAY_URL` | `http://127.0.0.1:9080` (the gateway's HTTP listener) |
 | `E2E_GATEWAY_HTTPS`, `E2E_GATEWAY_STREAM` | `127.0.0.1:9443`, `127.0.0.1:9100` (host:port) |
 | `E2E_PREVIEW_PORT` | `4173` (where `vite preview` serves the app) |
-| `E2E_DOCKER_NETWORK` | `apiseven-dev_default` (APISIX's Docker network) |
+| `E2E_DOCKER_NETWORK` | `apiaight-dev_default` (APISIX's Docker network) |
 | `E2E_DOCKER_ADMIN_URL` | `http://apisix:9180` (the Admin API as seen on that network) |
-| `E2E_IMAGE` | `apiseven:local` (`make docker IMAGE=…` builds under another tag) |
+| `E2E_IMAGE` | `apiaight:local` (`make docker IMAGE=…` builds under another tag) |
 | `E2E_REUSE_SERVER` | unset: build and serve the app; `1`: use whatever already answers on the preview port |
 | `E2E_REQUIRE_PROXY` | unset: skip proxy mode without Docker or the image; `1` (as `make e2e` sets): fail |
 | `E2E_REQUIRE_SINGLE` | unset: skip the single-file spec without the built file; `1` (as `make e2e` sets): fail |
@@ -463,9 +488,53 @@ variables point it elsewhere:
 The routes the suite creates proxy to the dev stack's etcd (`etcd:2379`, which answers `/version`),
 so it needs no other upstream and no internet access.
 
-Other targets: `make build` (the server with the web app embedded, at `bin/apiseven`),
-`make docker` (the image `apiseven:local`), `make single` and `make static` (the exports in
+On Linux with Docker running natively, each interface Docker adds for a container gets an IPv6
+address about 1.5 s after the container starts, and Chromium then aborts the requests in flight
+(`net::ERR_NETWORK_CHANGED`): a proxy-mode test can fail with failed GETs in its console. CI turns
+IPv6 off for the interfaces Docker adds (`sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1`,
+before `make dev-up`); do the same on such a machine. Docker on macOS keeps its interfaces inside
+its VM, where the browser does not see them.
+
+Other targets: `make build` (the server with the web app embedded, at `bin/apiaight`),
+`make docker` (the image `apiaight:local`), `make single` and `make static` (the exports in
 `dist/`), `make test` (the tests, without the type check and lint).
+
+## CI and releases
+
+Every push to any branch, and every pull request, runs
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+- **Check:** `make check`.
+- **Build:** `make build`, `make static` (the run's summary offers the exports, `dist/`, for
+  download) and the image for `linux/amd64` and `linux/arm64`, not pushed.
+- **APISIX:** for both the release `dev/compose.yaml` pins and the newest APISIX release with an
+  image, the dev stack on that release, the seed, the live tests (`APISIX_LIVE=1`) and `make e2e`.
+  The newest is looked up on each run, so a new APISIX release is tested from the next push on.
+
+The version is the `version` in [`web/package.json`](web/package.json), `x.y.z`; a release is the
+tag `vx.y.z`. On a push to `main`, once every job above passed, and when that version has no tag
+yet, the run releases it:
+
+- the image `ghcr.io/samwang8891/apiaight`, built for `linux/amd64` and `linux/arm64` and pushed
+  with the tags `x.y.z`, `x.y`, `x` and `latest`;
+- the tag `vx.y.z` on the pushed commit, and its GitHub release, with the static folder attached as
+  `apiaight-x.y.z-static.zip` and notes generated from the changes since the last release.
+
+A push that leaves the version as it was releases nothing (the run says so), and a version below the
+latest release fails the run, since it would move `latest` backwards.
+[`dev/release.mjs`](dev/release.mjs) makes that decision; `node dev/release.mjs` prints what the next
+push to `main` would release.
+
+Work happens on `dev`; to release, bump the version there and merge into `main` (a pull request
+into `main` says in its run's summary what merging it releases):
+
+```sh
+cd web && npm version 1.1.0 --no-git-tag-version   # web/package.json and package-lock.json
+```
+
+A new package on GitHub's container registry is private, whatever the repository's visibility:
+after the first release, make it public once, in the package's settings (Change visibility), so
+that `docker pull` works without signing in.
 
 ## Project layout
 
@@ -474,12 +543,16 @@ web/               the app: React, TypeScript, Vite
   src/             its source and unit tests
   public/          icons and the web manifest
   vite.config.ts   the normal build (web/dist)
-  vite.single.config.ts, singleFile.ts   the single-file build (web/dist-single/apiseven.html)
+  vite.single.config.ts, singleFile.ts   the single-file build (web/dist-single/apiaight.html)
 server/            the Go server (standard library only): static files, config.json, the proxy
   dist/            the web build embedded at compile time (copied in by make build or Docker)
-dev/               the dev APISIX (compose.yaml, apisix-config.yaml), seed data, generators
+dev/               the dev APISIX (compose.yaml, apisix-config.yaml), seed data, generators,
+                   and what a push to main releases (release.mjs)
 docs/              the design and plans, and the README's screenshots
-Dockerfile, compose.yaml, Makefile
+.github/workflows/ CI for every push and pull request, and the release from main (ci.yml)
+Dockerfile, Makefile
+compose.yaml       the released image, for a deployment
+compose.dev.yaml   the image built from this checkout, against the dev APISIX
 ```
 
 ## License
@@ -490,10 +563,10 @@ Apache APISIX documentation; see [NOTICE](NOTICE).
 Every build ships the licence, the notice and the licences of the libraries it bundles
 (`THIRD-PARTY-LICENSES.txt`, written by Vite):
 
-- **The Docker image and `bin/apiseven`:** served by the app at `/LICENSE.txt`, `/NOTICE.txt`,
+- **The Docker image and `bin/apiaight`:** served by the app at `/LICENSE.txt`, `/NOTICE.txt`,
   `/THIRD-PARTY-LICENSES.txt` and `/GO-LICENSE.txt` (the licence of the Go runtime and standard
   library, which the server is built with); the image also holds them under `/licenses/`.
-- **The static zip** (`dist/apiseven-static.zip`): `LICENSE.txt`, `NOTICE.txt` and
-  `THIRD-PARTY-LICENSES.txt` at its root, beside `index.html`.
-- **The single file** (`dist/apiseven.html`): it starts with a comment holding the notice and naming the
+- **The static zip** (`dist/apiaight-static.zip`; a release's `apiaight-<version>-static.zip`):
+  `LICENSE.txt`, `NOTICE.txt` and `THIRD-PARTY-LICENSES.txt` at its root, beside `index.html`.
+- **The single file** (`dist/apiaight.html`): it starts with a comment holding the notice and naming the
   licence; `make single` puts the three files beside it in `dist/`.

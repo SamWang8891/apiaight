@@ -58,9 +58,9 @@ describe('finds', () => {
   });
 
   it('an SSL by SNI and by a name in its certificate (CN or SAN)', () => {
-    const ssls = [item('s1', { snis: ['shop.test', 'www.shop.test'], cert: RSA_LEAF }), item('s2', { sni: 'api.apiseven.test', cert: SEED_CERT })];
+    const ssls = [item('s1', { snis: ['shop.test', 'www.shop.test'], cert: RSA_LEAF }), item('s2', { sni: 'api.apiaight.test', cert: SEED_CERT })];
     expect(found('ssls', ssls, 'www.shop')).toEqual(['s1']);
-    expect(found('ssls', ssls, 'api.apiseven')).toEqual(['s2']);
+    expect(found('ssls', ssls, 'api.apiaight')).toEqual(['s2']);
     // RSA_LEAF's SANs are example.org and *.example.org: neither is an SNI of s1.
     expect(found('ssls', ssls, '*.example.org')).toEqual(['s1']);
     const [hit] = search(entriesOf('ssls', ssls), '*.example.org');

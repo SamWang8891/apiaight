@@ -1,10 +1,10 @@
 // Every user-visible English string. Keys are dotted, grouped by area: 'area.thing'.
 // Placeholders are written {name} and filled by t(key, vars).
 export const en: Record<string, string> = {
-  'app.name': 'apiseven',
-  'app.loading': 'Loading apiseven',
-  'title.page': '{page} · apiseven',
-  'title.object': '{name} · {kind} · apiseven',
+  'app.name': 'apiaight',
+  'app.loading': 'Loading apiaight',
+  'title.page': '{page} · apiaight',
+  'title.object': '{name} · {kind} · apiaight',
 
   // Resource kinds, named as in the Admin API's URL paths (web/src/api/types.ts Kind).
   'kind.routes.plural': 'Routes',
@@ -56,7 +56,7 @@ export const en: Record<string, string> = {
 
   // Shell (web/src/shell)
   'shell.nav': 'Resources',
-  'shell.home': 'apiseven, go to Routes',
+  'shell.home': 'apiaight, go to Routes',
   'shell.countFailed': 'count failed: {error}',
   'shell.breadcrumb': 'Location',
   'header.connection': 'Connection: {name}, {host}',
@@ -134,7 +134,7 @@ export const en: Record<string, string> = {
   'page.new': 'New {kind}',
   'page.count': '{count} total',
   'notFound.title': 'Not found',
-  'notFound.body': 'Nothing in apiseven lives at',
+  'notFound.body': 'Nothing in apiaight lives at',
   'notFound.back': 'Go to {plural}',
 
   // List columns every kind starts with (web/src/resources/registry.ts)
@@ -488,13 +488,13 @@ export const en: Record<string, string> = {
   'time.months': '{n}mo ago',
   'time.years': '{n}y ago',
 
-  // Answers apiseven's own server made (api/client.ts serverRefusal)
-  'api.server.refused': 'The apiseven server refused this request',
+  // Answers apiaight's own server made (api/client.ts serverRefusal)
+  'api.server.refused': 'The apiaight server refused this request',
   'api.server.signIn': 'Sign in again: reload the page',
-  'api.server.upstream': "APISIX can't be reached from the apiseven server",
+  'api.server.upstream': "APISIX can't be reached from the apiaight server",
 
   // An Admin API answer in the v2 format (api/client.ts notAdminApi)
-  'api.adminApiV2': "APISIX answers in the Admin API's v2 format; apiseven needs deployment.admin.admin_api_version: v3",
+  'api.adminApiV2': "APISIX answers in the Admin API's v2 format; apiaight needs deployment.admin.admin_api_version: v3",
 
   // Shown in the shell once a write is refused for the key's role (web/src/api/write.ts)
   'unreachable.title': 'Can’t reach the Admin API at',
@@ -535,9 +535,9 @@ export const en: Record<string, string> = {
   'connect.networkHint':
     "Usually this browser's address is not in APISIX's allow_admin list, or enable_admin_cors is off in its config.yaml.",
   'connect.notAdmin': "This doesn't look like an APISIX Admin API ({status}).",
-  'connect.adminApiV2': "APISIX answered in the Admin API's v2 format, which apiseven does not read.",
+  'connect.adminApiV2': "APISIX answered in the Admin API's v2 format, which apiaight does not read.",
   'connect.adminApiV2Hint':
-    "apiseven needs the v3 format (the default in APISIX 3.20): in APISIX's config.yaml, set deployment.admin.admin_api_version to v3 (or remove that line), then restart APISIX.",
+    "apiaight needs the v3 format (the default in APISIX 3.20): in APISIX's config.yaml, set deployment.admin.admin_api_version to v3 (or remove that line), then restart APISIX.",
   'connect.reason.auth': 'The Admin API rejected the saved key.',
   'connect.other': 'Use another connection',
   'connect.back': 'Back to {name}',
@@ -556,7 +556,7 @@ export const en: Record<string, string> = {
   'connect.retry': 'Try again',
   'connect.serverKeyRejected.title': "The server's Admin API key was rejected",
   'connect.serverKeyRejected.body':
-    'apiseven sends the key set where it runs. Check APISIX_ADMIN_KEY (or APISIX_ADMIN_KEY_FILE) against the admin key in APISIX, then reload.',
+    'apiaight sends the key set where it runs. Check APISIX_ADMIN_KEY (or APISIX_ADMIN_KEY_FILE) against the admin key in APISIX, then reload.',
 
   // UI kit (web/src/ui)
   'ui.empty': '—',

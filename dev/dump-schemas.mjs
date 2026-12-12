@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ADMIN_URL = (process.env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180').replace(/\/+$/, '');
-const ADMIN_KEY = process.env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key';
+const ADMIN_KEY = process.env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key';
 const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'web', 'src', 'schema-form', 'fixtures');
 
 async function get(query) {

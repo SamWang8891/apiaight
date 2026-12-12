@@ -16,9 +16,9 @@ const api = new AdminClient({
   id: 'live',
   name: 'live',
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
-  key: env.APISIX_ADMIN_KEY ?? 'apiseven-dev-admin-key',
+  key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
-const tag = `apiseven-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-${Date.now().toString(36)}`;
 const undo: (() => Promise<unknown>)[] = [];
 
 /** Whether APISIX stores a route with these plugins (it is removed afterwards). */
@@ -34,10 +34,10 @@ async function stored(id: string, plugins: Obj): Promise<boolean> {
 }
 
 const CASES: [string, Obj, boolean][] = [
-  ['a pattern (proxy-rewrite host), $env://', { 'proxy-rewrite': { host: '$env://APISEVEN_UPSTREAM_HOST' } }, true],
+  ['a pattern (proxy-rewrite host), $env://', { 'proxy-rewrite': { host: '$env://APIAIGHT_UPSTREAM_HOST' } }, true],
   ['an enum (proxy-rewrite method)', { 'proxy-rewrite': { method: '$env://METHOD' } }, true],
   ['minLength and a pattern (proxy-rewrite uri), $secret://', { 'proxy-rewrite': { uri: '$secret://vault/1/uri' } }, true],
-  ['$Env:// in mixed case', { 'proxy-rewrite': { host: '$Env://APISEVEN_UPSTREAM_HOST' } }, true],
+  ['$Env:// in mixed case', { 'proxy-rewrite': { host: '$Env://APIAIGHT_UPSTREAM_HOST' } }, true],
   ['a oneOf without a type (limit-count count)', { 'limit-count': { count: '$env://COUNT', time_window: 60 } }, true],
   ['a oneOf of a string and an object (_meta.error_response)', { 'proxy-rewrite': { host: 'a.test', _meta: { error_response: '$env://ERROR' } } }, true],
   ['$SECRET:// in upper case', { 'proxy-rewrite': { host: '$SECRET://vault/1/host' } }, false],

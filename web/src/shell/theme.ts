@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
 
-export const THEME_STORAGE_KEY = 'apiseven.theme';
+export const THEME_STORAGE_KEY = 'apiaight.theme';
 
 const QUERY = '(prefers-color-scheme: dark)';
 const listeners = new Set<() => void>();

@@ -1,6 +1,6 @@
 // Proxy mode: the Docker image serving the app and its Admin API proxy (task-17-report.md). Builds
 // nothing: it runs E2E_IMAGE (`make docker`) on APISIX's Docker network, one container per setup.
-// Every container is labelled `apiseven-e2e=1` (and the run's pid), named before it is started, and
+// Every container is labelled `apiaight-e2e=1` (and the run's pid), named before it is started, and
 // removed afterwards by that name, among the labelled containers, whether or not it started; the
 // spec's setup also removes labelled containers an earlier, interrupted run left behind. It never
 // touches a container without the label. No secret is ever in docker's arguments (see `docker`).
@@ -15,7 +15,7 @@ import { expectIconsServed, expectMarkBesideName } from './brand';
 import { Admin, echoRoute, env, expect, openTab, save, t, test, uid, unlock } from './fixtures';
 import { freePort, servePage } from './servers';
 
-const LABEL = 'apiseven-e2e';
+const LABEL = 'apiaight-e2e';
 
 /**
  * One docker command; it gives up after `timeoutMs` (a hanging daemon must not hang the run). A value
@@ -71,7 +71,7 @@ interface Container {
 
 /** The name a setup's container gets: known before it is started, so it can always be removed. */
 function containerName(mode: string): string {
-  return `apiseven-e2e-${mode}-${process.pid}`;
+  return `apiaight-e2e-${mode}-${process.pid}`;
 }
 
 /** Removes a container of this spec by its name, only if it carries the suite's label (absent is fine). */
@@ -179,7 +179,7 @@ test.describe('proxy mode (the Docker image)', () => {
     });
     test.afterAll(() => stop(name));
 
-    test('the routes list loads with no Connect page; requests carry X-Apiseven-Request and no key', async ({ page }) => {
+    test('the routes list loads with no Connect page; requests carry X-Apiaight-Request and no key', async ({ page }) => {
       const admin = page.waitForRequest((r) => r.url().startsWith(`${box!.url}/apisix/admin/`));
       await page.goto(`${box!.url}/`);
       const main = page.getByRole('main');
@@ -187,7 +187,7 @@ test.describe('proxy mode (the Docker image)', () => {
       await expect(main.getByRole('link', { name: 'api-v1', exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: t('connect.title') })).toHaveCount(0);
       const req = await admin;
-      expect(req.headers()['x-apiseven-request']).toBe('1');
+      expect(req.headers()['x-apiaight-request']).toBe('1');
       expect(req.headers()['x-api-key'] === undefined, 'the browser sends no key: the server holds it').toBe(true);
     });
 
@@ -208,7 +208,7 @@ test.describe('proxy mode (the Docker image)', () => {
         const write = await save(page);
         expect(write.status).toBeLessThan(300);
         const put = await through;
-        expect(put.headers()['x-apiseven-request']).toBe('1');
+        expect(put.headers()['x-apiaight-request']).toBe('1');
         expect(put.headers()['x-api-key'] === undefined, 'the browser sends no key: the server holds it').toBe(true);
         expect(await admin.value(`routes/${id}`)).toEqual({ ...stored, desc: 'saved through the container' });
       } finally {
@@ -250,18 +250,18 @@ test.describe('proxy mode (the Docker image)', () => {
       expect(await violations()).toEqual([]);
     });
 
-    test('a request without X-Apiseven-Request is refused (403), marked as the server’s refusal', async () => {
+    test('a request without X-Apiaight-Request is refused (403), marked as the server’s refusal', async () => {
       const without = await fetch(`${box!.url}/apisix/admin/routes`);
       expect(without.status).toBe(403);
-      expect(without.headers.get('x-apiseven-refusal')).toBe('header');
-      const withIt = await fetch(`${box!.url}/apisix/admin/routes`, { headers: { 'X-Apiseven-Request': '1' } });
+      expect(without.headers.get('x-apiaight-refusal')).toBe('header');
+      const withIt = await fetch(`${box!.url}/apisix/admin/routes`, { headers: { 'X-Apiaight-Request': '1' } });
       expect(withIt.status).toBe(200);
     });
 
     test('a Host that is not an IP address or localhost is refused (403) without Basic auth', async () => {
-      const named = await raw(box!, '/', { Host: 'apiseven.e2e.test' });
+      const named = await raw(box!, '/', { Host: 'apiaight.e2e.test' });
       expect(named.status).toBe(403);
-      expect(named.headers['x-apiseven-refusal']).toBe('host');
+      expect(named.headers['x-apiaight-refusal']).toBe('host');
       expect((await raw(box!, '/', { Host: `127.0.0.1:${box!.port}` })).status).toBe(200);
     });
 
@@ -273,7 +273,7 @@ test.describe('proxy mode (the Docker image)', () => {
         const evil = await servePage('<!doctype html><title>elsewhere</title><p>another origin</p>');
         try {
           await page.goto(evil.url);
-          // The answer to the POST itself: apiseven refuses it as another origin's, before APISIX. The
+          // The answer to the POST itself: apiaight refuses it as another origin's, before APISIX. The
           // page only gets an opaque answer (no-cors), so its headers are read from the network layer.
           const cdp = await page.context().newCDPSession(page);
           await cdp.send('Network.enable');
@@ -290,7 +290,7 @@ test.describe('proxy mode (the Docker image)', () => {
           }, box!.url);
           expect((await answer).status()).toBe(403);
           await expect
-            .poll(() => raw.filter((r) => r.status === 403).map((r) => Object.entries(r.headers).find(([k]) => k.toLowerCase() === 'x-apiseven-refusal')?.[1]))
+            .poll(() => raw.filter((r) => r.status === 403).map((r) => Object.entries(r.headers).find(([k]) => k.toLowerCase() === 'x-apiaight-refusal')?.[1]))
             .toEqual(['origin']);
           const after = await admin.list('routes');
           expect(after).toHaveLength(before);
@@ -354,7 +354,7 @@ test.describe('proxy mode (the Docker image)', () => {
 
     test('401 without credentials; with them the routes list loads', async ({ browser }: { browser: Browser }) => {
       expect((await fetch(`${box!.url}/`)).status).toBe(401);
-      expect((await fetch(`${box!.url}/apisix/admin/routes`, { headers: { 'X-Apiseven-Request': '1' } })).status).toBe(401);
+      expect((await fetch(`${box!.url}/apisix/admin/routes`, { headers: { 'X-Apiaight-Request': '1' } })).status).toBe(401);
       expect((await fetch(`${box!.url}/healthz`)).status).toBe(200);
       const context = await browser.newContext({ httpCredentials: BASIC, viewport: { width: 1280, height: 800 } });
       try {
@@ -375,13 +375,13 @@ test.describe('proxy mode (the Docker image)', () => {
     const name = containerName('allowedhosts');
     let box: Container | undefined;
     test.beforeAll(async () => {
-      box = await start(name, { APISIX_ADMIN_KEY: env.adminKey, ALLOWED_HOSTS: 'apiseven.e2e.test' });
+      box = await start(name, { APISIX_ADMIN_KEY: env.adminKey, ALLOWED_HOSTS: 'apiaight.e2e.test' });
     });
     test.afterAll(() => stop(name));
 
     test('the name it lists is allowed as Host; another name is still refused', async () => {
-      expect((await raw(box!, '/', { Host: 'apiseven.e2e.test' })).status).toBe(200);
-      expect((await raw(box!, '/', { Host: `apiseven.e2e.test:${box!.port}` })).status).toBe(200);
+      expect((await raw(box!, '/', { Host: 'apiaight.e2e.test' })).status).toBe(200);
+      expect((await raw(box!, '/', { Host: `apiaight.e2e.test:${box!.port}` })).status).toBe(200);
       expect((await raw(box!, '/', { Host: 'other.e2e.test' })).status).toBe(403);
     });
   });

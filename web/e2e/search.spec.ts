@@ -19,10 +19,10 @@ async function search(page: Page, query: string) {
 
 test('Cmd/Ctrl-K finds a route by its host; Enter opens it', async ({ page }) => {
   await goto(page, 'upstreams');
-  const palette = await search(page, 'grpc.apiseven.test');
+  const palette = await search(page, 'grpc.apiaight.test');
   const option = palette.getByRole('option', { name: /^grpc-greeter/ });
   await expect(option).toBeVisible();
-  await expect(option).toContainText('grpc.apiseven.test');
+  await expect(option).toContainText('grpc.apiaight.test');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/routes\/grpc-greeter$/);
   await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'grpc-greeter' })).toBeVisible();

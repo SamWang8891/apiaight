@@ -17,7 +17,7 @@ function col(id: string): ColumnDef {
   return column;
 }
 
-const WEB = itemOf('web', { name: 'web', desc: 'Public website', hosts: ['apiseven.test', 'www.apiseven.test'], upstream_id: 'web-pool', plugins: { gzip: {}, cors: { _meta: { disable: true } } }, labels: { team: 'web' }, enable_websocket: true });
+const WEB = itemOf('web', { name: 'web', desc: 'Public website', hosts: ['apiaight.test', 'www.apiaight.test'], upstream_id: 'web-pool', plugins: { gzip: {}, cors: { _meta: { disable: true } } }, labels: { team: 'web' }, enable_websocket: true });
 const BILLING = itemOf('billing', { name: 'billing', upstream: { nodes: [{ host: '10.0.1.20', port: 3000, weight: 1 }] }, plugins: { 'limit-req': {} } });
 const BARE = itemOf('bare', { labels: { team: 'ops' } });
 const SERVICES: Item[] = [WEB, BILLING, BARE];
@@ -71,7 +71,7 @@ describe('service columns', () => {
   });
 
   it('hosts, upstream and plugins: the service\'s own', () => {
-    expect(value('hosts', WEB)).toEqual(['apiseven.test', 'www.apiseven.test']);
+    expect(value('hosts', WEB)).toEqual(['apiaight.test', 'www.apiaight.test']);
     expect(cell('hosts', BARE)).toHaveTextContent(t('cell.anyHost'));
     expect(value('upstream', WEB)).toBe('web-pool');
     expect(cell('upstream', BILLING)).toHaveTextContent('10.0.1.20:3000');

@@ -56,7 +56,7 @@ export function LoadErrorState({ kind, id, error, retrying, onRetry, copying }: 
   useDocumentTitle(copying ? pageTitle(t('page.new', { kind: registry[kind].singular })) : objectTitle(id, registry[kind].singular));
   // Nothing loaded, its own retry: the shell's unreachable banner stands down (api/reachability.ts).
   useOwnUnreachable(error);
-  // Refused by apiseven's own server: headed as that, with its sentence (which names the fix).
+  // Refused by apiaight's own server: headed as that, with its sentence (which names the fix).
   const refused = error.kind === 'server' ? error.refusal : undefined;
   return (
     <div className="ed-state ed-state--error" role="alert">

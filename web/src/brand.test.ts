@@ -34,7 +34,7 @@ describe('index.html', () => {
     );
   });
 
-  // Behind apiseven's Basic auth: browsers fetch a manifest without credentials unless asked to.
+  // Behind apiaight's Basic auth: browsers fetch a manifest without credentials unless asked to.
   it('fetches the manifest with credentials', () => {
     expect(head.querySelector('link[rel="manifest"]')?.getAttribute('crossorigin')).toBe('use-credentials');
   });
@@ -58,8 +58,8 @@ describe('site.webmanifest', () => {
       start_url?: string;
       icons?: { src: string; sizes: string; type: string }[];
     };
-    expect(manifest.name).toBe('apiseven');
-    expect(manifest.short_name).toBe('apiseven');
+    expect(manifest.name).toBe('apiaight');
+    expect(manifest.short_name).toBe('apiaight');
     expect(manifest.start_url).toBe('./');
     expect(manifest.icons?.map((i) => i.sizes)).toEqual(['192x192', '512x512']);
     for (const icon of manifest.icons ?? []) {
