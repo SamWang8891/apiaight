@@ -488,6 +488,13 @@ variables point it elsewhere:
 The routes the suite creates proxy to the dev stack's etcd (`etcd:2379`, which answers `/version`),
 so it needs no other upstream and no internet access.
 
+On Linux with Docker running natively, each interface Docker adds for a container gets an IPv6
+address about 1.5 s after the container starts, and Chromium then aborts the requests in flight
+(`net::ERR_NETWORK_CHANGED`): a proxy-mode test can fail with failed GETs in its console. CI turns
+IPv6 off for the interfaces Docker adds (`sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1`,
+before `make dev-up`); do the same on such a machine. Docker on macOS keeps its interfaces inside
+its VM, where the browser does not see them.
+
 Other targets: `make build` (the server with the web app embedded, at `bin/apiaight`),
 `make docker` (the image `apiaight:local`), `make single` and `make static` (the exports in
 `dist/`), `make test` (the tests, without the type check and lint).

@@ -153,8 +153,16 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       # Chromium aborts the requests in flight (net::ERR_NETWORK_CHANGED) when the machine's network
-      # changes, and starting or stopping a container changes it: each change, timed, beside each
-      # container event, for comparing with the tests' own times.
+      # changes. Each interface Docker adds for a container gets an IPv6 link-local address about
+      # 1.5 s after the container starts, once duplicate address detection is done: by then the
+      # container answers /healthz and the end-to-end suite's proxy-mode tests are loading pages, and
+      # a request in flight at that moment failed a run. Without IPv6 on the interfaces Docker adds
+      # (the runner's own and loopback keep theirs), a container changes the network only while
+      # `docker run` and `docker rm` run, between the tests.
+      - name: No IPv6 on the interfaces Docker adds
+        run: sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1
+      # Each network change, timed, beside each container event: checked after the tests, and shown
+      # when a test failed.
       - name: Record the runner's network changes and container events
         run: |
           nohup ip -ts monitor link address > "$RUNNER_TEMP/network-changes.log" 2>&1 &
@@ -183,7 +191,16 @@ jobs:
         run: make e2e
       - name: The runner's network changes and container events
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
         run: |
+          added="$(grep -c -E '^\[[^]]*\] [0-9]+: (veth|br-)[^ ]* +inet6 ' "$RUNNER_TEMP/network-changes.log" || true)"
+          echo "IPv6 addresses that appeared on Docker's interfaces: $added"
+          if [ "$added" != 0 ]; then
+            echo "::warning title=Network changes::$added IPv6 address(es) appeared on Docker's interfaces during the run; Chromium aborts the requests in flight then (ERR_NETWORK_CHANGED)"
+          elif [ "$JOB_STATUS" = success ]; then
+            exit 0
+          fi
           echo "--- container events (start, die) ---"
           grep -E ' (start|die) ' "$RUNNER_TEMP/container-events.log" \
             | node -e 'require("readline").createInterface({input: process.stdin}).on("line", (l) => { const [ns, ...rest] = l.split(" "); console.log(new Date(Number(BigInt(ns) / 1000000n)).toISOString(), rest.join(" ")); })'
