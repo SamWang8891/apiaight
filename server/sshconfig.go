@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -217,10 +219,11 @@ func parseHostKeys(text []byte, addr, source string) (accepted, revoked []ssh.Pu
 		rest := strings.Join(fields, " ")
 		var key ssh.PublicKey
 		matches := true
-		if first := fields[0]; strings.HasPrefix(first, "ssh-") || strings.HasPrefix(first, "ecdsa-") || strings.HasPrefix(first, "sk-") {
-			if key, _, _, _, err = ssh.ParseAuthorizedKey([]byte(rest)); err != nil {
-				return nil, nil, notAKey
-			}
+		// A bare key parses as an authorized_keys line with no options; a first field that is
+		// not a key type (ssh-gw.example.com, ecdsa-box, ...) is read there as options, so such a
+		// line is a known_hosts line and its first field a host.
+		if k, _, options, _, perr := ssh.ParseAuthorizedKey([]byte(rest)); perr == nil && len(options) == 0 {
+			key = k
 		} else {
 			var hosts []string
 			if _, hosts, key, _, _, err = ssh.ParseKnownHosts([]byte(rest)); err != nil {
@@ -246,6 +249,10 @@ func parseHostKeys(text []byte, addr, source string) (accepted, revoked []ssh.Pu
 			accepted = append(accepted, key)
 		}
 	}
+	// A key that is listed and also revoked is revoked.
+	accepted = slices.DeleteFunc(accepted, func(k ssh.PublicKey) bool {
+		return slices.ContainsFunc(revoked, func(r ssh.PublicKey) bool { return bytes.Equal(k.Marshal(), r.Marshal()) })
+	})
 	switch {
 	case !seen:
 		return nil, nil, fmt.Errorf("%s: no line holds a key for %s (the lines name other hosts)", source, norm)

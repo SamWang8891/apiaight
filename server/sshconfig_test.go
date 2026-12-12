@@ -192,27 +192,23 @@ func TestSSHKeyFileErrorsNameNoSecrets(t *testing.T) {
 	if err := os.WriteFile(unreadable, keyPEM, 0o000); err != nil {
 		t.Fatal(err)
 	}
-	cases := map[string]string{
-		"relative":   "keys/id_ed25519",
-		"missing":    filepath.Join(dir, "absent"),
-		"unreadable": unreadable,
-		"empty":      writeFile(t, ""),
+	const hint = "it takes the absolute path to the private key file mounted into the container, such as /run/secrets/ssh_key"
+	cases := map[string]struct{ file, want string }{
+		"relative":   {"keys/id_ed25519", "SSH_KEY_FILE: " + hint},
+		"missing":    {filepath.Join(dir, "absent"), "SSH_KEY_FILE: the file it names does not exist; " + hint},
+		"unreadable": {unreadable, fmt.Sprintf("SSH_KEY_FILE: the file it names cannot be read as UID %d: permission denied", os.Getuid())},
+		"empty":      {writeFile(t, ""), "SSH_KEY_FILE: the file it names is empty"},
 	}
-	for name, file := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			if name == "unreadable" && os.Getuid() == 0 {
 				t.Skip("root reads any file")
 			}
 			msg := loadErr(t, sshVars(t, map[string]string{
-				"SSH_KEY_FILE": file, "SSH_KEY_PASSPHRASE": "s3cret-pass", "SSH_PASSWORD": "hunter2-pw",
+				"SSH_KEY_FILE": tc.file, "SSH_KEY_PASSPHRASE": "s3cret-pass", "SSH_PASSWORD": "hunter2-pw",
 			}))
-			if !strings.HasPrefix(msg, "SSH_KEY_FILE: ") {
-				t.Errorf("error %q does not start with SSH_KEY_FILE", msg)
-			}
-			if name == "relative" || name == "missing" {
-				if !strings.Contains(msg, "it takes the absolute path to the private key file mounted into the container, such as /run/secrets/ssh_key") {
-					t.Errorf("error %q lacks the hint", msg)
-				}
+			if msg != tc.want {
+				t.Errorf("error:\n got %q\nwant %q", msg, tc.want)
 			}
 			for _, secret := range []string{"s3cret-pass", "hunter2-pw", body, dir} {
 				if strings.Contains(msg, secret) {
@@ -336,16 +332,62 @@ func TestSSHHostKeyFromFile(t *testing.T) {
 	}
 
 	const hint = "it takes the absolute path to a file that holds the host key lines, such as /run/secrets/ssh_host_key"
-	for name, tc := range map[string]struct{ file, want string }{
-		"relative": {"hostkey.pub", "SSH_HOST_KEY_FILE: " + hint},
-		"missing":  {filepath.Join(t.TempDir(), "absent"), "SSH_HOST_KEY_FILE: the file it names does not exist; " + hint},
-		"empty":    {writeFile(t, ""), "SSH_HOST_KEY_FILE: the file it names is empty"},
-	} {
+	locked := filepath.Join(t.TempDir(), "locked")
+	if err := os.WriteFile(locked, []byte(line), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]struct{ file, want string }{
+		"relative":   {"hostkey.pub", "SSH_HOST_KEY_FILE: " + hint},
+		"missing":    {filepath.Join(t.TempDir(), "absent"), "SSH_HOST_KEY_FILE: the file it names does not exist; " + hint},
+		"empty":      {writeFile(t, ""), "SSH_HOST_KEY_FILE: the file it names is empty"},
+		"unreadable": {locked, fmt.Sprintf("SSH_HOST_KEY_FILE: the file it names cannot be read as UID %d: permission denied", os.Getuid())},
+	}
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
+			if name == "unreadable" && os.Getuid() == 0 {
+				t.Skip("root reads any file")
+			}
 			got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST_KEY": "", "SSH_HOST_KEY_FILE": tc.file}))
 			if got != tc.want {
 				t.Errorf("error:\n got %q\nwant %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestHostFieldThatLooksLikeAKeyTypeIsAHost(t *testing.T) {
+	_, k := newPublicKey(t)
+	for _, line := range []string{"ssh-gw.example.com " + k, "sk-box " + k} {
+		got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST": "prod.example.com", "SSH_HOST_KEY": line}))
+		if want := "SSH_HOST_KEY: no line holds a key for prod.example.com (the lines name other hosts)"; got != want {
+			t.Errorf("%q: error %q, want %q", line, got, want)
+		}
+	}
+	for _, line := range []string{"ssh-*.example.com " + k, "sk-host,!x " + k} {
+		got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST": "prod.example.com", "SSH_HOST_KEY": line}))
+		if want := "SSH_HOST_KEY line 1: host patterns (*, ?, !) are not supported; give the key alone, or with the host's own name"; got != want {
+			t.Errorf("%q: error %q, want %q", line, got, want)
+		}
+	}
+	_, other := newPublicKey(t)
+	mine, mineLine := newPublicKey(t)
+	cfg := mustLoad(t, sshVars(t, map[string]string{"SSH_HOST": "prod.example.com", "SSH_HOST_KEY": "ecdsa-box " + other + "\nprod.example.com " + mineLine}))
+	if got := fingerprints(cfg.SSH.HostKeys); !slices.Equal(got, fingerprints([]ssh.PublicKey{mine})) {
+		t.Errorf("HostKeys = %v, want only mine", got)
+	}
+}
+
+func TestListedAndRevokedKeyIsRevoked(t *testing.T) {
+	k1, l1 := newPublicKey(t)
+	k2, l2 := newPublicKey(t)
+	both := "@revoked ssh.example.com " + l1 + "\nssh.example.com " + l1
+	got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST_KEY": both}))
+	if want := "SSH_HOST_KEY: every key for ssh.example.com is marked @revoked"; got != want {
+		t.Errorf("error %q, want %q", got, want)
+	}
+	cfg := mustLoad(t, sshVars(t, map[string]string{"SSH_HOST_KEY": both + "\nssh.example.com " + l2}))
+	if !slices.Equal(fingerprints(cfg.SSH.HostKeys), fingerprints([]ssh.PublicKey{k2})) ||
+		!slices.Equal(fingerprints(cfg.SSH.Revoked), fingerprints([]ssh.PublicKey{k1})) {
+		t.Errorf("HostKeys = %v, Revoked = %v", fingerprints(cfg.SSH.HostKeys), fingerprints(cfg.SSH.Revoked))
 	}
 }
