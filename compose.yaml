@@ -3,7 +3,7 @@
 #   docker compose up -d
 #   docker compose pull && docker compose up -d     (to update to the latest release)
 # Every release publishes ghcr.io/samwang8891/apiaight for linux/amd64 and linux/arm64, tagged with
-# its version (1.0.0), its minor (1.0) and major (1) version, and latest. Pin a version to update on
+# its version (1.1.0), its minor (1.1) and major (1) version, and latest. Pin a version to update on
 # your own schedule. To run this checkout's own build instead, see compose.dev.yaml.
 # APISIX itself is not here: point APISIX_ADMIN_URL at yours. For a local APISIX to try it with,
 # see dev/compose.yaml.
@@ -45,6 +45,48 @@ services:
       # (volumes: ["./apisix-ca.pem:/etc/apiaight/apisix-ca.pem:ro"]) and name it here.
       # SSL_CERT_FILE: /etc/apiaight/apisix-ca.pem
 
+      # An SSH tunnel, for an APISIX whose Admin API listens only on 127.0.0.1 of another machine.
+      # SSH_HOST turns it on. APISIX_ADMIN_URL is then read from the SSH machine's side:
+      # http://127.0.0.1:9180 is the APISIX on that machine (allow_admin's default already admits
+      # it), and a name is resolved there. The SSH server must allow local TCP forwarding
+      # (AllowTcpForwarding, on by default), and apiaight needs nothing else. To keep the account to
+      # that one use, for a password as for a key and refusing ssh -R too, end sshd_config with
+      #   Match User apiaight
+      #       AllowTcpForwarding local
+      #       PermitOpen 127.0.0.1:9180
+      #       ForceCommand /bin/false
+      #       PermitTTY no
+      #       X11Forwarding no
+      #       AllowAgentForwarding no
+      #       AllowStreamLocalForwarding no
+      # and, with a key, also put these options before it in the account's authorized_keys:
+      #   restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAA...
+      # (the forced command stops commands and shells, not apiaight's forwarded connections; alone,
+      # these options leave ssh -R, Unix-socket forwarding and the password open).
+      # PermitOpen and permitopen must name APISIX_ADMIN_URL's host:port exactly as written there
+      # (sshd looks up no name: localhost:9180 is not 127.0.0.1:9180); a mismatch shows as "the SSH
+      # server refused to forward to 127.0.0.1:9180 (check AllowTcpForwarding and PermitOpen ...)".
+      # SSH_HOST: ssh.example.com            # or ssh.example.com:2222 (port 22 by default)
+      # SSH_USER: apiaight
+      # A private key (OpenSSH, PEM or PKCS#8; mount it, see volumes below), a password, or both
+      # (the key is tried first). A key with a passphrase also needs SSH_KEY_PASSPHRASE (or _FILE).
+      # SSH_KEY_FILE: /run/secrets/ssh_key
+      # SSH_PASSWORD_FILE: /run/secrets/ssh_password   # or SSH_PASSWORD
+      # The SSH server's public host key, required: without it apiaight cannot tell your server from
+      # an impostor, which would receive the admin key and the SSH password. To get it:
+      #   1. On a machine you trust, scan the key into a file:
+      #        ssh-keyscan -t ed25519 -p <port> <host> > host_key
+      #   2. Check that the file holds your server's key: on the SSH server run
+      #        ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+      #      and on your side
+      #        ssh-keygen -lf host_key
+      #      The two SHA256 fingerprints must be equal. Check that file, not a second scan: someone
+      #      intercepting the connection could answer two scans differently.
+      #   3. Paste the line from host_key below, or mount host_key (or a known_hosts file) and name
+      #      it with SSH_HOST_KEY_FILE (plain or hashed host names; only keys for SSH_HOST count).
+      # SSH_HOST_KEY: "ssh.example.com ssh-ed25519 AAAAC3Nza..."
+      # SSH_HOST_KEY_FILE: /run/secrets/ssh_host_key
+
       # LISTEN: ":8080"
     # The image runs as UID 65532: each secret file must be readable by it (chmod 0444, or chown
     # 65532 and keep 0400). On Linux, a 0600 file of your own stops apiaight with "…_FILE: the file
@@ -53,6 +95,11 @@ services:
     # secrets:
     #   - apisix_admin_key
     #   - apiaight_password
+    #   - ssh_key
+    #   - ssh_password
+    # Without secrets: mount the SSH key (read by UID 65532 like the files above) as a volume:
+    # volumes:
+    #   - ./secrets/ssh_key:/run/secrets/ssh_key:ro
     healthcheck:
       test: ["CMD", "/apiaight", "-healthcheck"]
       interval: 30s
@@ -68,6 +115,10 @@ services:
 #     file: ./secrets/apisix_admin_key.txt
 #   apiaight_password:
 #     file: ./secrets/apiaight_password.txt
+#   ssh_key:
+#     file: ./secrets/ssh_key
+#   ssh_password:
+#     file: ./secrets/ssh_password.txt
 
 # networks:
 #   apisix:

@@ -151,7 +151,7 @@ The image serves the app and proxies `/apisix/admin` to APISIX, so the browser t
 apiaight, and only the container needs to be in `allow_admin`.
 
 Each release publishes it as `ghcr.io/samwang8891/apiaight`, for `linux/amd64` and `linux/arm64`,
-tagged with its version (`1.0.0`), its minor and major version (`1.0`, `1`), and `latest`. The
+tagged with its version (`1.1.0`), its minor and major version (`1.1`, `1`), and `latest`. The
 examples below run `latest`; pin a version to update on your own schedule. To run this checkout's
 own build instead, build it and use `apiaight:local` in place of the image's name:
 
@@ -229,6 +229,117 @@ The certificate must name the host in `APISIX_ADMIN_URL` (here `apisix`). apiaig
 client certificate, so an Admin API that requires one (`admin_api_mtls.admin_ssl_ca_cert`) is not
 supported.
 
+### Through an SSH tunnel
+
+Use it when APISIX's Admin API listens only on `127.0.0.1` of another machine, as it should when
+nothing else needs it. apiaight's server signs in to that machine over SSH and reaches the Admin API
+from there, so the Admin API stays closed to the network and apiaight needs only an SSH account on
+that machine.
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  -e APISIX_ADMIN_URL=http://127.0.0.1:9180 \
+  -e SSH_HOST=ssh.example.com \
+  -e SSH_USER=apiaight \
+  -e SSH_KEY_FILE=/run/secrets/ssh_key \
+  -v "$PWD/ssh_key:/run/secrets/ssh_key:ro" \
+  -e SSH_HOST_KEY='ssh.example.com ssh-ed25519 AAAAC3Nza...' \
+  ghcr.io/samwang8891/apiaight
+```
+
+- **`APISIX_ADMIN_URL` is read from the SSH machine's side.** `http://127.0.0.1:9180` is the APISIX
+  on that machine, so `allow_admin`'s default (`127.0.0.0/24`) already admits it and APISIX needs no
+  change. A name is resolved there, not in the container. `https://` works as before, inside the
+  tunnel.
+- **Signing in.** `SSH_USER` is required, with a private key (`SSH_KEY_FILE`, the absolute path of
+  a mounted file: OpenSSH, PEM or PKCS#8; `SSH_KEY_PASSPHRASE` or `SSH_KEY_PASSPHRASE_FILE` for one
+  with a passphrase), a password (`SSH_PASSWORD` or `SSH_PASSWORD_FILE`), or both. With both, the
+  key is tried first; the password also answers keyboard-interactive prompts. The key file must be
+  readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
+  `0400`).
+- **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
+  then `SSH_USER`, a way to sign in, and the host key are all required.
+
+#### The SSH server's host key
+
+`SSH_HOST_KEY` (or `SSH_HOST_KEY_FILE`) is required: without it apiaight cannot tell your server
+from an impostor, and an impostor would receive the admin key and the SSH password. apiaight never
+accepts an unknown key and never trusts the first one it sees. To get the key:
+
+1. On a machine you trust, scan it into a file:
+   `ssh-keyscan -t ed25519 -p <port> <host> > host_key`.
+2. Check that the file holds your server's key. On the SSH server, print the fingerprint of its own
+   key; on your side, print the fingerprint of the file. The two `SHA256:` fingerprints must be
+   equal:
+
+   ```sh
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub   # on the SSH server
+   ssh-keygen -lf host_key                            # on your side
+   ```
+
+   Check the file you will use, not a second scan: someone intercepting the connection could answer
+   two scans differently.
+3. Paste the line from `host_key` into `SSH_HOST_KEY`, or mount `host_key` and name it in
+   `SSH_HOST_KEY_FILE` (a file may hold several lines). A `known_hosts` file works too.
+
+Lines are as `ssh-keyscan` prints them, with or without the host name in front, and host names may
+be plain or hashed. Only keys for `SSH_HOST` count (for a port other than 22, the line names
+`[host]:port`). A key marked `@revoked` is refused. `@cert-authority` lines and host patterns
+(`*`, `?`, `!`) are not supported, and apiaight stops at start with a message saying so.
+
+#### What the SSH server must allow
+
+apiaight needs local TCP forwarding (what `ssh -L` uses; sshd's `AllowTcpForwarding`, on by
+default) to the Admin API's address, and nothing else: it never runs a command or opens a shell.
+Keep the account to that one use with a `Match` block at the end of `sshd_config` (it runs to the
+next `Match` or the end of the file), then reload sshd. It holds for a password as for a key, and
+refuses remote forwarding (`ssh -R`) too:
+
+```
+Match User apiaight
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:9180
+    ForceCommand /bin/false
+    PermitTTY no
+    X11Forwarding no
+    AllowAgentForwarding no
+    AllowStreamLocalForwarding no
+```
+
+With a key, also put these options before it in the account's `authorized_keys`, so that the key
+stays limited where the `Match` block is missing (alone, they leave `ssh -R`, Unix-socket forwarding
+and the password open). The forced command applies to commands and shells, never to the forwarded
+connections apiaight opens:
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAA... apiaight
+```
+
+`PermitOpen` and `permitopen` must name the host and port of `APISIX_ADMIN_URL` exactly as written
+there: sshd compares them as text and looks up no name, so `localhost:9180` is not `127.0.0.1:9180`.
+A mismatch shows as the tunnel's refusal: "the SSH server refused to forward to 127.0.0.1:9180
+(check AllowTcpForwarding and PermitOpen for apiaight in sshd_config, or permitopen in its
+authorized_keys)".
+
+#### When it fails
+
+A settings mistake stops the server at start (exit 2) with a message naming the setting. An SSH
+machine that is down does not: the server tries the tunnel at start and logs the outcome (the
+start-up line names the tunnel with `ssh=` and `ssh_host_keys=`, and a second line says whether it
+connected), and connects again when a request needs it. One SSH connection serves every request; a
+dropped one is replaced on the next request. When the tunnel cannot be used, proxied requests answer
+`502`, and the app says "APISIX can't be reached from the apiaight server" followed by the server's
+sentence, such as:
+
+```
+apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
+apiaight@ssh.example.com:22: the SSH server's host key (SHA256:abc...) does not match
+SSH_HOST_KEY: the key changed, or someone is intercepting the connection
+```
+
+`/healthz` reports apiaight itself, not the tunnel.
+
 ### With compose
 
 [`compose.yaml`](compose.yaml), for a deployment, runs the released image (`latest`) with a read-only
@@ -283,6 +394,15 @@ with a message naming the variable.
 | `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiaight may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiaight always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
 | `SSL_CERT_FILE` | Optional. A CA certificate (PEM) to trust for an `https://` Admin API; see [An `https://` Admin API](#an-https-admin-api). |
+| `SSH_HOST` | Optional. The SSH server for a tunnel to the Admin API, as `host` or `host:port` (port 22 by default). Setting it turns the tunnel on; see [Through an SSH tunnel](#through-an-ssh-tunnel). Any other `SSH_*` variable without it is an error. |
+| `SSH_USER` | Required with `SSH_HOST`. The account apiaight signs in as. |
+| `SSH_PASSWORD` | A password for that account. With `SSH_KEY_FILE` too, the key is tried first. |
+| `SSH_PASSWORD_FILE` | The absolute path of a file holding the password; wins over `SSH_PASSWORD`. Trimmed and checked like the key file. |
+| `SSH_KEY_FILE` | The absolute path of a mounted private key (OpenSSH, PEM or PKCS#8), readable by UID 65532. With `SSH_HOST`, a key, a password, or both are required. |
+| `SSH_KEY_PASSPHRASE` | The passphrase of the key in `SSH_KEY_FILE`, if it has one. |
+| `SSH_KEY_PASSPHRASE_FILE` | The absolute path of a file holding the passphrase; wins over `SSH_KEY_PASSPHRASE`. |
+| `SSH_HOST_KEY` | Required with `SSH_HOST` (or `SSH_HOST_KEY_FILE`). The SSH server's public host key: lines as `ssh-keyscan` prints them, with or without the host name. See [The SSH server's host key](#the-ssh-servers-host-key). |
+| `SSH_HOST_KEY_FILE` | The absolute path of a file holding those lines, or a `known_hosts` file; wins over `SSH_HOST_KEY`. |
 
 Errors about a variable name it and say what is wrong, but never repeat a key, a password, or
 anything in a URL beyond `scheme://host:port`. Nor do they repeat the value of a `_FILE` variable,
@@ -341,6 +461,13 @@ the client's data.
   never forwarded to APISIX, and the connection to APISIX never goes through `HTTP_PROXY`. The
   server never logs or prints keys, credentials, query strings or request bodies, not even in an
   error about a malformed setting.
+- **The SSH tunnel's host key is required.** With `SSH_HOST`, apiaight refuses to start without
+  `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
+  no "accept any key" and no trust on first use. Without the check, anyone who could intercept the
+  connection could pose as your SSH server and receive the admin key and the SSH password. Get the
+  key as described in [The SSH server's host key](#the-ssh-servers-host-key), and keep the account
+  to forwarding to the Admin API as described in
+  [What the SSH server must allow](#what-the-ssh-server-must-allow).
 - **Content Security Policy (Docker mode).** Every response from apiaight's server carries:
 
   ```
@@ -434,6 +561,17 @@ viewer), from `dev/apisix-config.yaml`; these are public test values. `make web`
 server's proxy; it is the static mode, so connect with the Admin API address from
 `dev/compose.yaml` and the dev key.
 
+The dev stack also runs an OpenSSH server (`dev/sshd`), to try and test the SSH tunnel. It shares
+APISIX's network, so `127.0.0.1:9180` reached through it is APISIX's own Admin API. It listens on
+port 2222 (`apisix:2222` on the dev network, `127.0.0.1:2222` from the host); the user is `apiaight`,
+the password `apiaight-dev-ssh-password`, the private key `dev/sshd/client_ed25519` and the host key
+`dev/sshd/ssh_host_ed25519_key.pub` (the line for `SSH_HOST_KEY`). These keys and the password are
+public test values too: never use them for anything real. `make dev-up` rebuilds its image. The
+account is restricted as [What the SSH server must allow](#what-the-ssh-server-must-allow)
+describes: it runs no command and forwards only to `127.0.0.1:9180`. To reach the Admin API through
+it by hand, `ssh -N -L 19999:127.0.0.1:9180 -p 2222 apiaight@127.0.0.1` (with the password) puts it
+on `127.0.0.1:19999`.
+
 Tests marked `.live.test.ts` run against a real APISIX and are skipped unless `APISIX_LIVE=1`:
 
 ```sh
@@ -480,6 +618,7 @@ variables point it elsewhere:
 | `E2E_PREVIEW_PORT` | `4173` (where `vite preview` serves the app) |
 | `E2E_DOCKER_NETWORK` | `apiaight-dev_default` (APISIX's Docker network) |
 | `E2E_DOCKER_ADMIN_URL` | `http://apisix:9180` (the Admin API as seen on that network) |
+| `E2E_SSH_HOST` | `apisix:2222` (the dev SSH server as seen on that network; empty skips the SSH tunnel tests) |
 | `E2E_IMAGE` | `apiaight:local` (`make docker IMAGE=…` builds under another tag) |
 | `E2E_REUSE_SERVER` | unset: build and serve the app; `1`: use whatever already answers on the preview port |
 | `E2E_REQUIRE_PROXY` | unset: skip proxy mode without Docker or the image; `1` (as `make e2e` sets): fail |
@@ -544,7 +683,7 @@ web/               the app: React, TypeScript, Vite
   public/          icons and the web manifest
   vite.config.ts   the normal build (web/dist)
   vite.single.config.ts, singleFile.ts   the single-file build (web/dist-single/apiaight.html)
-server/            the Go server (standard library only): static files, config.json, the proxy
+server/            the Go server (standard library and `golang.org/x/crypto/ssh`): static files, config.json, the proxy
   dist/            the web build embedded at compile time (copied in by make build or Docker)
 dev/               the dev APISIX (compose.yaml, apisix-config.yaml), seed data, generators,
                    and what a push to main releases (release.mjs)
@@ -564,8 +703,9 @@ Every build ships the licence, the notice and the licences of the libraries it b
 (`THIRD-PARTY-LICENSES.txt`, written by Vite):
 
 - **The Docker image and `bin/apiaight`:** served by the app at `/LICENSE.txt`, `/NOTICE.txt`,
-  `/THIRD-PARTY-LICENSES.txt` and `/GO-LICENSE.txt` (the licence of the Go runtime and standard
-  library, which the server is built with); the image also holds them under `/licenses/`.
+  `/THIRD-PARTY-LICENSES.txt` and `/GO-LICENSE.txt` (the licence of the Go runtime, standard
+  library and `golang.org/x/crypto`, which the server is built with: the same text, which the build
+  checks); the image also holds them under `/licenses/`.
 - **The static zip** (`dist/apiaight-static.zip`; a release's `apiaight-<version>-static.zip`):
   `LICENSE.txt`, `NOTICE.txt` and `THIRD-PARTY-LICENSES.txt` at its root, beside `index.html`.
 - **The single file** (`dist/apiaight.html`): it starts with a comment holding the notice and naming the

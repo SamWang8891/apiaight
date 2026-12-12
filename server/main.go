@@ -19,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 // embedded holds dist/, a copy of web/dist made by `make build` or the Dockerfile.
@@ -73,8 +75,20 @@ func runWith(args []string, getenv func(string) string, stdout, stderr io.Writer
 		logger.Error("cannot listen", "listen", cfg.Listen, "error", err.Error())
 		return 1
 	}
+	var dial dialFunc
+	if cfg.SSH != nil {
+		tun := newTunnel(cfg.SSH, logger)
+		defer tun.Close()
+		dial = tun.DialContext
+		go func() {
+			// The tunnel's dial (10 s) and handshake (15 s) fit inside this.
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			connectAtStart(ctx, tun, cfg.SSH, logger)
+		}()
+	}
 	srv := &http.Server{
-		Handler:           newHandler(cfg, dist, logger),
+		Handler:           newHandler(cfg, dist, logger, dial),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      120 * time.Second,
@@ -120,12 +134,31 @@ func logStartup(logger *slog.Logger, cfg Config) {
 	case len(cfg.AllowedHosts) > 0:
 		hosts += ", " + strings.Join(cfg.AllowedHosts, ", ")
 	}
-	logger.Info("apiaight starting", "listen", cfg.Listen, "admin_url", cfg.AdminURL.String(),
-		"admin_key", key, "basic_auth", auth, "allowed_hosts", hosts)
+	attrs := []any{"listen", cfg.Listen, "admin_url", cfg.AdminURL.String(),
+		"admin_key", key, "basic_auth", auth, "allowed_hosts", hosts}
+	if cfg.SSH != nil {
+		fingerprints := make([]string, len(cfg.SSH.HostKeys))
+		for i, k := range cfg.SSH.HostKeys {
+			fingerprints[i] = ssh.FingerprintSHA256(k)
+		}
+		attrs = append(attrs, "ssh", cfg.SSH.Target(), "ssh_host_keys", strings.Join(fingerprints, ","))
+	}
+	logger.Info("apiaight starting", attrs...)
 	if cfg.AdminKey != "" && !cfg.basicAuth() {
 		logger.Warn("WARNING: the Admin API key is set on the server and basic auth is off: anyone who can reach " +
 			"this port has full Admin API access. Set BASIC_AUTH_USER and BASIC_AUTH_PASSWORD, or keep the port private.")
 	}
+}
+
+// connectAtStart tries the tunnel once and logs the outcome. A failure is not fatal: the server
+// keeps serving and the tunnel is tried again when the app needs it.
+func connectAtStart(ctx context.Context, tun *tunnel, cfg *SSHConfig, logger *slog.Logger) {
+	key, err := tun.Connect(ctx)
+	if err != nil {
+		logger.Warn("ssh tunnel not connected; it is tried again when the app needs it", "ssh", cfg.Target(), "error", err.Error())
+		return
+	}
+	logger.Info("ssh tunnel connected", "ssh", cfg.Target(), "host_key", ssh.FingerprintSHA256(key))
 }
 
 // healthcheckAddr is where -healthcheck finds the server: LISTEN, with a wildcard host made loopback.

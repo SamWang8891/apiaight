@@ -3,7 +3,7 @@
 
 # The local APISIX + etcd for development (dev/compose.yaml), and its sample data.
 dev-up:
-	docker compose -f dev/compose.yaml up -d
+	docker compose -f dev/compose.yaml up -d --build
 dev-down:
 	docker compose -f dev/compose.yaml down -v
 seed:
@@ -22,12 +22,13 @@ $(WEB_DEPS): web/package-lock.json
 web: | $(WEB_DEPS)
 	cd web && npm run dev
 
-# Type check, lint and tests for the web app; gofmt, vet and tests for the server.
+# Type check, lint and tests for the web app; gofmt, vet and tests (with the race detector, which
+# needs a C toolchain) for the server.
 check: | $(WEB_DEPS)
 	cd web && npm run check
 	node --test 'dev/*.test.mjs'
 	@cd server && out="$$(gofmt -l .)" && if [ -n "$$out" ]; then echo "gofmt needed: $$out"; exit 1; fi
-	cd server && go vet ./... && go test ./...
+	cd server && go vet ./... && go test -race ./...
 
 test: | $(WEB_DEPS)
 	cd web && npm test
@@ -51,6 +52,12 @@ build: | $(WEB_DEPS)
 	@root="$$(cd server && go env GOROOT)"; for f in "$$root/LICENSE" "$$root/../LICENSE"; do \
 	  if [ -f "$$f" ]; then cp "$$f" server/dist/GO-LICENSE.txt; break; fi; done; \
 	  [ -f server/dist/GO-LICENSE.txt ] || { echo "Go's LICENSE is neither in $$root nor one level up"; exit 1; }
+	@# golang.org/x/crypto is linked in too. Its licence is Go's, so GO-LICENSE.txt covers it; the build
+	@# fails if that changes.
+	@cd server && go mod download golang.org/x/crypto && dir="$$(go list -m -f '{{.Dir}}' golang.org/x/crypto)" && \
+	  { [ -n "$$dir" ] || { echo "golang.org/x/crypto's module directory was not found after go mod download"; exit 1; }; } && \
+	  { cmp "$$dir/LICENSE" dist/GO-LICENSE.txt || { \
+	  echo "golang.org/x/crypto's LICENSE differs from server/dist/GO-LICENSE.txt (Go's LICENSE): GO-LICENSE.txt no longer covers it"; exit 1; }; }
 	cd server && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../bin/apiaight .
 
 # IMAGE=<tag> builds under another tag (the end-to-end suite reads E2E_IMAGE).

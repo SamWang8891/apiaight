@@ -44,8 +44,14 @@ func testConfig(t *testing.T, upstream string, vars map[string]string) Config {
 // server builds the handler with logs captured in the returned buffer.
 func server(t *testing.T, cfg Config) (http.Handler, *bytes.Buffer) {
 	t.Helper()
+	return serverThrough(t, cfg, nil)
+}
+
+// serverThrough is server with the Admin API dialed by dial (nil: directly).
+func serverThrough(t *testing.T, cfg Config, dial dialFunc) (http.Handler, *bytes.Buffer) {
+	t.Helper()
 	var logs bytes.Buffer
-	return newHandler(cfg, testDist, slog.New(slog.NewTextHandler(&logs, nil))), &logs
+	return newHandler(cfg, testDist, slog.New(slog.NewTextHandler(&logs, nil)), dial), &logs
 }
 
 // request builds a request as the app's page at http://127.0.0.1:8080 would send it.

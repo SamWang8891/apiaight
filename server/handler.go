@@ -64,7 +64,8 @@ type handler struct {
 }
 
 // newHandler serves the web app from static, ./config.json, /healthz, and the Admin API proxy.
-func newHandler(cfg Config, static fs.FS, logger *slog.Logger) http.Handler {
+// A nil dial connects straight to the Admin API; the SSH tunnel passes its own.
+func newHandler(cfg Config, static fs.FS, logger *slog.Logger, dial dialFunc) http.Handler {
 	configJSON, _ := json.Marshal(struct {
 		AdminBase   string `json:"adminBase"`
 		KeyRequired bool   `json:"keyRequired"`
@@ -72,7 +73,7 @@ func newHandler(cfg Config, static fs.FS, logger *slog.Logger) http.Handler {
 	return &handler{
 		cfg:        cfg,
 		static:     static,
-		proxy:      newProxy(cfg, logger),
+		proxy:      newProxy(cfg, dial, logger),
 		log:        logger,
 		configJSON: configJSON,
 		userHash:   sha256.Sum256([]byte(cfg.BasicUser)),
