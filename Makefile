@@ -3,7 +3,7 @@
 
 # The local APISIX + etcd for development (dev/compose.yaml), and its sample data.
 dev-up:
-	docker compose -f dev/compose.yaml up -d
+	docker compose -f dev/compose.yaml up -d --build
 dev-down:
 	docker compose -f dev/compose.yaml down -v
 seed:

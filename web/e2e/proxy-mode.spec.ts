@@ -9,7 +9,12 @@
 // E2E_REQUIRE_PROXY=1 (which `make e2e` sets) that is a failure instead. A missing Docker network,
 // while APISIX answers, is a configuration error either way.
 import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Browser, Page } from '@playwright/test';
 import { expectIconsServed, expectMarkBesideName } from './brand';
 import { Admin, echoRoute, env, expect, openTab, save, t, test, uid, unlock } from './fixtures';
@@ -61,6 +66,20 @@ const required = process.env.E2E_REQUIRE_PROXY === '1';
 const skipped = missing !== undefined && !missing.config && !required;
 if (missing) console.warn(`proxy-mode.spec.ts: ${skipped ? 'skipped' : 'cannot run'}: ${missing.reason}`);
 
+// The dev SSH server's values (dev/sshd, dev/compose.yaml): public test values, like the dev admin keys.
+const SSH_DIR = fileURLToPath(new URL('../../dev/sshd/', import.meta.url));
+const SSH = { user: 'apiaight', password: 'apiaight-dev-ssh-password' };
+const sshSkipped = env.sshHost === '';
+if (sshSkipped) console.warn('proxy-mode.spec.ts: the SSH tunnel tests are skipped: E2E_SSH_HOST is empty');
+
+/** A public key line (`ssh-ed25519 AAAA…`) of a key pair made now: a host key the dev SSH server does not have. */
+function strangerHostKey(): string {
+  const der = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' });
+  const raw = der.subarray(der.length - 32);
+  const field = (b: Buffer) => Buffer.concat([Buffer.from([0, 0, 0, b.length]), b]);
+  return `ssh-ed25519 ${Buffer.concat([field(Buffer.from('ssh-ed25519')), field(raw)]).toString('base64')}`;
+}
+
 const BASIC = { username: 'e2e', password: 'e2e-basic-password' };
 
 interface Container {
@@ -109,9 +128,10 @@ function removeLeftovers(): void {
 /**
  * Runs the image with these variables, published on a free loopback port; waits for /healthz. The
  * variables go in docker's own environment and are named in its arguments, never given there (the
- * admin key and the Basic auth password are among them).
+ * admin key and the Basic auth password are among them). `mounts` are read-only bind mounts, each
+ * `host-path:container-path`.
  */
-async function start(name: string, vars: Record<string, string>): Promise<Container> {
+async function start(name: string, vars: Record<string, string>, mounts: string[] = []): Promise<Container> {
   stop(name);
   const all = { APISIX_ADMIN_URL: env.dockerAdminUrl, ...vars };
   try {
@@ -123,6 +143,7 @@ async function start(name: string, vars: Record<string, string>): Promise<Contai
         '--network', env.dockerNetwork,
         '-p', `127.0.0.1:${port}:8080`,
         '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+        ...mounts.flatMap((m) => ['-v', `${m}:ro`]),
         ...Object.keys(all).flatMap((k) => ['-e', k]),
         env.image,
       ],
@@ -383,6 +404,98 @@ test.describe('proxy mode (the Docker image)', () => {
       expect((await raw(box!, '/', { Host: 'apiaight.e2e.test' })).status).toBe(200);
       expect((await raw(box!, '/', { Host: `apiaight.e2e.test:${box!.port}` })).status).toBe(200);
       expect((await raw(box!, '/', { Host: 'other.e2e.test' })).status).toBe(403);
+    });
+  });
+
+  // The app reaches the Admin API only through the dev SSH server (dev/sshd), which shares APISIX's
+  // network: from the container, http://127.0.0.1:9180 is APISIX's own loopback, reachable no other way.
+  test.describe('through an SSH tunnel', () => {
+    test.skip(sshSkipped, 'E2E_SSH_HOST is empty');
+    const hostKey = readFileSync(`${SSH_DIR}ssh_host_ed25519_key.pub`, 'utf8').trim();
+    const tunnel = (extra: Record<string, string>) => ({
+      APISIX_ADMIN_URL: 'http://127.0.0.1:9180',
+      APISIX_ADMIN_KEY: env.adminKey,
+      SSH_HOST: env.sshHost,
+      SSH_USER: SSH.user,
+      SSH_HOST_KEY: hostKey,
+      ...extra,
+    });
+
+    test.describe('with a mounted key', () => {
+      const name = containerName('sshkey');
+      let box: Container | undefined;
+      let dir: string | undefined;
+      test.beforeAll(async () => {
+        // The container's process is not the file's owner (UID 65532): a copy readable by everyone, so the
+        // committed key's mode (0600 where ssh-keygen made it, 0644 in a checkout) does not matter.
+        dir = mkdtempSync(join(tmpdir(), 'apiaight-e2e-ssh-'));
+        const key = join(dir, 'ssh_key');
+        copyFileSync(`${SSH_DIR}client_ed25519`, key);
+        chmodSync(key, 0o444);
+        chmodSync(dir, 0o755);
+        box = await start(name, tunnel({ SSH_KEY_FILE: '/run/secrets/ssh_key' }), [`${key}:/run/secrets/ssh_key`]);
+      });
+      test.afterAll(() => {
+        stop(name);
+        if (dir) rmSync(dir, { recursive: true, force: true });
+      });
+
+      test('with a mounted key, the routes list loads and an edit is stored in APISIX', async ({ page }) => {
+        const admin = new Admin();
+        const id = `e2e-ssh-save-${uid()}`;
+        await admin.put(`routes/${id}`, echoRoute(id, `${id}.e2e.test`));
+        try {
+          const stored = await admin.must(`routes/${id}`);
+          await page.goto(`${box!.url}/#/routes`);
+          await expect(page.getByRole('main').getByRole('link', { name: 'api-v1', exact: true })).toBeVisible();
+          await page.goto(`${box!.url}/#/routes/${id}`);
+          const main = page.getByRole('main');
+          await expect(main.getByRole('heading', { level: 1, name: id })).toBeVisible();
+          await unlock(page);
+          await main.getByRole('textbox', { name: t('rt.general.desc') }).fill('saved through the tunnel');
+          const write = await save(page);
+          expect(write.status).toBeLessThan(300);
+          expect(await admin.value(`routes/${id}`)).toEqual({ ...stored, desc: 'saved through the tunnel' });
+        } finally {
+          await admin.del(`routes/${id}`);
+        }
+      });
+    });
+
+    test.describe('with a password', () => {
+      const name = containerName('sshpassword');
+      let box: Container | undefined;
+      test.beforeAll(async () => {
+        box = await start(name, tunnel({ SSH_PASSWORD: SSH.password }));
+      });
+      test.afterAll(() => stop(name));
+
+      test('with a password, the routes list loads', async ({ page }) => {
+        await page.goto(`${box!.url}/#/routes`);
+        await expect(page.getByRole('main').getByRole('link', { name: 'api-v1', exact: true })).toBeVisible();
+      });
+    });
+
+    test.describe('with a wrong host key', () => {
+      const name = containerName('sshwrongkey');
+      let box: Container | undefined;
+      test.beforeAll(async () => {
+        box = await start(name, tunnel({ SSH_PASSWORD: SSH.password, SSH_HOST_KEY: strangerHostKey() }));
+      });
+      test.afterAll(() => stop(name));
+      test.use({ allowConsole: /^502 GET .*\/apisix\/admin\// });
+
+      test("a wrong host key: the app says APISIX can't be reached, with the server's sentence about the host key", async ({ page }) => {
+        // The server runs although the tunnel is down.
+        expect((await (await fetch(`${box!.url}/healthz`)).text()).trim()).toBe('ok');
+        const answer = await fetch(`${box!.url}/apisix/admin/routes`, { headers: { 'X-Apiaight-Request': '1' } });
+        expect(answer.status).toBe(502);
+        expect(answer.headers.get('x-apiaight-refusal')).toBe('upstream');
+        await page.goto(`${box!.url}/#/routes`);
+        const alert = page.getByRole('alert').filter({ hasText: t('api.server.upstream') });
+        await expect(alert.first()).toBeVisible();
+        await expect(alert.first()).toContainText('does not match SSH_HOST_KEY');
+      });
     });
   });
 });

@@ -434,6 +434,13 @@ viewer), from `dev/apisix-config.yaml`; these are public test values. `make web`
 server's proxy; it is the static mode, so connect with the Admin API address from
 `dev/compose.yaml` and the dev key.
 
+The dev stack also runs an OpenSSH server (`dev/sshd`), to try and test the SSH tunnel. It shares
+APISIX's network, so `127.0.0.1:9180` reached through it is APISIX's own Admin API. It listens on
+port 2222 (`apisix:2222` on the dev network, `127.0.0.1:2222` from the host); the user is `apiaight`,
+the password `apiaight-dev-ssh-password`, the private key `dev/sshd/client_ed25519` and the host key
+`dev/sshd/ssh_host_ed25519_key.pub` (the line for `SSH_HOST_KEY`). These keys and the password are
+public test values too: never use them for anything real. `make dev-up` rebuilds its image.
+
 Tests marked `.live.test.ts` run against a real APISIX and are skipped unless `APISIX_LIVE=1`:
 
 ```sh
@@ -480,6 +487,7 @@ variables point it elsewhere:
 | `E2E_PREVIEW_PORT` | `4173` (where `vite preview` serves the app) |
 | `E2E_DOCKER_NETWORK` | `apiaight-dev_default` (APISIX's Docker network) |
 | `E2E_DOCKER_ADMIN_URL` | `http://apisix:9180` (the Admin API as seen on that network) |
+| `E2E_SSH_HOST` | `apisix:2222` (the dev SSH server as seen on that network; empty skips the SSH tunnel tests) |
 | `E2E_IMAGE` | `apiaight:local` (`make docker IMAGE=…` builds under another tag) |
 | `E2E_REUSE_SERVER` | unset: build and serve the app; `1`: use whatever already answers on the preview port |
 | `E2E_REQUIRE_PROXY` | unset: skip proxy mode without Docker or the image; `1` (as `make e2e` sets): fail |

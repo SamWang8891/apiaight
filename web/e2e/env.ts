@@ -33,6 +33,11 @@ export const env = {
   dockerNetwork: read('E2E_DOCKER_NETWORK', 'apiaight-dev_default'),
   /** The Admin API as a container on that network reaches it. */
   dockerAdminUrl: read('E2E_DOCKER_ADMIN_URL', 'http://apisix:9180'),
+  /**
+   * The dev SSH server (dev/sshd) as a container on that network reaches it: host:port. Empty skips the
+   * SSH tunnel tests. Its keys and password are the dev stack's public test values.
+   */
+  sshHost: process.env.E2E_SSH_HOST === undefined ? 'apisix:2222' : process.env.E2E_SSH_HOST,
   /** The apiaight image the proxy-mode spec runs (`make docker`). */
   image: read('E2E_IMAGE', 'apiaight:local'),
 };

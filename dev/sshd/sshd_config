@@ -1,0 +1,9 @@
+# The dev SSH server (dev/sshd/Dockerfile). Public test configuration.
+Port 2222
+HostKey /etc/ssh/ssh_host_ed25519_key
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AllowTcpForwarding yes
+PermitTTY no
+X11Forwarding no
+AuthorizedKeysFile /etc/ssh/authorized_keys/%u
