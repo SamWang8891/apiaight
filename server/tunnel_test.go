@@ -278,7 +278,7 @@ func TestTunnelReportsRefusedForwarding(t *testing.T) {
 	tun, _ := openTunnel(t, tunnelConfig(s))
 	_, _, err := fetch(tun, up.URL+"/apisix/admin/routes")
 	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": the SSH server refused to forward to "+
-		up.Listener.Addr().String()+" (is TCP forwarding allowed for deploy? sshd's AllowTcpForwarding)")
+		up.Listener.Addr().String()+" (check AllowTcpForwarding and PermitOpen for deploy in sshd_config, or permitopen in its authorized_keys)")
 }
 
 func TestTunnelReportsOtherRejections(t *testing.T) {

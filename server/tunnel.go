@@ -297,7 +297,7 @@ func (t *tunnel) checkHostKey(key ssh.PublicKey) error {
 func (t *tunnel) refusal(e *ssh.OpenChannelError, addr string) error {
 	switch e.Reason {
 	case ssh.Prohibited:
-		return t.fail(fmt.Sprintf("the SSH server refused to forward to %s (is TCP forwarding allowed for %s? sshd's AllowTcpForwarding)", addr, t.cfg.User))
+		return t.fail(fmt.Sprintf("the SSH server refused to forward to %s (check AllowTcpForwarding and PermitOpen for %s in sshd_config, or permitopen in its authorized_keys)", addr, t.cfg.User))
 	case ssh.ConnectionFailed:
 		return t.fail(fmt.Sprintf("nothing answers at %s on the SSH server's side", addr))
 	}
