@@ -18,3 +18,4 @@ Match User apiaight
     PermitTTY no
     X11Forwarding no
     AllowAgentForwarding no
+    AllowStreamLocalForwarding no

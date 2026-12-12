@@ -58,9 +58,11 @@ services:
       #       PermitTTY no
       #       X11Forwarding no
       #       AllowAgentForwarding no
+      #       AllowStreamLocalForwarding no
       # and, with a key, also put these options before it in the account's authorized_keys:
       #   restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAA...
-      # (the forced command stops commands and shells, not apiaight's forwarded connections).
+      # (the forced command stops commands and shells, not apiaight's forwarded connections; alone,
+      # these options leave ssh -R, Unix-socket forwarding and the password open).
       # PermitOpen and permitopen must name APISIX_ADMIN_URL's host:port exactly as written there
       # (sshd looks up no name: localhost:9180 is not 127.0.0.1:9180); a mismatch shows as "the SSH
       # server refused to forward to 127.0.0.1:9180 (check AllowTcpForwarding and PermitOpen ...)".

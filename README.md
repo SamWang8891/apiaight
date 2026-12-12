@@ -304,12 +304,13 @@ Match User apiaight
     PermitTTY no
     X11Forwarding no
     AllowAgentForwarding no
+    AllowStreamLocalForwarding no
 ```
 
 With a key, also put these options before it in the account's `authorized_keys`, so that the key
-stays limited where the `Match` block is missing (alone, they leave `ssh -R` and the password open).
-The forced command applies to commands and shells, never to the forwarded connections apiaight
-opens:
+stays limited where the `Match` block is missing (alone, they leave `ssh -R`, Unix-socket forwarding
+and the password open). The forced command applies to commands and shells, never to the forwarded
+connections apiaight opens:
 
 ```
 restrict,port-forwarding,permitopen="127.0.0.1:9180",command="/bin/false" ssh-ed25519 AAAA... apiaight
