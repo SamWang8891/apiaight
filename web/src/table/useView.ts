@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 import { readSelection, writeSelection, type FilterSelection } from './filter';
 
 /** What narrows a table down: the search text and each filter's selected values. */
@@ -31,39 +31,38 @@ function keyOf(view: View): string {
  * (`q`, `f.<id>=a,b`), so a filtered view can be bookmarked and survives a reload; otherwise in
  * memory. The view itself updates at once; the URL follows (router updates are asynchronous), and
  * a URL change that did not come from here (Back, a link to the bare list) replaces the view.
+ *
+ * Each URL written here carries an object of its own as the navigation's state, which tells it from
+ * any other change. That is asked in an effect, of the location on screen: the router renders its
+ * updates as transitions, and a key typed during one renders the location before it once more, which
+ * compared in render looked like a change from elsewhere and took back what was typed.
  */
 export function useView(inUrl: boolean): [View, (next: View) => void] {
   const [params, setParams] = useSearchParams();
-  const urlKey = inUrl ? keyOf(fromParams(params)) : '';
-  const [state, setState] = useState(() => ({
-    view: inUrl ? fromParams(params) : EMPTY,
-    /** The URL key last seen. */
-    seen: urlKey,
-    /** Keys written to the URL that it has not shown yet. */
-    pending: [] as string[],
-  }));
+  const location = useLocation();
+  const [view, setView] = useState(() => (inUrl ? fromParams(params) : EMPTY));
+  const written = useRef(new WeakSet<object>());
+  const seen = useRef(location);
 
-  let current = state;
-  if (inUrl && urlKey !== state.seen) {
-    const ours = state.pending.indexOf(urlKey);
-    current =
-      ours >= 0
-        ? { view: state.view, seen: urlKey, pending: state.pending.slice(ours + 1) }
-        : { view: fromParams(params), seen: urlKey, pending: [] };
-    setState(current);
-  }
+  useLayoutEffect(() => {
+    if (!inUrl || seen.current === location) return;
+    seen.current = location;
+    // Once only: going Back to an entry written here is a change like any other.
+    if (written.current.delete(location.state as object)) return;
+    const next = fromParams(new URLSearchParams(location.search));
+    setView((shown) => (keyOf(shown) === keyOf(next) ? shown : next));
+  }, [inUrl, location]);
 
   const update = useCallback(
     (next: View) => {
-      setState((s) => {
-        // A key equal to the URL's makes no URL change to wait for.
-        const key = keyOf(next);
-        return { ...s, view: next, pending: inUrl && key !== s.seen ? [...s.pending, key] : s.pending };
-      });
-      if (inUrl) setParams((prev) => toParams(prev, next), { replace: true });
+      setView(next);
+      if (!inUrl) return;
+      const state = {};
+      written.current.add(state);
+      setParams((prev) => toParams(prev, next), { replace: true, state });
     },
     [inUrl, setParams],
   );
 
-  return [current.view, update];
+  return [view, update];
 }
