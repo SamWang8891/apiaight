@@ -3,8 +3,10 @@ import type { Item, Kind, Obj, Parent, PluginInfo } from '../api/types';
 import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
 import type { FilterDef } from '../table/filter';
+import type { SearchField } from '../table/query';
 import type { PendingEntry } from '../ui';
 import type { Ctx } from './ctx';
+import { searchFields } from './searchFields';
 import { nameOfValue } from './resolve';
 import { routeColumns } from './routes/columns';
 import { routeFilters } from './routes/filters';
@@ -237,6 +239,8 @@ export interface ResourceDef {
    * finds one by a secret it holds. On for every kind (define).
    */
   masksSearch?: boolean;
+  /** The fields a condition in the list's search can name (`host=…`), in the order they are suggested. */
+  searchFields: SearchField[];
 }
 
 /** name → username → desc → id. */
@@ -268,7 +272,7 @@ function baseColumns(): ColumnDef[] {
   ];
 }
 
-type Spec = Omit<ResourceDef, 'kind' | 'singular' | 'plural' | 'nameOf' | 'columns' | 'tabs' | 'blank'> &
+type Spec = Omit<ResourceDef, 'kind' | 'singular' | 'plural' | 'nameOf' | 'columns' | 'tabs' | 'blank' | 'searchFields'> &
   Partial<Pick<ResourceDef, 'columns' | 'tabs' | 'blank' | 'nameOf'>>;
 
 function define(kind: Kind, spec: Spec): ResourceDef {
@@ -286,6 +290,7 @@ function define(kind: Kind, spec: Spec): ResourceDef {
     blank: () => ({}),
     // A secret any kind can hold (a plugin's, a secret-named key, a client key) never finds it (16b item 72).
     masksSearch: true,
+    searchFields: searchFields[kind],
     ...spec,
   };
 }

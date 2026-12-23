@@ -6,6 +6,7 @@ import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
 import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { pluginFixture } from '../test/pluginFixture';
 import { pluginReplies } from '../test/plugins';
 
 afterEach(() => {
@@ -451,6 +452,17 @@ describe('search through plugin settings', () => {
     await user.clear(searchbox(t('kind.consumers.plural')));
     await user.type(searchbox(t('kind.consumers.plural')), 'jo-stored-key');
     await waitFor(() => expect(main().queryByRole('link', { name: 'jo' })).not.toBeInTheDocument());
+  });
+
+  it('naming a field that needs the plugin list loads it, so a custom plugin is suggested too', async () => {
+    const consumers: Obj[] = [{ username: 'jo', plugins: { 'key-auth': { key: 'k' }, mine: {} } }];
+    const plugins = (req: Parameters<NonNullable<NonNullable<ReturnType<typeof pluginReplies>>['plugins']>>[0]) =>
+      json(200, { ...(req.url.searchParams.get('subsystem') === 'stream' ? {} : pluginFixture().http), mine: { schema: {}, priority: 1 } });
+    const { user } = await open('#/consumers', { objects: { consumers }, replies: { plugins } });
+    await main().findByRole('link', { name: 'jo' });
+    await user.type(searchbox(t('kind.consumers.plural')), 'plugin=');
+    expect(await screen.findByRole('option', { name: 'mine 1' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'key-auth 1' })).toBeInTheDocument();
   });
 
   it('while the plugin list loads it says it is still looking, not "No … match"; then it finds the row', async () => {

@@ -5,6 +5,7 @@ import type { Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { registry } from '../resources/registry';
 import { Button } from '../ui';
+import type { SearchField } from './query';
 import { NewLink } from './Toolbar';
 import { useClient } from '../api/hooks';
 import { useOwnUnreachable } from '../api/reachability';
@@ -34,23 +35,26 @@ export function EmptyState({ kind, parent }: { kind: Kind; parent?: Parent }) {
 }
 
 /** Nothing matches yet, but the plugin settings are still being read (the plugin list loads): not "no match". */
-export function SearchingState() {
+export function SearchingState({ title }: { title: string }) {
   return (
     <section className="tbl-state" role="status">
       <SearchX className="tbl-state__icon" size={28} strokeWidth={1.75} aria-hidden="true" />
-      <h2>{t('table.search.plugins')}</h2>
+      <h2>{title}</h2>
     </section>
   );
 }
 
 /** Items exist, but the search and filters hide them all. */
-export function NoMatchState({ plural, onClear }: { plural: string; onClear: () => void }) {
+export function NoMatchState({ plural, onClear, unknownFields = [], fields = [] }: { plural: string; onClear: () => void; /** What the search reads like a condition on and the kind doesn't have. */ unknownFields?: string[]; /** The fields it has. */ fields?: SearchField[] }) {
   const id = useId();
   return (
     <section className="tbl-state" aria-labelledby={id}>
       <SearchX className="tbl-state__icon" size={28} strokeWidth={1.75} aria-hidden="true" />
       <h2 id={id}>{t('table.empty.noMatch', { plural })}</h2>
       <p className="tbl-state__body">{t('table.empty.noMatchBody')}</p>
+      {unknownFields.length > 0 && (
+        <p className="tbl-state__body">{t('table.search.unknownField', { field: unknownFields[0] ?? '', fields: fields.map((f) => f.id).join(', ') })}</p>
+      )}
       <Button onClick={onClear}>{t('table.clearFilters')}</Button>
     </section>
   );

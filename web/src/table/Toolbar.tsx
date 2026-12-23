@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, Rows3, Rows4, Search } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Plus, RefreshCw, Rows3, Rows4 } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useInvalidate } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
@@ -7,56 +7,6 @@ import type { Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { newPathFor } from '../router/paths';
 import { Button } from '../ui';
-
-/** True while the user types into a field, where "/" is a character, not a shortcut. */
-function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.closest('[role="textbox"]') !== null;
-}
-
-/** The search box: matches any field; "/" focuses it (when `shortcut`), Escape clears it. */
-export function SearchBox({ value, onChange, label, shortcut }: { value: string; onChange: (v: string) => void; label: string; shortcut: boolean }) {
-  const input = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!shortcut) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
-      e.preventDefault();
-      input.current?.focus();
-      input.current?.select();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [shortcut]);
-
-  return (
-    <div className="tbl-search">
-      <Search className="tbl-search__icon" size={15} aria-hidden="true" />
-      <input
-        ref={input}
-        type="search"
-        className="ui-input tbl-search__input"
-        value={value}
-        placeholder={t('table.search.placeholder')}
-        aria-label={label}
-        spellCheck={false}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && value !== '') {
-            e.preventDefault();
-            onChange('');
-          }
-        }}
-      />
-      {shortcut && value === '' && (
-        <kbd className="tbl-search__key" title={t('table.search.hint')} aria-hidden="true">
-          /
-        </kbd>
-      )}
-    </div>
-  );
-}
 
 /** Reloads the kind's lists; spins until they are back. */
 export function RefreshButton({ kind, parent }: { kind: Kind; parent?: Parent }) {

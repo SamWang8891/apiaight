@@ -101,6 +101,13 @@ for (const scheme of ['light', 'dark'] as const) {
       await main.getByRole('switch', { name: t('group.byHost') }).click();
       await expect(main.getByRole('rowheader').first()).toBeVisible();
       await scan(page, 'the routes list grouped by host');
+      const search = main.getByRole('searchbox');
+      await search.press('ArrowDown');
+      await expect(page.getByRole('option').first()).toBeVisible();
+      await scan(page, 'the search box, its fields listed');
+      await search.fill('plugin=');
+      await search.press('ArrowDown');
+      await scan(page, 'the search box, a field’s values listed');
     });
 
     test('the route editor: every tab locked, then every tab in Edit', async ({ page }) => {
