@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Link, NavLink } from 'react-router';
-import { useList, useSupports } from '../api/hooks';
+import { version } from '../../package.json';
+import { useList, usePing, useSupports } from '../api/hooks';
 import type { Kind } from '../api/types';
 import logo from '../assets/logo.png';
 import { t } from '../i18n';
@@ -20,7 +21,25 @@ export function Sidebar() {
           <Group key={group.label} label={t(group.label)} kinds={group.kinds} />
         ))}
       </nav>
+      <Versions />
     </aside>
+  );
+}
+
+/** This app's version (web/package.json, which names its releases) and the connected APISIX's, once it has answered. */
+function Versions() {
+  const apisix = usePing().data?.version;
+  return (
+    <dl className="shell-versions">
+      <div className="shell-versions__row">
+        <dt>{t('app.name')}</dt>
+        <dd className="mono">{version}</dd>
+      </div>
+      <div className="shell-versions__row">
+        <dt>{t('shell.apisix')}</dt>
+        <dd className="mono">{apisix ?? t('ui.empty')}</dd>
+      </div>
+    </dl>
   );
 }
 

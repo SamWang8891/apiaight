@@ -1,7 +1,6 @@
 import { Check, ChevronDown, LogOut, Monitor, Moon, Plus, Search, Server, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { usePing } from '../api/hooks';
 import { useConnections, type SavedConnection } from '../connection/store';
 import { hostOf } from '../connection/url';
 import { t } from '../i18n';
@@ -24,7 +23,6 @@ export function Header({ title, search }: HeaderProps) {
       <div className="shell-header__title">{title}</div>
       <div className="shell-header__tools">
         {search}
-        <Version />
         <ConnectionSwitcher />
         <ThemeToggle />
       </div>
@@ -52,11 +50,6 @@ export function SearchTrigger({ onOpen }: { onOpen: () => void }) {
       <kbd className="shell-search__key">{t(mac ? 'palette.shortcut.mac' : 'palette.shortcut.other')}</kbd>
     </button>
   );
-}
-
-function Version() {
-  const version = usePing().data?.version;
-  return <span className="shell-version mono">{t('header.version', { version: version ?? t('ui.empty') })}</span>;
 }
 
 function ConnectionSwitcher() {

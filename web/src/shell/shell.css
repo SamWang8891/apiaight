@@ -157,6 +157,30 @@
   color: var(--danger);
 }
 
+/* The versions, at the foot of the sidebar: the kinds scroll above them. In the kinds' own columns. */
+.shell-versions {
+  flex: none;
+  margin: 0;
+  padding: var(--s2) var(--s4) var(--s3);
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.shell-versions__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.shell-versions dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
 /* --- Header -------------------------------------------------------------------------------- */
 
 .shell-header {
@@ -295,17 +319,6 @@
   .shell-conn__host {
     display: none;
   }
-}
-
-.shell-version {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 var(--s2);
-  border-radius: var(--radius);
-  background: var(--bg-sunken);
-  color: var(--text-2);
-  white-space: nowrap;
 }
 
 .shell-conn {
