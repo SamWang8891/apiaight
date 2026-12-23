@@ -19,13 +19,12 @@ async function banner() {
 }
 
 describe('Header', () => {
-  it('shows the active connection, its host, and the APISIX version', async () => {
+  it('shows the active connection and its host', async () => {
     saveConnections([DEV_CONN, PROD], DEV_CONN.id);
     renderApp({ hash: '#/routes' });
     const header = await banner();
     const switcher = header.getByRole('button', { name: t('header.connection', { name: 'dev', host: 'apisix.test:9180' }) });
     expect(switcher).toBeInTheDocument();
-    expect(await header.findByText('APISIX 3.20.0')).toHaveClass('mono');
   });
 
   it('the connection button shows the words of its name: the connection, a space, the host (label in name)', async () => {

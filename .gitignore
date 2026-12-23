@@ -8,7 +8,7 @@ node_modules/
 web/.npm-installed
 web/dist/
 web/dist-single/
-# make static: the single file and the zip of web/dist
+# make single and make static: the single file and the static zip
 /dist/
 # make build: the server binary
 /bin/

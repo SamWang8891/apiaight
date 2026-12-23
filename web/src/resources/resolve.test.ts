@@ -681,7 +681,7 @@ describe('every exported resolver, on odd shapes', () => {
 
   it('lists every exported function once, so a new one is added here', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
-      'asStreamRoute', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
+      'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
       'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter',
       'streamEffectivePlugins', 'upstreamSummary',
     ]);
@@ -707,6 +707,8 @@ describe('every exported resolver, on odd shapes', () => {
         resolve.effectivePlugins(v, ctx);
         resolve.streamEffectivePlugins(v, ctx);
         resolve.asStreamRoute(v);
+        resolve.discoveryOf(v);
+        resolve.nodesOf(v);
         resolve.sniList(v);
         resolve.servedToClients(v);
         resolve.sslNotAfter(v);

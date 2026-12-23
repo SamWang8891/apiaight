@@ -1,6 +1,7 @@
 // Quick-filter chips of the SSL list. Each says only what is true of APISIX: a client certificate's
 // status does nothing (usage.ts statusApplies), and "no route host" is not "unused" for a server
 // certificate that TLS clients still get for its SNIs, so the usage chip names what it checked.
+import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import type { FilterDef } from '../../table/filter';
 import { expiryTone } from '../expiry';
@@ -9,6 +10,9 @@ import { statusApplies, typeOf, usageCount } from './usage';
 
 const EXPIRY = ['expired', 'soon', 'ok', 'unknown'] as const;
 const BUCKET = { danger: 'expired', warn: 'soon', ok: 'ok', none: 'unknown' } as const;
+
+/** Which of the Expiry filter's values an SSL has. */
+export const expiryOf = (ssl: Obj): (typeof EXPIRY)[number] => BUCKET[expiryTone(sslNotAfter(ssl))];
 
 export const sslFilters: FilterDef[] = [
   {
@@ -40,7 +44,7 @@ export const sslFilters: FilterDef[] = [
       return t('filter.expiry');
     },
     options: () => EXPIRY.map((bucket) => ({ value: bucket, label: t(`filter.expiry.${bucket}`) })),
-    matches: (item, selected) => selected.includes(BUCKET[expiryTone(sslNotAfter(item.value))]),
+    matches: (item, selected) => selected.includes(expiryOf(item.value)),
   },
   {
     id: 'unused',

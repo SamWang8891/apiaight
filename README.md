@@ -6,8 +6,8 @@
 
 apiaight is a web dashboard for [Apache APISIX](https://apisix.apache.org/) 3.x. It works only
 through the APISIX Admin API: it reads and writes routes, services, upstreams and the rest, the
-same objects you would `curl`. Run it as one HTML file that you open from disk, as a folder of
-static files, or as a small Docker image that also proxies the Admin API.
+same objects you would `curl`. Run it as one HTML file that you open from disk or put on any web
+server, or as a small Docker image that also proxies the Admin API.
 
 apiaight is an independent project. It is not part of Apache APISIX and is not endorsed by the
 Apache Software Foundation.
@@ -28,6 +28,8 @@ the same Admin API, built to fix those things.
   (host, URI, methods, upstream, service, plugins, status, priority, labels, updated time, ID and
   more), search every field, filter by status, host, method, plugin, service or label, group by
   host, and enable, disable or delete many routes at once.
+- **Search by field in every list:** `plugin=key-auth`, `host:example.com`, `-status=disabled`,
+  with suggestions from your own data. See [Searching a list](#searching-a-list).
 - **Short edit pages:** every editor is split into tabs, and a stored object opens locked, at
   full contrast. Press Edit to change it.
 - **Plugin forms built from the schemas your APISIX reports,** so plugins added in a newer APISIX
@@ -56,17 +58,17 @@ A route, with a plugin's form open:
 
 | | Single file | Static folder | Docker |
 |---|---|---|---|
-| What you get | `apiaight.html` | the files of `web/dist` | the image `ghcr.io/samwang8891/apiaight` |
+| What you get | `apiaight.html` | the single file as `index.html`, with its licence files | the image `ghcr.io/samwang8891/apiaight` |
 | Who calls the Admin API | your browser | your browser | the apiaight server |
 | Where the admin key lives | your browser | your browser | your browser, or the server |
 | APISIX must allow | your browser's IP | your browser's IP | the container's IP |
 
 Each release publishes the Docker image to GitHub's container registry, for `linux/amd64` and
 `linux/arm64`, and attaches the static folder, as `apiaight-<version>-static.zip`, to its page under
-[Releases](../../releases). You build the single file from this repository, and can build the
-other two from it as well. You need Node.js 22 for the web builds and Docker for the image (`make`
-targets are listed under [Development](#development)). On a fresh checkout, the first `make` target
-that builds the web app installs its dependencies first (`cd web && npm ci`).
+[Releases](../../releases). You can build all three from this repository as well. You need Node.js
+22 for the web builds and Docker for the image (`make` targets are listed under
+[Development](#development)). On a fresh checkout, the first `make` target that builds the web app
+installs its dependencies first (`cd web && npm ci`).
 
 ## Quick start: single file
 
@@ -92,10 +94,11 @@ or build it:
 make static          # writes dist/apiaight-static.zip (and dist/apiaight.html, and its licence files)
 ```
 
-Unzip it into any web server's directory, at any path (it uses relative URLs
-and hash routing, so it needs no rewrite rules). Open it and connect as above. The page first asks
-for `config.json` next to itself to find out whether apiaight's own server is behind it; on a plain
-file server that request answers 404, which is expected.
+Unzip it and open `index.html`: double-click it (it works from `file://`), or put the folder in any
+web server's directory, at any path (it uses hash routing, so it needs no rewrite rules). Connect as
+above. `index.html` is the single file, so it loads nothing else. The page first asks for
+`config.json` next to itself to find out whether apiaight's own server is behind it; on a plain file
+server that request answers 404, and from disk it fails. Both are expected.
 
 ## Admin keys
 
@@ -142,8 +145,37 @@ deployment:
 - `enable_admin_cors` must stay `true`: it is what lets a page from another origin (including a
   `file://` page) read the Admin API's answers.
 - A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content.
-  Serve the static folder over `http://`, open the single file from disk, or put the Admin API
-  behind HTTPS too.
+  Serve the static folder over `http://`, open its `index.html` (or the single file) from disk, or
+  put the Admin API behind HTTPS too.
+
+## Searching a list
+
+Words in a list's search box match any field. To search one field, name it:
+
+| Type                              | To find                                                      |
+| --------------------------------- | ------------------------------------------------------------ |
+| `host=api.example.com`            | exactly this host                                            |
+| `host:example`                    | a host that contains `example`                               |
+| `plugin=key-auth,jwt-auth`        | either plugin                                                |
+| `plugin=key-auth plugin=cors`     | both plugins                                                 |
+| `-plugin=key-auth`                | routes `key-auth` does not run on                            |
+| `plugin-off=key-auth`             | routes where `key-auth` is set but does not run              |
+| `service=""`                      | routes with no service                                       |
+| `name="my route"`                 | a value with a space or a comma, in quotes                   |
+| `status=enabled uri:/v1 billing`  | all of these at once, `billing` in any field                 |
+
+Upper and lower case are the same. The box suggests fields as you type and, after `=` or `:`, the
+values your objects hold; ↓ in an empty box (or the button at its end) lists every field of that
+list. The search is kept in the page's address, so a bookmark or a link opens it again.
+
+What a route gets from elsewhere counts: `host` and `node` include its service's, and `plugin` the
+plugins of its service and plugin config, but not those of global rules. `service`, `upstream`,
+`plugin-config` and `group` take a name or an ID, and `upstream=inline` finds objects with an
+upstream of their own. A host is compared as it is written: `host=a.example.com` does not find
+`*.example.com`. Secrets are never searched or suggested.
+
+When something a condition needs could not be loaded (the services, say), the rows it can't decide on
+are left out, and a line above the list says how many and why.
 
 ## Quick start: Docker
 
@@ -151,7 +183,7 @@ The image serves the app and proxies `/apisix/admin` to APISIX, so the browser t
 apiaight, and only the container needs to be in `allow_admin`.
 
 Each release publishes it as `ghcr.io/samwang8891/apiaight`, for `linux/amd64` and `linux/arm64`,
-tagged with its version (`1.1.0`), its minor and major version (`1.1`, `1`), and `latest`. The
+tagged with its version (`1.2.0`), its minor and major version (`1.2`, `1`), and `latest`. The
 examples below run `latest`; pin a version to update on your own schedule. To run this checkout's
 own build instead, build it and use `apiaight:local` in place of the image's name:
 
@@ -487,8 +519,9 @@ the client's data.
     calls APISIX directly.
   - Images and fonts come from apiaight or `data:` URLs; no site may frame the page.
 - **The static folder and the single file have no such header at all:** no server of apiaight's
-  sends them headers (the static folder gets whatever your web server adds). The single file's
-  scripts are inline. It holds no key; the key you type stays in that browser.
+  sends them headers (the static folder gets whatever your web server adds). Their scripts are
+  inline, so a Content-Security-Policy your web server adds must allow inline scripts. Neither holds
+  a key; the key you type stays in that browser.
 
 ## Supported APISIX versions
 
@@ -668,7 +701,7 @@ Work happens on `dev`; to release, bump the version there and merge into `main` 
 into `main` says in its run's summary what merging it releases):
 
 ```sh
-cd web && npm version 1.1.0 --no-git-tag-version   # web/package.json and package-lock.json
+cd web && npm version 1.2.0 --no-git-tag-version   # web/package.json and package-lock.json
 ```
 
 A new package on GitHub's container registry is private, whatever the repository's visibility:

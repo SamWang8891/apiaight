@@ -105,6 +105,15 @@
   min-width: 172px;
 }
 
+/*
+ * With something typed it stays wide enough to read a condition or two back. By its text, not its
+ * focus: a box that shrank on blur would move the chip being pressed from under the pointer.
+ */
+.tbl-search:has(.tbl-search__input:not(:placeholder-shown)) {
+  flex-shrink: 0.2;
+  min-width: min(300px, 45vw);
+}
+
 .tbl-search__icon {
   position: absolute;
   top: 50%;
@@ -115,7 +124,7 @@
 }
 
 .tbl-search__input {
-  padding-right: 30px;
+  padding-right: 32px;
   padding-left: 31px;
 }
 
@@ -126,7 +135,7 @@
 .tbl-search__key {
   position: absolute;
   top: 50%;
-  right: 7px;
+  right: 33px;
   display: grid;
   place-items: center;
   min-width: 18px;
@@ -141,6 +150,101 @@
   line-height: 1;
   transform: translateY(-50%);
   pointer-events: none;
+}
+
+/* Opens the list of fields: at the end of the box, clear of its own clear button. */
+.tbl-search__help {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-2);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.tbl-search__help:hover,
+.tbl-search__help[aria-expanded='true'] {
+  background: var(--bg-sunken);
+  color: var(--text);
+}
+
+/* --- The search box's suggestions -------------------------------------------------------------- */
+
+.tbl-suggest {
+  display: flex;
+  flex-direction: column;
+  width: min(400px, calc(100vw - 24px));
+  max-height: min(420px, var(--radix-popover-content-available-height));
+}
+
+.tbl-suggest__list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tbl-suggest__option {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s3);
+  padding: 5px 8px;
+  border-radius: 3px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.tbl-suggest__option:hover {
+  background: var(--bg-sunken);
+}
+
+.tbl-suggest__option[aria-selected='true'] {
+  background: var(--accent-bg);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.tbl-suggest__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Fields: the names in a column, what each holds beside it. */
+.tbl-suggest__option--field .tbl-suggest__text {
+  flex: 0 0 104px;
+}
+
+.tbl-suggest__hint {
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tbl-suggest__option--field .tbl-suggest__hint {
+  flex: 1 1 auto;
+}
+
+.tbl-suggest__legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px var(--s3);
+  margin: 4px 0 0;
+  padding: 6px 8px 4px;
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.tbl-suggest__legend .mono {
+  color: var(--text);
 }
 
 .tbl-chip__text {

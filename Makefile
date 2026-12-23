@@ -71,8 +71,15 @@ single: | $(WEB_DEPS)
 	mkdir -p dist
 	cp web/dist-single/apiaight.html web/dist-single/LICENSE.txt web/dist-single/NOTICE.txt web/dist-single/THIRD-PARTY-LICENSES.txt dist/
 
-# Both static exports: dist/apiaight.html and dist/apiaight-static.zip (web/dist, for any file server).
+# Both static exports: dist/apiaight.html and dist/apiaight-static.zip. The zip holds the single file as
+# index.html, beside its licence files, so the unzipped folder opens straight from disk (file://) as well
+# as from any web server. web/dist would not: its scripts are ES modules, which Chrome and the other
+# Chromium browsers refuse to load from file://, and the page stays blank. The target fails if the zip's
+# index.html is not the single file.
 static: single
-	cd web && npm run build
 	rm -f dist/apiaight-static.zip
-	cd web/dist && zip -qrX ../../dist/apiaight-static.zip .
+	tmp="$$(mktemp -d)" && trap 'rm -rf "$$tmp"' EXIT && \
+	  cp dist/apiaight.html "$$tmp/index.html" && \
+	  cp dist/LICENSE.txt dist/NOTICE.txt dist/THIRD-PARTY-LICENSES.txt "$$tmp/" && \
+	  cd "$$tmp" && zip -qrX "$(CURDIR)/dist/apiaight-static.zip" .
+	unzip -p dist/apiaight-static.zip index.html | cmp - dist/apiaight.html
