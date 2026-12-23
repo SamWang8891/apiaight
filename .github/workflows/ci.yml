@@ -294,7 +294,7 @@ jobs:
           notes="$(cat <<EOF
           **Docker** (linux/amd64, linux/arm64): \`docker pull $IMAGE:$VERSION\`. The repository's \`compose.yaml\` runs the latest release.
 
-          **Static site:** \`apiaight-$VERSION-static.zip\`, below. Unzip it into any web server's directory, at any path (README, "Quick start: static folder").
+          **Static site:** \`apiaight-$VERSION-static.zip\`, below. Unzip it and open \`index.html\`, from disk or from any web server's directory, at any path (README, "Quick start: static folder").
           EOF
           )"
           gh release create "$TAG" "apiaight-$VERSION-static.zip" \
