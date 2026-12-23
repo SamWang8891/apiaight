@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -34,6 +35,15 @@ function renderSidebar(opts: FakeAdminOptions, path = '/routes') {
 const nav = () => within(screen.getByRole('navigation', { name: t('shell.nav') }));
 
 describe('Sidebar', () => {
+  it('ends with the versions: this app’s, as package.json has it, and the connected APISIX’s once it answers', async () => {
+    renderSidebar({ counts: {} });
+    const versionOf = (name: string) => screen.getByText(name, { selector: 'dt' }).nextElementSibling;
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+    expect(versionOf(t('app.name'))).toHaveTextContent(new RegExp(`^${version.replaceAll('.', '\\.')}$`));
+    expect(versionOf(t('shell.apisix'))).toHaveTextContent(t('ui.empty'));
+    await waitFor(() => expect(versionOf(t('shell.apisix'))).toHaveTextContent(/^3\.20\.0$/));
+  });
+
   it('lists the kinds in their groups and order, with counts from the list lengths', async () => {
     renderSidebar({ counts: { routes: 10, stream_routes: 1, upstreams: 2, consumers: 3, protos: 1 } });
     await waitFor(() => expect(nav().getByRole('link', { name: `${t('kind.routes.plural')} 10` })).toBeInTheDocument());

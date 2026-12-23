@@ -10,14 +10,16 @@ import { withStatusColumn } from './columns';
 import { FilterChip } from './FilterChip';
 import { scopeOfKind } from '../plugins/scope';
 import { redactObject } from '../plugins/secrets';
-import { applyFilters, terms, type FilterDef, type SearchValue } from './filter';
+import { narrow, type FilterDef, type SearchEnv, type SearchValue, type Undecided } from './filter';
 import { Pager, SelectionBar } from './Footer';
 import { Grid } from './Grid';
+import { complete, parseQuery } from './query';
+import { SearchBox } from './SearchBox';
 import { buildPage } from './rows';
 import { nextSort, sortItems } from './sort';
 import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
 import { useTableState } from './tableState';
-import { DensityButton, NewLink, RefreshButton, SearchBox, Toolbar } from './Toolbar';
+import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
 import { useView } from './useView';
 import './table.css';
 import './toolbar.css';
@@ -74,6 +76,18 @@ export interface DataTableProps {
   statusEditable?: boolean;
 }
 
+/** How many rows the conditions could not decide on, and why: they are left out, and the list says so. */
+function UndecidedNote({ undecided, pluginsFailed }: { undecided: Undecided; pluginsFailed: boolean }) {
+  const { count, failed } = undecided;
+  if (count === 0) return null;
+  const lists = [...failed.map((kind) => t(`kind.${kind}.plural`)), ...(undecided.plugins && pluginsFailed ? [t('table.search.pluginList')] : [])].join(', ');
+  return (
+    <p className="tbl-searching" role="status">
+      {lists ? t('table.search.undecided.failed', { count, lists }) : t('table.search.undecided.loading', { count })}
+    </p>
+  );
+}
+
 const NO_FILTERS: FilterDef[] = [];
 const NO_SELECTION: ReadonlySet<string> = new Set();
 
@@ -95,7 +109,8 @@ export function DataTable(props: DataTableProps) {
   // A search in a list whose objects carry plugins loads the plugin list (which plugin fields are
   // secrets): until then every plugin value is masked, and the search says it is still looking.
   const scope = scopeOfKind[kind];
-  const searched = terms(view.query).length > 0;
+  const query = useMemo(() => parseQuery(view.query, def.searchFields), [view.query, def]);
+  const searched = query.words.length > 0 || query.conditions.some((c) => c.field.needsPluginList);
   const carriesPlugins = def.masksSearch === true && (scope !== undefined || kind === 'plugin_metadata');
   const pluginList = useSearchPlugins(scope === 'stream_route' ? 'stream' : undefined, carriesPlugins && searched);
   const plugins = pluginList.data;
@@ -104,7 +119,8 @@ export function DataTable(props: DataTableProps) {
   // next to it (rows or none), with the error and a retry.
   const pluginsFailed = carriesPlugins && searched ? pluginList.error : undefined;
   const read = useMemo<SearchValue | undefined>(() => (def.masksSearch ? (item) => redactObject(item.value, kind, plugins, item.id).value : undefined), [def, kind, plugins]);
-  const filtered = useMemo(() => applyFilters(items, view.query, filters, view.selection, ctx, read), [items, view, filters, ctx, read]);
+  const env = useMemo<SearchEnv>(() => ({ ctx, read, plugins }), [ctx, read, plugins]);
+  const { items: filtered, undecided } = useMemo(() => narrow(items, query, filters, view.selection, env), [items, query, view.selection, filters, env]);
   const sorted = useMemo(() => sortItems(filtered, state.sort, allColumns, ctx), [filtered, state.sort, allColumns, ctx]);
 
   // The page is in memory, and back to the first one whenever what is listed, or how, changes.
@@ -145,13 +161,21 @@ export function DataTable(props: DataTableProps) {
   const shown = state.order.filter((id) => state.visible.includes(id)).flatMap((id) => byId.get(id) ?? []);
   const selectable = bulkActions.length > 0;
   const plural = def.plural;
-  const narrowed = terms(view.query).length > 0 || Object.values(view.selection).some((v) => v.length > 0);
+  const narrowed = query.words.length > 0 || complete(query).length > 0 || Object.values(view.selection).some((v) => v.length > 0);
   const clearView = () => setView({ query: '', selection: {} });
 
   const toolbar = (
     <Toolbar
       search={
-        <SearchBox value={view.query} onChange={(query) => setView({ ...view, query })} label={t('table.search.label', { plural })} shortcut={!embedded} />
+        <SearchBox
+          value={view.query}
+          onChange={(next) => setView({ ...view, query: next })}
+          label={t('table.search.label', { plural })}
+          shortcut={!embedded}
+          fields={def.searchFields}
+          items={items}
+          env={env}
+        />
       }
       filters={
         <>
@@ -201,7 +225,8 @@ export function DataTable(props: DataTableProps) {
   } else if (!props.loading && items.length === 0) {
     body = props.emptyState ?? <EmptyState kind={kind} parent={parent} />;
   } else if (!props.loading && filtered.length === 0) {
-    body = searchingPlugins ? <SearchingState /> : <NoMatchState plural={plural} onClear={clearView} />;
+    const waiting = searchingPlugins ? t('table.search.plugins') : undecided.loading ? t('table.search.waiting') : undefined;
+    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} unknownFields={query.unknownFields} fields={def.searchFields} />;
   } else {
     body = (
       <Grid
@@ -254,6 +279,7 @@ export function DataTable(props: DataTableProps) {
           </Button>
         </p>
       )}
+      {!props.loading && !props.error && <UndecidedNote undecided={undecided} pluginsFailed={pluginsFailed !== undefined} />}
       <div className="tbl-scroll">{body}</div>
       {showFooter && (
         <div className="tbl-foot">

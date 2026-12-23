@@ -42,7 +42,7 @@ describe('App', () => {
     const sidebar = await nav();
     await waitFor(() => expect(sidebar.getByRole('link', { name: `${t('kind.routes.plural')} 10` })).toBeInTheDocument());
     expect(admin.requests.filter((r) => r.url.pathname.includes('/apisix/admin/')).every((r) => r.key === DEV_CONN.key)).toBe(true);
-    expect(await screen.findByText('APISIX 3.20.0')).toBeInTheDocument();
+    expect(await screen.findByText('3.20.0')).toBeInTheDocument();
   });
 
   it('a file dropped where nothing takes it is refused, not left to the browser to open (Task 16b, item 128)', async () => {

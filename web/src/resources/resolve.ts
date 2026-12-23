@@ -161,7 +161,8 @@ export function routeHostsUnknown(route: Obj, ctx: Ctx): boolean {
   return hostsFromService(route) && ctx.failed.services;
 }
 
-function discoveryOf(upstream: Obj): string | undefined {
+/** A discovery upstream's `type:service`; undefined for one with nodes. */
+export function discoveryOf(upstream: Obj): string | undefined {
   const type = nonEmpty(upstream.discovery_type);
   const service = nonEmpty(upstream.service_name);
   return type !== undefined && service !== undefined ? `${type}:${service}` : undefined;
@@ -174,7 +175,7 @@ function address(node: Obj): string | undefined {
 }
 
 /** Nodes come as a map `{ "host:port": weight }` or an array of `{ host, port, weight }`. */
-function nodesOf(upstream: Obj): string[] {
+export function nodesOf(upstream: Obj): string[] {
   if (discoveryOf(upstream) !== undefined) return [];
   const { nodes } = upstream;
   if (Array.isArray(nodes)) return nodes.flatMap((node) => (isObj(node) ? (address(node) ?? []) : []));
@@ -529,7 +530,7 @@ const REFERENCE_LISTS: Partial<Record<Kind, CtxList[]>> = {
 };
 
 /** The kind each Ctx list holds. */
-const LIST_KINDS: Record<CtxList, Kind> = {
+export const LIST_KINDS: Readonly<Record<CtxList, Kind>> = {
   routes: 'routes',
   streamRoutes: 'stream_routes',
   services: 'services',

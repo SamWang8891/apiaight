@@ -18,7 +18,7 @@ function strings(value: unknown): string[] {
 }
 
 /** The plural field when it has entries, else the singular one (`uris`/`uri`, `remote_addrs`/`remote_addr`). */
-function oneOrMany(value: Obj, many: string, one: string): string[] {
+export function oneOrMany(value: Obj, many: string, one: string): string[] {
   const list = strings(value[many]);
   if (list.length > 0) return list;
   return typeof value[one] === 'string' && value[one] !== '' ? [value[one]] : [];

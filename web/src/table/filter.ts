@@ -1,7 +1,8 @@
-import type { Item } from '../api/types';
+import type { Item, Kind, PluginInfo } from '../api/types';
 import { withoutPrivateKeys } from '../schema/secrets';
 import type { Ctx } from '../resources/ctx';
 import type { Option } from '../ui';
+import { complete, evaluate, parseQuery, type FieldValues, type Query, type SearchField } from './query';
 
 /** A quick filter shown as a chip: a multi-select over values found in the data. */
 export interface FilterDef {
@@ -56,13 +57,90 @@ export function matchesQuery(item: Item, query: string, read: SearchValue = stor
   return words.every((word) => text.includes(word));
 }
 
-/** The items that match the query (read through `read`) and, for each filter with something selected, one of its values. */
-export function applyFilters(items: Item[], query: string, filters: FilterDef[], selection: FilterSelection, ctx: Ctx, read: SearchValue = stored): Item[] {
+// The object as `read` shows it, built once per stored object: masking one is the slow part of a field's value.
+const shownItems = new WeakMap<SearchValue, WeakMap<Item, Item>>();
+
+function shownItem(item: Item, read: SearchValue): Item {
+  let shown = shownItems.get(read);
+  if (!shown) {
+    shown = new WeakMap();
+    shownItems.set(read, shown);
+  }
+  let copy = shown.get(item);
+  if (!copy) {
+    copy = { ...item, value: read(item) as Item['value'] };
+    shown.set(item, copy);
+  }
+  return copy;
+}
+
+/** What the search conditions read besides the objects. */
+export interface SearchEnv {
+  ctx: Ctx;
+  /** The object as the kind's locked views show it (secrets masked). */
+  read?: SearchValue;
+  /** The plugin list of the kind's scope, once loaded. */
+  plugins?: Record<string, PluginInfo>;
+}
+
+/** A value as an input can hold it: a browser drops the line breaks from what is put in one. */
+const oneLine = (value: string): string => value.replace(/\s*[\r\n]\s*/g, ' ').trim();
+
+/** What the item holds in the field, never with a private key's text in it. */
+export function fieldValues(field: SearchField, item: Item, { ctx, read = stored, plugins }: SearchEnv): FieldValues {
+  const found = field.values(field.readsPlugins ? item : shownItem(item, read), ctx, plugins);
+  const clean = (values: string[]) => values.map((v) => oneLine(withoutPrivateKeys(v, ' ')));
+  return { ...found, values: clean(found.values), offered: found.offered && clean(found.offered) };
+}
+
+/** The items a condition could neither find nor rule out, all else about them matching. */
+export interface Undecided {
+  count: number;
+  /** A list the answer needs is still loading. */
+  loading: boolean;
+  /** It needs the plugin list, which is not loaded. */
+  plugins: boolean;
+  /** The kinds whose lists it needs failed to load. */
+  failed: Kind[];
+}
+
+export interface Narrowed {
+  items: Item[];
+  undecided: Undecided;
+}
+
+/** The items that match every word and condition of the query and, for each filter with something selected, one of its values. */
+export function narrow(items: Item[], query: Query, filters: FilterDef[], selection: FilterSelection, env: SearchEnv): Narrowed {
+  const undecided: Undecided = { count: 0, loading: false, plugins: false, failed: [] };
   const active = filters.filter((f) => (selection[f.id]?.length ?? 0) > 0);
-  if (terms(query).length === 0 && active.length === 0) return items;
-  return items.filter(
-    (item) => matchesQuery(item, query, read) && active.every((f) => f.matches(item, selection[f.id] ?? [], ctx)),
-  );
+  const conditions = complete(query);
+  const words = query.words.join(' ');
+  if (words === '' && conditions.length === 0 && active.length === 0) return { items, undecided };
+  const failed = new Set<Kind>();
+  const found = items.filter((item) => {
+    if (!active.every((f) => f.matches(item, selection[f.id] ?? [], env.ctx)) || !matchesQuery(item, words, env.read)) return false;
+    const unknown: FieldValues['missing'][] = [];
+    for (const condition of conditions) {
+      const values = fieldValues(condition.field, item, env);
+      const answer = evaluate(condition, values);
+      if (answer === 'no') return false;
+      if (answer === 'unknown') unknown.push(values.missing);
+    }
+    if (unknown.length === 0) return true;
+    undecided.count++;
+    for (const missing of unknown) {
+      if (missing === 'loading') undecided.loading = true;
+      else if (missing === 'plugins') undecided.plugins = true;
+      else for (const kind of missing ?? []) failed.add(kind);
+    }
+    return false;
+  });
+  return { items: found, undecided: { ...undecided, failed: [...failed] } };
+}
+
+/** `narrow` for a search of words only. */
+export function applyFilters(items: Item[], query: string, filters: FilterDef[], selection: FilterSelection, ctx: Ctx, read?: SearchValue): Item[] {
+  return narrow(items, parseQuery(query, []), filters, selection, { ctx, read }).items;
 }
 
 // Filter selections live in the URL as f.<id>=a,b; a comma or percent sign inside a value is escaped.
