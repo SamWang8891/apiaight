@@ -36,6 +36,14 @@ describe('matchesQuery', () => {
     expect(matchesQuery(both, 'proxy-rewrite')).toBe(true);
     expect(matchesQuery(both, 'nginx.internal')).toBe(true);
   });
+
+  it('finds what JSON text writes with a backslash as it is stored: a regular expression, a quote, a path', () => {
+    const route = itemOf('r1', { vars: [['uri', '~~', '^/user/(\\d+)/[\\w-]+$']], desc: 'the "old" shop\\backend' });
+    for (const word of ['^/user/(\\d+)/[\\w-]+$', '\\D+', '"old"', 'shop\\backend']) expect(matchesQuery(route, word), word).toBe(true);
+    expect(matchesQuery(route, 'shop\\front')).toBe(false);
+    // As JSON writes it, too: copied from View JSON.
+    for (const word of ['(\\\\d+)', '\\"old\\"', '"desc":"the']) expect(matchesQuery(route, word), word).toBe(true);
+  });
 });
 
 describe('applyFilters', () => {
