@@ -91,10 +91,20 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	rec := &statusRecorder{ResponseWriter: w}
+	complete := false
+	// Deferred for an answer that breaks off (APISIX or the client left, or it took too long): the
+	// reverse proxy then ends the request with a panic, http.ErrAbortHandler.
+	defer func() {
+		// The path only: query strings can hold api_key, and nothing else here is worth a log line.
+		attrs := []any{"method", r.Method, "path", r.URL.Path, "status", rec.code(),
+			"duration", time.Since(start).Round(time.Microsecond), "remote", r.RemoteAddr}
+		if !complete {
+			attrs = append(attrs, "incomplete", true)
+		}
+		h.log.Info("request", attrs...)
+	}()
 	h.route(rec, r)
-	// The path only: query strings can hold api_key, and nothing else here is worth a log line.
-	h.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.code(),
-		"duration", time.Since(start).Round(time.Microsecond), "remote", r.RemoteAddr)
+	complete = true
 }
 
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
