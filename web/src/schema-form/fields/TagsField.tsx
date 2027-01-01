@@ -1,5 +1,6 @@
 import { t } from '../../i18n';
 import { TagInput } from '../../ui';
+import { isSecretRef } from '../../schema/prepare';
 import { testPattern } from '../../schema/refs';
 import type { ArrayNode, Node } from '../analyze';
 import { useFieldError, useFieldId, useFieldName } from '../context';
@@ -13,6 +14,8 @@ const tagOf = (v: unknown): string => (typeof v === 'string' ? v : (JSON.stringi
 
 /** Why a typed item is refused, if it is. */
 function refusal(item: Node, tag: string): string | undefined {
+  // A $secret:// or $env:// reference stands for any text, whatever the schema says of it (schema/prepare.ts).
+  if (item.kind === 'string' && isSecretRef(tag)) return undefined;
   // Digits a double would round are refused (ui/decimal.ts): the tag would not be the number sent.
   if (item.kind === 'number' && parseNumberOrText(tag, item.integer) === INEXACT) return t('ui.number.inexact');
   if (item.kind === 'number' && !item.orText) {

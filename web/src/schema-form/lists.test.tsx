@@ -156,6 +156,21 @@ describe('typing in them', () => {
     expect(form.changes).not.toHaveBeenCalled();
   });
 
+  it('a $secret:// or $env:// reference is taken for any text, whatever the schema says of it, as APISIX takes it', async () => {
+    const form = renderSchemaForm(schemaOf('referer-restriction'), {});
+    await form.user.type(box('whitelist'), '$env://ALLOWED{Enter}$secret://vault/1/hosts/b{Enter}');
+    expect(form.value()).toEqual({ whitelist: ['$env://ALLOWED', '$secret://vault/1/hosts/b'] });
+    await form.user.type(box('whitelist'), 'x$env://B{Enter}');
+    expect(form.held()).toHaveLength(1);
+  });
+
+  it('but not for a number: there APISIX refuses it', async () => {
+    const form = renderSchemaForm({ type: 'object', properties: { codes: { type: 'array', items: { type: 'integer' } } } }, {});
+    await form.user.type(box('codes'), '$env://CODE{Enter}');
+    expect(form.value()).toEqual({});
+    expect(form.held()).toHaveLength(1);
+  });
+
   it('consumer-restriction: a comma still separates two names, typed or pasted', async () => {
     const form = renderSchemaForm(schemaOf('consumer-restriction'), {});
     await form.user.type(box('whitelist'), 'alice,bob{Enter}');

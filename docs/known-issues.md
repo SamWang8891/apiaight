@@ -25,7 +25,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts
   one (for example an SSL's `type`, an item of `ssl_protocols`, or a route's host). Enter the
-  reference in the JSON tab and use Save anyway, which lets APISIX decide.
+  reference in the JSON tab and use Save anyway, which lets APISIX decide. A plugin's form takes
+  references in its text fields and lists.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
