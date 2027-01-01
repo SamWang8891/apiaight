@@ -42,7 +42,8 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
   const small: string[] = [];
   const controls = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="switch"], [role="checkbox"], [role="tab"], [role="menuitem"], [role="option"], [role="combobox"]';
   for (const el of document.body.querySelectorAll<HTMLElement>(controls)) {
-    if (!drawn(el) || scrollsSideways(el) || el.matches(':disabled')) continue;
+    // Behind an open dialog (which hides the page from a screen reader too) nothing is a target until it closes.
+    if (!drawn(el) || scrollsSideways(el) || el.matches(':disabled') || el.closest('[aria-hidden="true"]')) continue;
     // In running text and among a card's values a link or a small button keeps to its line.
     const least = el.closest('p, dd, li li, .ui-tooltip') ? 24 : 44;
     const r = el.getBoundingClientRect();
@@ -54,6 +55,9 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
       const [px, py] = [x + dx, y + dy];
       if (px < 0 || px >= width || py < 0 || py >= window.innerHeight) return true;
       const hit = document.elementFromPoint(px, py);
+      // What an open menu, list or tooltip covers is not judged: it is free again once that closes.
+      const over = hit?.closest('[data-radix-popper-content-wrapper]');
+      if (over && !over.contains(el)) return true;
       return hit !== null && (el.contains(hit) || hit.closest('label')?.control === el || hit.closest('label')?.contains(el) === true);
     };
     const [wideEnough, highEnough] = [r.width >= least || (lands(-reach, 0) && lands(reach, 0)), r.height >= least || (lands(0, -reach) && lands(0, reach))];
