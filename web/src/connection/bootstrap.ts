@@ -6,13 +6,21 @@ import { isObj } from '../api/sanitize';
  */
 export type ServerConfig = { adminBase: string; keyRequired: boolean };
 
+/** `path` next to the page, without the credentials its address may hold (http://user:pass@host/): fetch refuses a URL with any. */
+function besidePage(path: string): URL {
+  const url = new URL(path, document.baseURI);
+  url.username = '';
+  url.password = '';
+  return url;
+}
+
 /**
  * Reads ./config.json, next to the page. Undefined means static mode: a 404, a failed request,
  * a body that isn't JSON (a dev server's SPA fallback answers index.html), or the wrong shape.
  */
 export async function loadServerConfig(fetchImpl: typeof fetch = (input, init) => fetch(input, init)): Promise<ServerConfig | undefined> {
   try {
-    const res = await fetchImpl(new URL('config.json', document.baseURI).href, {
+    const res = await fetchImpl(besidePage('config.json').href, {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { Accept: 'application/json' },
@@ -30,5 +38,5 @@ export async function loadServerConfig(fetchImpl: typeof fetch = (input, init) =
 
 /** The connection base URL for a server config: adminBase resolved against the page, minus /apisix/admin. */
 export function serverBaseUrl(config: ServerConfig): string {
-  return new URL(config.adminBase, document.baseURI).href.replace(/\/+$/, '').replace(/\/apisix\/admin$/, '');
+  return besidePage(config.adminBase).href.replace(/\/+$/, '').replace(/\/apisix\/admin$/, '');
 }

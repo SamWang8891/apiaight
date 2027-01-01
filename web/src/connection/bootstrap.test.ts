@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadServerConfig, serverBaseUrl } from './bootstrap';
 
 function fetchReturning(make: () => Response) {
@@ -43,6 +43,27 @@ describe('loadServerConfig', () => {
   it('is undefined when the request fails', async () => {
     const fetchImpl: typeof fetch = () => Promise.reject(new TypeError('Failed to fetch'));
     await expect(loadServerConfig(fetchImpl)).resolves.toBeUndefined();
+  });
+});
+
+// http://user:pass@host/, from a bookmark or a password manager: fetch refuses a URL that holds credentials, and
+// the browser sends the ones it has by itself.
+describe('a page whose address holds its Basic auth credentials', () => {
+  const base = document.createElement('base');
+  beforeEach(() => {
+    base.href = 'http://user:pass@apiaight.test:8080/ui/';
+    document.head.append(base);
+  });
+  afterEach(() => base.remove());
+
+  it('asks for config.json without them', async () => {
+    const { fetchImpl, calls } = fetchReturning(() => new Response('{"adminBase":"apisix/admin","keyRequired":false}'));
+    await expect(loadServerConfig(fetchImpl)).resolves.toEqual({ adminBase: 'apisix/admin', keyRequired: false });
+    expect(calls[0]?.url).toBe('http://apiaight.test:8080/ui/config.json');
+  });
+
+  it('reaches the Admin API without them', () => {
+    expect(serverBaseUrl({ adminBase: 'apisix/admin', keyRequired: false })).toBe('http://apiaight.test:8080/ui');
   });
 });
 
