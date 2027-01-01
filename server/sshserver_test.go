@@ -25,6 +25,15 @@ type testSSHOptions struct {
 	// Password and AuthorizedKey are the sign-ins it accepts; it offers the methods of those set.
 	Password      string
 	AuthorizedKey ssh.PublicKey
+	// NoPAM also offers keyboard-interactive, and fails it without a question, as an OpenSSH built
+	// without PAM does (Alpine's, and so dev/sshd).
+	NoPAM bool
+	// SecondFactor asks for keyboard-interactive after the key, and accepts no answer.
+	SecondFactor bool
+	// MaxAuthTries is sshd's setting: after so many refused tries it breaks off. 0 means 6.
+	MaxAuthTries int
+	// DropOnPassword closes the connection when a password arrives, as a server that goes down then.
+	DropOnPassword bool
 	// HostKeys are its host keys; empty means one new ed25519 key.
 	HostKeys []ssh.Signer
 	// Reject, when not zero, refuses every direct-tcpip channel with that reason.
@@ -52,6 +61,7 @@ type testSSHServer struct {
 	wg       sync.WaitGroup // every goroutine but the accept loop
 
 	mu          sync.Mutex
+	accepted    int                   // TCP connections, signed in or not
 	open        map[net.Conn]struct{} // connections not yet ended
 	connections int                   // connections that signed in
 	first       string                // the session ID of the first connection that signed in
@@ -67,6 +77,7 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 	}
 	s := &testSSHServer{opts: o, open: map[net.Conn]struct{}{}}
 	s.config = &ssh.ServerConfig{
+		MaxAuthTries: o.MaxAuthTries,
 		// x/crypto calls this before it tells the client the outcome, so a connection is counted
 		// before the client's sign-in (and so its Connect or dial) returns.
 		AuthLogCallback: func(meta ssh.ConnMetadata, method string, err error) {
@@ -86,6 +97,9 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 	}
 	if o.Password != "" {
 		s.config.PasswordCallback = func(_ ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+			if o.DropOnPassword {
+				s.DropAll()
+			}
 			if string(password) != o.Password {
 				return nil, errors.New("wrong password")
 			}
@@ -97,7 +111,15 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 			if !bytes.Equal(key.Marshal(), o.AuthorizedKey.Marshal()) {
 				return nil, errors.New("not the authorized key")
 			}
+			if o.SecondFactor {
+				return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{KeyboardInteractiveCallback: refuseAnyAnswer}}
+			}
 			return nil, nil
+		}
+	}
+	if o.NoPAM {
+		s.config.KeyboardInteractiveCallback = func(ssh.ConnMetadata, ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			return nil, errors.New("nothing to ask with")
 		}
 	}
 	for _, key := range o.HostKeys {
@@ -119,6 +141,14 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 	return s
 }
 
+// refuseAnyAnswer asks for a one-time code and accepts none.
+func refuseAnyAnswer(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+	if _, err := ask("", "", []string{"Code: "}, []bool{false}); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("wrong code")
+}
+
 func (s *testSSHServer) accept(done chan<- struct{}) {
 	defer close(done)
 	for {
@@ -127,6 +157,7 @@ func (s *testSSHServer) accept(done chan<- struct{}) {
 			return
 		}
 		s.mu.Lock()
+		s.accepted++
 		s.open[raw] = struct{}{}
 		s.mu.Unlock()
 		s.wg.Add(1)
@@ -231,6 +262,13 @@ func (s *testSSHServer) channel(conn *ssh.ServerConn, nc ssh.NewChannel) {
 
 // HostKey is the public half of the server's first host key.
 func (s *testSSHServer) HostKey() ssh.PublicKey { return s.opts.HostKeys[0].PublicKey() }
+
+// Accepted counts the TCP connections, each counted before its client heard anything.
+func (s *testSSHServer) Accepted() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.accepted
+}
 
 // Connections counts the connections that signed in, each counted before its client heard so.
 func (s *testSSHServer) Connections() int {

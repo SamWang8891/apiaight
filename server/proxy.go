@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -143,8 +144,8 @@ func sameOrigin(origin, host string) bool {
 }
 
 // newProxy forwards to the Admin API: same method, path, query and body. It never forwards the
-// browser's Authorization (Basic auth) or cookies; with a server key, that key replaces any the
-// browser sent. APISIX's CORS headers are dropped: the app and the proxy share an origin.
+// browser's Authorization (Basic auth), cookies or address; with a server key, that key replaces any
+// the browser sent. APISIX's CORS headers are dropped: the app and the proxy share an origin.
 // A nil dial connects straight; otherwise the connection to the Admin API is made by dial.
 func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 	target := cfg.AdminURL
@@ -167,6 +168,10 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 			out.Del("Authorization")
 			out.Del("Cookie")
 			out.Del("X-Apiaight-Request")
+			// Where a proxy in front puts the browser's address: X-Real-IP, CF-Connecting-IP, True-Client-IP
+			// (X-Forwarded-For is already gone). On a connection from 127.0.0.1, as through an SSH tunnel,
+			// APISIX believes the one its real_ip_header names and would check allow_admin against it.
+			maps.DeleteFunc(out, func(name string, _ []string) bool { return strings.HasSuffix(name, "-Ip") })
 			if cfg.AdminKey != "" {
 				out.Set("X-API-KEY", cfg.AdminKey)
 				// APISIX reads ?api_key= before the header (apisix/admin/init.lua, check_token).

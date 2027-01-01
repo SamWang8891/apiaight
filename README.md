@@ -21,7 +21,7 @@ the same Admin API, built to fix those things.
 
 ## What it does
 
-- **Every Admin API resource:** routes, stream routes, services, upstreams, consumers and their
+- **The Admin API's resources:** routes, stream routes, services, upstreams, consumers and their
   credentials, consumer groups, SSL certificates, secrets, global rules, plugin configs, plugin
   metadata and protos. Each can be listed, created, edited and deleted.
 - **A routes list you can work with:** sort by any column, choose and reorder the columns
@@ -367,8 +367,14 @@ sentence, such as:
 ```
 apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
 apiaight@ssh.example.com:22: the SSH server's host key (SHA256:abc...) does not match
-SSH_HOST_KEY: the key changed, or someone is intercepting the connection
+SSH_HOST_KEY: the key changed, or someone is intercepting the connection; apiaight waits
+30 s before it tries again
 ```
+
+After a refused sign-in or host key, apiaight gives that answer for 30 seconds without connecting
+again: sshd and tools such as fail2ban block an address that keeps failing to sign in. What you
+correct on the SSH machine therefore works within 30 seconds, without a restart; a corrected
+setting of apiaight's needs one, like any setting.
 
 `/healthz` reports apiaight itself, not the tunnel.
 
@@ -425,7 +431,7 @@ with a message naming the variable.
 | `BASIC_AUTH_PASSWORD_FILE` | The absolute path of a file holding the password; wins over `BASIC_AUTH_PASSWORD`. Trimmed and checked like the key file. |
 | `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiaight may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiaight always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
-| `SSL_CERT_FILE` | Optional. A CA certificate (PEM) to trust for an `https://` Admin API; see [An `https://` Admin API](#an-https-admin-api). |
+| `SSL_CERT_FILE` | Optional. The path of a file with a CA certificate (PEM) to trust for an `https://` Admin API, and checked only for one; see [An `https://` Admin API](#an-https-admin-api). |
 | `SSH_HOST` | Optional. The SSH server for a tunnel to the Admin API, as `host` or `host:port` (port 22 by default). Setting it turns the tunnel on; see [Through an SSH tunnel](#through-an-ssh-tunnel). Any other `SSH_*` variable without it is an error. |
 | `SSH_USER` | Required with `SSH_HOST`. The account apiaight signs in as. |
 | `SSH_PASSWORD` | A password for that account. With `SSH_KEY_FILE` too, the key is tried first. |
@@ -469,7 +475,8 @@ The server answers:
   `LISTEN` and exits 0 when healthy; the image and `compose.yaml` use it as the health check.
 
 It logs one line per request (method, path, status, duration, client address) to standard
-output, except for `/healthz`. When a request body cannot be read, it also logs the path and a
+output, except for `/healthz`; `incomplete=true` at its end means that the answer broke off before
+its end, whatever the status says. When a request body cannot be read, it also logs the path and a
 one-word reason (`timeout`, `truncated` or `malformed`), never the parser's message, which can quote
 the client's data.
 
@@ -490,9 +497,11 @@ the client's data.
   `localhost` and the names in `ALLOWED_HOSTS` (any name once Basic auth is on), so an attacker's
   domain that resolves to your apiaight (DNS rebinding) gets nothing.
 - **What reaches APISIX and the logs.** The browser's `Authorization` (Basic auth) and cookies are
-  never forwarded to APISIX, and the connection to APISIX never goes through `HTTP_PROXY`. The
-  server never logs or prints keys, credentials, query strings or request bodies, not even in an
-  error about a malformed setting.
+  never forwarded to APISIX. Nor are the headers in which a reverse proxy passes on the browser's
+  address (`X-Forwarded-For`, `X-Real-IP` and the like): `allow_admin` and APISIX's log see where the
+  connection comes from, which is apiaight or, with a tunnel, the SSH machine. That connection never
+  goes through `HTTP_PROXY`. The server never logs or prints keys, credentials, query strings or
+  request bodies, not even in an error about a malformed setting.
 - **The SSH tunnel's host key is required.** With `SSH_HOST`, apiaight refuses to start without
   `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
   no "accept any key" and no trust on first use. Without the check, anyone who could intercept the
@@ -544,11 +553,16 @@ curl -si -H 'X-API-KEY: <admin key>' http://127.0.0.1:9180/apisix/admin/routes |
 
 ## Status
 
-What is covered: every resource type of the 3.20 Admin API, with lists, tabbed editors, plugin
-forms, a JSON tab and the command palette, and the three ways to run it described above.
+What is covered: every resource type of the 3.20 Admin API but one (the first limitation below), with
+lists, tabbed editors, plugin forms, a JSON tab and the command palette, and the three ways to run it
+described above.
 
 Known limitations:
 
+- A service's GraphQL cost decorations, the weights that the `graphql-limit-count` plugin counts
+  with, are not shown. Manage them with the Admin API itself
+  (`/apisix/admin/services/<id>/graphql_cost_decorations`). APISIX deletes them with their service,
+  and apiaight does not say so when you delete one.
 - Only what the Admin API offers: no metrics, logs or traffic data, no editing of APISIX's own
   `config.yaml`, no user accounts (access is whatever the admin key allows).
 - Everything is loaded into the browser, which suits up to a few thousand objects per type.

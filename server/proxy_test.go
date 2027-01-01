@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -169,6 +171,34 @@ func TestProxyPassesStatusBodyAndHeadersButNotCORS(t *testing.T) {
 	assertSecurityHeaders(t, "proxied", w.Header())
 }
 
+// APISIX answers 100 Continue to a request that asks for it, as curl does with a body over 1 MiB. Go's
+// reverse proxy passes that on and then clears every header set for the final answer.
+func TestProxySecurityHeadersAfter100Continue(t *testing.T) {
+	up := newUpstream(t)
+	h, _ := server(t, testConfig(t, up.URL, nil))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	r, err := http.NewRequest("PUT", srv.URL+"/apisix/admin/routes/r1", strings.NewReader(`{"uri":"/a"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("X-Apiaight-Request", "1")
+	r.Header.Set("Expect", "100-continue")
+	continued := false
+	r = r.WithContext(httptrace.WithClientTrace(r.Context(), &httptrace.ClientTrace{Got100Continue: func() { continued = true }}))
+	transport := &http.Transport{ExpectContinueTimeout: 10 * time.Second}
+	defer transport.CloseIdleConnections()
+	res, err := transport.RoundTrip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if !continued || res.StatusCode != 200 {
+		t.Errorf("100 Continue %v, status %d; want both it and 200", continued, res.StatusCode)
+	}
+	assertSecurityHeaders(t, "after 100 Continue", res.Header)
+}
+
 func TestProxyServerKeyReplacesTheClientKey(t *testing.T) {
 	up := newUpstream(t)
 	h, _ := server(t, testConfig(t, up.URL, map[string]string{"APISIX_ADMIN_KEY": serverKey}))
@@ -223,6 +253,30 @@ func TestProxyNeverForwardsAuthorizationOrCookie(t *testing.T) {
 		if got.Header.Get("Authorization") != "" || got.Header.Get("Cookie") != "" {
 			t.Errorf("APISIX saw Authorization %q, Cookie %q", got.Header.Get("Authorization"), got.Header.Get("Cookie"))
 		}
+	}
+}
+
+// APISIX takes the client's address from the header its real_ip_header names (X-Real-IP by default) on
+// a connection from 127.0.0.1, as through an SSH tunnel, and checks allow_admin against it. A reverse
+// proxy in front of apiaight puts the browser's address there, and a client can put any.
+func TestProxyNeverForwardsTheBrowsersAddress(t *testing.T) {
+	up := newUpstream(t)
+	h, _ := server(t, testConfig(t, up.URL, nil))
+	r := appRequest("GET", "/apisix/admin/routes", nil)
+	r.Header.Set("X-API-KEY", "client-key")
+	names := []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded"}
+	for _, name := range names {
+		r.Header.Set(name, "203.0.113.9")
+	}
+	serve(h, r)
+	got := up.last(t).Header
+	for _, name := range names {
+		if got.Get(name) != "" {
+			t.Errorf("APISIX saw %s: %s", name, got.Get(name))
+		}
+	}
+	if got.Get("X-API-KEY") != "client-key" {
+		t.Errorf("APISIX saw X-API-KEY %q, want the client's", got.Get("X-API-KEY"))
 	}
 }
 
@@ -719,7 +773,7 @@ func TestProxyTunnelFailureIsTheUpstreamRefusal(t *testing.T) {
 	h, _ := serverThrough(t, cfg, tun.DialContext)
 	w := serve(h, appRequest("GET", "/apisix/admin/routes", nil))
 	assertErrorMsg(t, w, 502, "apiaight: cannot reach the APISIX Admin API at "+cfg.AdminURL.Host+": through SSH to deploy@"+s.Addr+
-		": the SSH server's host key ("+ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection")
+		": the SSH server's host key ("+ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection"+waits)
 	if got := w.Header().Get("X-Apiaight-Refusal"); got != "upstream" {
 		t.Errorf("X-Apiaight-Refusal = %q, want upstream", got)
 	}

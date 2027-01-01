@@ -45,8 +45,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+      # Only where it counts: a branch from before the latest release has a version below it. `bash` is
+      # named for its pipefail, which the default shell lacks: a refusal must fail the run, not pass
+      # for "no release".
       - name: What a push to main would release
         id: release
+        if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+        shell: bash
         run: node dev/release.mjs | tee -a "$GITHUB_OUTPUT"
       - name: Say so on main and on pull requests into it
         if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
@@ -235,6 +240,20 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # "Re-run failed jobs" runs this job alone, up to 30 days later, on its old commit and with the
+      # answer the plan job gave then. What was released since must not be overwritten, nor latest moved
+      # backwards, so the question is asked again before anything is pushed.
+      - name: Still to be released
+        run: |
+          plan="$(node dev/release.mjs)"
+          echo "$plan"
+          if ! grep -qx 'release=true' <<< "$plan"; then
+            echo "::error title=Not released::$(sed -n 's/^reason=//p' <<< "$plan")"
+            exit 1
+          fi
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: exports
