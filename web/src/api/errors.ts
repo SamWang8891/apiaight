@@ -7,7 +7,8 @@ import { t } from '../i18n';
  *   502 saying it could not reach APISIX (`refusal.reason` upstream)
  * - http: any other error status with a JSON body
  * - parse: the response is not the JSON the Admin API sends (e.g. an HTML error page)
- * - refused: never sent, as the id would not stay one path segment (api/segments.ts); status 404
+ * - refused: never sent, as the id would not stay one path segment (api/segments.ts; status 404), or
+ *   as an SSL's certificate would go without its private key (editor/save.ts)
  * - server: apiaight's own server (Docker mode) refused the request itself (`refusal`); not APISIX,
  *   so never a key problem. When that server could not reach APISIX the kind is `network` instead.
  */
