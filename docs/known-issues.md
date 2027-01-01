@@ -364,8 +364,6 @@ Paths are relative to the repository root.
 - Command palette: no tests for the leave question while the editor holds unfinished input, a
   private-key block in `client.ca`, a stream route's inline `tls.client_key`, or "/" pressed inside
   the code editor.
-- `web/src/ui/Button.test.tsx`: "a press on an inert button still closes an open popover" is tested
-  only as "the press reaches a listener on the document", not with an open popover closing.
 - `server/proxy_test.go` depends on `apisix.invalid` not resolving, and nothing exercises the
   `http.Server.ErrorLog` wired to slog in `server/main.go`.
 
