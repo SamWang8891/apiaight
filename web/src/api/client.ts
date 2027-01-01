@@ -40,8 +40,10 @@ const ANSWER_WITHIN_S = 60;
 type Query = Record<string, string>;
 
 interface Page {
-  total: number;
-  items: Item[];
+  /** How many entries all pages hold; APISIX always says. */
+  total?: number;
+  /** By etcd key; undefined for an entry that has no usable value. */
+  entries: Map<string, Item | undefined>;
 }
 
 const NOT_JSON = Symbol('not JSON');
@@ -68,18 +70,43 @@ export class AdminClient {
   /** Every object of a kind, fetched page by page (page_size 500). */
   async list(kind: Kind, parent?: Parent): Promise<Item[]> {
     const path = collectionPath(kind, parent);
-    let first: Page;
     try {
-      first = await this.page(kind, path, 1);
+      let read = await this.everyPage(kind, path);
+      // A list that changes all the time is taken as it was last read.
+      for (let again = 0; again < 2 && read.torn; again++) read = await this.everyPage(kind, path);
+      return read.items;
     } catch (err) {
       // A consumer without credentials has no credentials directory in etcd, so APISIX answers 404.
       if (kind === 'credentials' && err instanceof ApiError && isAbsent(err)) return [];
       throw err;
     }
-    const pageCount = Math.ceil(first.total / PAGE_SIZE);
-    const more = Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => this.page(kind, path, i + 2));
-    const rest = await Promise.all(more);
-    return [first, ...rest].flatMap((p) => p.items);
+  }
+
+  /**
+   * One read of all pages. Each page is a read of etcd of its own: when an object is deleted between two of
+   * them, the rest move up by one and one of them is on no page read. Then the totals don't agree with each
+   * other, or with what the pages hold (`torn`).
+   */
+  private async everyPage(kind: Kind, path: string): Promise<{ items: Item[]; torn: boolean }> {
+    const entries: Page['entries'] = new Map();
+    const take = (page: Page) => page.entries.forEach((item, key) => entries.set(key, item));
+    const first = await this.page(kind, path, 1);
+    take(first);
+    let torn = false;
+    if (first.total === undefined) {
+      // Nothing says how many there are: on until a page comes back short, or brings nothing new.
+      for (let page = first, n = 2, known = 0; page.entries.size >= PAGE_SIZE && entries.size > known; n++) {
+        known = entries.size;
+        page = await this.page(kind, path, n);
+        take(page);
+      }
+    } else if (first.total > PAGE_SIZE) {
+      const more = Math.ceil(first.total / PAGE_SIZE) - 1;
+      const rest = await Promise.all(Array.from({ length: more }, (_, i) => this.page(kind, path, i + 2)));
+      rest.forEach(take);
+      torn = entries.size !== first.total || rest.some((page) => page.total !== first.total);
+    }
+    return { items: [...entries.values()].filter((item) => item !== undefined), torn };
   }
 
   async get(kind: Kind, id: string, parent?: Parent): Promise<Item> {
@@ -312,37 +339,40 @@ function parseList(kind: Kind, body: unknown): Page {
   const list = isObj(body) ? body.list : undefined;
   const entries: unknown[] | undefined = Array.isArray(list) ? list : isObj(list) ? Object.values(list) : undefined;
   if (!isObj(body) || !entries) throw notAdminApi(undefined, body);
-  const items = entries.map((entry) => toItem(kind, entry));
-  return { total: typeof body.total === 'number' ? body.total : items.length, items };
+  return {
+    total: typeof body.total === 'number' ? body.total : undefined,
+    entries: new Map(entries.map((entry) => toEntry(kind, entry))),
+  };
+}
+
+/**
+ * A list's entry by its etcd key. Written to etcd by hand, its value may be no object: the gateway skips
+ * such an entry and serves the others (core/config_etcd.lua 631-637), so it must not take the list with it.
+ */
+function toEntry(kind: Kind, entry: unknown): [string, Item | undefined] {
+  if (!isObj(entry) || typeof entry.key !== 'string') throw notAdminApi(undefined, entry);
+  return [entry.key, isObj(entry.value) ? toItem(kind, entry) : undefined];
 }
 
 /** Reads `{key, value, createdIndex?, modifiedIndex?}`, the shape of list entries and single-object bodies. */
 function toItem(kind: Kind, body: unknown): Item {
   if (!isObj(body) || typeof body.key !== 'string' || !isObj(body.value)) throw notAdminApi(undefined, body);
-  const item: Item = { id: itemId(kind, body.key, body.value), value: body.value };
+  const item: Item = { id: itemId(kind, body.key), value: body.value };
   if (typeof body.createdIndex === 'number') item.createdIndex = body.createdIndex;
   if (typeof body.modifiedIndex === 'number') item.modifiedIndex = body.modifiedIndex;
   return item;
 }
 
-/** The ID used in URLs. `key` is the etcd key, e.g. /apisix/secrets/vault/my-id. */
-function itemId(kind: Kind, key: string, value: Obj): string {
-  const segments = key.split('/');
-  const last = segments.at(-1) ?? '';
-  switch (kind) {
-    case 'consumers':
-      return scalar(value.username) ?? last;
-    case 'plugin_metadata':
-      return last;
-    case 'secrets':
-      return segments.slice(-2).join('/');
-    default:
-      return scalar(value.id) ?? last;
-  }
-}
-
-function scalar(value: unknown): string | undefined {
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+/**
+ * The ID used in URLs: the end of the etcd key (/apisix/routes/r1, /apisix/secrets/vault/my-id), as for the
+ * gateway (core/config_etcd.lua 662), and never the value's own `id`: an object copied in etcd keeps the
+ * original's, and a write to it would go there.
+ */
+function itemId(kind: Kind, key: string): string {
+  return key
+    .split('/')
+    .slice(kind === 'secrets' ? -2 : -1)
+    .join('/');
 }
 
 function isStringArray(value: unknown): value is string[] {

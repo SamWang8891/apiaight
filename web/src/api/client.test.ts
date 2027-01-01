@@ -110,28 +110,80 @@ describe('list', () => {
     const { api } = setup(() => json({ hello: 'world' }));
     expect((await apiError(api.list('routes'))).kind).toBe('parse');
   });
+
+  // What APISIX 3.20 lists after `etcdctl put /apisix/routes/bad 'not json'`. The gateway skips it and serves the rest.
+  it('leaves out an entry without an object as its value, not the whole list with it', async () => {
+    const { api } = setup(() => json({ total: 2, list: [{ key: '/apisix/routes/bad', createdIndex: 15, modifiedIndex: 15 }, entry('routes', 'good')] }));
+    expect((await api.list('routes')).map((i) => i.id)).toEqual(['good']);
+  });
+
+  it('fails with kind parse when the entries are not those of an Admin API', async () => {
+    const { api } = setup(() => json({ total: 1, list: [{ name: 'x' }] }));
+    expect((await apiError(api.list('routes'))).kind).toBe('parse');
+  });
+
+  /** Answers page by page from what `now` says is stored when each request arrives; `total: false` leaves it out. */
+  function paged(now: (request: number) => string[], { total = true } = {}) {
+    let request = 0;
+    return setup((call) => {
+      const page = Number(new URL(call.url).searchParams.get('page'));
+      const ids = now(++request);
+      const list = ids.slice((page - 1) * 500, page * 500).map((id) => entry('routes', id));
+      return json({ ...(total && { total: ids.length }), list: list.length ? list : {} });
+    });
+  }
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+
+  it('reads again when an object went between two pages: the rest moved up, and one was on no page', async () => {
+    const before = ids(1001);
+    const after = before.slice(1);
+    const { api, calls } = paged((request) => (request === 1 ? before : after));
+    expect((await api.list('routes')).map((i) => i.id)).toEqual(after);
+    expect(calls).toHaveLength(3 + 2);
+  });
+
+  it('reads a list that keeps changing three times at most, and holds no object twice', async () => {
+    // One goes before every request, and is created again, so the total never tells by itself.
+    const { api, calls } = paged((request) => [...ids(1001).slice(request), ...ids(request)]);
+    const listed = (await api.list('routes')).map((i) => i.id);
+    expect(calls).toHaveLength(3 * 3);
+    expect(new Set(listed).size).toBe(listed.length);
+  });
+
+  it('without a total, reads on until a page comes back short', async () => {
+    const { api, calls } = paged(() => ids(1200), { total: false });
+    expect(await api.list('routes')).toHaveLength(1200);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('without a total, an answer that is the same for every page ends it', async () => {
+    const { api, calls } = setup(() => json({ list: ids(500).map((id) => entry('routes', id)) }));
+    expect(await api.list('routes')).toHaveLength(500);
+    expect(calls).toHaveLength(2);
+  });
 });
 
 describe('item ids', () => {
-  it('uses username for consumers', async () => {
-    const { api } = setup(() =>
-      json({ total: 1, list: [{ key: '/apisix/consumers/alice', value: { username: 'alice' } }] }),
-    );
-    expect((await api.list('consumers'))[0]?.id).toBe('alice');
+  // The key under which an object is stored is its id for the gateway (core/config_etcd.lua 662) and in the Admin
+  // API's paths, whatever the value says: one copied in etcd keeps the id of the original.
+  it.each([
+    ['routes', '/apisix/routes/copy', { id: 'original' }, 'copy'],
+    ['consumers', '/apisix/consumers/bob', { username: 'alice' }, 'bob'],
+    ['credentials', '/apisix/consumers/jo/credentials/c1', { id: 'c9' }, 'c1'],
+    ['secrets', '/apisix/secrets/vault/my id', { id: 'aws/other', uri: 'http://v' }, 'vault/my id'],
+    ['plugin_metadata', '/apisix/plugin_metadata/http-logger', { id: 'syslog', log_format: {} }, 'http-logger'],
+  ] as const)('%s: by the key it is stored under (%s), not by its value', async (kind, key, value, id) => {
+    const { api } = setup((call) => json(call.url.includes('page=') ? { total: 1, list: [{ key, value }] } : { key, value }));
+    const parent = kind === 'credentials' ? { consumer: 'jo' } : undefined;
+    expect((await api.list(kind, parent))[0]).toEqual({ id, value });
+    expect(await api.get(kind, id, parent)).toEqual({ id, value });
   });
 
-  it('uses the plugin name (last key segment) for plugin_metadata', async () => {
-    const { api } = setup(() =>
-      json({ key: '/apisix/plugin_metadata/http-logger', value: { log_format: {} } }),
-    );
-    expect((await api.get('plugin_metadata', 'http-logger')).id).toBe('http-logger');
-  });
-
-  it('uses <manager>/<id> for secrets', async () => {
-    const { api } = setup(() =>
-      json({ total: 1, list: [{ key: '/apisix/secrets/vault/my id', value: { uri: 'http://v' } }] }),
-    );
-    expect((await api.list('secrets'))[0]?.id).toBe('vault/my id');
+  it('a delete goes to the object listed, not to the one its value names', async () => {
+    const { api, calls } = setup((call) => (call.method === 'DELETE' ? json({ deleted: '1' }) : json({ total: 1, list: [{ key: '/apisix/routes/copy', value: { id: 'original' } }] })));
+    const [copy] = await api.list('routes');
+    await api.remove('routes', copy?.id ?? '');
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: `${ADMIN}/routes/copy` });
   });
 
   it('coerces a numeric id to a string', async () => {

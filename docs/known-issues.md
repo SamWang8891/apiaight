@@ -232,8 +232,6 @@ known gaps:
 Paths are relative to the repository root.
 
 **API client, connection, shell**
-- `web/src/api/client.ts` `AdminClient.list()` stops after the first page when a response has no
-  `total` and the page is full; it should page until a page comes back short.
 - `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
   the credentials path.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
