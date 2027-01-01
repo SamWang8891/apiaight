@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
+import { withStatusColumn } from '../../table/columns';
 import { applyFilters, type FilterSelection } from '../../table/filter';
 import { sortItems } from '../../table/sort';
 import { EC_IPV6, FAR, RSA_LEAF } from '../../test/certs';
@@ -85,6 +86,13 @@ describe('SSL columns', () => {
     vi.useFakeTimers({ now: Date.UTC(2027, 10, 10), toFake: ['Date'] });
     expect(cell('expires', soon).el.querySelector('.ui-badge')).toHaveClass('expiry--warn');
     expect(cell('expires', ref).el).toHaveTextContent(t('ui.empty'));
+  });
+
+  it('sorted by status, a client certificate comes last both ways: APISIX ignores its status', () => {
+    const items = [CLIENT, ssl('mtls-off', { type: 'client', status: 0 }), EXACT, ssl('off', { snis: ['off.test'], status: 0 })];
+    const sorted = (desc: boolean) => sortItems(items, [{ id: 'status', desc }], withStatusColumn('ssls', true, sslColumns), ctxOf()).map((i) => i.id);
+    expect(sorted(false)).toEqual(['off', 'exact', 'mtls-client', 'mtls-off']);
+    expect(sorted(true)).toEqual(['exact', 'off', 'mtls-client', 'mtls-off']);
   });
 
   it("issuer: the issuer's CN, else its O, the whole name in the title; subject and serial alike", () => {
