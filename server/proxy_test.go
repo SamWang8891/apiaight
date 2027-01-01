@@ -743,7 +743,7 @@ func TestProxyTunnelFailureIsTheUpstreamRefusal(t *testing.T) {
 	h, _ := serverThrough(t, cfg, tun.DialContext)
 	w := serve(h, appRequest("GET", "/apisix/admin/routes", nil))
 	assertErrorMsg(t, w, 502, "apiaight: cannot reach the APISIX Admin API at "+cfg.AdminURL.Host+": through SSH to deploy@"+s.Addr+
-		": the SSH server's host key ("+ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection")
+		": the SSH server's host key ("+ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection"+waits)
 	if got := w.Header().Get("X-Apiaight-Refusal"); got != "upstream" {
 		t.Errorf("X-Apiaight-Refusal = %q, want upstream", got)
 	}

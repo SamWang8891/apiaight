@@ -106,6 +106,9 @@ func assertTunnelError(t *testing.T, err error, want string) {
 	}
 }
 
+// waits is how the tunnel ends the report of a refusal.
+const waits = "; apiaight waits 30 s before it tries again"
+
 func assertTunnelErrorPrefix(t *testing.T, err error, prefix string) {
 	t.Helper()
 	if got := tunnelErr(t, err).Error(); !strings.HasPrefix(got, prefix) {
@@ -181,10 +184,10 @@ func startRawServer(t *testing.T, serve func(net.Conn)) string {
 
 func TestTunnelTimingsAreTheSpecs(t *testing.T) {
 	tun, _ := openTunnel(t, &SSHConfig{Addr: "ssh.example.com:22", User: "deploy", Password: "pw"})
-	got := []time.Duration{tun.keepaliveInterval, tun.keepaliveTimeout, tun.dialTimeout, tun.handshakeTimeout}
-	want := []time.Duration{30 * time.Second, 15 * time.Second, 10 * time.Second, 15 * time.Second}
+	got := []time.Duration{tun.keepaliveInterval, tun.keepaliveTimeout, tun.dialTimeout, tun.handshakeTimeout, tun.refusalHold}
+	want := []time.Duration{30 * time.Second, 15 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second}
 	if !slices.Equal(got, want) {
-		t.Errorf("keepalive interval, keepalive timeout, dial timeout, handshake timeout = %v, want %v", got, want)
+		t.Errorf("keepalive interval, keepalive timeout, dial timeout, handshake timeout, refusal hold = %v, want %v", got, want)
 	}
 }
 
@@ -226,7 +229,7 @@ func TestTunnelRefusesAnotherHostKey(t *testing.T) {
 	tun, _ := openTunnel(t, cfg)
 	_, _, err := fetch(tun, up.URL+"/apisix/admin/routes")
 	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": the SSH server's host key ("+
-		ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection")
+		ssh.FingerprintSHA256(s.HostKey())+") does not match SSH_HOST_KEY: the key changed, or someone is intercepting the connection"+waits)
 	if n := up.count(); n != 0 {
 		t.Errorf("the Admin API saw %d requests, want none", n)
 	}
@@ -250,7 +253,7 @@ func TestTunnelRefusesARevokedHostKey(t *testing.T) {
 		tun, _ := openTunnel(t, cfg)
 		_, _, err := fetch(tun, up.URL+"/apisix/admin/routes")
 		assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": the SSH server's host key ("+
-			ssh.FingerprintSHA256(s.HostKey())+") is marked @revoked in SSH_HOST_KEY_FILE")
+			ssh.FingerprintSHA256(s.HostKey())+") is marked @revoked in SSH_HOST_KEY_FILE"+waits)
 		if n := up.count(); n != 0 {
 			t.Errorf("listed %v: the Admin API saw %d requests, want none", listed, n)
 		}
@@ -289,7 +292,7 @@ func TestTunnelReportsAFailedSignIn(t *testing.T) {
 			cfg.Signer, cfg.Password = tc.key, tc.password
 			tun, logs := openTunnel(t, cfg)
 			_, err := dial(t, tun, "127.0.0.1:9180")
-			assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": SSH sign-in as deploy failed "+tc.want)
+			assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": SSH sign-in as deploy failed "+tc.want+waits)
 			for _, text := range []string{err.Error(), logs.String()} {
 				if strings.Contains(text, "a-wrong-password") {
 					t.Errorf("%q repeats the password", text)
@@ -299,12 +302,65 @@ func TestTunnelReportsAFailedSignIn(t *testing.T) {
 	}
 }
 
-// A connection that breaks off while signing in says nothing about the credentials.
+// A connection that breaks off while signing in says nothing about the credentials, and the next
+// request tries again at once.
 func TestTunnelDoesNotTakeALostConnectionForAFailedSignIn(t *testing.T) {
 	s := startTestSSHServer(t, testSSHOptions{Password: "pw", NoPAM: true, DropOnPassword: true})
 	tun, _ := openTunnel(t, tunnelConfig(s))
-	_, err := dial(t, tun, "127.0.0.1:9180")
-	assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH handshake failed: ")
+	for range 2 {
+		_, err := dial(t, tun, "127.0.0.1:9180")
+		assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH handshake failed: ")
+		if strings.Contains(err.Error(), waits) {
+			t.Errorf("error %q says the tunnel waits", err)
+		}
+	}
+	if n := s.Accepted(); n != 2 {
+		t.Errorf("%d connections for 2 dials, want 2", n)
+	}
+}
+
+// What is refused now is refused at once again, and sshd and fail2ban block an address that keeps
+// failing: for a while every request gets the same answer, without a new connection.
+func TestTunnelWaitsAfterARefusal(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rsaSigner, err := ssh.NewSignerFromKey(rsaKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, refuse := range map[string]func(*SSHConfig){
+		"the sign-in":                func(cfg *SSHConfig) { cfg.Password = "wrong" },
+		"the host key":               func(cfg *SSHConfig) { cfg.HostKeys = []ssh.PublicKey{newSigner(t).PublicKey()} },
+		"a revoked host key":         func(cfg *SSHConfig) { cfg.Revoked = cfg.HostKeys },
+		"a host key of another type": func(cfg *SSHConfig) { cfg.HostKeys = []ssh.PublicKey{rsaSigner.PublicKey()} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			up := newUpstream(t)
+			s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+			cfg := tunnelConfig(s)
+			right := *cfg
+			refuse(cfg)
+			tun, _ := openTunnel(t, cfg)
+			_, first := dial(t, tun, up.Listener.Addr().String())
+			if first == nil || !strings.HasSuffix(first.Error(), waits) {
+				t.Errorf("error %v does not say that the tunnel waits", first)
+			}
+			// Put right on the SSH server's side: it shows once the wait is over.
+			*cfg = right
+			for range 3 {
+				if _, err := dial(t, tun, up.Listener.Addr().String()); err != first {
+					t.Errorf("error while the tunnel waits = %v, want the first one again, %v", err, first)
+				}
+			}
+			if n := s.Accepted(); n != 1 {
+				t.Errorf("%d connections while the tunnel waits, want 1", n)
+			}
+			tun.refusedUntil = time.Now()
+			mustFetch(t, tun, up)
+		})
+	}
 }
 
 func TestTunnelReportsRefusedForwarding(t *testing.T) {

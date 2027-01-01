@@ -24,6 +24,9 @@ type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 // causes in the spec's Messages; none holds a password, a passphrase or key material.
 type tunnelError struct {
 	Target, Cause string
+	// Refusal: one side refused the other (its sign-in, its host key, or every algorithm it offers),
+	// so trying again at once would end the same way.
+	Refusal bool
 }
 
 func (e *tunnelError) Error() string { return "through SSH to " + e.Target + ": " + e.Cause }
@@ -38,16 +41,19 @@ type tunnel struct {
 
 	// Tests may change these before the first connection. dialTimeout limits both the TCP connect to
 	// the SSH server and the SSH server's connect to a target.
-	keepaliveInterval, keepaliveTimeout, dialTimeout, handshakeTimeout time.Duration
+	// refusalHold is how long the tunnel waits after a refusal before it connects again.
+	keepaliveInterval, keepaliveTimeout, dialTimeout, handshakeTimeout, refusalHold time.Duration
 
 	ctx    context.Context // ends at Close, which ends a connection being opened
 	cancel context.CancelFunc
 	wg     sync.WaitGroup // the tunnel's goroutines: an opening, and two per connection
 
-	mu      sync.Mutex
-	conn    *tunnelConn // the open connection, or nil
-	opening *opening    // the connection being opened, or nil
-	closed  bool
+	mu           sync.Mutex
+	conn         *tunnelConn // the open connection, or nil
+	opening      *opening    // the connection being opened, or nil
+	refused      error       // the last refusal, the answer to every caller until refusedUntil
+	refusedUntil time.Time
+	closed       bool
 }
 
 // tunnelConn is one SSH connection.
@@ -75,6 +81,7 @@ func newTunnel(cfg *SSHConfig, logger *slog.Logger) *tunnel {
 		keepaliveTimeout:  15 * time.Second,
 		dialTimeout:       10 * time.Second,
 		handshakeTimeout:  15 * time.Second,
+		refusalHold:       30 * time.Second,
 		ctx:               ctx,
 		cancel:            cancel,
 	}
@@ -145,9 +152,16 @@ func (t *tunnel) fail(cause string) error {
 	return &tunnelError{Target: t.cfg.Target(), Cause: cause}
 }
 
+func (t *tunnel) refuse(cause string) error {
+	return &tunnelError{Target: t.cfg.Target(), Cause: cause, Refusal: true}
+}
+
 // connection returns the open connection, or opens one. Callers that arrive while it is being
-// opened wait for that attempt and share its outcome; a failed attempt is not kept, so the next
-// caller tries again. The attempt does not end with a caller's ctx, only the caller's wait does.
+// opened wait for that attempt and share its outcome. A refusal is then the answer to every caller
+// for refusalHold: each page of the app sends several requests, and sshd (PerSourcePenalties) and
+// fail2ban block an address after a few refused sign-ins, which would also hide the reason. Any other
+// failed attempt is not kept, so the next caller tries again. The attempt does not end with a
+// caller's ctx, only the caller's wait does.
 func (t *tunnel) connection(ctx context.Context) (*tunnelConn, error) {
 	t.mu.Lock()
 	switch {
@@ -158,6 +172,10 @@ func (t *tunnel) connection(ctx context.Context) (*tunnelConn, error) {
 		c := t.conn
 		t.mu.Unlock()
 		return c, nil
+	case time.Now().Before(t.refusedUntil):
+		err := t.refused
+		t.mu.Unlock()
+		return nil, err
 	}
 	o := t.opening
 	if o == nil {
@@ -178,6 +196,7 @@ func (t *tunnel) connection(ctx context.Context) (*tunnelConn, error) {
 func (t *tunnel) open(o *opening) {
 	defer t.wg.Done()
 	c, err := t.dial()
+	var refused *tunnelError
 	t.mu.Lock()
 	t.opening = nil
 	switch {
@@ -191,6 +210,10 @@ func (t *tunnel) open(o *opening) {
 		t.wg.Add(2)
 		go t.watch(c)
 		go t.keepalive(c)
+	case errors.As(err, &refused) && refused.Refusal:
+		// Said, so that nobody restarts apiaight for a correction made on the SSH server.
+		refused.Cause += fmt.Sprintf("; apiaight waits %d s before it tries again", int(t.refusalHold/time.Second))
+		t.refused, t.refusedUntil = refused, time.Now().Add(t.refusalHold)
 	}
 	t.mu.Unlock()
 	o.conn, o.err = c, err
@@ -228,16 +251,20 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 	raw.SetDeadline(deadline)
 	conn, chans, reqs, err := ssh.NewClientConn(raw, t.cfg.Addr, config)
 	if err != nil {
-		var refused *tunnelError // from checkHostKey
+		var refused *tunnelError                           // from checkHostKey
+		var nothingInCommon *ssh.AlgorithmNegotiationError // such as no host key of an accepted type
+		failed := "the SSH handshake failed: " + strings.TrimPrefix(err.Error(), "ssh: handshake failed: ")
 		switch {
 		case errors.As(err, &refused):
 			return nil, refused
 		case in.refused(err):
-			return nil, t.fail(fmt.Sprintf("SSH sign-in as %s failed (%s)", t.cfg.User, in.outcome(t.cfg.Methods(), err)))
+			return nil, t.refuse(fmt.Sprintf("SSH sign-in as %s failed (%s)", t.cfg.User, in.outcome(t.cfg.Methods(), err)))
+		case errors.As(err, &nothingInCommon):
+			return nil, t.refuse(failed)
 		case errors.Is(err, os.ErrDeadlineExceeded) || !time.Now().Before(deadline):
 			return nil, t.fail(fmt.Sprintf("the SSH server did not finish the handshake within %d s", int(t.handshakeTimeout/time.Second)))
 		}
-		return nil, t.fail("the SSH handshake failed: " + strings.TrimPrefix(err.Error(), "ssh: handshake failed: "))
+		return nil, t.fail(failed)
 	}
 	raw.SetDeadline(time.Time{})
 	c := &tunnelConn{client: ssh.NewClient(conn, chans, reqs), ended: make(chan struct{})}
@@ -342,11 +369,11 @@ func (t *tunnel) checkHostKey(key ssh.PublicKey) error {
 	same := func(k ssh.PublicKey) bool { return bytes.Equal(k.Marshal(), key.Marshal()) }
 	switch {
 	case slices.ContainsFunc(t.cfg.Revoked, same):
-		return t.fail(fmt.Sprintf("the SSH server's host key (%s) is marked @revoked in %s", ssh.FingerprintSHA256(key), t.cfg.HostKeySource))
+		return t.refuse(fmt.Sprintf("the SSH server's host key (%s) is marked @revoked in %s", ssh.FingerprintSHA256(key), t.cfg.HostKeySource))
 	case slices.ContainsFunc(t.cfg.HostKeys, same):
 		return nil
 	}
-	return t.fail(fmt.Sprintf("the SSH server's host key (%s) does not match %s: the key changed, or someone is intercepting the connection", ssh.FingerprintSHA256(key), t.cfg.HostKeySource))
+	return t.refuse(fmt.Sprintf("the SSH server's host key (%s) does not match %s: the key changed, or someone is intercepting the connection", ssh.FingerprintSHA256(key), t.cfg.HostKeySource))
 }
 
 // refusal explains why the SSH server would not open a channel to addr.

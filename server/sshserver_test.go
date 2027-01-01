@@ -61,6 +61,7 @@ type testSSHServer struct {
 	wg       sync.WaitGroup // every goroutine but the accept loop
 
 	mu          sync.Mutex
+	accepted    int                   // TCP connections, signed in or not
 	open        map[net.Conn]struct{} // connections not yet ended
 	connections int                   // connections that signed in
 	first       string                // the session ID of the first connection that signed in
@@ -156,6 +157,7 @@ func (s *testSSHServer) accept(done chan<- struct{}) {
 			return
 		}
 		s.mu.Lock()
+		s.accepted++
 		s.open[raw] = struct{}{}
 		s.mu.Unlock()
 		s.wg.Add(1)
@@ -260,6 +262,13 @@ func (s *testSSHServer) channel(conn *ssh.ServerConn, nc ssh.NewChannel) {
 
 // HostKey is the public half of the server's first host key.
 func (s *testSSHServer) HostKey() ssh.PublicKey { return s.opts.HostKeys[0].PublicKey() }
+
+// Accepted counts the TCP connections, each counted before its client heard anything.
+func (s *testSSHServer) Accepted() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.accepted
+}
 
 // Connections counts the connections that signed in, each counted before its client heard so.
 func (s *testSSHServer) Connections() int {

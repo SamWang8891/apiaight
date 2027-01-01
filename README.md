@@ -367,8 +367,14 @@ sentence, such as:
 ```
 apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
 apiaight@ssh.example.com:22: the SSH server's host key (SHA256:abc...) does not match
-SSH_HOST_KEY: the key changed, or someone is intercepting the connection
+SSH_HOST_KEY: the key changed, or someone is intercepting the connection; apiaight waits
+30 s before it tries again
 ```
+
+After a refused sign-in or host key, apiaight gives that answer for 30 seconds without connecting
+again: sshd and tools such as fail2ban block an address that keeps failing to sign in. What you
+correct on the SSH machine therefore works within 30 seconds, without a restart; a corrected
+setting of apiaight's needs one, like any setting.
 
 `/healthz` reports apiaight itself, not the tunnel.
 
