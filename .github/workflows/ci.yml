@@ -45,8 +45,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+      # Only where it counts: a branch from before the latest release has a version below it. `bash` is
+      # named for its pipefail, which the default shell lacks: a refusal must fail the run, not pass
+      # for "no release".
       - name: What a push to main would release
         id: release
+        if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
+        shell: bash
         run: node dev/release.mjs | tee -a "$GITHUB_OUTPUT"
       - name: Say so on main and on pull requests into it
         if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
