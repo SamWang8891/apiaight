@@ -103,6 +103,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const { draft, setDraft, dirty, reset, baseline } = useDraft(item ? valueOf(item) : (start?.baseline ?? {}), item ? undefined : start?.draft);
   const [locked, setLocked] = useState(!isNew);
   const [newId, setNewId] = useState(start?.newId ?? '');
+  /** The kind's own ID control started the draft over (a secret of another manager): nothing is left of a copy for its notice to speak of. */
+  const [startedOver, setStartedOver] = useState(false);
   /** Saves blocked by problems since the last lock. */
   const [saveAttempts, setSaveAttempts] = useState(0);
   const attempted = saveAttempts > 0;
@@ -525,7 +527,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         {failure && <FailureBanner failure={failure} onShow={showStored} />}
         {saveAnyway.offered && !readOnly && <SaveAnywayNotice count={checked.length} />}
         {notice}
-        {isNew && start?.copy && <CopyNotice notes={start.copy} />}
+        {isNew && start?.copy && !startedOver && <CopyNotice notes={start.copy} />}
         {isNew && !def.idFromDraft && fixedId === undefined && (
           <NewIdField
             kind={kind}
@@ -533,7 +535,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
             value={newId}
             onChange={setNewId}
             draft={draft}
-            setDraft={edit}
+            setDraft={(next) => {
+              setStartedOver(true);
+              edit(next);
+            }}
             inputRef={idRef}
             missing={!required.idWaits && idMissing}
             refused={required.idWaits && required.idPartMissing ? undefined : idRefused}

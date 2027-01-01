@@ -89,8 +89,6 @@ known gaps:
 
 ### SSL certificates
 
-- The SSL list's mTLS column reads "Yes" for a client certificate with a `client` block, which
-  APISIX never applies to one.
 - Removing an additional certificate pair asks for no confirmation, although every other additional
   pair's private key must then be entered again.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
@@ -118,13 +116,6 @@ known gaps:
 
 ### Other resources
 
-- Protos: for a compiled descriptor, the list's size column counts the stored base64 text and the
-  Content tab counts the decoded bytes.
-- Protos: a `.proto` source file with a control character (for example in a comment) is refused as
-  "Not proto source"; if it starts with a line feed, it is stored as a compiled descriptor instead.
-  Remove the control character before uploading the file.
-- Secrets: after Duplicate, the notice listing masked credentials stays after you switch the
-  manager, although switching clears them.
 - Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
   progress. Changing a secret's manager then can create it with one manager's ID and another's
   settings. Wait for the save to finish.
