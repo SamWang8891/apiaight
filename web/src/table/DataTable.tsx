@@ -132,8 +132,9 @@ export function DataTable(props: DataTableProps) {
   const { items: filtered, undecided } = useMemo(() => narrow(items, query, filters, view.selection, env), [items, query, view.selection, filters, env]);
   const sorted = useMemo(() => sortItems(filtered, state.sort, allColumns, ctx), [filtered, state.sort, allColumns, ctx]);
 
-  // Back to the first page whenever what is listed, or how, changes.
-  const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize]));
+  // Back to the first page whenever what is listed, or how, changes. Of the grouping only whether there is
+  // one: its function is new with every reload of a list it reads.
+  const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize, groupBy !== undefined]));
   const model = useMemo(() => buildPage(sorted, page, state.pageSize, groupBy), [sorted, page, state.pageSize, groupBy]);
 
   // Selected ids; a row the search or filters no longer show drops out of the selection.
@@ -215,7 +216,7 @@ export function DataTable(props: DataTableProps) {
         phone &&
         selectable &&
         (props.loading || filtered.length > 0) && (
-          <label className="tbl-all">
+          <label className="tbl-all" data-select-all="">
             <SelectBox checked={allSelected} onChange={selectAll} disabled={props.loading} label={t('table.selectAll', { count: filtered.length })} />
             {!narrowed && <span className="tbl-all__text">{t('table.selectAll.short')}</span>}
           </label>

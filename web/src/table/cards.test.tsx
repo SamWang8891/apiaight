@@ -243,7 +243,7 @@ describe('a selection', () => {
     await user.click(screen.getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
     await user.click(button('Noop'));
     expect(screen.getByText(t('table.bulk.progress', { done: 1, total: 3 }))).toBeInTheDocument();
-    expect(button(t('table.clearSelection'))).toBeDisabled();
+    expect(button(t('table.clearSelection'))).toHaveAttribute('aria-disabled', 'true');
     finish();
     await waitFor(() => expect(screen.queryByText(t('table.bulk.progress', { done: 1, total: 3 }))).not.toBeInTheDocument());
   });
