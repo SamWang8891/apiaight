@@ -322,6 +322,18 @@ describe('_meta', () => {
     expect(within(el).getByText(t('pl.meta.filterNotArray'))).toBeInTheDocument();
   });
 
+  it.each([
+    ['filter', { cors: {} }, 'pl.meta.filterLabel', '[["arg_id", "==", 9007199254740993]]', '9007199254740993'],
+    ['error_response', { cors: { _meta: { error_response: {} } } }, 'pl.meta.errorJsonLabel', '{"code": 0.12345678901234567891}', '0.12345678901234567891'],
+  ] as const)('%s: a number with more digits than can be kept holds Save, named, and is never rounded', async (field, stored, label, text, number) => {
+    const { user, value, changes, held, el } = await openMeta('route', stored);
+    await replaceCode(user, await within(el).findByRole('textbox', { name: t(label) }), text);
+    expect(within(el).getByText(t('json.inexact', { number }))).toBeInTheDocument();
+    expect(held()).toEqual([t('ui.pending.inexact', { field: `cors._meta.${field}`, text: number })]);
+    expect(changes).not.toHaveBeenCalled();
+    expect(value()).toEqual(stored);
+  });
+
   it('disable in _meta is the header switch', async () => {
     const { user, value, el } = await openMeta('route', { cors: {} });
     await user.click(within(el).getByRole('switch', { name: 'disable' }));
