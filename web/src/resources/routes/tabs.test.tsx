@@ -368,6 +368,13 @@ describe('Upstream: where requests go', () => {
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).not.toHaveTextContent(t('rt.issue.missing.upstream', { id: 'u9' }));
   });
 
+  it('a missing service is what the route resolves to, not the upstream of its own', () => {
+    renderRouteTab(UpstreamTab, { uri: '/x', service_id: 'gone', upstream_id: 'u1' }, { locked: true, ctx: CTX });
+    const line = screen.getByRole('group', { name: t('rt.up.resolves') });
+    expect(line).toHaveTextContent(t('rt.issue.missing.service', { id: 'gone' }));
+    expect(line).not.toHaveTextContent('web-pool');
+  });
+
   it('a service route resolves to the upstream it inherits, named, not to the service', () => {
     renderRouteTab(UpstreamTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: CTX });
     const line = screen.getByRole('group', { name: t('rt.up.resolves') });

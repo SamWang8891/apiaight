@@ -3,7 +3,7 @@
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
-import { IdCell, LabelChips, NameDescCell, RefCell, TimeCell, UpstreamCell } from '../cells';
+import { IdCell, LabelChips, NameDescCell, NotKnown, RefCell, TimeCell, UpstreamCell } from '../cells';
 import type { ColumnDef } from '../registry';
 import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, upstreamSortText, upstreamSummary } from '../resolve';
 import { pluginChips, pluginsCell, refName } from '../routes/columns';
@@ -91,7 +91,10 @@ export const streamRouteColumns: ColumnDef[] = [
     },
     // What APISIX runs for it (streamEffectivePlugins): sorted on and shown alike.
     accessor: (item, ctx) => streamEffectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(pluginChips(item.value, ctx, streamEffectivePlugins(item.value, ctx)), inheritWaiting(asStreamRoute(item.value), ctx)),
+    cell: (item, ctx) => {
+      const unknown = inheritWaiting(asStreamRoute(item.value), ctx);
+      return pluginsCell(pluginChips(item.value, ctx, streamEffectivePlugins(item.value, ctx)), unknown && <NotKnown {...unknown} />);
+    },
     defaultVisible: true,
     width: 110,
   },

@@ -220,11 +220,25 @@ describe('upstreamSummary', () => {
     });
   });
 
+  // APISIX answers 404 for such a route (apisix/init.lua 1031–1036) and ends such a stream route's connection
+  // (1907–1912) before it looks at an upstream of their own.
+  it('reports a service that is missing, not the upstream of its own that is never reached', () => {
+    const missing = { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: 'gone' };
+    const inline = { service_id: 'gone', upstream: { nodes: { 'own.test:80': 1 } } };
+    expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(missing);
+    expect(upstreamSummary(inline, ctx)).toEqual(missing);
+    expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx)).toEqual(missing);
+    expect(upstreamSummary(inline, ctx, 'stream')).toEqual(missing);
+    // A stream route with an upstream_id never asks for its service (asStreamRoute).
+    expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    // Not while the services load: then it may well be there.
+    expect(upstreamSummary(inline, ctxOf({ loaded: { services: false } }))).toMatchObject({ source: 'inline' });
+  });
+
   it('has none when nothing gives an upstream', () => {
     const none = { label: t('ui.empty'), nodes: [], source: 'none' };
     expect(upstreamSummary({ uri: '/healthz', plugins: { mocking: {} } }, ctx)).toEqual(none);
     expect(upstreamSummary({ service_id: 'empty' }, ctx)).toEqual(none);
-    expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(none);
     expect(upstreamSummary({ upstream: { nodes: [] } }, ctx)).toEqual({ ...none, source: 'inline' });
   });
 });
@@ -265,6 +279,7 @@ describe('a reference whose list is not there', () => {
     expect(sorted({ upstream_id: 'u1' }, failed('upstreams'))).toBe('u1');
     expect(sorted({ service_id: 'web' }, loading('services'))).toBeUndefined();
     expect(sorted({ upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.upstreams', { id: 'u1' }));
+    expect(sorted({ service_id: 'web', upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.services', { id: 'web' }));
     expect(sorted({}, ctxOf())).toBeUndefined();
     expect(sorted({ service_id: 'web' }, ctxOf({ services: ctxServices, upstreams: [itemOf('u1', { name: 'pool' })] }))).toBe('web');
   });

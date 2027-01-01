@@ -336,7 +336,7 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
- * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
+ * "via service"), inline nodes one per line, a danger badge for an upstream or service id that points nowhere.
  * A name's nodes are in a tooltip. While it can't be told: the upstream's id (UncheckedRef), or for
  * one that would come from a service, "loading…", then "unknown" when the services could not be read.
  */
@@ -344,6 +344,7 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
+  if (source === 'missing_service') return <MissingRef kind="services" id={refId ?? ''} />;
   if (source === 'loading' || source === 'failed') {
     return refId !== undefined ? <UncheckedRef kind="upstreams" id={refId} waiting={source} /> : <NotKnown waiting={source} kind="services" />;
   }

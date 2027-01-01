@@ -69,6 +69,12 @@ describe('stream route columns', () => {
     expect(cell('upstream', TLS)).toHaveTextContent(t('cell.viaService'));
   });
 
+  it('upstream: a service that is missing, in place of an inline one of its own that APISIX never gets to', () => {
+    const dangling = itemOf('sr9', { server_port: 9100, service_id: 'gone', upstream: { nodes: { '10.0.0.1:80': 1 } } });
+    expect(cell('upstream', dangling).textContent).toBe(t('cell.missing.services', { id: 'gone' }));
+    expect(value('upstream', dangling)).toBe(t('cell.missing.services', { id: 'gone' }));
+  });
+
   it('plugins: its own, and the service\'s it inherits', () => {
     expect(value('plugins', ETCD)).toEqual(['limit-conn']);
     expect(value('plugins', TLS)).toEqual(['ip-restriction']);

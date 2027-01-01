@@ -13,11 +13,12 @@ export interface UpstreamSummary {
   /** `host:port` (or the bare host when the node has no port); empty for a discovery upstream. */
   nodes: string[];
   /**
-   * `missing`: its upstream_id names no upstream. `loading` / `failed`: that can't be told, as the
-   * upstreams are not there (`refId` is the upstream_id), or the service it takes one from (no `refId`).
+   * `missing`: its upstream_id names no upstream. `missing_service`: its service_id names no service.
+   * `loading` / `failed`: that can't be told, as the upstreams are not there (`refId` is the
+   * upstream_id), or the service it takes one from (no `refId`).
    */
-  source: 'inline' | 'upstream' | 'service' | 'none' | 'missing' | Waiting;
-  /** The upstream id (source `upstream`, `missing`, `loading`, `failed`) or the service id (source `service`). */
+  source: 'inline' | 'upstream' | 'service' | 'none' | 'missing' | 'missing_service' | Waiting;
+  /** The upstream id (source `upstream`, `missing`, `loading`, `failed`) or the service id (source `service`, `missing_service`). */
   refId?: string;
 }
 
@@ -224,13 +225,16 @@ export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSu
  * upstream_id first: apisix/plugin.lua 705–731, init.lua 724–733); a stream route its inline
  * upstream (merge_service_stream_route copies it when the route has none, plugin.lua 793–799, and
  * stream_preread_phase reads upstream_id only without one, init.lua 1922–1934). A service whose
- * upstream_id can't be looked up yet is still named: that much is known.
+ * upstream_id can't be looked up yet is still named: that much is known. With a service that is
+ * missing, APISIX answers 404 (init.lua 1031–1036) or ends the connection (1907–1912) before it looks
+ * at an upstream of the object's own.
  */
 export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): UpstreamSummary {
   const obj = subsystem === 'stream' ? asStreamRoute(object) : object;
+  const ref = resolveRef('services', obj.service_id, ctx);
+  if (ref && !ref.item && !ref.waiting) return { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: ref.id };
   const own = ownUpstream(obj, ctx);
   if (own) return own;
-  const ref = resolveRef('services', obj.service_id, ctx);
   if (ref?.waiting) return { label: t('ui.empty'), nodes: [], source: ref.waiting };
   const service = ref?.item;
   const inherited = service && ownUpstream(service.value, ctx, subsystem === 'stream');
@@ -241,10 +245,11 @@ export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'h
   return { label, nodes: inherited.nodes, source: 'service', refId: service.id };
 }
 
-/** What the Upstream columns sort by: the label, a missing upstream in words, the id of one not known yet; undefined with none. */
+/** What the Upstream columns sort by: the label, a missing upstream or service in words, the id of one not known yet; undefined with none. */
 export function upstreamSortText({ source, label, refId }: UpstreamSummary): string | undefined {
   if (source === 'none') return undefined;
   if (source === 'missing') return t('cell.missing.upstreams', { id: refId ?? '' });
+  if (source === 'missing_service') return t('cell.missing.services', { id: refId ?? '' });
   return source === 'loading' || source === 'failed' ? refId : label;
 }
 

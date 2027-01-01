@@ -201,6 +201,12 @@ describe('upstream', () => {
     expect(within(el).getByText(t('cell.missing.upstreams', { id: 'gone' }))).toHaveClass('ui-badge--danger');
   });
 
+  it('a service that is missing, in place of the upstream of its own that APISIX never gets to', () => {
+    const { el } = cell('upstream', route({ service_id: 'gone', upstream: { nodes: { '10.0.0.1:80': 1 } } }));
+    expect(el.textContent).toBe(t('cell.missing.services', { id: 'gone' }));
+    expect(within(el).getByText(t('cell.missing.services', { id: 'gone' }))).toHaveClass('ui-badge--danger');
+  });
+
   it('is the empty mark with no upstream at all', () => {
     const { el } = cell('upstream', route({}));
     expect(el).toHaveTextContent(t('ui.empty'));
@@ -259,6 +265,16 @@ describe('plugins', () => {
   it('says unknown when the services failed to load', () => {
     const r = route({ plugins: { 'key-auth': {} }, service_id: 's9' });
     expect(cell('plugins', r, ctxOf({ loaded: { services: false }, failed: { services: true } })).el).toHaveTextContent(t('cell.unknown', { lists: t('kind.services.plural') }));
+  });
+
+  // APISIX answers 503 for such a route, and runs none of its plugins (apisix/init.lua 1019–1026).
+  it('a plugin config that is missing is said below its plugins, or alone without any', () => {
+    const missing = t('cell.missing.plugin_configs', { id: 'gone' });
+    const some = cell('plugins', route({ plugins: { cors: {} }, plugin_config_id: 'gone' }), ctxOf());
+    expect(some.el.textContent).toBe(`cors${missing}`);
+    expect(within(some.el).getByText(missing)).toHaveClass('ui-badge--danger');
+    some.unmount();
+    expect(cell('plugins', route({ plugin_config_id: 'gone' }), ctxOf()).el.textContent).toBe(missing);
   });
 
   // The plugin config may set any plugin over the service's (effectivePlugins), so only the route's own are certain.

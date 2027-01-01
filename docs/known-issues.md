@@ -184,8 +184,6 @@ known gaps:
 - Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
   progress. Changing a secret's manager then can create it with one manager's ID and another's
   settings. Wait for the save to finish.
-- Stream routes: one that names a missing service and has its own upstream shows that upstream in
-  the list, although APISIX ends such a connection. The editor does flag the missing service.
 
 ### Keyboard and screen readers
 

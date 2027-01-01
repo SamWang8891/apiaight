@@ -6,7 +6,7 @@ import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
-import { HostsCell, IdCell, LabelChips, MethodChips, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
+import { HostsCell, IdCell, LabelChips, MethodChips, MissingRef, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
 import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
@@ -109,18 +109,24 @@ export function certainPlugins(route: Obj, ctx: Ctx): PluginChip[] {
   return pluginChips(route, ctx, certain, script);
 }
 
-/** The plugins cell: the certain ones, then "loading…" or "unknown" on a line of its own while there may be others. */
-export function pluginsCell(chips: PluginChip[], unknown: ReturnType<typeof inheritWaiting>): ReactNode {
-  if (!unknown) return <PluginChips plugins={chips} />;
-  if (chips.length === 0) return <NotKnown {...unknown} />;
+/** The plugins cell: the chips, then on a line of its own what else there is to say (`note`). */
+export function pluginsCell(chips: PluginChip[], note: ReactNode): ReactNode {
+  if (!note) return <PluginChips plugins={chips} />;
+  if (chips.length === 0) return note;
   return (
     <>
       <PluginChips plugins={chips} />
-      <span className="cell-under">
-        <NotKnown {...unknown} />
-      </span>
+      <span className="cell-under">{note}</span>
     </>
   );
+}
+
+/** Below a route's plugins: why there may be others, or that its plugin config is missing, for which APISIX answers 503 (init.lua 1019–1026). */
+function pluginsNote(route: Obj, ctx: Ctx): ReactNode {
+  const unknown = inheritWaiting(route, ctx);
+  if (unknown) return <NotKnown {...unknown} />;
+  const config = resolveRef('plugin_configs', route.plugin_config_id, ctx);
+  return config && !config.item && <MissingRef kind="plugin_configs" id={config.id} />;
 }
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
@@ -189,7 +195,7 @@ export const routeColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item, ctx) => effectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(certainPlugins(item.value, ctx), inheritWaiting(item.value, ctx)),
+    cell: (item, ctx) => pluginsCell(certainPlugins(item.value, ctx), pluginsNote(item.value, ctx)),
     defaultVisible: true,
     width: 124,
   },
