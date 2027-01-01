@@ -34,7 +34,7 @@ import { resetApp } from '../../test/app';
 import { RSA_LEAF } from '../../test/certs';
 import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
 import { EC_PAIR } from '../../test/pairs';
-import { BoxRun, Coverage, actionsFor, firstFailure, held, newModel, staleReads, takes, type Kind, type Model } from '../../test/pemBoxRun';
+import { BoxRun, Coverage, PAGE_TEXT_NAMES, actionsFor, firstFailure, held, newModel, staleReads, takes, type Kind, type Model } from '../../test/pemBoxRun';
 import { json, type FakeRequest } from '../../test/fakeAdmin';
 import { prng } from '../../test/prng';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
@@ -298,6 +298,7 @@ describe('every PEM box follows one rule through the real editor frame (property
           const { app, model } = await place.setup();
           const { user, admin } = app;
           const run = new BoxRun(model, label, () => screen.getByRole('main'), user, cov);
+          run.texts = PAGE_TEXT_NAMES;
           const m = run.m;
           const initialOther = m.other;
           m.focused = document.activeElement !== null && document.activeElement === run.box();

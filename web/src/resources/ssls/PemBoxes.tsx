@@ -221,7 +221,7 @@ export function CertBox({ label, help, error, value, onValue, hidden, details, k
           )}
         </p>
       )}
-      {details && takes('cert', box.text) && <CertDetails pem={box.text} />}
+      {details && takes('cert', box.text) && <CertDetails pem={takenValue('cert', box.text)} />}
     </>
   );
 }

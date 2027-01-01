@@ -482,15 +482,18 @@ export function sslExpiries(match: SslMatch | undefined): (number | undefined)[]
   return match ? [match.notAfter, ...match.shared.map((item) => sslNotAfter(item.value))] : [];
 }
 
-/** Upstream ids in a traffic-split plugin's rules. */
-function splitUpstreamIds(plugins: unknown): unknown[] {
+/** The weighted upstreams of a traffic-split plugin's rules: each names an upstream (`upstream_id`), holds one (`upstream`), or neither. */
+function splitUpstreams(plugins: unknown): unknown[] {
   const rules = dig(plugins, 'traffic-split', 'rules');
   if (!Array.isArray(rules)) return [];
-  return rules.flatMap((rule) => {
+  return rules.flatMap((rule): unknown[] => {
     const weighted = dig(rule, 'weighted_upstreams');
-    return Array.isArray(weighted) ? weighted.map((w) => dig(w, 'upstream_id')) : [];
+    return Array.isArray(weighted) ? weighted : [];
   });
 }
+
+/** Upstream ids in a traffic-split plugin's rules. */
+const splitUpstreamIds = (plugins: unknown): unknown[] => splitUpstreams(plugins).map((w) => dig(w, 'upstream_id'));
 
 /**
  * For every object of `kind` the lists point at, the objects pointing at it, each sorted by kind then
@@ -542,12 +545,18 @@ function buildReferencesByTarget(kind: Kind, ctx: Ctx): Map<string, Reference[]>
       collect('consumers', ctx.consumers, (v) => [v.group_id]);
       break;
     case 'ssls': {
-      // An inline upstream can name a client certificate just like a stored one.
-      const inline = (v: Obj): unknown[] => [dig(v, 'upstream', 'tls', 'client_cert_id')];
+      // An inline upstream can name a client certificate just like a stored one, the upstream of a
+      // traffic-split rule too, wherever that plugin is configured (init.lua 683–700).
+      const inSplit = (v: Obj): unknown[] => splitUpstreams(v.plugins).map((w) => dig(w, 'upstream', 'tls', 'client_cert_id'));
+      const inline = (v: Obj): unknown[] => [dig(v, 'upstream', 'tls', 'client_cert_id'), ...inSplit(v)];
       collect('upstreams', ctx.upstreams, (v) => [dig(v, 'tls', 'client_cert_id')]);
       collect('routes', ctx.routes, inline);
       collect('services', ctx.services, inline);
       collect('stream_routes', ctx.streamRoutes, inline);
+      collect('plugin_configs', ctx.pluginConfigs, inSplit);
+      collect('consumers', ctx.consumers, inSplit);
+      collect('consumer_groups', ctx.consumerGroups, inSplit);
+      collect('global_rules', ctx.globalRules, inSplit);
       break;
     }
     case 'protos': {
@@ -605,7 +614,7 @@ const REFERENCE_LISTS: Partial<Record<Kind, CtxList[]>> = {
   services: ['routes', 'streamRoutes'],
   plugin_configs: ['routes'],
   consumer_groups: ['consumers'],
-  ssls: ['upstreams', 'routes', 'services', 'streamRoutes'],
+  ssls: ['upstreams', 'routes', 'services', 'streamRoutes', 'pluginConfigs', 'consumers', 'consumerGroups', 'globalRules'],
   protos: ['routes', 'services', 'pluginConfigs', 'consumers', 'consumerGroups', 'globalRules'],
   stream_routes: ['streamRoutes'],
 };

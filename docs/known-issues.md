@@ -126,8 +126,6 @@ known gaps:
   pair's private key must then be entered again.
 - If you change the main certificate in the JSON tab without a new key, the key still reads "Stored
   in APISIX, not shown", although it belongs to the old certificate. Enter the new key too.
-- A client certificate used only by an upstream inside a traffic-split plugin config counts as
-  unused.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
