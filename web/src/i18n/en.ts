@@ -441,7 +441,6 @@ export const en: Record<string, string> = {
   'editor.readOnlySave': "This admin key is read-only, so this can't be saved. The draft stays here: copy it from the JSON tab.",
   'editor.save': 'Save',
   'editor.create': 'Create',
-  'editor.saving': 'Saving',
   'editor.status.saving': 'Saving…',
   'editor.discard': 'Discard',
   'editor.more': 'More actions',

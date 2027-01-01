@@ -171,8 +171,6 @@ known gaps:
 Paths are relative to the repository root.
 
 **API client, connection, shell**
-- `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
-  the credentials path.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
 - `web/index.html` has a hard-coded `<title>`, not one from `t()`.
 - `web/src/shell/CommandPalette.tsx` fetches plugin metadata, protos and secrets even for kinds this
@@ -223,8 +221,6 @@ Paths are relative to the repository root.
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
-- `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
-  (`web/src/pages/EditorPage.tsx`).
 
 **Upstream form**
 - `web/src/upstream/fields.tsx` is 453 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
@@ -319,8 +315,7 @@ Paths are relative to the repository root.
   list").
 - Host names quoted inside sentences (the SNI note, the duplicate-SNI note) are in the body font, not
   monospace; this needs rich interpolation in i18n.
-- Unused i18n keys in `web/src/i18n/en.ts` (for example `editor.saving`), and no test that every key
-  is used.
+- No test checks that every key in `web/src/i18n/en.ts` is used.
 - Word order fixed in code instead of `web/src/i18n/en.ts`: `web/src/editor/EditorHeader.tsx` (the
   owner's kind before its link), `web/src/resources/cells.tsx` (`${name}: ${reason}`).
 
@@ -357,10 +352,7 @@ Paths are relative to the repository root.
   `keep` action covers the other case.
 - No test for a hidden required-value problem inside a closed `Section` opening on a refused Create;
   it works by reading.
-- `web/src/brand.test.ts` does not assert that `theme_color`, `background_color` and `display` keep
-  the supplied values.
-- `web/src/test/fakeAdmin.ts` accepts POST and PATCH where APISIX answers 405, and takes any secret
-  id shape.
+- `web/src/test/fakeAdmin.ts` takes any secret id shape.
 - Command palette: no tests for the leave question while the editor holds unfinished input, a
   private-key block in `client.ca`, a stream route's inline `tls.client_key`, or "/" pressed inside
   the code editor.
