@@ -2,7 +2,7 @@
 // answer came, or something other than APISIX answered.
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Obj } from '../api/types';
+import type { Kind, Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
@@ -28,6 +28,40 @@ async function edited(opts: Omit<FakeAdminOptions, 'objects'> = {}) {
   await app.user.type(await main().findByRole('textbox', { name: 'URI' }), '/mine');
   return app;
 }
+
+/** Replies that lose the answer to the first `method` on `path`; `lost.by` says where its body is stored all the same. */
+function losing(method: string, path: string) {
+  let store: ((body: Obj) => void) | undefined;
+  const lost = {
+    by: (admin: Awaited<ReturnType<typeof openEditor>>['admin'], kind: Kind, id: string) => (store = (body) => admin.touch(kind, id, body)),
+  };
+  const replies: FakeAdminOptions['replies'] = {
+    [path]: (req) => {
+      if (req.method !== method || !store) return undefined;
+      store(req.body as Obj);
+      store = undefined;
+      return 'network';
+    },
+  };
+  return { lost, replies };
+}
+
+describe('a write that was carried out although its answer was lost', () => {
+  it('an edit: Save again finds it stored, and does not blame someone else for it', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    expect(await main().findByText(t('editor.unreachable'))).toBeInTheDocument();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
+
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(main().queryByText(t('editor.unsaved'))).toBeNull();
+    expect(writesOf(admin)).toHaveLength(1);
+  });
+});
 
 describe('Overwrite with mine', () => {
   const dialog = () => screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) });

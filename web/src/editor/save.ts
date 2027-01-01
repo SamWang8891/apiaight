@@ -4,6 +4,7 @@ import { ApiError, isAbsent } from '../api/errors';
 import { isObj, stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { t } from '../i18n';
+import { withoutId } from '../resources/withoutId';
 import { deepEqual, isEmptyValue } from './draft';
 
 export interface SaveArgs {
@@ -118,6 +119,13 @@ async function holderOf(client: AdminClient, kind: Kind, id: string, parent?: Pa
   }
 }
 
+/**
+ * Whether what is stored is just what a save of `body` would leave there: by an earlier save whose answer
+ * was lost, or by someone who made the same change. The id aside, which a create's body has only when it
+ * was typed. A new private key in `body` is never found: no GET returns one as it was sent.
+ */
+const isStored = (body: Obj, stored: Item): boolean => deepEqual(withoutId(body), withoutId(stripTimestamps(stored.value)));
+
 /** What only a write's response can tell about the object: its id (APISIX generates one on POST) and its timestamps. */
 const SERVER_ONLY = ['id', 'create_time', 'update_time'];
 
@@ -150,20 +158,22 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
 
 /**
  * Saves a draft: create (POST, or PUT with an id) or edit (full PUT), with the timestamps APISIX
- * refuses stripped. An edit first re-reads the object; when its modifiedIndex moved since `original`
- * was loaded (someone else saved) it writes nothing and returns the server's item as `conflict`,
- * unless that is the version the user `agreed` to overwrite. A stored SSL is the exception to the full PUT: its private keys can't be read back,
- * so only the changes go, as a PATCH (see mergePatch) computed against the server's current value. A
- * new main `key` goes in it too: APISIX's PATCH encrypts `key` / `keys` and merges into the stored
- * object (admin/resource.lua 471–483), so the stored extra keys stay. Overwriting, a certificate
- * someone else changed meanwhile is never replaced by mine without its key (pairSide). Never throws.
+ * refuses stripped. An edit first re-reads the object, and a create with an id looks whether it is
+ * free; what is stored there as it would be anyway (isStored) is returned as saved, with no write. When
+ * an edited object's modifiedIndex moved since `original` was loaded (someone else saved) it writes
+ * nothing and returns the server's item as `conflict`, unless that is the version the user `agreed` to
+ * overwrite. A stored SSL is the exception to the full PUT: its private keys can't be read back, so only
+ * the changes go, as a PATCH (see mergePatch) computed against the server's current value. A new main
+ * `key` goes in it too: APISIX's PATCH encrypts `key` / `keys` and merges into the stored object
+ * (admin/resource.lua 471–483), so the stored extra keys stay. Overwriting, a certificate someone else
+ * changed meanwhile is never replaced by mine without its key (pairSide). Never throws.
  */
 export async function saveResource(client: AdminClient, a: SaveArgs): Promise<SaveResult> {
   const body = stripTimestamps(a.draft);
   try {
     if (a.isNew && a.id !== undefined) {
       const taken = await holderOf(client, a.kind, a.id, a.parent);
-      if (taken && 'exists' in taken) return { ok: false, exists: taken.exists };
+      if (taken && 'exists' in taken) return isStored(body, taken.exists) ? { ok: true, item: taken.exists } : { ok: false, exists: taken.exists };
       if (taken) return { ok: false, unchecked: taken.unchecked };
     }
     if (a.isNew) {
@@ -177,6 +187,7 @@ export async function saveResource(client: AdminClient, a: SaveArgs): Promise<Sa
     } catch (err) {
       return { ok: false, error: asApiError(err), read: true };
     }
+    if (isStored(body, current)) return { ok: true, item: current };
     if (current.modifiedIndex !== (a.agreed ?? a.original)?.modifiedIndex) return { ok: false, conflict: current };
     if (a.kind === 'ssls') {
       const stored = stripTimestamps(current.value);
