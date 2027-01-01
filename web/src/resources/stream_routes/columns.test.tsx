@@ -100,7 +100,7 @@ describe('stream route columns', () => {
     const unbound = itemOf('sr10', { server_port: 9100, service_id: 'web', upstream_id: 'web-pool' });
     for (const [state, text] of [
       [{ loaded: { services: false } }, t('picker.loading')],
-      [{ loaded: { services: false }, failed: { services: true } }, t('cell.pluginsUnknown', { lists: t('kind.services.plural') })],
+      [{ loaded: { services: false }, failed: { services: true } }, t('cell.unknown', { lists: t('kind.services.plural') })],
     ] as const) {
       const ctx = ctxOf({ upstreams: CTX.upstreams, ...state });
       expect(cell('plugins', own, ctx).textContent).toBe(`limit-conn${text}`);

@@ -4,11 +4,10 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
 import { IdCell, LabelChips, NameDescCell, RefCell, TimeCell, UpstreamCell } from '../cells';
-import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, upstreamSortText, upstreamSummary } from '../resolve';
-import { pluginChips, pluginsCell, refName, type KnownPlugins } from '../routes/columns';
-import { inheritMissing } from '../routes/inherit';
+import { pluginChips, pluginsCell, refName } from '../routes/columns';
+import { inheritWaiting } from '../routes/inherit';
 import { readPair } from '../routes/pairs';
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
@@ -16,12 +15,6 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== 
 
 /** The SNIs the route matches: `sni`, or the list `snis` (the schema refuses both). */
 export const snisOf = (route: Obj): string[] => readPair(route, 'sni', 'snis');
-
-/** A stream route's plugins as far as they are certain: its own, and those of the service it merges (asStreamRoute) once that is known. */
-export const streamRoutePlugins = (route: Obj, ctx: Ctx): KnownPlugins => ({
-  chips: pluginChips(route, ctx, streamEffectivePlugins(route, ctx)),
-  missing: inheritMissing(asStreamRoute(route), ctx),
-});
 
 // Headers are getters, so they follow the language table at use (never spread a column). The
 // default columns, with the checkbox (34) and actions (40) columns, fit the 1010px a 1280px window
@@ -98,7 +91,7 @@ export const streamRouteColumns: ColumnDef[] = [
     },
     // What APISIX runs for it (streamEffectivePlugins): sorted on and shown alike.
     accessor: (item, ctx) => streamEffectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(streamRoutePlugins(item.value, ctx)),
+    cell: (item, ctx) => pluginsCell(pluginChips(item.value, ctx, streamEffectivePlugins(item.value, ctx)), inheritWaiting(asStreamRoute(item.value), ctx)),
     defaultVisible: true,
     width: 110,
   },

@@ -42,11 +42,8 @@ const LISTS: Partial<Record<CtxList, Kind>> = {
 };
 const FULL = Object.fromEntries(Object.entries(LISTS).map(([list, kind]) => [list, of(kind)])) as Partial<Ctx>;
 
-/**
- * Columns left out: a consumer's credentials are a request of the cell's own (CredentialCount), and the
- * plugins a route takes from its service and plugin config.
- */
-const SKIPPED = new Set(['consumers.credentials', 'routes.plugins', 'stream_routes.plugins']);
+/** Columns left out: a consumer's credentials are a request of the cell's own (CredentialCount). */
+const SKIPPED = new Set(['consumers.credentials']);
 
 /** Answers that say for certain that there is none of something, or that it is gone. */
 const NONE = [t('ui.empty'), t('cell.unused'), t('cell.anyHost'), t('ssl.usedBy.noHost'), t('ui.no'), '0'];

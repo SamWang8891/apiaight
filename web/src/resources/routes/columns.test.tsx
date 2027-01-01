@@ -258,7 +258,7 @@ describe('plugins', () => {
 
   it('says unknown when the services failed to load', () => {
     const r = route({ plugins: { 'key-auth': {} }, service_id: 's9' });
-    expect(cell('plugins', r, ctxOf({ loaded: { services: false }, failed: { services: true } })).el).toHaveTextContent(t('cell.pluginsUnknown', { lists: t('kind.services.plural') }));
+    expect(cell('plugins', r, ctxOf({ loaded: { services: false }, failed: { services: true } })).el).toHaveTextContent(t('cell.unknown', { lists: t('kind.services.plural') }));
   });
 
   // The plugin config may set any plugin over the service's (effectivePlugins), so only the route's own are certain.
@@ -266,7 +266,7 @@ describe('plugins', () => {
     const r = route({ plugins: { 'key-auth': {} }, service_id: 's1', plugin_config_id: 'pc1' });
     for (const [state, text] of [
       [{ loaded: { pluginConfigs: false } }, t('picker.loading')],
-      [{ loaded: { pluginConfigs: false }, failed: { pluginConfigs: true } }, t('cell.pluginsUnknown', { lists: t('kind.plugin_configs.plural') })],
+      [{ loaded: { pluginConfigs: false }, failed: { pluginConfigs: true } }, t('cell.unknown', { lists: t('kind.plugin_configs.plural') })],
     ] as const) {
       const ctx = ctxOf({ services: [itemOf('s1', { plugins: { gzip: {} } })], ...state });
       const mixed = cell('plugins', r, ctx);
