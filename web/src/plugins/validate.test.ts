@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PluginInfo } from '../api/types';
+import type { Obj, PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import type { ValidateEnv } from '../resources/registry';
 import { ctxOf } from '../test/ctx';
@@ -22,6 +22,15 @@ describe('validatePlugins', () => {
       'forward-auth.request_headers',
       'file-logger.log_format',
     ]);
+  });
+
+  // The config as a whole too: APISIX stores and returns `"cors": []`, as a Lua or PHP client writes an empty one.
+  it('a config stored as an empty list is an empty config, held to what an empty one is; any other list is refused', () => {
+    const asList = (list: unknown[]) => list as unknown as Obj;
+    expect(validatePlugins({ cors: asList([]), 'key-auth': asList([]) }, http, 'route')).toEqual([]);
+    expect(validatePlugins({ 'limit-count': asList([]) }, http, 'route')).toEqual(validatePlugins({ 'limit-count': {} }, http, 'route'));
+    expect(validatePlugins({ 'limit-count': asList([]) }, http, 'route')).not.toEqual([]);
+    expect(validatePlugins({ cors: asList([{}]) }, http, 'route')).toEqual([{ plugin: 'cors', path: '', message: t('pl.issue.notObject') }]);
   });
 
   // Fix round 1, R4.1: an empty table is read as the type its position asks for, then checked as APISIX checks it

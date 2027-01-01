@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
 import { renderPluginsTab } from '../test/plugins';
@@ -173,6 +174,41 @@ describe('the on/off switch', () => {
     const el = await card('cors');
     expect(within(el).queryByRole('switch')).not.toBeInTheDocument();
     expect(within(el).getByText(t('ui.off'))).toBeInTheDocument();
+  });
+});
+
+describe('a config stored as an empty list (APISIX takes and returns one for an empty config)', () => {
+  const stored = () => renderPluginsTab({ scope: 'route', value: { cors: [] as unknown as Obj } });
+
+  it('has no problem, its switch and its form; it is written as an object only once edited', async () => {
+    const { user, value, changes } = stored();
+    const el = await card('cors');
+    expect(el).not.toHaveClass('pl-card--error');
+    expect(within(el).getByText(t('pl.summary.defaults'))).toBeInTheDocument();
+    await user.click(toggle(el, 'cors'));
+    const maxAge = within(el).getByRole('spinbutton', { name: 'max_age' });
+    expect(changes).not.toHaveBeenCalled();
+    expect(value()).toEqual({ cors: [] });
+    await user.type(maxAge, '9');
+    expect(value()).toEqual({ cors: { max_age: 9 } });
+  });
+
+  it('can be switched off', async () => {
+    const { user, value } = stored();
+    await user.click(within(await card('cors')).getByRole('switch', { name: t('pl.card.enable', { name: 'cors' }) }));
+    expect(value()).toEqual({ cors: { _meta: { disable: true } } });
+  });
+
+  it('its JSON view shows the list, and takes it', async () => {
+    const { user, value } = stored();
+    const el = await card('cors');
+    await user.click(toggle(el, 'cors'));
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const box = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'cors' }) });
+    expect(box.textContent).toBe('[]');
+    await replaceCode(user, box, '[ ]');
+    expect(within(el).queryByText(t('pl.card.notObject'))).not.toBeInTheDocument();
+    expect(value()).toEqual({ cors: [] });
   });
 });
 
