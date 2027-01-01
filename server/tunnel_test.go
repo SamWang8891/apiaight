@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -496,7 +497,7 @@ func TestTunnelReconnectsAfterTheConnectionDrops(t *testing.T) {
 func TestTunnelDropsAConnectionThatStopsAnsweringKeepalives(t *testing.T) {
 	up := newUpstream(t)
 	// Only the first connection goes silent, so the fetch on the second has no keepalive to lose.
-	s := startTestSSHServer(t, testSSHOptions{Password: "pw", IgnoreKeepalivesOnFirst: true})
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw", SilentFirst: true})
 	tun, logs := openTunnel(t, tunnelConfig(s))
 	tun.keepaliveInterval, tun.keepaliveTimeout = 50*time.Millisecond, 100*time.Millisecond
 	// Connect, not a fetch: no request is in flight when the keepalive drops the connection.
@@ -512,6 +513,96 @@ func TestTunnelDropsAConnectionThatStopsAnsweringKeepalives(t *testing.T) {
 	}
 	if line := logs.String(); !strings.Contains(line, "level=WARN msg=\"ssh tunnel connection lost; a new one is opened when the app needs it\" ssh=deploy@"+s.Addr) {
 		t.Errorf("log %q does not report the lost connection", line)
+	}
+}
+
+// The SSH machine lost power, or the network forgot the connection, since the last keepalive.
+func TestTunnelReplacesAConnectionThatFellSilent(t *testing.T) {
+	up := newUpstream(t)
+	silent := func(t *testing.T) (*testSSHServer, *tunnel, *syncBuffer) {
+		s := startTestSSHServer(t, testSSHOptions{Password: "pw", SilentFirst: true})
+		tun, logs := openTunnel(t, tunnelConfig(s))
+		tun.dialTimeout = time.Second
+		if _, err := tun.Connect(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		return s, tun, logs
+	}
+	t.Run("the server is back", func(t *testing.T) {
+		s, tun, logs := silent(t)
+		mustFetch(t, tun, up)
+		if n := s.Connections(); n != 2 {
+			t.Errorf("%d connections, want 2", n)
+		}
+		if out := logs.String(); !strings.Contains(out, "error=\"the SSH server stopped answering\"") {
+			t.Errorf("the log does not say why the connection was replaced:\n%s", out)
+		}
+	})
+	t.Run("the server is gone", func(t *testing.T) {
+		s, tun, _ := silent(t)
+		s.listener.Close()
+		_, err := dial(t, tun, up.Listener.Addr().String())
+		assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": cannot connect to the SSH server: ")
+	})
+}
+
+// slowLink is a network path to addr that carries perSecond bytes each second towards whoever
+// connects to it, and queues what is beyond, as a narrow uplink does.
+func slowLink(t *testing.T, addr string, perSecond int) string {
+	t.Helper()
+	type packet struct {
+		data []byte
+		due  time.Time
+	}
+	return startRawServer(t, func(near net.Conn) {
+		defer near.Close()
+		far, err := net.Dial("tcp", addr)
+		if err != nil {
+			return
+		}
+		go func() {
+			io.Copy(far, near)
+			far.Close()
+		}()
+		queue := make(chan packet, 10_000)
+		go func() {
+			defer close(queue)
+			for free := time.Now(); ; {
+				b := make([]byte, 16<<10)
+				n, err := far.Read(b)
+				if err != nil {
+					return
+				}
+				if now := time.Now(); free.Before(now) {
+					free = now
+				}
+				free = free.Add(time.Duration(n) * time.Second / time.Duration(perSecond))
+				queue <- packet{b[:n], free}
+			}
+		}()
+		for p := range queue {
+			time.Sleep(time.Until(p.due))
+			near.Write(p.data)
+		}
+	})
+}
+
+// On a slow link the reply to a keepalive waits behind a large answer. That connection is busy, not
+// dead.
+func TestTunnelKeepsABusyConnectionWhoseKeepaliveReplyIsLate(t *testing.T) {
+	const size = 4 << 20
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write(make([]byte, size))
+	}))
+	defer up.Close()
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+	cfg := tunnelConfig(s)
+	cfg.Addr = slowLink(t, s.Addr, 2<<20)
+	tun, logs := openTunnel(t, cfg)
+	tun.keepaliveInterval, tun.keepaliveTimeout = 200*time.Millisecond, 400*time.Millisecond
+	_, body, err := fetch(tun, up.URL)
+	if err != nil || len(body) != size {
+		t.Errorf("read %d of %d bytes, %v; log:\n%s", len(body), size, err, logs.String())
 	}
 }
 

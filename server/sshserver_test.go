@@ -38,11 +38,11 @@ type testSSHOptions struct {
 	HostKeys []ssh.Signer
 	// Reject, when not zero, refuses every direct-tcpip channel with that reason.
 	Reject ssh.RejectionReason
-	// IgnoreKeepalivesOnFirst makes the first connection that signs in consume global requests
-	// without ever replying, as a server whose machine has gone silent. Otherwise, and on every later
-	// connection, each request that wants a reply gets a failure reply, as OpenSSH answers
-	// keepalive@openssh.com.
-	IgnoreKeepalivesOnFirst bool
+	// SilentFirst makes the first connection that signs in answer nothing from then on, neither a
+	// global request nor a channel, as when the server's machine lost power or the network forgot the
+	// connection. Otherwise, and on every later connection, each global request that wants a reply
+	// gets a failure reply, as OpenSSH answers keepalive@openssh.com.
+	SilentFirst bool
 	// DropAfterHandshake closes each connection right after its handshake.
 	DropAfterHandshake bool
 	// Hold, a host:port, leaves each direct-tcpip request for it unanswered until its connection
@@ -182,7 +182,7 @@ func (s *testSSHServer) serve(raw net.Conn) {
 		return
 	}
 	s.mu.Lock()
-	silent := s.opts.IgnoreKeepalivesOnFirst && string(conn.SessionID()) == s.first
+	silent := s.opts.SilentFirst && string(conn.SessionID()) == s.first
 	s.mu.Unlock()
 	s.wg.Add(1)
 	go func() {
@@ -194,6 +194,9 @@ func (s *testSSHServer) serve(raw net.Conn) {
 		}
 	}()
 	for ch := range chans {
+		if silent {
+			continue
+		}
 		s.wg.Add(1)
 		go s.channel(conn, ch)
 	}

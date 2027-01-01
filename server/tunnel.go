@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -33,8 +34,8 @@ func (e *tunnelError) Error() string { return "through SSH to " + e.Target + ": 
 
 // tunnel reaches addresses from the SSH server's side: each DialContext opens a direct-tcpip channel,
 // so the SSH server makes the TCP connection (and resolves a name) itself. Every dial shares one SSH
-// connection, opened when first needed, replaced when lost, and dropped when the SSH server stops
-// answering keepalives.
+// connection, opened when first needed, replaced when lost, and dropped when the SSH server falls
+// silent.
 type tunnel struct {
 	cfg    *SSHConfig
 	logger *slog.Logger
@@ -59,9 +60,31 @@ type tunnel struct {
 // tunnelConn is one SSH connection.
 type tunnelConn struct {
 	client  *ssh.Client
+	link    *heardConn    // the TCP connection beneath
 	hostKey ssh.PublicKey // the one the SSH server presented
+	ask     chan struct{} // asks for a keepalive now, not at the next interval; holds one
 	ended   chan struct{} // closed once the connection has ended
 	reason  string        // why the tunnel dropped it; guarded by tunnel.mu
+}
+
+// heardConn notes when anything last arrived.
+type heardConn struct {
+	net.Conn
+	last atomic.Pointer[time.Time]
+}
+
+func (c *heardConn) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if n > 0 {
+		now := time.Now()
+		c.last.Store(&now)
+	}
+	return n, err
+}
+
+func (c *heardConn) heardSince(t time.Time) bool {
+	last := c.last.Load()
+	return last != nil && last.After(t)
 }
 
 // opening is one attempt to open the connection. Callers that need the connection meanwhile wait
@@ -88,13 +111,18 @@ func newTunnel(cfg *SSHConfig, logger *slog.Logger) *tunnel {
 }
 
 // DialContext connects to addr from the SSH server's side. The SSH server gets dialTimeout to
-// connect, as a direct dial does. A connection that turns out to be dead is dropped and the dial
-// tried once more on a new one. The network is always TCP.
+// connect, as a direct dial does. A connection that turns out to be dead, or on which nothing at all
+// arrives meanwhile, is dropped and the dial tried once more on a new one. The network is always TCP.
 func (t *tunnel) DialContext(ctx context.Context, _, addr string) (net.Conn, error) {
 	for retried := false; ; retried = true {
 		c, err := t.connection(ctx)
 		if err != nil {
 			return nil, err
+		}
+		start := time.Now()
+		select {
+		case c.ask <- struct{}{}: // so that a live SSH server is heard, even if addr never answers it
+		default:
 		}
 		open, cancel := context.WithTimeout(ctx, t.dialTimeout)
 		conn, err := c.client.DialContext(open, "tcp", addr)
@@ -109,8 +137,11 @@ func (t *tunnel) DialContext(ctx context.Context, _, addr string) (net.Conn, err
 		case ctx.Err() != nil:
 			return nil, t.fail(ctx.Err().Error()) // the caller gave up; the connection is not to blame
 		case errors.Is(err, context.DeadlineExceeded):
-			// The SSH server is still connecting; the connection is not to blame either.
-			return nil, t.fail(fmt.Sprintf("the SSH server did not connect to %s within %d s", addr, int(t.dialTimeout/time.Second)))
+			if c.link.heardSince(start) {
+				// The SSH server is still connecting; the connection is not to blame either.
+				return nil, t.fail(fmt.Sprintf("the SSH server did not connect to %s within %d s", addr, int(t.dialTimeout/time.Second)))
+			}
+			err = errors.New("the SSH server stopped answering")
 		}
 		t.drop(c, err.Error())
 		if retried {
@@ -249,7 +280,8 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 	defer stop()
 	deadline := time.Now().Add(t.handshakeTimeout)
 	raw.SetDeadline(deadline)
-	conn, chans, reqs, err := ssh.NewClientConn(raw, t.cfg.Addr, config)
+	link := &heardConn{Conn: raw}
+	conn, chans, reqs, err := ssh.NewClientConn(link, t.cfg.Addr, config)
 	if err != nil {
 		var refused *tunnelError                           // from checkHostKey
 		var nothingInCommon *ssh.AlgorithmNegotiationError // such as no host key of an accepted type
@@ -267,7 +299,7 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 		return nil, t.fail(failed)
 	}
 	raw.SetDeadline(time.Time{})
-	c := &tunnelConn{client: ssh.NewClient(conn, chans, reqs), ended: make(chan struct{})}
+	c := &tunnelConn{client: ssh.NewClient(conn, chans, reqs), link: link, ask: make(chan struct{}, 1), ended: make(chan struct{})}
 	select {
 	case c.hostKey = <-presented:
 	default:
@@ -425,9 +457,11 @@ func (t *tunnel) watch(c *tunnelConn) {
 	t.logger.Warn("ssh tunnel connection lost; a new one is opened when the app needs it", "ssh", t.cfg.Target(), "error", reason)
 }
 
-// keepalive asks the SSH server for a reply every keepaliveInterval and drops c when none comes
-// within keepaliveTimeout, so that a connection the network lost without a word is replaced instead
-// of holding requests until TCP gives up. Any reply counts: OpenSSH fails requests it does not know.
+// keepalive asks the SSH server for a reply every keepaliveInterval, and when a dial asks for it. It
+// drops c when nothing at all arrives for keepaliveTimeout while the reply is due, so that a
+// connection the network lost without a word is replaced instead of holding requests until TCP gives
+// up. Any reply counts: OpenSSH fails requests it does not know. So does anything else, as for
+// OpenSSH's own ServerAliveInterval: on a slow link the reply waits behind a large answer.
 func (t *tunnel) keepalive(c *tunnelConn) {
 	defer t.wg.Done()
 	tick := time.NewTicker(t.keepaliveInterval)
@@ -437,20 +471,26 @@ func (t *tunnel) keepalive(c *tunnelConn) {
 		case <-c.ended:
 			return
 		case <-tick.C:
+		case <-c.ask:
 		}
 		replied := make(chan struct{})
 		go func() {
 			defer close(replied)
 			c.client.SendRequest("keepalive@openssh.com", true, nil) // an error means c has ended
 		}()
-		timeout := time.NewTimer(t.keepaliveTimeout)
-		select {
-		case <-replied:
-			timeout.Stop()
-		case <-timeout.C:
-			t.drop(c, fmt.Sprintf("the SSH server did not answer a keepalive within %d s", int(t.keepaliveTimeout/time.Second)))
-			<-replied // closing c ends the request
-			return
+		for waiting := true; waiting; {
+			since := time.Now()
+			select {
+			case <-replied:
+				waiting = false
+			case <-time.After(t.keepaliveTimeout):
+				if c.link.heardSince(since) {
+					continue
+				}
+				t.drop(c, fmt.Sprintf("the SSH server did not answer a keepalive within %d s", int(t.keepaliveTimeout/time.Second)))
+				<-replied // closing c ends the request
+				return
+			}
 		}
 	}
 }
