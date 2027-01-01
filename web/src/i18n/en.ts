@@ -487,6 +487,7 @@ export const en: Record<string, string> = {
   'editor.unreachable': "APISIX can't be reached: the change was not sent, or got no answer",
   'editor.unclear': 'No clear answer came back: the change may or may not be saved',
   'editor.readFailed': 'Not sent: what is stored now could not be read',
+  'editor.lookInList': 'It may have been created all the same. Look in the list, in another browser tab, before you press Create again, or there may be two.',
   'editor.notSent': 'Not sent',
   'api.notAddressable': '"{id}" can’t be an ID in the Admin API’s path (it is empty, . or .., or holds a slash), so nothing was sent.',
   'editor.anyway.title': 'Refused only by the checks in this browser',

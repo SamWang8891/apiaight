@@ -61,6 +61,42 @@ describe('a write that was carried out although its answer was lost', () => {
     expect(main().queryByText(t('editor.unsaved'))).toBeNull();
     expect(writesOf(admin)).toHaveLength(1);
   });
+
+  it('an edit: Discard shows what is stored now, the change included', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    await user.click(button(t('editor.discard')));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    expect(await main().findByText('/a/mine')).toBeInTheDocument();
+  });
+
+  describe('a create', () => {
+    /** The create page of an upstream named "pool", Create pressed, and no answer to it. */
+    async function created(hash: string) {
+      undo.push(overrideDef('upstreams', { tabs: [GENERAL_TAB], validate: () => [] }));
+      const noAnswer = (req: { method: string }) => (req.method === 'GET' ? undefined : ('network' as const));
+      const app = await openEditor(hash, { objects: { upstreams: [] }, replies: { upstreams: noAnswer, 'upstreams/u1': noAnswer } });
+      await app.user.type(await main().findByRole('textbox', { name: 'Name' }), 'pool');
+      return app;
+    }
+
+    it('without an ID: may be in the list already, and Create again would add a second one, so it says to look first', async () => {
+      const { user } = await created('#/upstreams/~new');
+      await user.click(button(t('editor.create')));
+      expect((await main().findByText(t('editor.unreachable'))).closest('[role="alert"]')).toHaveTextContent(t('editor.lookInList'));
+    });
+
+    it('with an ID: nothing to look for, as Create again looks whether that ID is taken', async () => {
+      const { user } = await created('#/upstreams/~new');
+      await user.type(main().getByRole('textbox', { name: /^ID/ }), 'u1');
+      await user.click(button(t('editor.create')));
+      await main().findByText(t('editor.unreachable'));
+      expect(main().queryByText(t('editor.lookInList'))).toBeNull();
+    });
+  });
 });
 
 describe('a save that failed is not called APISIX’s refusal when it was not one', () => {

@@ -20,7 +20,7 @@ import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
 import { useDraft } from './draft';
 import { EditorHeader } from './EditorHeader';
-import { saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
+import { maybeStored, saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
 import { CopyNotice } from './CopyNotice';
 import { FailureBanner } from './FailureBanner';
 import { useHeaderStatus } from './headerStatus';
@@ -423,7 +423,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         else toConnect(error);
       }
       const path = result.path ?? pathOfError(error.errorMsg, kind);
-      setFailure(saveFailure(error, { path, read: result.read }));
+      setFailure(saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined }));
+      // What the page and the lists hold may be out of date now.
+      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
       goToField(path);
     }
   }

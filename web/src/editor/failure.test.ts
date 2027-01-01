@@ -29,6 +29,17 @@ describe('saveFailure: what a failed save is called', () => {
     expect(saveFailure(error, { path: 'uri' })).toEqual({ title: t('editor.unclear'), message: error.message });
   });
 
+  it('a create without an ID that may have been carried out says to look in the list first; one that was refused does not', () => {
+    const advice = t('editor.lookInList');
+    for (const error of [new ApiError('network', 'Network error: Failed to fetch'), page(504), http(503, 'etcd: timeout')]) {
+      expect(saveFailure(error, { noId: true }), error.message).toMatchObject({ advice });
+      expect(saveFailure(error).advice, error.message).toBeUndefined();
+    }
+    for (const error of [http(400, 'bad uri'), page(413), new ApiError('blocked', 'HTTP 403. …', { status: 403 })]) {
+      expect(saveFailure(error, { noId: true }).advice, error.message).toBeUndefined();
+    }
+  });
+
   it.each([
     ['APISIX’s 5xx', http(503, 'etcd cluster is unavailable')],
     ['a page', page(502)],
