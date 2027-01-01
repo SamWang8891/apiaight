@@ -44,13 +44,13 @@ export function schemaFor(info: PluginInfo, scope: Scope): Obj {
  *   destroy);
  * - no scope, but no request phase either: gm.lua 128–133 and ocsp-stapling.lua 36–41 (init, destroy,
  *   check_schema: they act on SSL objects), inspect.lua 31–36 (check_schema, init, destroy).
+ * A custom plugin reported as `scope: "global"` is not one of them: APISIX reports the scope and never
+ * reads it, so the plugin runs as an entry, and `_meta.disable` stops it, like any other (seen live).
  */
 const INSTANCE_ONLY = new Set(['ai', 'batch-requests', 'error-log-logger', 'gm', 'inspect', 'log-rotate', 'node-status', 'ocsp-stapling', 'server-info']);
 
-/** Whether an entry of `name` in an object's plugins does nothing (INSTANCE_ONLY, or a plugin this APISIX reports as `scope: "global"`). */
-export function runsForInstance(name: string, info: PluginInfo | undefined): boolean {
-  return INSTANCE_ONLY.has(name) || info?.scope === 'global';
-}
+/** Whether an entry of `name` in an object's plugins does nothing (INSTANCE_ONLY). */
+export const runsForInstance = (name: string): boolean => INSTANCE_ONLY.has(name);
 
 /**
  * The plugins the picker offers in `scope`, sorted; `all` is the scope's plugin set (the stream set
@@ -60,7 +60,7 @@ export function runsForInstance(name: string, info: PluginInfo | undefined): boo
  */
 export function pluginsAvailable(all: Record<string, PluginInfo>, scope: Scope): string[] {
   const names = Object.keys(all)
-    .filter((name) => !runsForInstance(name, all[name]))
+    .filter((name) => !runsForInstance(name))
     .sort();
   if (scope !== 'credential') return names;
   return names.filter((name) => all[name]?.type === 'auth' && all[name].consumer_schema !== undefined);

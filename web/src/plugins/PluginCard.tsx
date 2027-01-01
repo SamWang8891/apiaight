@@ -82,7 +82,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   const signIn = useMemo(() => (role === 'signIn' ? signInOf(name, conf) : undefined), [role, name, conf]);
   // A plugin APISIX runs for the whole instance (scope.ts): this entry does nothing, on or off, so it has
   // no switch and says so (final wave D5).
-  const instance = runsForInstance(name, info);
+  const instance = runsForInstance(name);
   const badge = instance
     ? { label: t('pl.card.instance'), className: 'pl-card__signin' }
     : signIn

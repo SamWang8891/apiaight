@@ -44,6 +44,6 @@ describe.skipIf(env.APISIX_LIVE !== '1')('never-shown keys and instance-wide plu
     const all = await api.allPlugins();
     const global = Object.entries(all).filter(([, info]) => info.scope === 'global').map(([name]) => name);
     expect(global).toContain('ai');
-    for (const name of global) expect(runsForInstance(name, undefined), name).toBe(true);
+    for (const name of global) expect(runsForInstance(name), name).toBe(true);
   });
 });

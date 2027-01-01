@@ -17,7 +17,7 @@ import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { Button, useLocked, useViewState } from '../ui';
 import { asStreamRoute, resolveRef } from '../resources/resolve';
-import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins, withEffect } from './inherited';
+import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
 import { emptyPlugins, subsystemOf, type Scope } from './scope';
@@ -63,9 +63,6 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
   const all = query.data;
   const list = all ? 'loaded' : query.isError ? 'failed' : 'loading';
   const names = useMemo(() => Object.keys(value ?? {}).sort(byName), [value]);
-  // Rows a caller built without the plugin list (a route's own tab) are read against it too: a custom
-  // plugin it reports as global is never "off" (withEffect).
-  const rows = useMemo(() => inherited?.map((row) => withEffect(row, all?.[row.name])), [inherited, all]);
 
   // Each card's issues, paths relative to its config; the rest (about `plugins` itself, or about a
   // plugin with no card) shows above the cards.
@@ -193,7 +190,7 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
           ))}
         </div>
       )}
-      {rows && rows.length > 0 && <Inherited rows={rows} local={value ?? {}} />}
+      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} />}
       {picking && all && <PluginPicker open onClose={() => setPicking(false)} onPick={add} all={all} scope={scope} configured={names} />}
     </div>
   );
@@ -240,9 +237,9 @@ function Inherited({ rows, local }: { rows: InheritedPlugin[]; local: Record<str
 function inheritance(scope: Scope, draft: Obj, ctx: TabProps['ctx'], all: Record<string, PluginInfo> | undefined): { inherited?: InheritedPlugin[]; waiting?: Waiting } {
   switch (scope) {
     case 'route':
-      return { inherited: inheritedPlugins(draft, ctx, all) };
+      return { inherited: inheritedPlugins(draft, ctx) };
     case 'stream_route':
-      return { inherited: streamInheritedPlugins(draft, ctx, all), waiting: resolveRef('services', asStreamRoute(draft).service_id, ctx)?.waiting };
+      return { inherited: streamInheritedPlugins(draft, ctx), waiting: resolveRef('services', asStreamRoute(draft).service_id, ctx)?.waiting };
     case 'consumer':
       return { inherited: consumerInheritedPlugins(draft, ctx, all), waiting: consumerGroupWaiting(draft, ctx) };
     default:

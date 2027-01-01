@@ -99,10 +99,6 @@ known gaps:
 - When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
   `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
   plugins' `_meta.filter`.
-- In the Plugins column of the services, plugin configs, global rules, routes and stream routes
-  lists, a plugin that is not built into APISIX but that APISIX runs for the whole instance shows as
-  an ordinary plugin, or as off when it is marked off. Such an entry has no effect on that object;
-  its card in the editor says so.
 
 ### Upstreams
 
@@ -300,11 +296,6 @@ Paths are relative to the repository root.
 - `web/src/table/Toolbar.tsx`: the `data-view-control` marker covers the whole toolbar, including
   the `toolbarExtra` slot, so the locked-controls test helper would skip a write control added
   there.
-- The plain Plugins cells of the services, plugin configs and global rules lists (`servicePlugins`,
-  `web/src/resources/services/columns.tsx`) and of the routes and stream routes lists
-  (`effectivePlugins` / `streamEffectivePlugins`, `web/src/resources/resolve.ts`) get no plugin
-  list, so `entryEffect` decides by the built-in names only: a custom plugin reported as
-  `scope: "global"` reads as an ordinary chip, or "off".
 
 **Editor frame**
 - `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result

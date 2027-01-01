@@ -110,13 +110,12 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent(t('cs.overview.stillSignsIn'));
   });
 
-  // Fix round 2, item 2: with the plugin list in hand, a custom plugin it reports as scope global has no effect here.
-  it('at a glance, a custom plugin the list reports as scope global reads "no effect here", not "(off)"', async () => {
+  it('at a glance, a built-in plugin run for the whole instance reads "no effect here"; a custom one reported as scope global, "(off)"', async () => {
     const replies = { plugins: () => json(200, { ...pluginFixture().http, 'my-global': { schema: {}, scope: 'global' } }) };
-    tab(GeneralTab, { username: 'jo', plugins: { 'my-global': { _meta: { disable: true } } } }, { locked: true, admin: { replies } });
+    const off = { _meta: { disable: true } };
+    tab(GeneralTab, { username: 'jo', plugins: { 'my-global': off, inspect: off } }, { locked: true, admin: { replies } });
     const overview = screen.getByRole('region', { name: t('cs.overview') });
-    await waitFor(() => expect(overview).toHaveTextContent(t('rt.overview.pluginNoEffect', { name: 'my-global' })));
-    expect(overview).not.toHaveTextContent(t('rt.overview.pluginOff', { name: 'my-global' }));
+    await waitFor(() => expect(overview).toHaveTextContent(`${t('rt.overview.pluginNoEffect', { name: 'inspect' })}, ${t('rt.overview.pluginOff', { name: 'my-global' })}`));
   });
 
   it("at a glance, a group's auth plugin reads as not applied", () => {
