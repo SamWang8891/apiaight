@@ -6,7 +6,7 @@ import { t } from '../../i18n';
 import { applyFilters, type FilterSelection } from '../../table/filter';
 import { formatAbsolute } from '../../table/format';
 import { sortItems } from '../../table/sort';
-import { EC_IPV6, FAR, RSA_LEAF } from '../../test/certs';
+import { COMMA_CN, COMMA_O, EC_IPV6, FAR, RSA_LEAF } from '../../test/certs';
 import { ctxOf, itemOf } from '../../test/ctx';
 import { renderWithProviders } from '../../test/providers';
 import { SEED_CERT } from '../../test/sslSeed';
@@ -102,7 +102,10 @@ describe('SSL columns', () => {
   it("issuer: the issuer's CN, else its O, the whole name in the title; subject and serial alike", () => {
     expect(value('issuer', EXACT)).toBe('apiaight Test Root');
     expect(cell('issuer', EXACT).el.querySelector('[title]')).toHaveAttribute('title', 'C=TW, O=apiaight test CA, CN=apiaight Test Root');
-    expect(value('issuer', ssl('o', { cert: 'not a PEM' }))).toBeUndefined();
+    expect(value('issuer', ssl('cn', { cert: COMMA_CN }))).toBe('Acme, Inc. Root CA');
+    expect(value('issuer', ssl('o', { cert: COMMA_O }))).toBe('VeriSign, Inc.');
+    expect(cell('issuer', ssl('o', { cert: COMMA_O })).el).toHaveTextContent(/^VeriSign, Inc\.$/);
+    expect(value('issuer', ssl('none', { cert: 'not a PEM' }))).toBeUndefined();
     expect(value('subject', SEED)).toBe('CN=apiaight.test');
     expect(value('serial', SEED)).toBe('493512B66094780277105F6C6F37DA5ED26CC0DE');
     expect(value('not_before', SEED)).toBe(parseCert(SEED_CERT)?.notBefore);
