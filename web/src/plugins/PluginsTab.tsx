@@ -20,7 +20,7 @@ import { asStreamRoute, resolveRef } from '../resources/resolve';
 import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
-import { emptyPlugins, subsystemOf, type Scope } from './scope';
+import { emptyPlugins, infoOf, subsystemOf, type Scope } from './scope';
 import { isAuthPlugin } from './auth';
 import './plugins.css';
 
@@ -177,7 +177,7 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
               name={name}
               conf={value?.[name]}
               stored={stored?.[name]}
-              info={all?.[name]}
+              info={infoOf(all, name)}
               list={list}
               scope={scope}
               issues={perPlugin.get(name) ?? NO_ISSUES}

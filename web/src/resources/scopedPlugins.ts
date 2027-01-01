@@ -8,6 +8,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import { authPluginOrUnknown, signInOf, signInRole } from '../plugins/auth';
+import { infoOf } from '../plugins/scope';
 import type { PluginChip } from './cells';
 import { servicePlugins } from './services/columns';
 
@@ -21,7 +22,7 @@ export function scopedPlugins(value: Obj, owner: PluginOwner, all?: Record<strin
       const auth = authPluginOrUnknown(p.name, all);
       return auth === undefined ? { ...p, unclassified: true } : auth ? { ...p, notApplied: true } : p;
     }
-    const role = signInRole(owner, p.name, all?.[p.name], all !== undefined);
+    const role = signInRole(owner, p.name, infoOf(all, p.name), all !== undefined);
     if (role === 'unknown') return { ...p, unclassified: true };
     if (role === 'unused') return { name: p.name, notUsed: true };
     if (role === 'noEffect') return { name: p.name, noEffect: true };

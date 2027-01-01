@@ -21,6 +21,9 @@ export const scopeOfKind: Partial<Record<Kind, Scope>> = {
 /** The subsystem whose plugins a scope takes: undefined for http. */
 export const subsystemOf = (scope: Scope): 'stream' | undefined => (scope === 'stream_route' ? 'stream' : undefined);
 
+/** The plugin `name` of a plugin list; undefined for a name only every object has (`constructor`), which no plugin of it has. */
+export const infoOf = (all: Record<string, PluginInfo> | null | undefined, name: string): PluginInfo | undefined => (all && Object.hasOwn(all, name) ? all[name] : undefined);
+
 /**
  * The schema a plugin's config is checked against in `scope`: a consumer's and a credential's use
  * the consumer_schema when the plugin has one (key-auth's `key`); a consumer group's plugins are
