@@ -1,11 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
-import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { json, type FakeAdminOptions, type FakeRequest } from '../test/fakeAdmin';
 import { pluginFixture } from '../test/pluginFixture';
 import { pluginReplies } from '../test/plugins';
 
@@ -275,6 +275,37 @@ describe('status', () => {
     expect(main().getByRole('link', { name: 'beta' })).toBeInTheDocument();
   });
 
+  it('bulk Delete that fails for several says whose reason it shows: each has one of its own', async () => {
+    const inUse = (by: string) => (req: FakeRequest) => (req.method === 'DELETE' ? json(400, { error_msg: `route [${by}] is still using it now` }) : undefined);
+    const { user } = await open('#/upstreams', {
+      objects: { upstreams: [{ id: 'u1', name: 'pool' }, { id: 'u2', name: 'spare' }] },
+      replies: { 'upstreams/u1': inUse('r1'), 'upstreams/u2': inUse('r2') },
+    });
+    await main().findByRole('link', { name: 'spare' });
+    await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }));
+    await user.click(main().getByRole('button', { name: t('action.delete') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('bulk.delete.confirm', { count: 2 }) }));
+    expect(
+      await screen.findByText(t('bulk.someFailed', { action: t('action.delete'), done: 0, failed: 2, names: 'pool, spare', error: 'pool: route [r1] is still using it now' })),
+    ).toBeInTheDocument();
+  });
+
+  it('bulk Delete that fails for many names the first ten: a toast with every name filled the window', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `u${i + 1}`, name: `pool-${i + 1}` }));
+    const { user } = await open('#/upstreams', {
+      objects: { upstreams: many },
+      replies: Object.fromEntries(many.map((u) => [`upstreams/${u.id}`, (req: FakeRequest) => (req.method === 'DELETE' ? json(400, { error_msg: 'in use' }) : undefined)])),
+    });
+    await main().findByRole('link', { name: 'pool-1' });
+    await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 12 }) }));
+    await user.click(main().getByRole('button', { name: t('action.delete') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('bulk.delete.confirm', { count: 12 }) }));
+    const first = many.slice(0, 10).map((u) => u.name).join(', ');
+    expect(
+      await screen.findByText(t('bulk.someFailed', { action: t('action.delete'), done: 0, failed: 12, names: t('bulk.names', { names: first, count: 2 }), error: 'pool-1: in use' })),
+    ).toBeInTheDocument();
+  });
+
   it('deleting an object that someone else deleted first: it is gone, as asked, and the list is read again', async () => {
     const { user, admin } = await open('#/routes');
     const beta = await rowOf('beta');
@@ -345,13 +376,39 @@ describe('status', () => {
     await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
     await user.click(main().getByRole('button', { name: t('action.disable') }));
     expect(
-      await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, error: 'invalid method for role viewer' })),
+      await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, why: t('bulk.stopped.key'), error: 'invalid method for role viewer' })),
     ).toBeInTheDocument();
     expect(requestsTo(admin, 'PATCH')).toEqual([
       { path: 'routes/r1', body: { status: 0 } },
       { path: 'routes/r2', body: { status: 0 } },
     ]);
     expect(await screen.findByText(t('readOnly.banner'))).toBeInTheDocument();
+  });
+
+  it('a bulk action stops when APISIX stops answering: each further write would wait as long', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveConnections([DEV_CONN], DEV_CONN.id);
+      const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+      const { admin } = renderApp({ hash: '#/routes', counts: {}, objects: { routes: ROUTES } });
+      await screen.findByRole('main');
+      await main().findByRole('link', { name: 'gamma' });
+      // From the second write on: silence, until the client gives the request up.
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' && !input.endsWith('/r1')
+          ? (void admin.requests.push({ url: new URL(input), method: 'PATCH', key: null }), new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))))
+          : admin.fetch(input, init),
+      );
+      await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
+      await user.click(main().getByRole('button', { name: t('action.disable') }));
+      await waitFor(() => expect(requestsTo(admin, 'PATCH')).toHaveLength(2));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      const reason = t('api.noAnswerToWrite', { seconds: 60 });
+      expect(await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, why: t('bulk.stopped.noAnswer'), error: reason }))).toBeInTheDocument();
+      expect(requestsTo(admin, 'PATCH')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Fix round 1, R3.1: an item that failed for another reason before the key was refused is named too.
@@ -367,7 +424,7 @@ describe('status', () => {
     await user.click(main().getByRole('button', { name: t('action.disable') }));
     expect(
       await screen.findByText(
-        t('bulk.stoppedAfterFailures', { action: t('action.disable'), done: 0, total: 3, failed: 1, names: 'alpha', reason: 'in use', error: 'invalid method for role viewer' }),
+        t('bulk.stoppedAfterFailures', { action: t('action.disable'), done: 0, total: 3, failed: 1, names: 'alpha', reason: 'in use', why: t('bulk.stopped.key'), error: 'invalid method for role viewer' }),
       ),
     ).toBeInTheDocument();
   });

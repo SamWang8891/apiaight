@@ -413,8 +413,12 @@ export const en: Record<string, string> = {
   'bulk.delete.confirm': 'Delete {count}',
   'bulk.done': '{action}: {done} done',
   'bulk.someFailed': '{action}: {done} done, {failed} failed ({names}). {error}',
-  'bulk.stopped': '{action}: {done} of {total} done, then stopped: the admin key was refused. {error}',
-  'bulk.stoppedAfterFailures': '{action}: {done} of {total} done, {failed} failed ({names}: {reason}), then stopped: the admin key was refused. {error}',
+  'bulk.names': '{names} and {count} more',
+  // {why}: bulk.stopped.key or bulk.stopped.noAnswer
+  'bulk.stopped': '{action}: {done} of {total} done, then stopped: {why}. {error}',
+  'bulk.stoppedAfterFailures': '{action}: {done} of {total} done, {failed} failed ({names}. {reason}), then stopped: {why}. {error}',
+  'bulk.stopped.key': 'the admin key was refused',
+  'bulk.stopped.noAnswer': 'APISIX stopped answering',
   'bulk.statusIgnored': '{action}: skipped {names}. {reason}',
 
   // Editor frame (web/src/editor, web/src/pages/EditorPage.tsx)
