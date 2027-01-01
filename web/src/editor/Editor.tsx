@@ -409,7 +409,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const refusal = 'exists' in result ? takenFailure(kind, result.exists, parent, fixedId !== undefined) : uncheckedFailure(createId ?? '', result.unchecked);
       setFailure(refusal);
       toast.error(refusal.message, refusal.link);
-      if (refusal.path !== undefined) goTab(tabOfIssue({ path: refusal.path, message: '' }, tabFields, JSON_TAB));
+      goToField(refusal.path);
       if ('unchecked' in result && result.unchecked.kind === 'auth') toConnect(result.unchecked);
     } else {
       // Refused by APISIX: focus goes back where the user was once the page shows why.
@@ -423,8 +423,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       }
       const path = result.path ?? pathOfError(error.errorMsg);
       setFailure(saveFailure(error, path));
-      if (path !== undefined) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
+      goToField(path);
     }
+  }
+
+  /** Shows the tab of the field a failed save is about. Not once the page was left: the tab is in the address, by then another page's. */
+  function goToField(path: string | undefined) {
+    if (path !== undefined && mounted.current) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
   }
 
   /** Not sent (the key is read-only): the draft stays, to be copied out (the JSON tab), the banner says why, and focus goes back where the user was. */

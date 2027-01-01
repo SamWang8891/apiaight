@@ -694,6 +694,36 @@ describe('a save in flight', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(window.location.hash).toBe('#/upstreams');
   });
+
+  /** Route r1 edited and saved, the PUT held until `held.open()`; then `answer`, or what the fake stores. */
+  async function saveHeld(answer?: () => Response) {
+    const held = gate();
+    const app = await openRoute({
+      objects: { routes: [ROUTE, { ...ROUTE, id: 'r2', name: 'other' }] },
+      replies: { 'routes/r1': (req) => (req.method === 'PUT' ? held.promise.then(() => answer?.()) : undefined) },
+    });
+    await unlockAndSetUri(app.user, '/b');
+    await app.user.click(button(t('editor.save')));
+    await waitFor(() => expect(writesOf(app.admin)).toHaveLength(1));
+    const sidebar = (name: RegExp) => app.user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name }));
+    return { ...app, held, sidebar };
+  }
+  const refused = () => json(400, { error_msg: 'invalid configuration: property "uri" validation failed' });
+  const answered = () => act(() => new Promise((r) => setTimeout(r, 50)));
+
+  it('a refusal that arrives after the page was left does not touch the address of the page the user is on', async () => {
+    const { user, held, sidebar } = await saveHeld(refused);
+    await sidebar(/^Routes/);
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    await user.click(await main().findByRole('link', { name: 'other' }));
+    await main().findByRole('heading', { level: 1, name: 'other' });
+    await user.click(tab('JSON'));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r2?tab=json'));
+    held.open();
+    await answered();
+    expect(window.location.hash).toBe('#/routes/r2?tab=json');
+    expect(tab('JSON')).toHaveAttribute('aria-selected', 'true');
+  });
 });
 
 describe('the draft while locked', () => {
