@@ -1,7 +1,7 @@
 // The node table's presentational parts: the share-of-requests cell, the header row, and the plain
 // table a locked editor shows (NodesTable.tsx is the editing table).
-import { TapTitle } from '../editor/TapTitle';
 import { t } from '../i18n';
+import { TapTitle } from '../table/TapTitle';
 import type { NodeRow, Share } from './nodes';
 
 /** `75%`, `<1%` for a sliver, `0%`. */

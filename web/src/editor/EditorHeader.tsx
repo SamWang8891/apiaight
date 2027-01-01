@@ -7,10 +7,10 @@ import { t } from '../i18n';
 import { IdCell } from '../resources/cells';
 import { formatAbsolute, formatRelative } from '../table/format';
 import { StatusIgnored } from '../table/StatusCell';
+import { TapTitle } from '../table/TapTitle';
 import { Badge, BusySwitch, Button, Menu, Tooltip } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
 import { usePhone } from '../ui/phone';
-import { TapTitle } from './TapTitle';
 
 export interface EditorHeaderProps {
   title: string;

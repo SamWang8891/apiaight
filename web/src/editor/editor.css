@@ -746,24 +746,6 @@
   content: '';
 }
 
-/* A tap on it tells more (TapTitle): dots under it, as under a badge that says why (badge.css), and a target
-   taller than it looks. Among text the lines around it keep theirs. */
-:root[data-layout='phone'] .ed-tap {
-  position: relative;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-
-:root[data-layout='phone'] .ed-tap::after {
-  position: absolute;
-  inset: -11px 0;
-  content: '';
-}
-
-:root[data-layout='phone'] p .ed-tap::after {
-  inset: -2px 0;
-}
-
 :root[data-layout='phone'] .ed-body {
   padding: 0 var(--s3) var(--s6);
 }
