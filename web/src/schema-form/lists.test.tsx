@@ -128,10 +128,11 @@ describe('which lists hold free text, by the 3.20 schemas', () => {
 });
 
 describe('typing in them', () => {
-  const box = (name: string) => screen.getByRole('textbox', { name });
+  /** The list's box; its name goes on when the field is required. */
+  const box = (name: string) => screen.getByRole('textbox', { name: new RegExp(`^${name}`) });
   it('uri-blocker: a rule with a comma is one rule', async () => {
     const form = renderSchemaForm(schemaOf('uri-blocker'), {});
-    await form.user.type(screen.getByRole('textbox', { name: /^block_rules/ }), '(union|select).{{0,20}from{Enter}');
+    await form.user.type(box('block_rules'), '(union|select).{{0,20}from{Enter}');
     expect(form.value()).toEqual({ block_rules: ['(union|select).{0,20}from'] });
   });
 
@@ -141,6 +142,18 @@ describe('typing in them', () => {
     await form.user.paste('AppleWebKit/537.36 \\(KHTML, like Gecko\\)');
     await form.user.keyboard('{Enter}');
     expect(form.value()).toEqual({ denylist: ['AppleWebKit/537.36 \\(KHTML, like Gecko\\)'] });
+  });
+
+  it('proxy-rewrite: two rules of regex_uri can share a template (the list is pairs; a dropped repeat shifted every pair after it)', async () => {
+    const form = renderSchemaForm(schemaOf('proxy-rewrite'), { regex_uri: ['^/v1/(.*)', '/$1'] });
+    await form.user.type(box('regex_uri'), '^/v2/(.*){Enter}/$1{Enter}');
+    expect(form.value()).toEqual({ regex_uri: ['^/v1/(.*)', '/$1', '^/v2/(.*)', '/$1'] });
+  });
+
+  it('a list whose items must differ by its schema skips a repeat', async () => {
+    const form = renderSchemaForm(schemaOf('uri-blocker'), { block_rules: ['a', 'b'] });
+    await form.user.type(box('block_rules'), 'a{Enter}');
+    expect(form.changes).not.toHaveBeenCalled();
   });
 
   it('consumer-restriction: a comma still separates two names, typed or pasted', async () => {

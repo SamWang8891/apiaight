@@ -23,6 +23,11 @@ export type TagInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' |
      * out for names, hosts, addresses, methods: there a comma separates, and a space does in a paste.
      */
     freeText?: boolean;
+    /**
+     * For a list where a value's place counts, so that the same one can be there twice (pattern, template,
+     * pattern, template …). Leave it out for a set (hosts, methods): there a repeat is skipped.
+     */
+    allowRepeats?: boolean;
     /** How a refused Save names the field while it holds refused text; default: the label (if text) or aria-label. */
     fieldName?: string;
   };
@@ -42,7 +47,7 @@ const TAKEN_OUT = '••••••••';
  * A list of short strings. Enter, comma, Tab or leaving the box adds what was typed; a paste replaces
  * the selection (or goes in at the caret) and the box's text is then split on whitespace and commas
  * (final wave O2), or only at line ends, a comma being text like any other, in a list of `freeText`;
- * Backspace in the empty box removes the last tag; duplicates are skipped. Text
+ * Backspace in the empty box removes the last tag; duplicates are skipped unless `allowRepeats`. Text
  * `validate` refuses stays in the box, flagged, and holds Save (usePending) until it is changed. When a
  * part of a paste is refused, the parts before it are added, and it and every part after it stay in
  * the box, so nothing pasted is lost; that text is split the same way when it is next committed, once
@@ -53,7 +58,7 @@ const TAKEN_OUT = '••••••••';
  * fix rounds 1 and 2, Y2, Z1).
  */
 export function TagInput({
-  label, help, error, required, htmlFor, id, value, onChange, validate, mono, freeText, placeholder, className, disabled, onBlur, fieldName, ...native
+  label, help, error, required, htmlFor, id, value, onChange, validate, mono, freeText, allowRepeats, placeholder, className, disabled, onBlur, fieldName, ...native
 }: TagInputProps) {
   const locked = useLocked();
   const { separator, between } = freeText ? LINES : WORDS;
@@ -101,7 +106,7 @@ export function TagInput({
     const next = [...value];
     const tags = candidates.map((c) => c.trim()).filter(Boolean);
     for (const [i, tag] of tags.entries()) {
-      if (next.includes(tag)) continue;
+      if (!allowRepeats && next.includes(tag)) continue;
       const message = tag.includes(TAKEN_OUT) ? t('ui.tags.keyOut') : validate?.(tag);
       if (message) {
         // Kept with any private key it quotes taken out: the field's error and the held message (a

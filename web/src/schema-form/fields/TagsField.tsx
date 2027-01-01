@@ -70,6 +70,7 @@ export function TagsField({ node, value, name, path, onChange, prop, required, a
       placeholder={placeholderOf(prop)}
       mono={mono}
       freeText={node.freeText}
+      allowRepeats={!node.unique}
       value={items.map(tagOf)}
       onChange={change}
       validate={(tag) => refusal(node.item, tag)}

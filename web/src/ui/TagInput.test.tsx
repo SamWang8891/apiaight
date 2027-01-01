@@ -69,6 +69,15 @@ describe('TagInput', () => {
     expect(onChange).toHaveBeenLastCalledWith(['a', 'b']);
   });
 
+  it('with allowRepeats, adds a tag that is already there, where its place counts', async () => {
+    const { onChange, user, input } = setup({ initial: ['^/v1/(.*)', '/$1'], allowRepeats: true });
+    await user.type(input, '^/v2/(.*){Enter}/$1{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(['^/v1/(.*)', '/$1', '^/v2/(.*)', '/$1']);
+    expect(input).toHaveValue('');
+    await user.click(screen.getAllByRole('button', { name: t('ui.tags.remove', { tag: '/$1' }) })[0] as HTMLElement);
+    expect(onChange).toHaveBeenLastCalledWith(['^/v1/(.*)', '^/v2/(.*)', '/$1']);
+  });
+
   it('removes the last tag on Backspace in an empty input', async () => {
     const { onChange, user, input } = setup({ initial: ['a', 'b'] });
     await user.click(input);
