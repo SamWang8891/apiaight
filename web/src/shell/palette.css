@@ -50,9 +50,9 @@
   padding: var(--s1) var(--s2);
   background: var(--bg-raised);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .cp-row {
@@ -108,14 +108,14 @@
 }
 
 .cp-row__title {
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 500;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .cp-row__detail {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 17px;
 }
 
@@ -157,7 +157,7 @@
   padding-top: var(--s2);
   border-top: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .cp-hints kbd {
@@ -168,7 +168,7 @@
   background: var(--bg-sunken);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .cp-sr-only {

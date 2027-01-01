@@ -71,7 +71,7 @@
   border-bottom: 1px solid var(--border-strong);
   background: var(--bg-sunken);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   text-align: left;
   vertical-align: middle;
@@ -146,7 +146,7 @@
 }
 
 .tbl-sort__rank {
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -195,7 +195,7 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-raised);
   color: var(--text);
-  line-height: 20px;
+  line-height: var(--lh-l);
   vertical-align: top;
   overflow: hidden;
 }
@@ -220,7 +220,7 @@
 }
 
 .tbl-cell.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .tbl-line {
@@ -257,7 +257,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-decoration: underline dotted;
   text-underline-offset: 2px;
   cursor: help;

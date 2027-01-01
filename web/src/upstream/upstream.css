@@ -33,8 +33,8 @@
 .up-help {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* A field with a note under it (a stream upstream's setting that has no effect there). */
@@ -52,8 +52,8 @@
   border-radius: var(--radius);
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .up-issue {
@@ -62,9 +62,9 @@
   gap: 5px;
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--lh-s);
 }
 
 .up-issue svg {
@@ -82,7 +82,7 @@
 .up-alert__title {
   margin-bottom: var(--s1);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
@@ -137,9 +137,9 @@
 .up-table th {
   padding: 0 var(--s2) 5px 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--lh-s);
   text-align: left;
 }
 
@@ -187,14 +187,14 @@
   padding: 7px var(--s3) 7px 0;
   border-bottom: 1px solid var(--border);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   vertical-align: baseline;
   overflow-wrap: anywhere;
 }
 
 .up-table--locked td.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* The share of requests: a 48px track, the fill as wide as the share, the percentage after it. */
@@ -204,7 +204,7 @@
   gap: var(--s2);
   min-height: var(--control-h);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-variant-numeric: tabular-nums;
 }
 
@@ -260,9 +260,9 @@
 .up-block__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 /* Collapsible sections inside a block (health checks): stacked, their rules touching. */
@@ -286,9 +286,9 @@
 .up-group__title {
   margin: 0;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
-  line-height: 16px;
+  line-height: var(--lh-s);
 }
 
 .up-row3 {

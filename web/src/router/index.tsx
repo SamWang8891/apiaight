@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createHashRouter, Navigate, type RouteObject } from 'react-router';
+import { createHashRouter, Navigate, Outlet, ScrollRestoration, type RouteObject } from 'react-router';
 import { ConnectPage } from '../connection/ConnectPage';
 import { RouteErrorPage } from '../shell/ErrorPage';
 import { Shell } from '../shell/Shell';
@@ -15,6 +15,14 @@ const Playground = import.meta.env.DEV ? lazy(() => import('../schema-form/Playg
 const routes: RouteObject[] = [
   {
     path: '/',
+    // On a phone the window scrolls (shell.css): a new page starts at its top, and Back returns to where the
+    // last one was. Elsewhere the shell's main area scrolls, and the window never does.
+    element: (
+      <>
+        <Outlet />
+        <ScrollRestoration />
+      </>
+    ),
     errorElement: <RouteErrorPage />,
     children: [
       { path: 'connect', element: <ConnectPage /> },

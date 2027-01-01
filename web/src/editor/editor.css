@@ -115,8 +115,8 @@
   white-space: nowrap;
   padding-left: 30px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-m);
 }
 
 .ed-meta__item {
@@ -172,7 +172,7 @@
   border: 1px solid currentColor;
   border-radius: 3px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   line-height: 1;
 }
@@ -322,7 +322,7 @@
   display: inline-block;
   margin-top: 4px;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
@@ -355,7 +355,7 @@
 .ed-json__hint {
   min-width: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ed-json__tools {
@@ -371,7 +371,7 @@
 
 .ed-json__error {
   color: var(--danger);
-  line-height: 18px;
+  line-height: var(--lh-m);
   overflow-wrap: anywhere;
 }
 
@@ -384,7 +384,7 @@
 
 .ed-issues__title {
   margin-bottom: var(--s1);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ed-issues__list {
@@ -419,7 +419,7 @@
 .ed-conflict__legend {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* The legend, and "Show secrets" at the end of its line. */
@@ -437,7 +437,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-sunken);
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .ed-diff__line {
@@ -577,7 +577,7 @@
 
 .ed-note {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* A lazily loaded part (a tab body, an inline form) that failed to load: the error and a Retry, in
@@ -609,7 +609,7 @@
 
 .ed-lazy__loading {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* The unfinished input a tab switch would discard, as listed in the dialog that asks. */

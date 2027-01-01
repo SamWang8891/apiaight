@@ -12,9 +12,9 @@
   border-radius: 10px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
   font-variant-numeric: tabular-nums;
 }
 
@@ -30,7 +30,7 @@
   border-radius: var(--radius);
   background: var(--bg-raised);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;

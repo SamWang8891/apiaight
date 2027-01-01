@@ -54,15 +54,15 @@
 
 .ui-dialog__title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-l);
   font-weight: 600;
-  line-height: 20px;
+  line-height: var(--lh-l);
 }
 
 .ui-dialog__body {
   padding: var(--s4);
   overflow-y: auto;
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.5;
 }
 
@@ -105,7 +105,7 @@
   background: var(--bg-raised);
   color: var(--text);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: var(--fs-m);
   outline: none;
 }
 
@@ -174,8 +174,8 @@
   border-radius: var(--radius);
   background: var(--text);
   color: var(--bg-raised);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   box-shadow: var(--shadow);
   /* Not selectable: selected, its light text would sit on the light --selection tint. */
   user-select: none;
@@ -223,8 +223,8 @@
   background: var(--bg-raised);
   color: var(--text);
   box-shadow: var(--shadow);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 /* With a link: icon, message, link, close. */
@@ -303,7 +303,7 @@
   border-radius: 9px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

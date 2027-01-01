@@ -102,8 +102,8 @@
 .ui-switch__text {
   min-width: 2.2em;
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .ui-checkbox {
@@ -143,8 +143,8 @@
 
 .ui-checkbox__label {
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   cursor: pointer;
 }
 
@@ -188,7 +188,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 500;
   line-height: 26px;
   white-space: nowrap;

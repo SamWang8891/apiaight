@@ -72,9 +72,9 @@
 .res-section__title {
   flex: none;
   min-width: 128px;
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .res-section__issues {
@@ -86,8 +86,8 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -120,7 +120,7 @@
   height: var(--control-h);
   margin-top: 21px;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -151,12 +151,12 @@
 
 .res-picker__id {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .res-picker__loading {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .res-picker__missing {
@@ -175,9 +175,9 @@
 .res-overview__title {
   margin: 0 0 var(--s2);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .res-overview__list {
@@ -191,7 +191,7 @@
   column-gap: var(--s4);
   padding: 7px 0;
   border-bottom: 1px solid var(--border);
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .res-overview__row dt,
@@ -258,13 +258,13 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-sunken);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-l);
 }
 
 .res-resolves__title {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .res-resolves__label {
@@ -289,8 +289,8 @@
 .res-source__note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .res-leftover {
@@ -313,9 +313,9 @@
 .res-embedded__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 /* The object that already has a typed id, under the field (the consumer's username). */
@@ -323,7 +323,7 @@
   display: inline-block;
   margin-top: 4px;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
@@ -332,8 +332,8 @@
   max-width: 880px;
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .res-embedded__empty {
@@ -357,8 +357,8 @@
   border-left: 3px solid var(--accent);
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-l);
 }
 
 /* --- Notes, explainers and kind-specific blocks (Task 15) ----------------------------------- */
@@ -367,8 +367,8 @@
   max-width: 880px;
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .res-note--warn {
@@ -401,9 +401,9 @@
 .res-explain__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .res-explain__toggle {
@@ -417,7 +417,7 @@
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   cursor: pointer;
 }
 
@@ -446,7 +446,7 @@
   margin: var(--s2) 0 0;
   padding-left: 18px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 19px;
 }
 
@@ -474,14 +474,14 @@
 .res-file__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
 .res-file__note {
   margin: 2px 0 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .res-file__actions,
@@ -509,7 +509,7 @@
 .res-ref__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -525,15 +525,15 @@
   border-radius: var(--radius);
   background: var(--bg-raised);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   overflow-wrap: anywhere;
 }
 
 .res-ref__text {
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .res-newid {

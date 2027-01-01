@@ -146,7 +146,7 @@
   background: var(--bg-sunken);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1;
   transform: translateY(-50%);
   pointer-events: none;
@@ -196,7 +196,7 @@
   gap: var(--s3);
   padding: 5px 8px;
   border-radius: 3px;
-  line-height: 18px;
+  line-height: var(--lh-m);
   cursor: pointer;
 }
 
@@ -222,7 +222,7 @@
 
 .tbl-suggest__hint {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 
@@ -239,8 +239,8 @@
   padding: 6px 8px 4px;
   border-top: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-m);
 }
 
 .tbl-suggest__legend .mono {
@@ -269,7 +269,7 @@
   border-radius: 9px;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -312,14 +312,14 @@
 
 .tbl-menu__title {
   padding: 4px 6px 0;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .tbl-menu__hint {
   padding: 2px 6px 6px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .tbl-menu__find {

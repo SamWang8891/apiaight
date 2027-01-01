@@ -21,8 +21,8 @@
 .pl-note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .pl-note--warn {
@@ -62,7 +62,7 @@
 .pl-bar__count {
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 /* --- Cards: one ruled list --------------------------------------------------------------- */
@@ -164,7 +164,7 @@
   max-width: 40%;
   overflow: hidden;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -176,8 +176,8 @@
   border: 1px solid var(--border);
   border-radius: 3px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   white-space: nowrap;
 }
 
@@ -187,7 +187,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -202,7 +202,7 @@
 /* In place of the on/off switch of a consumer's or credential's auth plugin: it always signs in. */
 .pl-card__signin {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   white-space: nowrap;
 }
 
@@ -213,7 +213,7 @@
   background: var(--danger-bg);
   color: var(--danger);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .pl-card__problems {
@@ -224,7 +224,7 @@
   border-radius: 9px;
   background: var(--danger);
   color: var(--on-danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -287,7 +287,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
   cursor: pointer;
 }
@@ -327,7 +327,7 @@
 .pl-json__error {
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .pl-json__issues {
@@ -337,8 +337,8 @@
   margin: 0;
   padding: 0;
   color: var(--danger);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   list-style: none;
 }
 
@@ -362,8 +362,8 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   text-align: left;
   cursor: pointer;
 }
@@ -385,7 +385,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -487,14 +487,14 @@
   padding: 6px var(--s2) 4px;
   background: var(--bg-raised);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
 .pl-picker__empty {
   margin: var(--s4) 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: center;
 }
 
@@ -521,7 +521,7 @@
   grid-area: name;
   overflow: hidden;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -534,8 +534,8 @@
   border-radius: 3px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .pl-option--added .pl-option__name {
@@ -547,7 +547,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -564,14 +564,14 @@
 .pl-inherited__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
 .pl-inherited__help {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .pl-inherited__list {
@@ -588,12 +588,12 @@
   gap: var(--s3);
   padding: 6px var(--s3);
   border-bottom: 1px dashed var(--border);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .pl-inherited__name {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -606,8 +606,8 @@
   border-radius: 3px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .pl-inherited__tag--over {

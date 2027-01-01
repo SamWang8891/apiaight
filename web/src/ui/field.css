@@ -23,8 +23,8 @@
   display: flex;
   align-items: baseline;
   gap: 3px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   font-weight: 500;
   color: var(--text-2);
 }
@@ -37,8 +37,8 @@
 .ui-field__help,
 .ui-field__error {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .ui-field__help {
@@ -77,13 +77,13 @@
   margin: 0;
   padding: 7px 0;
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   overflow-wrap: anywhere;
 }
 
 .ro-value.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ro-value--block {

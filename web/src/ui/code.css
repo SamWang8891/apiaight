@@ -44,7 +44,7 @@
   overflow: auto;
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: var(--code-line);
   white-space: pre;
 }

@@ -29,8 +29,8 @@
 
 .rt-vars__head {
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .rt-vars__cell {
@@ -53,8 +53,8 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .rt-vars__foot {
@@ -68,8 +68,8 @@
 .rt-vars__note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .rt-vars__json {
@@ -93,8 +93,8 @@
   flex-wrap: wrap;
   column-gap: var(--s2);
   color: var(--text);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-l);
 }
 
 .rt-vars-ro__op {
@@ -109,7 +109,7 @@
 .rt-vars-ro__and {
   margin: 4px 0 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* --- Tab layout ----------------------------------------------------------------------------- */
@@ -122,8 +122,8 @@
 .rt-note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* A consequence worth reading before acting: body text, with a warning rule. */
@@ -132,8 +132,8 @@
   border-left: 3px solid var(--warn);
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 /* A locked list (hosts, URIs, methods, addresses): chips, or what empty means. */
@@ -145,8 +145,8 @@
   display: block;
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* --- Methods ---------------------------------------------------------------------------------- */
@@ -181,7 +181,7 @@
   margin-bottom: var(--s2);
   padding: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -194,8 +194,8 @@
 .rt-group__help {
   margin: 6px 0 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* --- Overview (General) ------------------------------------------------------------------------- */
@@ -217,5 +217,5 @@
 .rt-vars-ro__meaning {
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }

@@ -7,7 +7,7 @@
   height: 20px;
   padding: 0 7px;
   border-radius: 3px;
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;

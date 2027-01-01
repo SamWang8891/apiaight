@@ -43,7 +43,7 @@
   padding: 0 var(--s4);
   border-bottom: 1px solid var(--border);
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--fs-l);
   font-weight: 700;
   letter-spacing: -0.01em;
   text-decoration: none;
@@ -72,7 +72,7 @@
 .shell-nav__heading {
   padding: 0 var(--s4);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   line-height: 24px;
 }
@@ -131,7 +131,7 @@
   flex: none;
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
@@ -164,8 +164,8 @@
   padding: var(--s2) var(--s4) var(--s3);
   border-top: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-l);
 }
 
 .shell-versions__row {
@@ -274,7 +274,7 @@
   background: var(--bg);
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   cursor: pointer;
 }
 
@@ -301,8 +301,8 @@
   background: var(--bg-sunken);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   white-space: nowrap;
 }
 
@@ -395,8 +395,8 @@
   border-bottom: 1px solid var(--border);
   background: var(--danger-bg);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .shell-unreachable > svg {
@@ -427,9 +427,9 @@
   border-bottom: 1px solid var(--border);
   background: var(--warn-bg);
   color: var(--warn);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .shell-readonly svg {
@@ -563,7 +563,7 @@
   place-items: center;
   height: 100vh;
   color: var(--text-2);
-  font-size: 15px;
+  font-size: var(--fs-l);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -578,4 +578,41 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * The window scrolls, not the main area: the browser's bars fold away, and Back returns to where a
+ * page was. The header stays at the top.
+ */
+
+:root[data-layout='phone'] .shell {
+  display: block;
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+:root[data-layout='phone'] .shell-sidebar {
+  display: none;
+}
+
+:root[data-layout='phone'] .shell-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 52px;
+}
+
+:root[data-layout='phone'] .shell-main {
+  overflow: visible;
+}
+
+:root[data-layout='phone'] .shell-page {
+  padding: var(--s3) var(--s3) var(--s6);
+}
+
+:root[data-layout='phone'] .shell-page--fill {
+  display: block;
+  height: auto;
 }

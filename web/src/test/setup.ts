@@ -19,6 +19,9 @@ if (typeof Range !== 'undefined' && !('getClientRects' in Range.prototype)) {
   });
 }
 
+// jsdom only prints that it can't scroll; the router scrolls the window to the top on every navigation.
+if (typeof window !== 'undefined') window.scrollTo = () => {};
+
 afterEach(() => {
   cleanup();
 });

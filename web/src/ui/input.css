@@ -11,12 +11,12 @@
   border-radius: var(--radius);
   background: var(--bg-raised);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-field);
+  line-height: var(--lh-m);
 }
 
 .ui-input.mono {
-  font-size: 12px;
+  font-size: var(--fs-field-mono);
 }
 
 .ui-input::placeholder,
@@ -80,12 +80,12 @@
   border-radius: var(--radius) 0 0 var(--radius);
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   outline: none;
 }
 
 .ui-input__bare.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-input__bare:disabled {

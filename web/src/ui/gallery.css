@@ -21,7 +21,7 @@
 }
 
 .ui-gallery__bar h1 {
-  font-size: 15px;
+  font-size: var(--fs-l);
 }
 
 .ui-gallery__bar h1 span {
@@ -46,8 +46,8 @@
 .ui-gallery__note,
 .ui-gallery__caption {
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .ui-gallery__body {
@@ -93,7 +93,7 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-sunken);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   text-transform: capitalize;
 }
@@ -114,7 +114,7 @@
   background: var(--bg-sunken);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   overflow-wrap: anywhere;
 }
 

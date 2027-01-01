@@ -61,7 +61,7 @@
 
 .sf-key {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -116,8 +116,8 @@
 .sf-help {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .sf-note-line {
@@ -134,8 +134,8 @@
   gap: 5px;
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   font-weight: 500;
 }
 
@@ -157,8 +157,8 @@
 .sf-hint {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .sf-note {
@@ -167,8 +167,8 @@
   gap: 6px;
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .sf-note svg {
@@ -203,8 +203,8 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   text-align: left;
   cursor: pointer;
 }
@@ -240,8 +240,8 @@
   overflow: hidden;
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -254,8 +254,8 @@
   overflow: hidden;
   margin: 0 0 0 19px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .sf-group > .sf-error {
@@ -280,8 +280,8 @@
 .sf-cond__caption {
   margin: 0 0 var(--s3);
   color: var(--accent);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   font-weight: 600;
 }
 
@@ -307,8 +307,8 @@
   display: inline-flex;
   align-items: baseline;
   min-width: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   font-weight: 500;
 }
 
@@ -318,7 +318,7 @@
 
 .sf-list__count {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 
@@ -352,8 +352,8 @@
   align-items: baseline;
   gap: var(--s2);
   min-width: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .sf-card__index {
@@ -367,7 +367,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -418,15 +418,15 @@
 .sf-map__key {
   padding: 7px 0;
   color: var(--text);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-m);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .sf-map__empty {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 /* --- Variants and booleans --------------------------------------------------------------- */
@@ -495,8 +495,8 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -542,5 +542,5 @@
 .sf-secret__stored {
   flex: 1;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }

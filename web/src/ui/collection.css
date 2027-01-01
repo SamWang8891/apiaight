@@ -11,8 +11,8 @@
   border-radius: 3px;
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-l);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -91,12 +91,12 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   outline: none;
 }
 
 .ui-tags__input.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-tags__input::placeholder {
@@ -129,7 +129,7 @@
   margin-right: -4px;
   padding: 0 4px;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-btn.ui-kv__add::before {
