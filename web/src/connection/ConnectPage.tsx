@@ -101,6 +101,8 @@ function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
   switch (error.kind) {
     case 'auth':
       return <Alert title={t('connect.badKey')} detail={error.errorMsg} />;
+    case 'blocked':
+      return <Alert title={t('connect.blocked')} hints={[error.message]} />;
     case 'server':
       return <Alert title={error.refusal ? refusalTitle(error.refusal) : t('api.server.refused')} detail={error.refusal?.message} />;
     case 'network':

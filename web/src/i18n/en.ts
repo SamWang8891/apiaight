@@ -540,6 +540,10 @@ export const en: Record<string, string> = {
   'api.server.signIn': 'Sign in again: reload the page',
   'api.server.upstream': "APISIX can't be reached from the apiaight server",
 
+  // A 401 or 403 that is not the Admin API's own (api/errors.ts, kind blocked), after "HTTP <status>. "
+  'api.blocked':
+    "Usually allow_admin in APISIX's config.yaml does not list the address these requests come from (this browser's; with Docker, the apiaight container's). A proxy in front of the Admin API can refuse them too.",
+
   // An Admin API answer in the v2 format (api/client.ts notAdminApi)
   'api.adminApiV2': "APISIX answers in the Admin API's v2 format; apiaight needs deployment.admin.admin_api_version: v3",
 
@@ -578,6 +582,7 @@ export const en: Record<string, string> = {
   'connect.rememberHelp': 'Unchecked, the key is kept for this tab only and forgotten when it closes.',
   'connect.submit': 'Connect',
   'connect.badKey': 'The Admin API rejected this key.',
+  'connect.blocked': 'The request was refused before the Admin API checked the key.',
   'connect.network': "Couldn't reach the Admin API at {url}.",
   'connect.networkHint':
     "Usually this browser's address is not in APISIX's allow_admin list, or enable_admin_cors is off in its config.yaml.",

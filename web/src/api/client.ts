@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { ApiError, refusalTitle } from './errors';
+import { ApiError, isAbsent, refusalTitle } from './errors';
 import { isPageOrigin } from './origin';
 import { isObj } from './sanitize';
 import { idSegments, isSegment } from './segments';
@@ -67,7 +67,7 @@ export class AdminClient {
       first = await this.page(kind, path, 1);
     } catch (err) {
       // A consumer without credentials has no credentials directory in etcd, so APISIX answers 404.
-      if (kind === 'credentials' && err instanceof ApiError && err.status === 404) return [];
+      if (kind === 'credentials' && err instanceof ApiError && isAbsent(err)) return [];
       throw err;
     }
     const pageCount = Math.ceil(first.total / PAGE_SIZE);
@@ -246,7 +246,10 @@ export class AdminClient {
 
     if (status === 401 || status === 403) {
       const errorMsg = apisixMessage(parsed);
-      throw new ApiError('auth', httpMessage(status, errorMsg), { status, errorMsg });
+      const message = httpMessage(status, errorMsg);
+      // The Admin API refuses a key with a 401 in JSON, with an error_msg; anything else was answered before it.
+      if (status === 401 && isObj(parsed) && typeof parsed.error_msg === 'string') throw new ApiError('auth', message, { status, errorMsg });
+      throw new ApiError('blocked', `${message.replace(/\.$/, '')}. ${t('api.blocked')}`, { status });
     }
     if (parsed === NOT_JSON) throw notAdminApi(status);
     if (!res.ok) {
