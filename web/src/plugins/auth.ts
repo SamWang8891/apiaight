@@ -8,6 +8,7 @@
 // are its credentials (what the route's auth plugin matches), not plugins that run.
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
+import { isSecretRef } from '../schema/prepare';
 import { atEncryptPath, isSecretEntry, REMOVE } from '../schema/secrets';
 import { isDisabled } from './meta';
 import type { Scope } from './scope';
@@ -121,18 +122,45 @@ function verifierOf(name: string, conf: Obj): string | undefined {
   }
 }
 
+/** How many bytes nginx reads `text` as in base64 (`alphabet`: the letters it takes), up to the first `=`; undefined when it reads none. */
+function base64Bytes(text: string, alphabet: RegExp): number | undefined {
+  const data = text.split('=', 1)[0] ?? '';
+  return alphabet.test(data) && data.length % 4 !== 1 ? Math.floor((data.length * 3) / 4) : undefined;
+}
+
+/**
+ * Why no request passes the check against the verifier (verifierOf) a config does have. Only an entry
+ * marked off can hold such a one, as APISIX then stores it unchecked: an empty basic-auth password is
+ * refused (basic-auth.lua 153–161); a jwt-auth secret that `base64_secret` says is base64 and isn't
+ * gives no key (jwt-auth.lua 268–276: it answers 500); jwe-decrypt's has to be 32 bytes, as text or
+ * as is_base64_encoded's base64url (get_secret, and resty.aes takes no other length). An empty jwt-auth
+ * secret does sign in. Nothing is said of a `$secret://` or `$env://` reference.
+ */
+function unusable(name: string, conf: Obj, verifier: string): SignIn['unusable'] {
+  const value = conf[verifier];
+  if (typeof value !== 'string' || isSecretRef(value)) return undefined;
+  if (name === 'basic-auth') return value === '' ? 'empty' : undefined;
+  if (name === 'jwt-auth') return verifier === 'secret' && conf.base64_secret === true && base64Bytes(value, /^[A-Za-z\d+/]*$/) === undefined ? 'notBase64' : undefined;
+  if (name !== 'jwe-decrypt') return undefined;
+  const bytes = conf.is_base64_encoded === true ? base64Bytes(value, /^[\w-]*$/) : new TextEncoder().encode(value).length;
+  return bytes === 32 ? undefined : 'notKeyLength';
+}
+
 /** What a consumer's or credential's auth plugin (signInRole 'signIn') does, for its badge and notes. */
 export interface SignIn {
   /**
    * 'on': not marked off. Marked off (which APISIX ignores here): 'stillSignsIn' (for jwe-decrypt:
    * still used) with the fields it is found by and checked against; 'signsNobodyIn' without one of
-   * them; 'offIgnored' when the plugin's lookup field is not known (a custom plugin).
+   * them (`missing`), or with one nothing matches (`unusable`); 'offIgnored' when the plugin's lookup
+   * field is not known (a custom plugin).
    */
   state: 'on' | 'stillSignsIn' | 'signsNobodyIn' | 'offIgnored';
   /** The field the entry is looked up by (SIGN_IN_FIELD), when known: the one to change to revoke it. */
   field?: string;
   /** For 'signsNobodyIn': the field it lacks (the lookup field, or the one a found entry is checked against). */
   missing?: string;
+  /** For 'signsNobodyIn' with both fields: what is wrong with the one a found entry is checked against. */
+  unusable?: 'empty' | 'notBase64' | 'notKeyLength';
 }
 
 /** signIn facts for the auth plugin `name` configured as `conf`. */
@@ -143,7 +171,9 @@ export function signInOf(name: string, conf: unknown): SignIn {
   const config = isObj(conf) ? conf : {};
   const verifier = verifierOf(name, config);
   const missing = config[field] === undefined ? field : verifier !== undefined && config[verifier] === undefined ? verifier : undefined;
-  return missing ? { state: 'signsNobodyIn', field, missing } : { state: 'stillSignsIn', field };
+  if (missing) return { state: 'signsNobodyIn', field, missing };
+  const wrong = verifier && unusable(name, config, verifier);
+  return wrong ? { state: 'signsNobodyIn', field, unusable: wrong } : { state: 'stillSignsIn', field };
 }
 
 /** The lookup fields (SIGN_IN_FIELD) a copy's `plugins` still hold: the same as the original's, so they must change. */
