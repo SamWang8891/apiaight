@@ -383,6 +383,16 @@ describe('focus after a row action confirm', () => {
     await waitFor(() => expect(main().getByRole('heading', { level: 1, name: t('kind.routes.plural') })).toHaveFocus());
   });
 
+  // Not in a dialog: what had the focus goes when the filter no longer shows the rows it was about.
+  it("a bulk action that leaves no row the filter shows: the list's heading", async () => {
+    const { user } = await open('#/routes?f.status=enabled');
+    await user.click(await main().findByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }));
+    main().getByRole('button', { name: t('action.disable') }).focus();
+    await user.keyboard('{Enter}');
+    expect(await main().findByRole('button', { name: t('table.clearFilters') })).toBeInTheDocument();
+    expect(main().getByRole('heading', { level: 1, name: t('kind.routes.plural') })).toHaveFocus();
+  });
+
   it("the editor's ⋯ → Delete → Cancel: back on the editor's ⋯", async () => {
     const { user } = await open('#/routes/r1');
     await main().findByRole('heading', { level: 1, name: 'alpha' });
