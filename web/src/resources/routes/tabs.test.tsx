@@ -416,7 +416,20 @@ describe('Plugins', () => {
   });
 
   // Final wave E1: the service's script is inherited and runs instead of the route's plugins (apisix/plugin.lua 705–735, init.lua 1064–1070).
-  const SCRIPTED_SERVICE = ctxOf({ services: [itemOf('s3', { name: 'scripted', script: 'return {} -- service' })] });
+  const SCRIPTED_SERVICE = ctxOf({ services: [itemOf('s3', { name: 'scripted', script: 'return {} -- service', plugins: { cors: {} } })] });
+
+  // EXPLORE-27: the note above said that no plugin runs, and the list below that the service's do.
+  it("beside a script, the route's own or its service's, the plugins of its service and plugin config are listed as not running", async () => {
+    for (const [draft, ctx, name] of [
+      [{ uri: '/x', service_id: 's1', plugin_config_id: 'pc1', script: 'return {}  -- x' }, CTX, 'response-rewrite'],
+      [{ uri: '/x', service_id: 's3' }, SCRIPTED_SERVICE, 'cors'],
+    ] as const) {
+      const view = renderRouteTab(RoutePluginsTab, draft, { locked: true, ctx });
+      expect(within(await screen.findByRole('list', { name: t('pl.inherited.titleScript') })).getByText(name)).toBeInTheDocument();
+      expect(screen.queryByText(t('pl.inherited.title'))).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
 
   it("a route whose service has a script says the service's script takes over, locked and editing", () => {
     for (const locked of [true, false]) {

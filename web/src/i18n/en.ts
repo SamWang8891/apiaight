@@ -874,6 +874,7 @@ export const en: Record<string, string> = {
   'pl.inherited.loading': 'Plugins from the service: loading…',
   'pl.inherited.unknown': "Plugins from the service: unknown, {lists} didn't load.",
   'pl.inherited.title': 'Also running here',
+  'pl.inherited.titleScript': 'Not running here: the script runs instead',
   'pl.inherited.help': 'Configured on the objects this one uses; edit them there.',
   'pl.inherited.fromService': 'from service',
   'pl.inherited.fromPluginConfig': 'from plugin config',
