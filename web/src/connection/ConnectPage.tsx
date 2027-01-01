@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, CircleAlert, Server, Trash2, TriangleAlert } from 'lucide-react';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { AdminClient } from '../api/client';
 import { refusalTitle, type ApiError } from '../api/errors';
@@ -13,11 +13,14 @@ import { hostOf, isMixedContent, normalizeAdminUrl } from './url';
 import { pageTitle, useDocumentTitle } from '../shell/documentTitle';
 import './connect.css';
 
-/** Router state of a redirect here after a read failed with an auth error. */
+/** Router state of a navigation here. */
 export interface ConnectState {
+  /** Why: a read failed with this auth error. */
   reason?: string;
   /** The connection whose key was rejected. */
   connId?: string;
+  /** The user chose Disconnect. Done on arrival, so that an editor's leave guard holds it with the navigation, and Stay cancels both. */
+  disconnect?: true;
 }
 
 /**
@@ -26,9 +29,17 @@ export interface ConnectState {
  * or, when the server holds the key, has no form at all.
  */
 export function ConnectPage() {
-  const { serverManaged, keyRequired } = useConnections();
+  const { serverManaged, keyRequired, disconnect } = useConnections();
+  const navigate = useNavigate();
   const state = useLocation().state as ConnectState | null;
   useDocumentTitle(pageTitle(t('connect.title')));
+  const leaving = state?.disconnect === true;
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    // Once: coming Back to this page, or reloading it, must not end a later connection.
+    void navigate('/connect', { replace: true, state: null });
+    disconnect();
+  }, [leaving, navigate, disconnect]);
   if (serverManaged && !keyRequired) {
     return state?.reason ? <ServerKeyRejected reason={state.reason} /> : <Navigate to="/routes" replace />;
   }
