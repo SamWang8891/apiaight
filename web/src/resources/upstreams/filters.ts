@@ -8,7 +8,7 @@ import { healthLabel, healthOf, schemeOf, typeOf, usedBy, type HealthState } fro
 
 const collator = new Intl.Collator(undefined, { numeric: true });
 const byLabel = (a: Option, b: Option): number => collator.compare(a.label, b.label);
-const HEALTH: HealthState[] = ['active', 'both', 'off'];
+const HEALTH: HealthState[] = ['active', 'both', 'incomplete', 'off'];
 
 export const upstreamFilters: FilterDef[] = [
   {

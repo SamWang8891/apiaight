@@ -9,7 +9,7 @@ import type { Kind, Obj } from '../api/types';
 import { copiedWithout, copiedWithoutKey, newKeyNotes, redactObject, unveilKeys, veilKeys, veilTypedKeys, type KeyNotes } from '../plugins/secrets';
 import { registry, type TabProps } from '../resources/registry';
 import { Button, CodeEditor, toast, useEditingState, useLocked, usePending, useReveal } from '../ui';
-import { inexactNumberIn } from '../ui/decimal';
+import { parseLoss } from '../ui/jsonText';
 import { holdsKeyMaterial, mayHoldKeys, mayHoldNotes } from '../schema/keyNotes';
 import { deepEqual } from './draft';
 import { parse, pretty } from './json';
@@ -114,10 +114,10 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
       setState((s) => ({ ...s, text, notes, error: parsed.error, held }));
       return;
     }
-    // A number JSON.parse would round is not taken: what the text shows is what would be sent.
-    const inexact = inexactNumberIn(text);
-    if (inexact !== undefined) {
-      setState((s) => ({ ...s, text, notes, error: t('json.inexact', { number: inexact }), held: t('ui.pending.inexact', { field, text: inexact }) }));
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(text, field);
+    if (loss) {
+      setState((s) => ({ ...s, text, notes, ...loss }));
       return;
     }
     // Only text that may hold a note is walked (a keystroke in a large object would walk all of it).

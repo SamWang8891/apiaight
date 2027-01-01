@@ -2,10 +2,10 @@
 
 export type ToastTone = 'success' | 'error' | 'info';
 
-/** A link the toast offers (Radix Toast.Action): its text, and where it goes. */
+/** A link the toast offers (Radix Toast.Action): its text, and the page of the app it goes to (a router path). */
 export interface ToastAction {
   label: string;
-  href: string;
+  to: string;
 }
 
 export interface ToastOptions {
@@ -41,11 +41,11 @@ function emit(): void {
 }
 
 const same = (a: ToastItem, tone: ToastTone, message: string, action?: ToastAction): boolean =>
-  a.tone === tone && a.message === message && a.action?.label === action?.label && a.action?.href === action?.href;
+  a.tone === tone && a.message === message && a.action?.label === action?.label && a.action?.to === action?.to;
 
 function optionsOf(opts: ToastAction | ToastOptions | undefined): ToastOptions {
   if (!opts) return {};
-  return 'href' in opts ? { action: opts } : opts;
+  return 'to' in opts ? { action: opts } : opts;
 }
 
 /**

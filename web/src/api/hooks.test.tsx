@@ -12,6 +12,7 @@ import {
   useInvalidate,
   useItem,
   useList,
+  useRefresh,
   useResourceSchema,
 } from './hooks';
 
@@ -194,5 +195,33 @@ describe('useInvalidate', () => {
     await waitFor(() => expect(result.current.list.data?.[0]?.id).toBe('r1'));
     await act(() => result.current.invalidate('routes'));
     await waitFor(() => expect(result.current.list.data?.[0]?.id).toBe('r2'));
+  });
+});
+
+describe('useRefresh', () => {
+  it('reloads every list of the active connection, and of items only the kind\'s own: an editor may have another open', async () => {
+    const qc = newQueryClient();
+    const keys = {
+      routes: scopedKey('c1', queryKeys.list('routes')),
+      route: scopedKey('c1', queryKeys.item('routes', 'r1')),
+      services: scopedKey('c1', queryKeys.list('services')),
+      service: scopedKey('c1', queryKeys.item('services', 's1')),
+      aliceCreds: scopedKey('c1', queryKeys.list('credentials', { consumer: 'alice' })),
+      aliceCred: scopedKey('c1', queryKeys.item('credentials', 'k', { consumer: 'alice' })),
+      bobCred: scopedKey('c1', queryKeys.item('credentials', 'k', { consumer: 'bob' })),
+      plugins: scopedKey('c1', ['plugins', 'all', 'http']),
+      otherConn: scopedKey('c2', queryKeys.list('routes')),
+    };
+    const { client } = fakeClient('c1', {});
+    const { result } = renderHook(() => useRefresh(), { wrapper: wrapper(client, qc) });
+    const invalidatedBy = async (refresh: () => Promise<void>) => {
+      for (const key of Object.values(keys)) qc.setQueryData(key, []);
+      await act(refresh);
+      return Object.entries(keys)
+        .filter(([, key]) => qc.getQueryState(key)?.isInvalidated)
+        .map(([name]) => name);
+    };
+    expect(await invalidatedBy(() => result.current('routes'))).toEqual(['routes', 'route', 'services', 'aliceCreds']);
+    expect(await invalidatedBy(() => result.current('credentials', { consumer: 'alice' }))).toEqual(['routes', 'services', 'aliceCreds', 'aliceCred']);
   });
 });

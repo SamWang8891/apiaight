@@ -544,6 +544,71 @@ describe('a background refresh', () => {
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     expect(await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) })).toBeInTheDocument();
   });
+
+  describe('that brings a newer version while editing shows it once the edit ends without a save', () => {
+    const uriBox = () => screen.findByRole('textbox', { name: 'URI' });
+    const press = (user: Awaited<ReturnType<typeof renderRoute>>['user'], name: string) => user.click(screen.getByRole('button', { name }));
+    const confirmDiscard = async (user: Awaited<ReturnType<typeof renderRoute>>['user']) =>
+      user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+
+    /** Another client's save, and the refresh that finds it. */
+    async function savedElsewhere({ admin, queryClient }: Awaited<ReturnType<typeof renderRoute>>) {
+      admin.touch('routes', 'r1', { uri: '/elsewhere' });
+      await act(() => queryClient.invalidateQueries());
+      expect(await uriBox()).not.toHaveValue('/elsewhere');
+    }
+
+    /** The locked page shows the other client's version, and is of it: the next edit is no conflict. */
+    async function expectElsewhere({ user, admin }: Awaited<ReturnType<typeof renderRoute>>) {
+      await screen.findByRole('button', { name: t('editor.edit') });
+      expect(screen.getByText('/elsewhere')).toBeInTheDocument();
+      expect(writesOf(admin)).toEqual([]);
+      await user.keyboard('e');
+      await user.type(await uriBox(), '/mine');
+      await press(user, t('editor.save'));
+      await waitFor(() => expect(writesOf(admin)).toMatchObject([{ method: 'PUT', body: { uri: '/elsewhere/mine' } }]));
+    }
+
+    it('by Discard', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await app.user.type(await uriBox(), '/mine');
+      await savedElsewhere(app);
+      await press(app.user, t('editor.discard'));
+      await confirmDiscard(app.user);
+      await expectElsewhere(app);
+    });
+
+    it('by Discard with nothing changed', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await savedElsewhere(app);
+      await press(app.user, t('editor.discard'));
+      await expectElsewhere(app);
+    });
+
+    it('by Save with nothing changed', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await savedElsewhere(app);
+      await press(app.user, t('editor.save'));
+      await expectElsewhere(app);
+    });
+
+    it('by Discard after a conflict was cancelled, which no refresh but the save itself found', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await app.user.type(await uriBox(), '/mine');
+      app.admin.touch('routes', 'r1', { uri: '/elsewhere' });
+      await press(app.user, t('editor.save'));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) });
+      await app.user.click(within(dialog).getByRole('button', { name: t('ui.cancel') }));
+      expect(await uriBox()).toHaveValue('/a/mine');
+      await press(app.user, t('editor.discard'));
+      await confirmDiscard(app.user);
+      await expectElsewhere(app);
+    });
+  });
 });
 
 /** A promise to hold a request with, and its release. */
@@ -628,6 +693,58 @@ describe('a save in flight', () => {
     await waitFor(() => expect(admin.stored('routes')).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 50));
     expect(window.location.hash).toBe('#/upstreams');
+  });
+
+  /** Route r1 edited and saved, the PUT held until `held.open()`; then `answer`, or what the fake stores. */
+  async function saveHeld(answer?: () => Response) {
+    const held = gate();
+    const app = await openRoute({
+      objects: { routes: [ROUTE, { ...ROUTE, id: 'r2', name: 'other' }] },
+      replies: { 'routes/r1': (req) => (req.method === 'PUT' ? held.promise.then(() => answer?.()) : undefined) },
+    });
+    await unlockAndSetUri(app.user, '/b');
+    await app.user.click(button(t('editor.save')));
+    await waitFor(() => expect(writesOf(app.admin)).toHaveLength(1));
+    const sidebar = (name: RegExp) => app.user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name }));
+    return { ...app, held, sidebar };
+  }
+  const refused = () => json(400, { error_msg: 'invalid configuration: property "uri" validation failed' });
+  const answered = () => act(() => new Promise((r) => setTimeout(r, 50)));
+
+  it('a refusal that arrives after the page was left does not touch the address of the page the user is on', async () => {
+    const { user, held, sidebar } = await saveHeld(refused);
+    await sidebar(/^Routes/);
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    await user.click(await main().findByRole('link', { name: 'other' }));
+    await main().findByRole('heading', { level: 1, name: 'other' });
+    await user.click(tab('JSON'));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r2?tab=json'));
+    held.open();
+    await answered();
+    expect(window.location.hash).toBe('#/routes/r2?tab=json');
+    expect(tab('JSON')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('stored while the question about leaving is open: nothing is unsaved any more, so the page goes where the user was going', async () => {
+    const { held, sidebar } = await saveHeld();
+    await sidebar(/^Services/);
+    await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    expect(window.location.hash).toBe('#/routes/r1');
+    held.open();
+    await waitFor(() => expect(window.location.hash).toBe('#/services'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(getToasts().at(-1)?.message).toBe(t('editor.saved', { name: 'web' }));
+  });
+
+  it('refused while the question about leaving is open: it still asks, and staying keeps the draft', async () => {
+    const { user, held, sidebar } = await saveHeld(() => json(400, { error_msg: 'nope' }));
+    await sidebar(/^Services/);
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    held.open();
+    await answered();
+    await user.click(within(question).getByRole('button', { name: t('ui.cancel') }));
+    expect(window.location.hash).toBe('#/routes/r1');
+    expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');
   });
 });
 

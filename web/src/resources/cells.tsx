@@ -11,6 +11,7 @@ import { decryptsOnly } from '../plugins/auth';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
 import { formatAbsolute, formatRelative } from '../table/format';
+import { useNow } from '../table/useNow';
 import { Badge, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
@@ -336,7 +337,7 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
- * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
+ * "via service"), inline nodes one per line, a danger badge for an upstream or service id that points nowhere.
  * A name's nodes are in a tooltip. While it can't be told: the upstream's id (UncheckedRef), or for
  * one that would come from a service, "loading…", then "unknown" when the services could not be read.
  */
@@ -344,6 +345,7 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
+  if (source === 'missing_service') return <MissingRef kind="services" id={refId ?? ''} />;
   if (source === 'loading' || source === 'failed') {
     return refId !== undefined ? <UncheckedRef kind="upstreams" id={refId} waiting={source} /> : <NotKnown waiting={source} kind="services" />;
   }
@@ -423,11 +425,13 @@ export function UseCell({ use }: { use: ReferenceUse }) {
 
 /** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
 export function TimeCell({ epoch }: { epoch: unknown }) {
-  if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return <Empty />;
+  const at = typeof epoch === 'number' && Number.isFinite(epoch) ? epoch : undefined;
+  const age = useNow((now) => formatRelative(at, now));
+  if (at === undefined) return <Empty />;
   return (
-    <Tooltip content={formatAbsolute(epoch)}>
-      <time className="cell-time" dateTime={new Date(epoch * 1000).toISOString()}>
-        {formatRelative(epoch)}
+    <Tooltip content={formatAbsolute(at)}>
+      <time className="cell-time" dateTime={new Date(at * 1000).toISOString()}>
+        {age}
       </time>
     </Tooltip>
   );

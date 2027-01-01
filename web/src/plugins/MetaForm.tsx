@@ -10,7 +10,7 @@ import { issueAt, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { FieldLabel } from '../schema-form/fields/chrome';
 import { CodeEditor, Field, NumberInput, PendingScope, Select, Switch, Textarea, useHeld, useLocked, usePending } from '../ui';
-import { inexactNumberIn } from '../ui/decimal';
+import { parseLoss } from '../ui/jsonText';
 
 export interface MetaFormProps {
   /** The config's `_meta`. */
@@ -59,11 +59,11 @@ function says(text: string, value: unknown): boolean {
   }
 }
 
-/** The object that `text` writes as JSON, when it is one and every number in it can be kept as written. */
+/** The object that `text` writes as JSON, when it is one and JSON.parse keeps all it says (ui/jsonText.ts). */
 function objectIn(text: string): Obj | undefined {
   try {
     const value: unknown = JSON.parse(text);
-    return isObj(value) && inexactNumberIn(text) === undefined ? value : undefined;
+    return isObj(value) && parseLoss(text, '') === undefined ? value : undefined;
   } catch {
     return undefined;
   }
@@ -112,15 +112,15 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
       setState((s) => ({ ...s, text, invalid, held: t('ui.pending.json', { field: fieldName }) }));
       return;
     }
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(text, fieldName);
+    if (loss) {
+      setState((s) => ({ ...s, text, invalid: loss.error, held: loss.held }));
+      return;
+    }
     const refused = check(parsed);
     if (refused) {
       setState((s) => ({ ...s, text, invalid: refused, held: t('ui.pending.problem', { field: fieldName, problem: refused }) }));
-      return;
-    }
-    // A number JSON.parse would round is not taken: what the text shows is what would be sent.
-    const inexact = inexactNumberIn(text);
-    if (inexact !== undefined) {
-      setState((s) => ({ ...s, text, invalid: t('json.inexact', { number: inexact }), held: t('ui.pending.inexact', { field: fieldName, text: inexact }) }));
       return;
     }
     setState({ text, synced: parsed, invalid: undefined, held: undefined });

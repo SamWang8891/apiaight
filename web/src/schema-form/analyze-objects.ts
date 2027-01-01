@@ -2,6 +2,7 @@
 import type { Obj } from '../api/types';
 import { deref, isObj } from '../schema/refs';
 import { ANNOTATIONS, json, num, strings, text, type Ctx } from './analyze-ctx';
+import { isFreeText } from './analyze-scalars';
 import { discriminator } from './analyze-variants';
 import { ANY_SCHEMA, isWide, type ArrayBounds, type MapNode, type Conditional, type Node, type ObjectNode, type ObjectPart, type Prop } from './node';
 
@@ -47,11 +48,11 @@ function requiredSet(sub: unknown, root: Obj): string[] | undefined {
   return strings(s.required);
 }
 
-function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx): Prop {
+function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx, beside: ReadonlySet<string>): Prop {
   const target = deref(ctx.root, raw);
   const outer = isObj(raw) ? raw : {};
   const description = text(outer.description) ?? text(target?.description);
-  const node = ctx.at(raw, { ...ctx, key, description: description ?? '', path: [...ctx.path, key] });
+  const node = ctx.at(raw, { ...ctx, key, description: description ?? '', beside, path: [...ctx.path, key] });
   const prop: Prop = { key, node, required };
   const title = text(outer.title) ?? text(target?.title);
   if (title !== undefined) prop.title = title;
@@ -75,7 +76,8 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
     strings(piece.required).forEach((k) => required.add(k));
   }
   const keys = new Set([...known, ...schemas.keys()]);
-  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), ctx));
+  const beside = new Set(schemas.keys());
+  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), ctx, beside));
 
   for (const piece of pieces) {
     for (const which of ['oneOf', 'anyOf'] as const) {
@@ -192,7 +194,7 @@ export function arrayNode(s: Obj, ctx: Ctx): Node {
   if (num(s.minItems) !== undefined) bounds.minItems = num(s.minItems);
   if (num(s.maxItems) !== undefined) bounds.maxItems = num(s.maxItems);
   if (s.uniqueItems === true) bounds.unique = true;
-  if (TAGGABLE(item)) return { kind: 'array-scalar', item, ...bounds };
+  if (TAGGABLE(item)) return { kind: 'array-scalar', item, ...bounds, ...(isFreeText(item, ctx) ? { freeText: true } : {}) };
   const listable =
     item.kind === 'object' ||
     item.kind === 'map' ||

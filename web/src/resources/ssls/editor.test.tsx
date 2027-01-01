@@ -324,6 +324,54 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { key: NEW_KEY, cert: RSA_LEAF, snis: STORED.snis } });
   });
+
+  describe('the certificate is renewed elsewhere while I edit, then Overwrite with mine', () => {
+    const RENEWED = { cert: EC_PAIR.cert, key: 'AES:renewed' };
+    const conflict = () => screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: t('kind.ssls.singular'), name: 'apiaight.test' }) });
+    const overwriteIn = async (user: UserEvent, dialog: HTMLElement) => user.click(within(dialog).getByRole('button', { name: t('editor.conflict.overwrite') }));
+
+    it('only the description changed here: the dialog says their certificate and key stay, and only the description is sent', async () => {
+      const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=general');
+      await user.keyboard('e');
+      await user.type(main().getByRole('textbox', { name: t('ssl.general.desc') }), 'note');
+      admin.touch('ssls', 'apiaight-test', RENEWED);
+      await save(user);
+      const dialog = await conflict();
+      expect(dialog).toHaveTextContent(t('editor.conflict.keepsCerts'));
+      await overwriteIn(user, dialog);
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { desc: 'note' } });
+      expect(admin.stored('ssls')[0]).toMatchObject(RENEWED);
+    });
+
+    it('the certificate changed here too, in the JSON tab without its key: nothing is sent, the Certificate tab asks for the key, and with it mine is saved', async () => {
+      const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=json');
+      await user.keyboard('e');
+      const box = await jsonEditor(t('kind.ssls.singular'));
+      const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify({ ...shown, cert: RSA_LEAF }));
+      admin.touch('ssls', 'apiaight-test', RENEWED);
+      await save(user);
+      let dialog = await conflict();
+      expect(dialog).not.toHaveTextContent(t('editor.conflict.keepsCerts'));
+      await overwriteIn(user, dialog);
+      await waitFor(() => expect(tab(t('ssl.tab.certificate'))).toHaveAttribute('aria-selected', 'true'));
+      const banner = main().getAllByRole('alert')[0];
+      expect(banner).toHaveTextContent(t('editor.notSent'));
+      expect(banner).toHaveTextContent(t('editor.conflict.needKey'));
+      expect(writesOf(admin)).toEqual([]);
+
+      await settled();
+      await replaceWith(user, RSA_LEAF, NEW_KEY);
+      await save(user);
+      dialog = await conflict();
+      await overwriteIn(user, dialog);
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: RSA_LEAF, key: NEW_KEY } });
+    });
+  });
 });
 
 describe('creating an SSL', () => {

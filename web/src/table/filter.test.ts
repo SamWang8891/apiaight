@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../api/types';
 import { ctxOf, itemOf } from '../test/ctx';
-import { applyFilters, matchesQuery, readSelection, writeSelection, type FilterDef } from './filter';
+import { applyFilters, matchesQuery, narrow, readSelection, writeSelection, type FilterDef } from './filter';
+import { parseQuery } from './query';
 
 describe('matchesQuery', () => {
   const both = itemOf('r1', { host: 'api.example.org', plugins: { 'proxy-rewrite': { host: 'nginx.internal' } } });
@@ -35,6 +36,14 @@ describe('matchesQuery', () => {
   it('searches keys and nested values (JSON text)', () => {
     expect(matchesQuery(both, 'proxy-rewrite')).toBe(true);
     expect(matchesQuery(both, 'nginx.internal')).toBe(true);
+  });
+
+  it('finds what JSON text writes with a backslash as it is stored: a regular expression, a quote, a path', () => {
+    const route = itemOf('r1', { vars: [['uri', '~~', '^/user/(\\d+)/[\\w-]+$']], desc: 'the "old" shop\\backend' });
+    for (const word of ['^/user/(\\d+)/[\\w-]+$', '\\D+', '"old"', 'shop\\backend']) expect(matchesQuery(route, word), word).toBe(true);
+    expect(matchesQuery(route, 'shop\\front')).toBe(false);
+    // As JSON writes it, too: copied from View JSON.
+    for (const word of ['(\\\\d+)', '\\"old\\"', '"desc":"the']) expect(matchesQuery(route, word), word).toBe(true);
   });
 });
 
@@ -70,6 +79,15 @@ describe('applyFilters', () => {
 
   it('applies the query as well', () => {
     expect(ids(applyFilters(items, 'web', [status], { status: ['1'] }, ctxOf()))).toEqual(['a']);
+  });
+
+  it('leaves out an item a filter can’t decide, and counts it with what is missing, unless something else rules it out', () => {
+    const answers: Record<string, ReturnType<FilterDef['matches']>> = { a: true, b: 'loading', c: ['services'], d: false };
+    const node: FilterDef = { id: 'node', label: 'Node', options: () => [], matches: (item) => answers[item.id] ?? false };
+    const narrowed = (words: string, selection: Record<string, string[]>) => narrow(items, parseQuery(words, []), [status, node], selection, { ctx: ctxOf() });
+    expect(narrowed('', { node: ['x'] })).toEqual({ items: [items[0]], undecided: { count: 2, loading: true, plugins: false, failed: ['services'] } });
+    expect(narrowed('', { node: ['x'], status: ['1'] }).undecided).toEqual({ count: 1, loading: false, plugins: false, failed: ['services'] });
+    expect(narrowed('web', { node: ['x'] }).undecided).toEqual({ count: 1, loading: true, plugins: false, failed: [] });
   });
 });
 

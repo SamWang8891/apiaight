@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t } from '../../i18n';
 import { holdsPrivateKey } from '../../schema/secrets';
-import { Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../../ui';
+import { Input, NumberInput, Textarea, useEditingState, useLocked, useManyLines, usePending, type FieldProps as KitFieldProps } from '../../ui';
 import type { NumberNode } from '../analyze';
 import { useFieldError, useFieldId, useFieldName, useStoredAt, useStoredKnown } from '../context';
 import { INEXACT, parseNumberOrText } from '../model';
@@ -64,10 +64,10 @@ const textOf = (value: unknown): string => (typeof value === 'number' || typeof 
  * and holds Save (as the kit NumberInput does), the value keeping its last good number meanwhile.
  * Text that holds a PEM private key, stored or entered, is never shown, as in a plain text field
  * (StringField, SecretText): a key typed or pasted into the box shows until the box is left (Codex
- * final pass, X1).
+ * final pass, X1). Text with line breaks gets a text area, which keeps them (ui/lineBreaks.ts).
  */
 function NumberOrText({ common, fieldName, path, name, value, integer, locked, onChange }: {
-  common: InputProps & { id: string };
+  common: KitFieldProps & { id: string; placeholder?: string; 'aria-label'?: string };
   fieldName: string;
   path: string;
   /** The property's name, for SecretText's buttons. */
@@ -93,6 +93,7 @@ function NumberOrText({ common, fieldName, path, name, value, integer, locked, o
     if (v !== INEXACT) onChange(v);
   };
   const storedText = textOf(stored) === '' ? undefined : textOf(stored);
+  const withBreaks = useManyLines(value, stored);
   /** Text from SecretText's box: the stored value's own text (Keep, an emptied box) is the stored value itself, with its type (fix round 1, Y4). */
   const fromBox = (next: string) => {
     if (storedText === undefined || next !== storedText) return take(next);
@@ -115,16 +116,6 @@ function NumberOrText({ common, fieldName, path, name, value, integer, locked, o
     );
   }
   const text = !locked && typed !== undefined && (inexact || Object.is(parsed, value)) ? typed : textOf(value);
-  return (
-    <Input
-      {...common}
-      error={error}
-      spellCheck={false}
-      autoComplete="off"
-      value={text}
-      onFocus={() => setTyping(true)}
-      onBlur={() => setTyping(false)}
-      onChange={(e) => take(e.target.value)}
-    />
-  );
+  const box = { ...common, error, spellCheck: false, autoComplete: 'off', value: text, onFocus: () => setTyping(true), onBlur: () => setTyping(false) };
+  return withBreaks ? <Textarea {...box} rows={3} onChange={take} /> : <Input {...box} onChange={(e) => take(e.target.value)} />;
 }

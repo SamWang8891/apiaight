@@ -220,7 +220,6 @@ export const en: Record<string, string> = {
   'cell.plugin.noEffect': 'no effect here',
   'cell.plugin.notRunRouteWhy': "the route's script runs instead of plugins",
   'cell.plugin.notRunServiceWhy': "the service's script takes over: APISIX runs it instead of plugins",
-  'cell.pluginsUnknown': 'unknown (Services didn’t load)',
   'cell.websocketUnknown': 'unknown (Services didn’t load)',
   'cell.plugin.fromService': 'From service {name}',
   'cell.plugin.fromPluginConfig': 'From plugin config {name}',
@@ -235,6 +234,7 @@ export const en: Record<string, string> = {
   'expiry.days': '{days}d',
   'expiry.expired': 'expired {date}',
   'expiry.title': 'Certificate expires {date}',
+  'expiry.titleExtra': 'Additional certificate {n} expires {date}',
 
   // Quick filters and groupings of the lists (web/src/resources/routes)
   'filter.host': 'Host',
@@ -294,7 +294,7 @@ export const en: Record<string, string> = {
   'field.type.upstream': 'Load balancing, such as roundrobin',
   'field.type.ssl': 'server or client',
   'field.scheme': 'Scheme, such as http or grpc',
-  'field.health': 'Health checks: active, both or off',
+  'field.health': 'Health checks: active, both, incomplete or off',
   'field.used': 'yes when something uses it, else no',
   'field.used.ssl': 'yes when a route host or an upstream uses it, else no',
   'field.expiry': 'expired, soon (within 14 days), ok or unknown',
@@ -391,6 +391,7 @@ export const en: Record<string, string> = {
   'json.copiedMasked': 'Copied the JSON with its secrets masked. To copy them too, choose Show secrets first.',
   'json.copyFailed': "Couldn't copy: {error}",
   'json.inexact': 'The number {number} has more digits than can be saved exactly.',
+  'json.repeatedKey': 'The key "{key}" is written twice in one object (again on line {line}): only the last one would be saved.',
   'delete.title': 'Delete {kind} "{name}" ({id})?',
   'delete.titleUnnamed': 'Delete {kind} "{id}"?',
   'delete.body': 'This removes it from APISIX and cannot be undone.',
@@ -525,6 +526,12 @@ export const en: Record<string, string> = {
   'editor.conflict.skipped': '{count} unchanged lines',
   'editor.conflict.tooLarge': 'Too large to compare line by line ({lines} lines). These top-level fields differ: {fields}.',
   'editor.conflict.overwrite': 'Overwrite with mine',
+  'editor.conflict.keepsCerts':
+    'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
+  'editor.conflict.needKey':
+    'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours with Replace certificate on the Certificate tab, then save again.',
+  'editor.conflict.needKeys':
+    'The additional certificates changed both here and in APISIX, and yours came without their private keys: the keys stored now belong with theirs. Enter the key of each on the Certificate tab, then save again.',
   'editor.conflict.reload': 'Reload theirs',
   'editor.conflict.reloaded': 'Loaded the latest version of {name}',
   'editor.notFound.title': '{kind} "{id}" not found',
@@ -545,6 +552,14 @@ export const en: Record<string, string> = {
   'api.server.refused': 'The apiaight server refused this request',
   'api.server.signIn': 'Sign in again: reload the page',
   'api.server.upstream': "APISIX can't be reached from the apiaight server",
+
+  // No answer in time (api/client.ts ANSWER_WITHIN_S); "{error}. What this page shows …" may follow
+  'api.noAnswer': 'Network error: no answer came within {seconds} seconds',
+  'api.noAnswerToWrite': 'Network error: no answer came within {seconds} seconds; APISIX may have made the change all the same',
+
+  // A 401 or 403 that is not the Admin API's own (api/errors.ts, kind blocked), after "HTTP <status>. "
+  'api.blocked':
+    "Usually allow_admin in APISIX's config.yaml does not list the address these requests come from (this browser's; with Docker, the apiaight container's). A proxy in front of the Admin API can refuse them too.",
 
   // An Admin API answer in the v2 format (api/client.ts notAdminApi)
   'api.adminApiV2': "APISIX answers in the Admin API's v2 format; apiaight needs deployment.admin.admin_api_version: v3",
@@ -582,8 +597,10 @@ export const en: Record<string, string> = {
   'connect.keyRequired': 'Enter the admin key.',
   'connect.remember': 'Remember the key on this device',
   'connect.rememberHelp': 'Unchecked, the key is kept for this tab only and forgotten when it closes.',
+  'connect.rememberFromDisk': 'This page was opened from disk, so another HTML file opened in this browser could read a remembered key.',
   'connect.submit': 'Connect',
   'connect.badKey': 'The Admin API rejected this key.',
+  'connect.blocked': 'The request was refused before the Admin API checked the key.',
   'connect.network': "Couldn't reach the Admin API at {url}.",
   'connect.networkHint':
     "Usually this browser's address is not in APISIX's allow_admin list, or enable_admin_cors is off in its config.yaml.",
@@ -600,7 +617,8 @@ export const en: Record<string, string> = {
   'connect.remove': 'Remove',
   'connect.removeNamed': 'Remove {name}',
   'connect.removeTitle': 'Remove {name}?',
-  'connect.removeBody': 'Its saved key is deleted from this browser. Nothing changes in APISIX.',
+  'connect.removeBody':
+    'Its saved key is deleted from this browser. Another tab connected to it stays connected until you close or reload that tab. Nothing changes in APISIX.',
   'connect.active': 'Active',
   'connect.keyNeeded': 'Key needed',
   'connect.thisTab': 'Key for this tab only',
@@ -669,6 +687,8 @@ export const en: Record<string, string> = {
   'ui.toast.moreErrors': '{more}, {errors} errors',
   'ui.toast.showMore': 'Show {more}',
   'ui.code.loading': 'Loading editor…',
+  'ui.code.failed': "The code editor didn't load: {error}",
+  'ui.code.retry': 'Retry',
 
   // Schema form (web/src/schema-form): forms generated from JSON Schema
   'sf.secret.stored': 'Set, not shown',
@@ -999,6 +1019,23 @@ export const en: Record<string, string> = {
   'up.hc.passiveHelp': 'APISIX also watches real responses. A node they mark down comes back only through active checks.',
   'up.hc.passiveNeedsActive': 'Needs active checks: they bring a node back once it recovers.',
   'up.hc.passiveTcpHttp': 'On HTTP routes, APISIX still counts the statuses and HTTP failures below, whatever the type.',
+  // A check stored without a part that APISIX then does not run (upstream/checkParts.ts): in a few words, and on the tab.
+  'up.hc.gap.active.both': 'no node is probed',
+  'up.hc.gap.active.healthy': 'healthy nodes are not probed',
+  'up.hc.gap.active.unhealthy': 'nodes that are down are not probed',
+  'up.hc.gap.passive.both': 'responses are not counted',
+  'up.hc.gap.passive.healthy': 'good responses are not counted',
+  'up.hc.gap.passive.unhealthy': 'error responses are not counted',
+  'up.hc.warn.active.both': 'APISIX sends no probes: these checks are stored without "healthy" and "unhealthy", which hold the intervals. A node that refuses connections is still taken out, and nothing brings it back.',
+  'up.hc.warn.active.healthy': 'APISIX does not probe healthy nodes: these checks are stored without "healthy", which holds the interval for them. Only failed connections and passive checks take a node out.',
+  'up.hc.warn.active.unhealthy': 'APISIX does not probe nodes that are down: these checks are stored without "unhealthy", which holds the interval for them. A node taken out never comes back.',
+  'up.hc.warn.passive.both': 'On HTTP routes, APISIX counts no responses: these checks are stored without "healthy" and "unhealthy", which hold the statuses to count.',
+  'up.hc.warn.passive.healthy': 'On HTTP routes, APISIX does not count good responses: these checks are stored without "healthy", which holds their statuses. Failures add up until a probe succeeds.',
+  'up.hc.warn.passive.unhealthy': 'On HTTP routes, APISIX does not count error responses: these checks are stored without "unhealthy", which holds their statuses.',
+  'up.hc.turnOn.active': 'Turn probes on',
+  'up.hc.turnOn.passive': 'Turn counting on',
+  'up.hc.off.interval': 'Off: not probed',
+  'up.hc.off.statuses': 'Off: none are counted.',
   'up.hc.probe': 'Probe',
   'up.hc.healthy': 'Mark healthy after',
   'up.hc.unhealthy': 'Mark unhealthy after',
@@ -1019,6 +1056,8 @@ export const en: Record<string, string> = {
   'up.hc.headersHelp': 'One per line, e.g. User-Agent: apisix-probe',
   'up.hc.verifyCert': "Verify the node's certificate",
   'up.hc.interval': 'Interval',
+  'up.hc.intervalHealthy': 'Seconds between probes of a healthy node.',
+  'up.hc.intervalUnhealthy': 'Seconds between probes of a node that is down.',
   'up.hc.successes': 'Successes',
   'up.hc.httpFailures': 'HTTP failures',
   'up.hc.tcpFailures': 'TCP failures',
@@ -1027,6 +1066,7 @@ export const en: Record<string, string> = {
   'up.hc.statusesDefault': 'Default {value}',
   'up.hc.statusInvalid': 'A status is a number from 200 to 599',
   'up.hc.sum.defaults': 'defaults',
+  'up.hc.sum.off': 'off: {gap}',
   'up.hc.sum.host': 'host {host}',
   'up.hc.sum.port': 'port {n}',
   'up.hc.sum.timeout': 'timeout {n} s',
@@ -1100,6 +1140,7 @@ export const en: Record<string, string> = {
 
   'up.health.active': 'Active',
   'up.health.both': 'Active + passive',
+  'up.health.incomplete': 'Incomplete',
 
   'up.sum.noNodes': 'No nodes',
   'up.sum.nodesOne': '1 node: {list}',
@@ -1109,6 +1150,7 @@ export const en: Record<string, string> = {
   'up.sum.slowStart': 'slow start {seconds}s',
   'up.sum.active': 'Active: {probe}',
   'up.sum.passive': 'passive',
+  'up.sum.gap': '{text} ({gap})',
   'up.sum.defaults': 'Defaults',
   'up.sum.timeouts': 'timeouts {connect}/{send}/{read}s',
   'up.sum.retriesOne': '1 retry',
@@ -1157,21 +1199,25 @@ export const en: Record<string, string> = {
   'up.issue.warmType': 'Slow start works with round robin only.',
   'up.issue.warmInterval': 'No longer than the ramp-up time.',
   'up.issue.warmPriority': 'Slow start needs every node at the same priority.',
-  'up.issue.labels': "Label values can't be empty or contain spaces.",
+  'up.issue.labels': 'Label values must be 1 to 256 characters, without spaces.',
 
   // Route editor (web/src/resources/routes)
   'rt.issue.noUri': 'Add at least one URI.',
   'rt.issue.uriSlash': '"{uri}" never matches: request paths start with /.',
+  'rt.issue.uriStar': '"{uri}" matches every path, as APISIX ignores the text after the *. Enter /* if that is what you want.',
   'rt.issue.uriLong': 'A URI of at most 4096 characters.',
   'rt.issue.host': '"{host}" is not a host APISIX takes: letters, digits and - . _ : [ ], with an optional leading * (such as *.example.org).',
   'rt.issue.addr': '"{addr}" is not an IPv4 or IPv6 address or CIDR range.',
   'rt.issue.both': 'Set {single} or {plural}, not both: edit the list to keep one.',
+  'rt.issue.text': 'Must be text.',
+  'rt.issue.list': 'Must be a list.',
+  'rt.issue.listEmpty': 'List at least one value, or remove the list.',
   'rt.issue.twice': '"{value}" is listed twice.',
   'rt.issue.method': '"{method}" is not a method APISIX matches.',
   'rt.issue.vars': 'Conditions must be a JSON list.',
   'rt.issue.filterFunc': 'A Lua function: text starting with "function", 10 characters at least.',
   'rt.issue.priority': 'A whole number.',
-  'rt.issue.labels': "Label values can't be empty or contain spaces.",
+  'rt.issue.labels': 'Label values must be 1 to 256 characters, without spaces.',
   'rt.issue.timeoutAll': 'APISIX needs all three timeouts.',
   'rt.issue.positive': 'A number above 0.',
   'rt.issue.nothing': 'Choose where requests go: add a node, pick an upstream or a service, or add a plugin that answers by itself.',
@@ -1229,7 +1275,7 @@ export const en: Record<string, string> = {
   'rt.general.labels': 'Labels',
   'rt.general.labelsHelp': 'Key/value pairs to find and group routes by.',
   'rt.general.priority': 'Priority',
-  'rt.general.priorityHelp': 'When several routes match a request, the higher priority wins.',
+  'rt.general.priorityHelp': "Between routes with the same host and URI, the higher goes first. It can't put /* before /api/*, nor, by default, a wildcard host before an exact one.",
   'rt.general.priorityDefault': '0 (default)',
   'rt.overview': 'At a glance',
   'rt.overview.viaService': '(from the service)',
@@ -1257,6 +1303,8 @@ export const en: Record<string, string> = {
 
   'rt.match.hosts': 'Hosts',
   'rt.match.hostsHelp': 'Empty matches any host. A leading * matches subdomains, as in *.example.org.',
+  'rt.match.hostsHelpFrom': 'Empty takes the hosts of service {name}: {hosts}. A leading * matches subdomains, as in *.example.org.',
+  'rt.match.hostsHelpService': "Empty takes the service's hosts, if it sets any. A leading * matches subdomains, as in *.example.org.",
   'rt.match.anyHost': 'Any host',
   'rt.match.fromService': 'From service {name}',
   'rt.match.uris': 'URIs',

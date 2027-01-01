@@ -126,6 +126,14 @@ describe('sign-in plugins of consumers and credentials', () => {
     expect(withoutSignInSecrets({ 'my-auth': { key: 'SEKRET-1' } }, all)).toEqual({ plugins: { 'my-auth': {} }, removed: [{ plugin: 'my-auth', why: 'noSecretFields' }] });
   });
 
+  it('a key named like a credential that the schema does not list goes too', () => {
+    const all = { ...pluginFixture().http, 'my-auth': { schema: {}, type: 'auth', consumer_schema: { type: 'object', encrypt_fields: ['key'] } } };
+    expect(withoutSignInSecrets({ 'my-auth': { key: 'K1', api_key: 'K2', name: 'n', hide_credentials: true } }, all)).toEqual({
+      plugins: { 'my-auth': { name: 'n', hide_credentials: true } },
+      removed: [{ plugin: 'my-auth', fields: ['key', 'api_key'] }],
+    });
+  });
+
   it('a nested encrypt_fields path, through a list, is cleared at any depth', () => {
     const all = { ...pluginFixture().http, 'my-auth': { schema: {}, type: 'auth', consumer_schema: { type: 'object', encrypt_fields: ['auth.token', 'keys.secret'] } } };
     const conf = { auth: { token: 'T1', header: 'X-Key' }, keys: [{ id: 'a', secret: 'S1' }, { id: 'b', secret: 'S2' }] };

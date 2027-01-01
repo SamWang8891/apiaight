@@ -1,6 +1,6 @@
 // Problems with a draft, found in the browser (ResourceDef.validate, the frame's own checks) or named
 // by APISIX's answer to a save. Each one is attributed to a tab, which shows its count as a badge.
-import type { Obj } from '../api/types';
+import type { Kind, Obj } from '../api/types';
 import { t } from '../i18n';
 
 export interface Issue {
@@ -73,12 +73,18 @@ export function issuesByTab(issues: Issue[], tabs: TabFields[], fallback: string
   return by;
 }
 
+/** A field of the upstream an object of `kind` is or holds inline; undefined for a kind without one. */
+function inUpstream(kind: Kind | undefined, field: string): string | undefined {
+  if (kind === 'upstreams') return field;
+  return kind === 'routes' || kind === 'services' || kind === 'stream_routes' ? `upstream.${field}` : undefined;
+}
+
 /**
  * What APISIX 3.20 says when it refuses a save, and the draft path each message is about. Only
  * shapes whose field is certain are listed (from admin/*.lua, plugin.lua, ssl.lua); anything else
  * names no field and shows in the banner only. The first match wins.
  */
-const ERROR_PATHS: { pattern: RegExp; path: (m: RegExpExecArray) => string }[] = [
+const ERROR_PATHS: { pattern: RegExp; path: (m: RegExpExecArray, kind?: Kind) => string | undefined }[] = [
   // The kind's own schema (every kind, also an SSL and a standalone upstream). The first property
   // is the top-level key; a nested one follows it ("property "upstream" … property "nodes"").
   { pattern: /^invalid configuration: property "([^"]+)"/, path: (m) => m[1] ?? '' },
@@ -101,9 +107,12 @@ const ERROR_PATHS: { pattern: RegExp; path: (m: RegExpExecArray) => string }[] =
   { pattern: /^(?:failed to load 'filter_func' string: |'filter_func' should be a function$)/, path: () => 'filter_func' },
   { pattern: /^(?:failed to load 'script' string: |'script' should be a Lua object$)/, path: () => 'script' },
   // An SSL (apisix/ssl.lua): its main pair (111, 123, 128), the number of extra pairs (208), an extra
-  // pair by its 1-based place (217: the key when the rest is about one), the client CA (230).
-  { pattern: /^failed to parse cert: /, path: () => 'cert' },
-  { pattern: /^(?:failed to parse key: |failed to decrypt previous encrypted key$)/, path: () => 'key' },
+  // pair by its 1-based place (217: the key when the rest is about one), the client CA (230). Its words
+  // about a pair are also those about an upstream's client certificate, and about a CA certificate of
+  // it, which has no key (upstream.lua 701–716); a client certificate by id is looked up (651–663).
+  { pattern: /^failed to parse cert: /, path: (_, kind) => inUpstream(kind, 'tls') ?? 'cert' },
+  { pattern: /^(?:failed to parse key: |failed to decrypt previous encrypted key$)/, path: (_, kind) => inUpstream(kind, 'tls.client_key') ?? 'key' },
+  { pattern: /^failed to fetch ssl info by ssl id \[/, path: (_, kind) => inUpstream(kind, 'tls.client_cert_id') },
   { pattern: /^mismatched number of certs and keys$/, path: () => 'keys' },
   {
     pattern: /^failed to handle cert-key pair\[(\d+)\]: (failed to parse key: |failed to decrypt previous encrypted key$)?/,
@@ -120,14 +129,15 @@ const ERROR_PATHS: { pattern: RegExp; path: (m: RegExpExecArray) => string }[] =
 /**
  * The draft path an APISIX save error is about: `uri` for `invalid configuration: property "uri" …`,
  * `plugins.proxy-rewrite` for `failed to check the configuration of plugin proxy-rewrite err: …`,
- * `upstream_id` for a missing upstream, and so on (see ERROR_PATHS). Undefined when the message
- * names no field for certain, e.g. "only one of host or hosts is allowed".
+ * `upstream_id` for a missing upstream, and so on (see ERROR_PATHS). `kind`, what was saved: some
+ * words are about another field in another kind. Undefined when the message names no field for
+ * certain, e.g. "only one of host or hosts is allowed".
  */
-export function pathOfError(message: string | undefined): string | undefined {
+export function pathOfError(message: string | undefined, kind?: Kind): string | undefined {
   if (message === undefined) return undefined;
   for (const { pattern, path } of ERROR_PATHS) {
     const m = pattern.exec(message);
-    if (m) return path(m) || undefined;
+    if (m) return path(m, kind) || undefined;
   }
   return undefined;
 }

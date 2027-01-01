@@ -7,7 +7,7 @@ import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
-import { Field, Input, KeyValueInput, NumberInput, useLocked } from '../../ui';
+import { Field, Input, KeyValueInput, NumberInput, TextBox, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import type { Ctx } from '../ctx';
 import type { TabProps } from '../registry';
@@ -17,6 +17,7 @@ import { pluginName } from '../pluginName';
 import { effectivePlugins, resolveRef, routeHosts, routeScript } from '../resolve';
 import { inheritLoading } from './inherit';
 import { readPair } from './pairs';
+import { conditionCount } from './vars';
 import { targetOf } from '../upstreamSource';
 import '../resources.css';
 import './routes.css';
@@ -47,7 +48,7 @@ function matching(draft: Obj, ctx: Ctx): ReactNode {
   const waiting = own ? undefined : resolveRef('services', draft.service_id, ctx)?.waiting;
   const uris = readPair(draft, 'uri', 'uris');
   const methods = Array.isArray(draft.methods) ? draft.methods.filter((m): m is string => typeof m === 'string') : [];
-  const conditions = Array.isArray(draft.vars) ? draft.vars.length : 0;
+  const conditions = conditionCount(draft.vars);
   return (
     <Parts
       parts={[
@@ -155,7 +156,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx }: TabProps) {
     <div className="ed-stack">
       <div className="ed-grid">
         <Input label={t('rt.general.name')} value={text(draft.name)} error={issueAt(issues, 'name')} onChange={(e) => setDraft(setPath(draft, ['name'], e.target.value))} />
-        <Input label={t('rt.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(e) => setDraft(setPath(draft, ['desc'], e.target.value))} />
+        <TextBox label={t('rt.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(v) => setDraft(setPath(draft, ['desc'], v))} />
         {locked && priority === undefined ? (
           <Field label={t('rt.general.priority')} error={issueAt(issues, 'priority')}>
             <ReadOnlyValue>{t('rt.general.priorityDefault')}</ReadOnlyValue>

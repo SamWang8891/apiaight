@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
 import type { ArrayNode, Node, ObjectPart } from '../analyze';
-import { holdsPrivateKey, isNeverShownName, isSecretName } from '../../schema/secrets';
+import { holdsPrivateKey, isNeverShownName, isSecretEntry } from '../../schema/secrets';
 import { useFieldError, useFieldId, useLatest } from '../context';
 import { blankOf, joinPath, type Key } from '../model';
 import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
@@ -47,10 +47,10 @@ function secretKeys(item: Node): Set<string> {
  * never what is never shown: a never-shown name's value, or text holding a PEM private key, stored or
  * typed (Codex final pass, fix round 1, Y1).
  */
-function rowSummary(item: unknown, secret: Set<string>): string {
+function rowSummary(item: unknown, node: Node, secret: Set<string>): string {
   if (!isObj(item)) return '';
   return Object.entries(item)
-    .filter(([k, v]) => (v === null || typeof v !== 'object') && !secret.has(k) && !isSecretName(k) && !isNeverShownName(k) && !holdsPrivateKey(v))
+    .filter(([k, v]) => (v === null || typeof v !== 'object') && !secret.has(k) && !isSecretEntry(k, v, node.kind !== 'map') && !isNeverShownName(k) && !holdsPrivateKey(v))
     .slice(0, 3)
     .map(([k, v]) => `${k}=${String(v)}`)
     .join(', ');
@@ -105,7 +105,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
       <div className="sf-card__head">
         <span className="sf-card__title">
           <span className="sf-card__index">{label}</span>
-          <span className="sf-card__summary mono">{rowSummary(value, secrets)}</span>
+          <span className="sf-card__summary mono">{rowSummary(value, item, secrets)}</span>
         </span>
         {actions}
       </div>

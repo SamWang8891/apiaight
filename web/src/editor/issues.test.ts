@@ -125,6 +125,22 @@ describe('pathOfError: the draft path an APISIX save error is about', () => {
     expect(pathOfError("plugin 'request-id' already exists in global rule with id 'default'")).toBe('plugins.request-id');
   });
 
+  // apisix/upstream.lua 651–663, 701–716 (apisix_ssl.validate): an SSL's words, about an upstream's client certificate, its key or a CA.
+  it("what is said of an upstream's certificates goes to its tls, never to the fields of an SSL", () => {
+    for (const [message, field] of [
+      ['failed to parse key: PEM_read_bio_PrivateKey() failed', 'tls.client_key'],
+      ['failed to decrypt previous encrypted key', 'tls.client_key'],
+      ['failed to parse cert: PEM_read_bio_X509_AUX() failed', 'tls'],
+      ['failed to fetch ssl info by ssl id [gone], response code: 404', 'tls.client_cert_id'],
+      ['failed to fetch ssl info by ssl id [server-one], wrong ssl type', 'tls.client_cert_id'],
+    ] as const) {
+      expect(pathOfError(message, 'upstreams'), message).toBe(field);
+      for (const kind of ['routes', 'services', 'stream_routes'] as const) expect(pathOfError(message, kind), `${kind}: ${message}`).toBe(`upstream.${field}`);
+    }
+    expect(pathOfError('failed to parse cert: PEM_read_bio_X509_AUX() failed', 'ssls')).toBe('cert');
+    expect(pathOfError('failed to parse key: PEM_read_bio_PrivateKey() failed', 'ssls')).toBe('key');
+  });
+
   it('names no field when it is not sure: a property mentioned anywhere but at the start, two candidate fields, no field at all', () => {
     for (const message of [
       'only one of host or hosts is allowed',

@@ -20,8 +20,10 @@
 //  6. A key box takes text with exactly one private-key block and no certificate block, unencrypted;
 //     what OpenSSL skips may come with it (an EC PARAMETERS block, lines after the key). It takes it
 //     from its first "-----BEGIN" line (takenValue), as APISIX refuses a key with anything before it,
-//     and says when lines that were not white space were left out (leftOutBefore). A reference is
-//     taken, in any box, only as the whole text (takes), and without the white space around it.
+//     and says when lines that were not white space were left out (leftOutBefore). Either box takes a
+//     PEM laid out as OpenSSL reads it (laidOut), whatever it was copied out of; the text stays as
+//     given. A reference is taken, in any box, only as the whole text (takes), and without the white
+//     space around it.
 //  7. Dropped text is a paste, not a file; a drop with neither changes nothing (PemInput).
 //  8. The messages never contradict each other: why the text is held, and what is kept meanwhile.
 //  9. A box never opens or closes because focus moved (PemBoxes: Keep the entered key).
@@ -31,7 +33,7 @@
 //     the key box, each through its own path (so 1–9 hold for both). Not for the CA box.
 import { t } from '../../i18n';
 import { holdsPrivateKey, keyMaterialIn } from '../../schema/secrets';
-import { certProblem, keyProblem } from './pem';
+import { certProblem, keyProblem, laidOut } from './pem';
 
 export type BoxKind = 'cert' | 'key';
 
@@ -122,17 +124,18 @@ export const takes = (kind: BoxKind, text: string): boolean => text.trim() !== '
 const FIRST_BEGIN = '-----BEGIN';
 
 /**
- * The field's value when a box of this kind takes `text` (rule 6): a key from its first "-----BEGIN"
- * line, since APISIX encrypts a key, and decrypts it before parsing, by whether its text starts with
- * "---" (ssl.lua 89–104), so anything before that line (Bag Attributes, comments, white space) makes
- * it refuse the key; a reference without the white space around it (Task 16b, item 104: APISIX
- * stores one with white space but never resolves it, and refuses one with white space before it,
- * secret.lua 91–100 being a prefix test); a certificate as it is.
+ * The field's value when a box of this kind takes `text` (rule 6): a PEM laid out as OpenSSL reads it
+ * (laidOut); a key from its first "-----BEGIN" line, since APISIX encrypts a key, and decrypts it
+ * before parsing, by whether its text starts with "---" (ssl.lua 89–104), so anything before that
+ * line (Bag Attributes, comments, white space) makes it refuse the key; a reference without the white
+ * space around it (Task 16b, item 104: APISIX stores one with white space but never resolves it, and
+ * refuses one with white space before it, secret.lua 91–100 being a prefix test).
  */
 export function takenValue(kind: BoxKind, text: string): string {
   if (isReference(text)) return text.trim();
-  const at = text.indexOf(FIRST_BEGIN);
-  return kind === 'key' && at > 0 ? text.slice(at) : text;
+  const pem = laidOut(text);
+  const at = pem.indexOf(FIRST_BEGIN);
+  return kind === 'key' && at > 0 ? pem.slice(at) : pem;
 }
 
 /** Whether taking `text` as a key leaves out lines before its first "-----BEGIN" line that are more than white space. */
@@ -151,10 +154,12 @@ const CERT_BLOCKS = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE----
 
 /**
  * Rule 10: a text holding certificate blocks and exactly one private-key block, whole, that a key
- * box would take: the certificates (each block as it is, in their order, one per line) and the key
- * block alone. Undefined for anything else (no certificate, two keys, a half key, an encrypted one).
+ * box would take: the certificates (each block as OpenSSL reads it, in their order, one per line) and
+ * the key block alone. Undefined for anything else (no certificate, two keys, a half key, an
+ * encrypted one).
  */
-export function splitOf(text: string): SplitParts | undefined {
+export function splitOf(given: string): SplitParts | undefined {
+  const text = laidOut(given);
   const certs = text.match(CERT_BLOCKS) ?? [];
   const blocks = keyBlocks(text);
   const [block] = blocks;

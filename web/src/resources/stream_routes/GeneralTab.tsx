@@ -7,7 +7,7 @@ import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
-import { Input, KeyValueInput, useLocked } from '../../ui';
+import { Input, KeyValueInput, TextBox, useLocked } from '../../ui';
 import type { Ctx } from '../ctx';
 import { Mono, Overview, Parts } from '../Overview';
 import type { TabProps } from '../registry';
@@ -100,7 +100,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx }: TabProps) {
     <div className="ed-stack">
       <div className="ed-grid">
         <Input label={t('sr.general.name')} value={text(draft.name)} error={issueAt(issues, 'name')} onChange={(e) => setDraft(setPath(draft, ['name'], e.target.value))} />
-        <Input label={t('sr.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(e) => setDraft(setPath(draft, ['desc'], e.target.value))} />
+        <TextBox label={t('sr.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(v) => setDraft(setPath(draft, ['desc'], v))} />
         <div className="ed-wide">
           <KeyValueInput
             label={t('sr.general.labels')}

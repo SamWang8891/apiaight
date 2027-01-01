@@ -23,12 +23,15 @@ const FITS_SINGLE: Record<string, (value: string) => boolean> = {
   remote_addr: (value) => schemaAddress(value),
 };
 
-/** The list, from whichever key is set; the single key wins when (invalidly) both are. */
+/**
+ * The list, from whichever key is set. With both (a draft APISIX would refuse, but for a client
+ * certificate's SNIs), the values of both, each once: what the list doesn't show, an edit would drop.
+ */
 export function readPair(draft: Obj, single: string, plural: string): string[] {
   const one = draft[single];
-  if (typeof one === 'string' && one !== '') return [one];
   const many = draft[plural];
-  return Array.isArray(many) ? many.filter((v): v is string => typeof v === 'string') : [];
+  const list = Array.isArray(many) ? many.filter((v): v is string => typeof v === 'string') : [];
+  return typeof one === 'string' && one !== '' && !list.includes(one) ? [...list, one] : list;
 }
 
 /**

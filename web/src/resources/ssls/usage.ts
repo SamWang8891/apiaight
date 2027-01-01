@@ -3,7 +3,7 @@
 // the upstreams that name it in tls.client_cert_id (upstream.lua 646–665, init.lua 683–700). Pure.
 import type { Item, Obj } from '../../api/types';
 import type { Ctx } from '../ctx';
-import { referenceUse, routeHosts, sslForHost, type Reference } from '../resolve';
+import { referenceUse, routeHosts, sslsForHost, type Reference } from '../resolve';
 import { parseCert, type CertInfo } from './parseCert';
 import { isSecretRef } from './validate';
 
@@ -43,10 +43,12 @@ function servedMap(ctx: Ctx): Map<string, ServedHost[]> {
   map = new Map();
   const hosts = new Set(ctx.routes.flatMap((route) => routeHosts(route.value, ctx).hosts));
   for (const host of [...hosts].sort()) {
-    const match = sslForHost(host, ctx);
-    if (!match) continue;
-    const others = match.shared.length;
-    for (const item of [match.item, ...match.shared]) map.set(item.id, [...(map.get(item.id) ?? []), { host, others }]);
+    const level = sslsForHost(host, ctx);
+    for (const { id } of level) {
+      const served = map.get(id) ?? [];
+      served.push({ host, others: level.length - 1 });
+      map.set(id, served);
+    }
   }
   servedByCtx.set(ctx, map);
   return map;
@@ -54,7 +56,7 @@ function servedMap(ctx: Ctx): Map<string, ServedHost[]> {
 
 /**
  * The distinct route hosts (a route's own, else its service's: routeHosts) for which APISIX presents
- * this certificate (sslForHost, shared ones included); undefined while routes or services load.
+ * this certificate (sslsForHost); undefined while routes or services load.
  */
 export function servedHosts(item: Item, ctx: Ctx): ServedHost[] | undefined {
   if (!ctx.loaded.routes || !ctx.loaded.services) return undefined;

@@ -3,23 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
-import { TagInput } from './index';
+import { TagInput, type TagInputProps } from './index';
 
-function Harness({
-  initial = [],
-  onChange,
-  validate,
-}: {
-  initial?: string[];
-  onChange: (v: string[]) => void;
-  validate?: (tag: string) => string | undefined;
-}) {
+function Harness({ initial = [], onChange, ...props }: Partial<Omit<TagInputProps, 'value'>> & { initial?: string[]; onChange: (v: string[]) => void }) {
   const [value, setValue] = useState(initial);
   return (
     <TagInput
       label="Hosts"
+      {...props}
       value={value}
-      validate={validate}
       onChange={(next) => {
         onChange(next);
         setValue(next);
@@ -75,6 +67,15 @@ describe('TagInput', () => {
     await user.click(input);
     await user.paste('a b b');
     expect(onChange).toHaveBeenLastCalledWith(['a', 'b']);
+  });
+
+  it('with allowRepeats, adds a tag that is already there, where its place counts', async () => {
+    const { onChange, user, input } = setup({ initial: ['^/v1/(.*)', '/$1'], allowRepeats: true });
+    await user.type(input, '^/v2/(.*){Enter}/$1{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(['^/v1/(.*)', '/$1', '^/v2/(.*)', '/$1']);
+    expect(input).toHaveValue('');
+    await user.click(screen.getAllByRole('button', { name: t('ui.tags.remove', { tag: '/$1' }) })[0] as HTMLElement);
+    expect(onChange).toHaveBeenLastCalledWith(['^/v1/(.*)', '^/v2/(.*)', '/$1']);
   });
 
   it('removes the last tag on Backspace in an empty input', async () => {
@@ -167,5 +168,56 @@ describe('TagInput', () => {
     const { onChange, user } = setup({ initial: ['a', 'b'] });
     await user.click(screen.getByRole('button', { name: t('ui.tags.remove', { tag: 'a' }) }));
     expect(onChange).toHaveBeenLastCalledWith(['b']);
+  });
+
+  // SSL-2: a pattern split at its comma is two other patterns, and was saved as such.
+  describe('of free text (patterns, user agents, sentences)', () => {
+    it('a comma and a space typed are part of the tag; Enter, Tab or leaving the box adds it', async () => {
+      const { onChange, user, input } = setup({ freeText: true });
+      await user.type(input, '^/v[[0-9]{{1,3}/(.*)');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(input).toHaveValue('^/v[0-9]{1,3}/(.*)');
+      await user.keyboard('{Enter}');
+      expect(onChange).toHaveBeenLastCalledWith(['^/v[0-9]{1,3}/(.*)']);
+      await user.type(input, 'Accept: text/html, text/plain');
+      await user.tab();
+      expect(onChange).toHaveBeenLastCalledWith(['^/v[0-9]{1,3}/(.*)', 'Accept: text/html, text/plain']);
+      expect(input).toHaveValue('');
+    });
+
+    it('a pasted line goes into the box as it is, where the caret is', async () => {
+      const { onChange, user, input } = setup({ freeText: true });
+      await user.type(input, '()');
+      input.setSelectionRange(1, 1);
+      await user.paste('KHTML, like Gecko');
+      expect(input).toHaveValue('(KHTML, like Gecko)');
+      expect(onChange).not.toHaveBeenCalled();
+      await user.keyboard('{Enter}');
+      expect(onChange).toHaveBeenLastCalledWith(['(KHTML, like Gecko)']);
+    });
+
+    it('pasted lines are one tag each', async () => {
+      const { onChange, user, input } = setup({ freeText: true });
+      await user.click(input);
+      await user.paste('^/a{1,2}$\r\n  ^/b c$\n\n^/d$\n');
+      expect(onChange).toHaveBeenLastCalledWith(['^/a{1,2}$', '^/b c$', '^/d$']);
+      expect(input).toHaveValue('');
+    });
+
+    it('a refused line and those after it stay in the box, told apart; corrected, each is a tag of its own', async () => {
+      const validate = (tag: string) => (tag.startsWith('/') ? undefined : 'Starts with /');
+      const { onChange, user, input } = setup({ freeText: true, validate });
+      await user.click(input);
+      await user.paste('/a, b\nbad, c\n/d, e\n/f');
+      expect(onChange).toHaveBeenLastCalledWith(['/a, b']);
+      expect(input).toHaveValue('bad, c ↵ /d, e ↵ /f');
+      await user.tab();
+      expect(input).toHaveValue('bad, c ↵ /d, e ↵ /f');
+      await user.click(input);
+      input.setSelectionRange(0, 'bad'.length);
+      await user.keyboard('/c{Enter}');
+      expect(onChange).toHaveBeenLastCalledWith(['/a, b', '/c, c', '/d, e', '/f']);
+      expect(input).toHaveValue('');
+    });
   });
 });

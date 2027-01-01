@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMixedContent, normalizeAdminUrl } from './url';
+import { isMixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 
 describe('normalizeAdminUrl', () => {
   it.each([
@@ -27,6 +27,12 @@ describe('normalizeAdminUrl', () => {
       expect(normalizeAdminUrl(input)).toEqual({ error: 'invalid' });
     },
   );
+});
+
+it('openedFromDisk is true only for a file: page', () => {
+  expect(openedFromDisk('file:')).toBe(true);
+  expect(openedFromDisk('http:')).toBe(false);
+  expect(openedFromDisk('https:')).toBe(false);
 });
 
 describe('isMixedContent', () => {

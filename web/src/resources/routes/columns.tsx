@@ -6,12 +6,14 @@ import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
-import { HostsCell, IdCell, LabelChips, MethodChips, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
+import { HostsCell, IdCell, LabelChips, MethodChips, MissingRef, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
 import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
 import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSortText, upstreamSummary, type EffectivePlugin } from '../resolve';
+import { inheritWaiting } from './inherit';
 import { methodsOf } from './methods';
+import { conditionCount } from './vars';
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
@@ -22,21 +24,6 @@ export function oneOrMany(value: Obj, many: string, one: string): string[] {
   const list = strings(value[many]);
   if (list.length > 0) return list;
   return typeof value[one] === 'string' && value[one] !== '' ? [value[one]] : [];
-}
-
-const LOGICAL = new Set(['AND', 'OR', '!AND', '!OR']);
-
-/** Conditions in a `vars` expression: leaves, counting through nested AND / OR (lua-resty-expr). */
-function countConditions(expr: unknown[]): number {
-  const [head, ...rest] = expr;
-  if (typeof head === 'string' && LOGICAL.has(head)) return countConditions(rest);
-  if (expr.every(Array.isArray)) return expr.reduce<number>((sum, sub) => sum + countConditions(sub as unknown[]), 0);
-  return 1;
-}
-
-function varsCount(vars: unknown): number | undefined {
-  if (!Array.isArray(vars) || vars.length === 0) return undefined;
-  return countConditions(vars);
 }
 
 /** The connect, send and read timeouts in seconds (`?` for one not set). */
@@ -111,12 +98,35 @@ export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = e
   });
 }
 
-/** The plugins cell: "loading…" while whether a service's script runs instead isn't known yet, "unknown" when it can't be. */
-function pluginsCell(route: Obj, ctx: Ctx): ReactNode {
+/** A route's plugins as far as they are certain, for the column and the search alike; inheritWaiting says why there may be others. */
+export function certainPlugins(route: Obj, ctx: Ctx): PluginChip[] {
+  // Until the service is known, so is not whether its script runs instead of every plugin.
   const script = routeScript(route, ctx);
-  if (script === 'loading') return <span className="cell-muted">{t('picker.loading')}</span>;
-  if (script === 'unknown') return <span className="cell-muted">{t('cell.pluginsUnknown')}</span>;
-  return <PluginChips plugins={pluginChips(route, ctx, undefined, script)} />;
+  if (script === 'loading' || script === 'unknown') return [];
+  const plugins = effectivePlugins(route, ctx);
+  // A plugin config not read may set any plugin over the service's: only the route's own are certain.
+  const certain = resolveRef('plugin_configs', route.plugin_config_id, ctx)?.waiting ? plugins.filter((p) => p.from === 'route') : plugins;
+  return pluginChips(route, ctx, certain, script);
+}
+
+/** The plugins cell: the chips, then on a line of its own what else there is to say (`note`). */
+export function pluginsCell(chips: PluginChip[], note: ReactNode): ReactNode {
+  if (!note) return <PluginChips plugins={chips} />;
+  if (chips.length === 0) return note;
+  return (
+    <>
+      <PluginChips plugins={chips} />
+      <span className="cell-under">{note}</span>
+    </>
+  );
+}
+
+/** Below a route's plugins: why there may be others, or that its plugin config is missing, for which APISIX answers 503 (init.lua 1019–1026). */
+function pluginsNote(route: Obj, ctx: Ctx): ReactNode {
+  const unknown = inheritWaiting(route, ctx);
+  if (unknown) return <NotKnown {...unknown} />;
+  const config = resolveRef('plugin_configs', route.plugin_config_id, ctx);
+  return config && !config.item && <MissingRef kind="plugin_configs" id={config.id} />;
 }
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
@@ -185,7 +195,7 @@ export const routeColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item, ctx) => effectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(item.value, ctx),
+    cell: (item, ctx) => pluginsCell(certainPlugins(item.value, ctx), pluginsNote(item.value, ctx)),
     defaultVisible: true,
     width: 124,
   },
@@ -273,7 +283,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.vars');
     },
-    accessor: (item) => varsCount(item.value.vars),
+    accessor: (item) => conditionCount(item.value.vars) || undefined,
     defaultVisible: false,
     width: 70,
   },

@@ -4,7 +4,8 @@ import { NotKnown } from '../cells';
 import { waitingFor } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import type { Grouping } from '../registry';
-import { routeHosts, routeHostsLoading, routeHostsUnknown, sslExpiries, sslForHost } from '../resolve';
+import { routeHostsLoading, routeHostsUnknown, sslExpiries, sslForHost } from '../resolve';
+import { matchedHosts } from './hosts';
 
 /** The group of routes whose hosts come from a service while the services load (a host never holds parentheses). */
 export const HOSTS_LOADING = '(hosts loading)';
@@ -12,8 +13,8 @@ export const HOSTS_LOADING = '(hosts loading)';
 export const HOSTS_UNKNOWN = '(hosts unknown)';
 
 /**
- * Routes by host, as APISIX matches them: one group per host string (a wildcard host is a group of
- * its own, not expanded), service hosts included, a route with several hosts in each. The header
+ * Routes by host, as APISIX matches them: one group per host, whatever its case (a wildcard host is a
+ * group of its own, not expanded), service hosts included, a route with several hosts in each. The header
  * shows the host, its route count and the expiry of the certificate APISIX serves for it (that it is
  * loading, or unknown, while the certificates are not there: never that there is none). A route
  * whose hosts come from a service waits for the services, as the Hosts cell and filter do: grouped
@@ -27,7 +28,7 @@ export const hostGrouping: Grouping = {
   get ungroupedLabel() {
     return t('group.anyHost');
   },
-  groupBy: (item, ctx) => (routeHostsLoading(item.value, ctx) ? [HOSTS_LOADING] : routeHostsUnknown(item.value, ctx) ? [HOSTS_UNKNOWN] : routeHosts(item.value, ctx).hosts),
+  groupBy: (item, ctx) => (routeHostsLoading(item.value, ctx) ? [HOSTS_LOADING] : routeHostsUnknown(item.value, ctx) ? [HOSTS_UNKNOWN] : matchedHosts(item.value, ctx)),
   header: (host, items, ctx) => {
     if (host === HOSTS_LOADING || host === HOSTS_UNKNOWN) {
       return (

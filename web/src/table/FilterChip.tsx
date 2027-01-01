@@ -91,7 +91,8 @@ function Options({ filter, items, ctx, selected, onChange }: FilterChipProps) {
         </ul>
       )}
       <div className="tbl-menu__foot">
-        <Button size="sm" variant="ghost" disabled={selected.length === 0} onClick={() => onChange([])}>
+        {/* aria-disabled, not disabled: pressed, it keeps the focus. */}
+        <Button size="sm" variant="ghost" aria-disabled={selected.length === 0} onClick={() => onChange([])}>
           {t('table.filter.clear')}
         </Button>
       </div>

@@ -4,11 +4,11 @@
 // apisix/admin/routes.lua (host with hosts, remote_addr with remote_addrs, references that must
 // exist). Nothing stricter: `routeIssues` runs on the whole draft, so a check APISIX doesn't make
 // would lock a stored route out of this editor. Advice that is stricter than APISIX (a URI must start
-// with /, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and addrProblem,
-// the Matching tab's tag boxes. Pure; the registry composes it into the route's `validate`, with the
-// inline upstream's and the plugins' checks.
+// with / or *, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and
+// addrProblem, the Matching tab's tag boxes. Pure; the registry composes it into the route's
+// `validate`, with the inline upstream's and the plugins' checks.
 import { isObj } from '../../api/sanitize';
-import { isLuaArray, isLuaObject } from '../../api/lua';
+import { isLuaArray } from '../../api/lua';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
@@ -18,7 +18,10 @@ import type { ValidateEnv } from '../registry';
 import { resolveRef, type CtxKind } from '../resolve';
 import type { CtxList } from '../ctx';
 import { IPV4, IPV4_CIDR, isIPv6 } from '../ip';
+import { labelsRefused } from '../labels';
 import { readPair } from './pairs';
+
+export { labelsRefused };
 
 /** The methods a route can match, in the schema's order (method_schema in schema_def.lua). */
 export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'PURGE'] as const;
@@ -49,10 +52,13 @@ export function hostProblem(host: string): string | undefined {
 
 /**
  * Why a URI is refused as it is typed: it must start with / (APISIX takes any text, but request
- * paths start with /, so it would never match) and fit the schema's 4096 characters.
+ * paths start with /, so it would never match) or with * (any path, or with more after a /, any that
+ * ends so), and fit the schema's 4096 characters. Text right after that * only names it (resty.radixtree
+ * fetch_pat), so *.php would match every path.
  */
 export function uriProblem(uri: string): string | undefined {
-  if (!uri.startsWith('/')) return t('rt.issue.uriSlash', { uri });
+  if (/^\*[^/]+$/.test(uri)) return t('rt.issue.uriStar', { uri });
+  if (!/^[/*]/.test(uri)) return t('rt.issue.uriSlash', { uri });
   return uri.length > 4096 ? t('rt.issue.uriLong') : undefined;
 }
 
@@ -61,33 +67,35 @@ export function addrProblem(addr: string): string | undefined {
   return soundAddress(addr) ? undefined : t('rt.issue.addr', { addr });
 }
 
-/** Whether APISIX refuses these labels: labels_def (schema_def.lua 108–115), each value a label_value_def (98–105): text without spaces, 1–256 characters. */
-export function labelsRefused(labels: unknown): boolean {
-  if (labels === undefined) return false;
-  // An empty table is an object to APISIX (`labels: []` is stored): isLuaObject.
-  return !(isLuaObject(labels) && Object.values(labels as object).every((v) => typeof v === 'string' && /^\S+$/.test(v) && v.length <= 256));
-}
-
 type Add = (path: string, message: string) => void;
 
 type Problem = (v: string) => string | undefined;
 
 /**
- * One of a single/plural pair: both set (check_conf / the schema's oneOf), then each value (at
- * `single`, or `plural.<i>`), and repeats in the plural list (uniqueItems).
+ * A single/plural pair, each key as its schema has it: not both (check_conf / the schema's oneOf), the
+ * single one text, the plural one a list of at least one text (at `plural.<i>`) without repeats.
  */
-function checkPair(draft: Obj, single: string, plural: string, problems: { single: Problem; item: Problem }, add: Add): string[] {
-  if (draft[single] !== undefined && draft[plural] !== undefined) add(plural, t('rt.issue.both', { single, plural }));
-  const values = readPair(draft, single, plural);
-  const one = typeof draft[single] === 'string' && draft[single] !== '';
-  const seen = new Set<string>();
-  values.forEach((value, i) => {
-    const path = one ? single : `${plural}.${i}`;
-    const message = (one ? problems.single : problems.item)(value) ?? (seen.has(value) ? t('rt.issue.twice', { value }) : undefined);
+function checkPair(draft: Obj, single: string, plural: string, problems: { single: Problem; item: Problem }, add: Add): void {
+  const one = draft[single];
+  const many = draft[plural];
+  if (one !== undefined && many !== undefined) add(plural, t('rt.issue.both', { single, plural }));
+  if (one !== undefined) {
+    const message = typeof one === 'string' ? problems.single(one) : t('rt.issue.text');
+    if (message) add(single, message);
+  }
+  if (many === undefined) return;
+  if (!Array.isArray(many) || many.length === 0) {
+    // `{}` is an empty table, so an empty list to APISIX (isLuaArray).
+    add(plural, t(isLuaArray(many) ? 'rt.issue.listEmpty' : 'rt.issue.list'));
+    return;
+  }
+  const seen = new Set<unknown>();
+  many.forEach((value: unknown, i) => {
+    const problem = typeof value === 'string' ? problems.item(value) : t('rt.issue.text');
+    const message = problem ?? (seen.has(value) ? t('rt.issue.twice', { value: String(value) }) : undefined);
     seen.add(value);
-    if (message) add(path, message);
+    if (message) add(`${plural}.${i}`, message);
   });
-  return values;
 }
 
 const REFERENCES: [field: string, kind: CtxKind, list: CtxList, message: string][] = [
@@ -109,15 +117,16 @@ export function routeIssues(draft: Obj, env: ValidateEnv): Issue[] {
 
   // uri: a string of 1–4096 characters; uris: strings, no length set, no repeats.
   const uriLength: Problem = (v) => (v.length > 4096 ? t('rt.issue.uriLong') : undefined);
-  const uris = checkPair(draft, 'uri', 'uris', { single: uriLength, item: () => undefined }, add);
-  if (uris.length === 0) add('uri', t('rt.issue.noUri'));
+  if (readPair(draft, 'uri', 'uris').length === 0) add('uri', t('rt.issue.noUri'));
+  else checkPair(draft, 'uri', 'uris', { single: uriLength, item: () => undefined }, add);
   checkPair(draft, 'host', 'hosts', { single: hostProblem, item: hostProblem }, add);
   const address: Problem = (v) => (schemaAddress(v) ? undefined : t('rt.issue.addr', { addr: v }));
   checkPair(draft, 'remote_addr', 'remote_addrs', { single: address, item: address }, add);
 
-  if (draft.methods !== undefined) {
-    // `methods: {}` is an empty table, so an empty list to APISIX (isLuaArray).
-    const methods: unknown[] = Array.isArray(draft.methods) ? draft.methods : isLuaArray(draft.methods) ? [] : [draft.methods];
+  // `methods: {}` is an empty table, so an empty list to APISIX (isLuaArray): any method.
+  if (draft.methods !== undefined && !isLuaArray(draft.methods)) add('methods', t('rt.issue.list'));
+  else if (Array.isArray(draft.methods)) {
+    const methods: unknown[] = draft.methods;
     const bad = methods.find((m) => !(METHODS as readonly unknown[]).includes(m));
     const twice = methods.find((m, i) => methods.indexOf(m) !== i);
     if (bad !== undefined) add('methods', t('rt.issue.method', { method: typeof bad === 'string' ? bad : JSON.stringify(bad) }));

@@ -73,6 +73,17 @@ export function html502(): Response {
   });
 }
 
+/**
+ * An HTML error page: a proxy's own answer, or what APISIX's nginx sends an address that allow_admin does
+ * not list (403, cli/ngx_tpl.lua: `allow …; deny all;`). Never an answer of the Admin API, whose errors are JSON.
+ */
+export function errorPage(status: number): Response {
+  return new Response(`<html><body><center><h1>${status}</h1></center><hr><center>openresty</center></body></html>`, {
+    status,
+    headers: { 'Content-Type': 'text/html' },
+  });
+}
+
 const KINDS = new Set<string>([
   'routes', 'services', 'upstreams', 'consumers', 'consumer_groups', 'ssls', 'global_rules',
   'plugin_configs', 'plugin_metadata', 'protos', 'secrets', 'stream_routes',

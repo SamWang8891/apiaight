@@ -1,7 +1,7 @@
 // Create never overwrites: APISIX takes a PUT to an id that exists as a replace, so the editor looks
 // before it creates with a chosen id (a typed ID, a consumer's username), and refuses when the id is
 // taken, naming what has it and linking to it. Page level, on a fake Admin API.
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Kind, Obj } from '../api/types';
@@ -138,6 +138,30 @@ describe.each(CASES)('$kind', (c) => {
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]?.method).toBe('PUT');
+  });
+});
+
+describe('the link to what has the id', () => {
+  const OPEN = t('editor.taken.open', { kind: 'Route', id: 'r1' });
+  const PLACES: [string, () => HTMLElement | undefined][] = [
+    ['banner', () => within(main().getByRole('alert')).getByRole('link', { name: OPEN })],
+    ['toast', () => screen.getAllByRole('link', { name: OPEN }).find((link) => link.closest('.ui-toast'))],
+  ];
+
+  it.each(PLACES)('in the %s asks before it drops what was typed, then goes there', async (_, link) => {
+    const { user } = await openEditor(`#${newPathFor('routes')}?upstream_id=u1`, OPTS);
+    await main().findByRole('button', { name: t('editor.create') });
+    await settled();
+    await user.type(main().getByRole('textbox', { name: /^ID/ }), 'r1');
+    await user.click(main().getByRole('button', { name: t('editor.create') }));
+    await main().findByRole('alert');
+
+    // Not user.click: jsdom has no pointer capture, which the toast's swipe asks for.
+    fireEvent.click(link() as HTMLElement);
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    expect(window.location.hash).toMatch(new RegExp(`^#${newPathFor('routes')}`));
+    await user.click(within(question).getByRole('button', { name: t('editor.leave.confirm') }));
+    expect(await main().findByRole('heading', { level: 1, name: 'theirs' })).toBeInTheDocument();
   });
 });
 

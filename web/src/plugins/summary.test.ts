@@ -58,6 +58,9 @@ describe('pluginSummary', () => {
   it('masks secrets: encrypt_fields given, and keys named like secrets', () => {
     expect(pluginSummary('key-auth', { key: 'my-api-key' }, ['key'])).toBe('key=••••••••');
     expect(pluginSummary('limit-count', { count: 1, redis_password: 'hunter2' })).toBe('count=1, redis_password=••••••••');
+    expect(pluginSummary('my-plugin', { api_key: 'hunter2', authorization: { region: 'eu' }, hide_credentials: true })).toBe('api_key=••••••••, hide_credentials=true, authorization={…}');
+    // The name of the cookie jwt-auth reads, not a cookie.
+    expect(pluginSummary('jwt-auth', { cookie: 'jwt' })).toBe('cookie=jwt');
   });
 });
 

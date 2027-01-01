@@ -8,12 +8,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ## Things you may notice
 
-### Connecting
-
-- At start the app asks for `config.json` next to the page, with no time limit. If the web server
-  serving the static folder never answers that request, the app stays on its start screen until the
-  browser gives up. A 404 answer is fine.
-
 ### Lists and search
 
 - With the Usage filter on, the services, upstreams, plugin configs and SSL lists say that nothing
@@ -24,8 +18,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
 ### Editing in general
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts
-  one (for example an SSL's `type`, an item of `ssl_protocols`, or a route's host). Enter the
-  reference in the JSON tab and use Save anyway, which lets APISIX decide.
+  one (for example an SSL's `type`, or an item of `ssl_protocols`). Enter the reference in the JSON
+  tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
+  a reference there but never looks it up, so the route matches nothing. A plugin's form
+  takes references in its text fields and lists.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
@@ -87,10 +83,6 @@ known gaps:
 
 ### Routes
 
-- A label value with a non-breaking space, or near the 256-character limit with emoji, is refused
-  although APISIX accepts it. Use Save anyway.
-- `methods` written as a single string (`"GET"`), or an empty `hosts` or `remote_addrs` list, typed
-  in the JSON tab, is not caught before saving; APISIX refuses it and its message is shown.
 - Grouped by host, the routes list can say "No certificate is served for" an IP address. That holds
   only when APISIX has no `apisix.ssl.fallback_sni`, which the dashboard cannot read.
 
@@ -124,12 +116,6 @@ known gaps:
   pair's private key must then be entered again.
 - If you change the main certificate in the JSON tab without a new key, the key still reads "Stored
   in APISIX, not shown", although it belongs to the old certificate. Enter the new key too.
-- If someone else changed the additional pairs while you edited, "Overwrite with mine" in the
-  conflict dialog sends your certificates without keys. With a different count APISIX refuses; with
-  the same count it stores them with the other person's keys, which do not match, and TLS fails
-  for them. Choose "Reload theirs" and redo your change.
-- A client certificate used only by an upstream inside a traffic-split plugin config counts as
-  unused.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
@@ -180,8 +166,6 @@ known gaps:
 - Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
   progress. Changing a secret's manager then can create it with one manager's ID and another's
   settings. Wait for the save to finish.
-- Stream routes: one that names a missing service and has its own upstream shows that upstream in
-  the list, although APISIX ends such a connection. The editor does flag the missing service.
 
 ### Keyboard and screen readers
 
@@ -238,11 +222,7 @@ Paths are relative to the repository root.
   `total` and the page is full; it should page until a page comes back short.
 - `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
   the credentials path.
-- `web/src/connection/store.ts` reads session-only keys from a plain object by id; an id such as
-  `constructor` finds an inherited property. Use `Object.hasOwn`.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
-- The shell (`web/src/shell/Shell.tsx`) memoises `AdminClient` on the connection object's identity,
-  so a storage event rebuilds it and drops its plugin cache; memoise on `id`, `baseUrl`, `key`.
 - `web/index.html` has a hard-coded `<title>`, not one from `t()`.
 - `web/src/shell/CommandPalette.tsx` fetches plugin metadata, protos and secrets even for kinds this
   APISIX does not support.
@@ -290,8 +270,6 @@ Paths are relative to the repository root.
   value", and Replace with the box left empty removes the property instead of restoring `""`.
 
 **Lists and tables**
-- `expiryTone` and `daysLeft` (`web/src/resources/expiry.tsx`) each call `Date.now()` when no `now`
-  is passed; pass one `now`.
 - `useTableState` (`web/src/table/tableState.ts`) writes `localStorage` inside a state updater.
 - `web/src/table/Toolbar.tsx`: the `data-view-control` marker covers the whole toolbar, including
   the `toolbarExtra` slot, so the locked-controls test helper would skip a write control added
@@ -306,8 +284,6 @@ Paths are relative to the repository root.
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 - `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
   (`web/src/pages/EditorPage.tsx`).
-- Duplicating an object whose id cannot be addressed reads "The Route to copy doesn't exist any
-  more": the client fails that read as a 404 (`unaddressable`, `web/src/api/client.ts`).
 - Secret ids: a leading space in the id part is kept while a trailing one is trimmed, because
   `newIdState` (`web/src/editor/newId.ts`) trims the whole `<manager>/<id>` text.
 - `web/src/editor/useSaveRequest.ts`: the hook's doc comment sits above the `SaveFrom` interface's
@@ -321,17 +297,8 @@ Paths are relative to the repository root.
 - `web/src/resources/routes/MatchingTab.tsx` and `web/src/resources/routes/VarsBuilder.tsx` use kit
   class names and a raw `<input className="ui-input">` instead of kit components.
 - `web/src/resources/routes/VarsBuilder.tsx` `OPERATOR_OPTIONS` calls `t()` once at module load.
-- The other patterns copied from `schema_def.lua` into the `…Issues` functions have not been checked
-  for the JavaScript-versus-PCRE differences behind the label check (`\s`, `\w`, `\d`, `.`,
-  anchors).
-- `web/src/resources/routes/pairs.ts` `readPair` lets `sni` win while APISIX's router reads `snis`
-  first; a client SSL may store both, and an SNIs edit then drops `snis`.
 
 **SSL certificates**
-- `time()` in `web/src/resources/ssls/parseCert.ts` mis-maps `GeneralizedTime` years 0000–0099 and
-  lets impossible dates (Feb 31) roll over.
-- `sslIssues` (`web/src/resources/ssls/validate.ts`) counts stored keys on the object as loaded,
-  while a conflict Overwrite's PATCH merges into the server's current value.
 - `web/src/resources/ssls/usage.ts` `sniNames` / `typeOf` repeat the rules of `sniList` /
   `servedToClients` in `web/src/resources/resolve.ts` without the normalising.
 - A CA, or a new SSL's certificate (a duplicate's included), whose text is a reference followed by
@@ -362,8 +329,8 @@ Paths are relative to the repository root.
   `PRIVATE KEY-----`, which a PGP block's first line lacks, and runs a block with no END line to
   the end of the text, so a half key in a form field is masked and saved as typed
   (`web/src/schema-form/fields/StringField.tsx`, `SecretText.tsx`) and quoted prose is masked from
-  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas before
-  anything looks for a key; the SSL boxes' `keyBlocks`
+  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas (a list of
+  free text: at its line ends) before anything looks for a key; the SSL boxes' `keyBlocks`
   (`web/src/resources/ssls/pemBox.ts`) ends a block without its own END line at the next
   `-----BEGIN` line, which leaves the tail of a key after a pasted certificate.
 - Text typed and kept as it is, refused or not, is never masked on leaving in
@@ -402,8 +369,7 @@ Paths are relative to the repository root.
   `web/src/resources/timeColumns.tsx` and eight columns files), `Mono`
   (`web/src/resources/Overview.tsx`, `web/src/resources/routes/GeneralTab.tsx`), `text` (the three
   stream-route tab files,
-  `web/src/resources/MetaFields.tsx`, `web/src/resources/routes/GeneralTab.tsx`), the labels rule
-  repeated in `web/src/upstream/validate.ts` instead of `labelsRefused`, `servicePlugins as
+  `web/src/resources/MetaFields.tsx`, `web/src/resources/routes/GeneralTab.tsx`), `servicePlugins as
   ownPlugins` imported across folders, and the Show/Hide secrets button in four places
   (`web/src/editor/JsonTab.tsx`, `web/src/plugins/ConfigJson.tsx`, `web/src/pages/RowActions.tsx`,
   `web/src/editor/ConflictDialog.tsx`).
@@ -434,8 +400,6 @@ Paths are relative to the repository root.
   `aria-describedby`, keeping every accessible name, then drop the exclusion.
 
 **Docker server**
-- An upstream `1xx` response makes `httputil.ReverseProxy` (`server/proxy.go`) drop the security
-  headers `server/handler.go` set; the Admin API sends none.
 - Answers that `net/http` writes before the handler runs (400, 431) carry no `X-Apiaight-Refusal`
   marker.
 - `server/proxy.go` `bodyErrorReason`: a body cut off inside its trailer is logged as `malformed`,

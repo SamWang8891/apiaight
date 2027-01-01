@@ -1,7 +1,7 @@
 // A whole stored object with its secrets masked, for the views that show it as JSON while it is not
 // being edited (the editor's locked JSON tab, View JSON) and for the conflict diff. Per kind:
-// - every kind: any key named like a secret (isSecretName: password, token, secret, private_key …),
-//   at any depth;
+// - every kind: any key named like a secret (isSecretEntry: password, token, secret, private_key …, and
+//   for a text an authorization, an API key, a Cookie header …), at any depth;
 // - every plugin-bearing kind: each plugin's `encrypt_fields` (APISIX stores them encrypted and its
 //   GET returns them in clear), read from the schema the kind's scope uses (a consumer's and a
 //   credential's auth plugins: their consumer schema), and the credentials a built-in one leaves out

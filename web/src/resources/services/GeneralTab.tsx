@@ -6,7 +6,7 @@ import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt, issuesUnder } from '../../editor/issues';
 import { t } from '../../i18n';
-import { Field, Input, KeyValueInput, Switch, TagInput, useLocked } from '../../ui';
+import { Field, Input, KeyValueInput, Switch, TagInput, TextBox, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import type { Ctx } from '../ctx';
 import { Mono, Overview, Parts } from '../Overview';
@@ -71,7 +71,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx, isNew, original }: Ta
     <div className="ed-stack">
       <div className="ed-grid">
         <Input label={t('svc.general.name')} value={text(draft.name)} error={issueAt(issues, 'name')} onChange={(e) => setDraft(setPath(draft, ['name'], e.target.value))} />
-        <Input label={t('svc.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(e) => setDraft(setPath(draft, ['desc'], e.target.value))} />
+        <TextBox label={t('svc.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(v) => setDraft(setPath(draft, ['desc'], v))} />
         {locked && hosts.length === 0 ? (
           <Field label={t('svc.general.hosts')} error={hostsError}>
             <ReadOnlyValue>{t('svc.general.noHosts')}</ReadOnlyValue>

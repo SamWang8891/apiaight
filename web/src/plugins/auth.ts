@@ -8,7 +8,7 @@
 // are its credentials (what the route's auth plugin matches), not plugins that run.
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
-import { atEncryptPath, isSecretName, REMOVE } from '../schema/secrets';
+import { atEncryptPath, isSecretEntry, REMOVE } from '../schema/secrets';
 import { isDisabled } from './meta';
 import type { Scope } from './scope';
 import { AUTH_PLUGINS, HTTP_PLUGINS } from './subsystems';
@@ -201,7 +201,7 @@ export function withoutSignInSecrets(plugins: Obj, all: Record<string, PluginInf
         if (JSON.stringify(next) !== JSON.stringify(kept)) gone.push(field);
         kept = next;
       }
-      for (const key of Object.keys(kept as Obj).filter(isSecretName)) {
+      for (const [key] of Object.entries(kept as Obj).filter(([k, v]) => isSecretEntry(k, v, true))) {
         kept = atEncryptPath(kept, [key], () => REMOVE);
         gone.push(key);
       }
