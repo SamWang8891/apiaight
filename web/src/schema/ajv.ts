@@ -1,6 +1,6 @@
 // The one Ajv set-up for APISIX schemas: the JSON editor's lint, the schema form's conditions and
 // plugin validation all compile through validatorFor, validate through schemaErrors, and keep the
-// errors worth showing with specificErrors (fieldErrors does both and gives form-ready paths).
+// errors worth showing with specificErrors (shownErrors does both, fieldErrors with form-ready paths).
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import type { SchemaEnv } from 'ajv/dist/compile';
 import type { Obj } from '../api/types';
@@ -394,20 +394,27 @@ function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
 }
 
 /**
- * What is wrong with `value`, for showing beside fields: specificErrors, each at a dotted path (array
- * indices as numbers) and a missing required property at its own path (reading "Required"),
- * duplicates once. [] when
+ * What is wrong with `value`, as Ajv says it: schemaErrors, those worth showing (specificErrors). [] when
  * valid; null when the schema does not compile (the caller then shows nothing; APISIX decides).
  * `luaTables`: an empty `[]` or `{}` is read as the list or object its position asks for (asLuaTables),
  * as APISIX's validator reads it (plugins, plugin metadata, secret managers: what APISIX stores).
  */
-export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): FieldError[] | null {
+export function shownErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): ErrorObject[] | null {
   const input = opts.luaTables ? asLuaTables(schema, value, opts) : value;
   const all = schemaErrors(schema, input, opts);
-  if (all === null) return null;
+  return all && specificErrors(schema, withDefaults(schema, input), all);
+}
+
+/**
+ * shownErrors for showing beside fields: each at a dotted path (array indices as numbers) and a missing
+ * required property at its own path (reading "Required"), duplicates once.
+ */
+export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): FieldError[] | null {
+  const errors = shownErrors(schema, value, opts);
+  if (errors === null) return null;
   const seen = new Set<string>();
   const out: FieldError[] = [];
-  for (const error of specificErrors(schema, withDefaults(schema, input), all)) {
+  for (const error of errors) {
     const keys = pointerKeys(error.instancePath);
     const missing = (error.params as Record<string, unknown>).missingProperty;
     const isMissing = error.keyword === 'required' && typeof missing === 'string';
