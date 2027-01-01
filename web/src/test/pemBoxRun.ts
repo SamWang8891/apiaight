@@ -32,10 +32,13 @@ const KEY_BLOCK = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----(?:(?!\n-----BEGIN )[\
 /** A whole key: BEGIN to its END (anything between), as invariant 1 looks for it in the markup. */
 export const WHOLE_KEY = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----[\s\S]*?-----END \1PRIVATE KEY-----/g;
 
-/** 1″: every private-key block a marker line; the rest of the text as it was. */
-export const masked = (text: string): string => text.replace(KEY_BLOCK, () => t('ssl.pem.marker'));
+/** 1″: the end of a key whose BEGIN line is elsewhere or gone: from the PEM line (or marker) before it, or the start, to its END line. */
+const KEY_END = /(^\s*|-----(?:BEGIN|END) [A-Z0-9 ]+-----\s*|•[^•\n]*\n\s*)(?:(?!-----(?:BEGIN|END) )[^•])*-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 
-const keyMaterial = (text: string): boolean => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(text);
+/** 1″: every private-key block, and every such end of one, a marker line; the rest of the text as it was. */
+export const masked = (text: string): string => text.replace(KEY_BLOCK, () => t('ssl.pem.marker')).replace(KEY_END, (_end, before: string) => before + t('ssl.pem.marker'));
+
+const keyMaterial = (text: string): boolean => /-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/.test(text);
 
 /** 6″: text that starts like a reference (APISIX's check_secret_uri: "$secret://", or "$env://" in any case). */
 const likeRef = (s: string): boolean => s.startsWith('$secret://') || s.slice(0, 7).toUpperCase() === '$ENV://';
@@ -418,10 +421,13 @@ export const TEXTS: Record<string, string> = {
   refThenKey: `$secret://vault/1/ssl\n${SEED_KEY}`,
   refThenText: '$env://SSL_PEM and more',
   ...Object.fromEntries(Object.entries(COPIED).map(([name, { text }]) => [name, text])),
+  // A certificate pasted into the middle of a key, and one with the last lines of a key after it.
+  certInsideKey: EC_PAIR.key.replace(/^(?:.*\n){2}/, (start) => start + RSA_LEAF),
+  certThenKeyEnd: SEED_CERT + SEED_KEY.split('\n').slice(2).join('\n'),
 };
 export const TEXT_NAMES = Object.keys(TEXTS);
-/** The texts of the page level, whose few sequences only just reach every case they count: all but the copied ones. */
-export const PAGE_TEXT_NAMES = TEXT_NAMES.filter((name) => !(name in COPIED));
+/** The texts of the page level, whose few sequences only just reach every case they count: some of the oddest left to the other level. */
+export const PAGE_TEXT_NAMES = TEXT_NAMES.filter((name) => !(name in COPIED) && name !== 'certInsideKey' && name !== 'certThenKeyEnd');
 
 /** Every kind of file, as text (judged by the model) or refused before it is read. */
 export const FILES: Record<string, { file: () => File; text?: string }> = {

@@ -66,9 +66,6 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
-- In the SSL editor, a certificate pasted into the middle of a private key leaves the end of the key
-  (its last lines and its END line) visible after you leave the box. Empty the box and paste the
-  certificate and the key separately.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a JSON view, text without a `-----BEGIN` line typed into a private-key field (an SSL's `key` or
