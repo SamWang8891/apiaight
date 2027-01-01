@@ -5,15 +5,19 @@ import type { Item, Kind, Obj, PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { entryEffect } from '../plugins/entryEffect';
 import { runsOnStream } from '../plugins/stream';
-import type { Ctx, CtxList } from './ctx';
+import { waitingFor, type Ctx, type CtxList, type Waiting } from './ctx';
 import { parseCert } from './ssls/parseCert';
 
 export interface UpstreamSummary {
   label: string;
   /** `host:port` (or the bare host when the node has no port); empty for a discovery upstream. */
   nodes: string[];
-  source: 'inline' | 'upstream' | 'service' | 'none' | 'missing';
-  /** The upstream id (source `upstream`, `missing`) or the service id (source `service`). */
+  /**
+   * `missing`: its upstream_id names no upstream. `loading` / `failed`: that can't be told, as the
+   * upstreams are not there (`refId` is the upstream_id), or the service it takes one from (no `refId`).
+   */
+  source: 'inline' | 'upstream' | 'service' | 'none' | 'missing' | Waiting;
+  /** The upstream id (source `upstream`, `missing`, `loading`, `failed`) or the service id (source `service`). */
   refId?: string;
 }
 
@@ -113,8 +117,10 @@ export type CtxKind = keyof typeof CTX_LISTS;
 
 export interface RefTarget {
   id: string;
-  /** Undefined when no object has the id: a dangling reference. */
+  /** Undefined when no object has the id, a dangling reference; or when that can't be told (`waiting`). */
   item?: Item;
+  /** Without an `item`: the list it would be in is not there, and why. Never to be shown as missing. */
+  waiting?: Waiting;
 }
 
 /** The object of `kind` with this id in the Ctx, once its list has loaded; undefined for a kind the Ctx doesn't hold. */
@@ -126,7 +132,10 @@ export function findInCtx(kind: Kind, id: string, ctx: Ctx): Item | undefined {
 /** What a reference field (`service_id`, `plugin_config_id`, `upstream_id`, …) points at; undefined when unset. */
 export function resolveRef(kind: CtxKind, value: unknown, ctx: Ctx): RefTarget | undefined {
   const id = idOf(value);
-  return id === undefined ? undefined : { id, item: find(ctx[CTX_LISTS[kind]], id) };
+  if (id === undefined) return undefined;
+  const list = CTX_LISTS[kind];
+  const item = find(ctx[list], id);
+  return item ? { id, item } : { id, waiting: waitingFor(ctx, list) };
 }
 
 /** `labels` as [key, value] pairs, in stored order; anything but a string value is skipped. */
@@ -201,13 +210,11 @@ export type Subsystem = 'http' | 'stream';
 export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSummary | undefined {
   const inline: UpstreamSummary | undefined = isObj(obj.upstream) ? { ...summarise(obj.upstream, undefined), source: 'inline' } : undefined;
   if (inlineFirst && inline) return inline;
-  const upstreamId = idOf(obj.upstream_id);
-  if (upstreamId !== undefined) {
-    const upstream = find(ctx.upstreams, upstreamId);
-    if (!upstream) return { label: t('ui.empty'), nodes: [], source: 'missing', refId: upstreamId };
-    return { ...summarise(upstream.value, nonEmpty(upstream.value.name)), source: 'upstream', refId: upstreamId };
-  }
-  return inline;
+  const ref = resolveRef('upstreams', obj.upstream_id, ctx);
+  if (!ref) return inline;
+  if (ref.item) return { ...summarise(ref.item.value, nonEmpty(ref.item.value.name)), source: 'upstream', refId: ref.id };
+  if (ref.waiting) return { label: ref.id, nodes: [], source: ref.waiting, refId: ref.id };
+  return { label: t('ui.empty'), nodes: [], source: 'missing', refId: ref.id };
 }
 
 /**
@@ -216,19 +223,29 @@ export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSu
  * (http) takes its upstream_id (merge_service_route keeps both, and handle_upstream reads
  * upstream_id first: apisix/plugin.lua 705–731, init.lua 724–733); a stream route its inline
  * upstream (merge_service_stream_route copies it when the route has none, plugin.lua 793–799, and
- * stream_preread_phase reads upstream_id only without one, init.lua 1922–1934).
+ * stream_preread_phase reads upstream_id only without one, init.lua 1922–1934). A service whose
+ * upstream_id can't be looked up yet is still named: that much is known.
  */
 export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): UpstreamSummary {
   const obj = subsystem === 'stream' ? asStreamRoute(object) : object;
   const own = ownUpstream(obj, ctx);
   if (own) return own;
-  const service = find(ctx.services, idOf(obj.service_id));
+  const ref = resolveRef('services', obj.service_id, ctx);
+  if (ref?.waiting) return { label: t('ui.empty'), nodes: [], source: ref.waiting };
+  const service = ref?.item;
   const inherited = service && ownUpstream(service.value, ctx, subsystem === 'stream');
   if (!service || !inherited) return { label: t('ui.empty'), nodes: [], source: 'none' };
   // The service's upstream_id points nowhere: APISIX answers 502, so report the missing upstream.
   if (inherited.source === 'missing') return inherited;
   const label = nonEmpty(service.value.name) ?? inherited.label;
   return { label, nodes: inherited.nodes, source: 'service', refId: service.id };
+}
+
+/** What the Upstream columns sort by: the label, a missing upstream in words, the id of one not known yet; undefined with none. */
+export function upstreamSortText({ source, label, refId }: UpstreamSummary): string | undefined {
+  if (source === 'none') return undefined;
+  if (source === 'missing') return t('cell.missing.upstreams', { id: refId ?? '' });
+  return source === 'loading' || source === 'failed' ? refId : label;
 }
 
 /**

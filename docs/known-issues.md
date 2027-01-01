@@ -300,8 +300,6 @@ Paths are relative to the repository root.
 - `web/src/table/Toolbar.tsx`: the `data-view-control` marker covers the whole toolbar, including
   the `toolbarExtra` slot, so the locked-controls test helper would skip a write control added
   there.
-- `web/src/resources/consumer_groups/columns.tsx` `membersOf` scans every consumer per group, from
-  both the accessor and the cell; precompute once per `ctx`.
 - The plain Plugins cells of the services, plugin configs and global rules lists (`servicePlugins`,
   `web/src/resources/services/columns.tsx`) and of the routes and stream routes lists
   (`effectivePlugins` / `streamEffectivePlugins`, `web/src/resources/resolve.ts`) get no plugin

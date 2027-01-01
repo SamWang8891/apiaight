@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { t } from '../../i18n';
 import { buildPage } from '../../table/rows';
 import { ctxOf, itemOf } from '../../test/ctx';
+import type { Ctx } from '../ctx';
 import { HOSTS_LOADING, HOSTS_UNKNOWN, hostGrouping } from './grouping';
 
 const DAY = 86_400_000;
@@ -74,9 +75,16 @@ describe('hostGrouping', () => {
     expect(unknown.container.querySelector('.cell-group__cert')).toBeNull();
   });
 
-  it('says nothing about a certificate while the SSL list loads', () => {
-    const { container } = render(<>{hostGrouping.header?.('plain.org', [itemOf('r1')], ctxOf({ loaded: { ssls: false } }))}</>);
-    expect(container.querySelector('.cell-group__cert')).toHaveAttribute('title', t('picker.loading'));
+  it('says nothing about a certificate while the SSL list loads, and that it is unknown once its read failed: never that there is none', () => {
+    const cert = (ctx: Ctx) => {
+      const { container, unmount } = render(<>{hostGrouping.header?.('plain.org', [itemOf('r1')], ctx)}</>);
+      const el = container.querySelector('.cell-group__cert');
+      const shown = [el?.textContent, el?.getAttribute('title')];
+      unmount();
+      return shown;
+    };
+    expect(cert(ctxOf({ loaded: { ssls: false } }))).toEqual([`${t('group.cert')}${t('picker.loading')}`, null]);
+    expect(cert(ctxOf({ loaded: { ssls: false }, failed: { ssls: true } }))).toEqual([`${t('group.cert')}${t('cell.unknown', { lists: t('kind.ssls.plural') })}`, null]);
   });
 
   it('shows an expired certificate as danger, and the empty mark with none', () => {

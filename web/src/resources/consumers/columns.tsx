@@ -39,7 +39,7 @@ export const consumerColumns: ColumnDef[] = [
       return t('column.group');
     },
     accessor: groupName,
-    cell: (item, ctx) => <RefCell kind="consumer_groups" target={resolveRef('consumer_groups', item.value.group_id, ctx)} loading={!ctx.loaded.consumerGroups} />,
+    cell: (item, ctx) => <RefCell kind="consumer_groups" target={resolveRef('consumer_groups', item.value.group_id, ctx)} />,
     defaultVisible: true,
     width: 160,
   },
