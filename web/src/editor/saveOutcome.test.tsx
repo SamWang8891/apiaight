@@ -7,7 +7,7 @@ import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
-import type { FakeAdminOptions } from '../test/fakeAdmin';
+import { json, type FakeAdminOptions } from '../test/fakeAdmin';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
@@ -60,6 +60,36 @@ describe('a write that was carried out although its answer was lost', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(main().queryByText(t('editor.unsaved'))).toBeNull();
     expect(writesOf(admin)).toHaveLength(1);
+  });
+});
+
+describe('a save that failed is not called APISIX’s refusal when it was not one', () => {
+  const html = (status: number) => new Response('<html><h1>nginx</h1></html>', { status, headers: { 'Content-Type': 'text/html' } });
+
+  it('the read before the write failed: not sent, and the next Save goes through', async () => {
+    let down = false;
+    const { user, admin } = await edited({ replies: { 'routes/r1': () => (down ? json(503, { error_msg: 'etcd cluster is unavailable' }) : undefined) } });
+    down = true;
+    await user.click(button(t('editor.save')));
+    const banner = (await main().findByText(t('editor.readFailed'))).closest('[role="alert"]');
+    expect(banner).toHaveTextContent('etcd cluster is unavailable');
+    expect(banner).not.toHaveTextContent(t('editor.rejected'));
+    expect(writesOf(admin)).toEqual([]);
+
+    down = false;
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a proxy gave up waiting (504): it may be stored', 504, 'editor.unclear'],
+    ['something in front refused it (403)', 403, 'editor.refusedInFront'],
+  ] as const)('%s', async (_what, status, title) => {
+    const { user } = await edited({ replies: { 'routes/r1': (req) => (req.method === 'PUT' ? html(status) : undefined) } });
+    await user.click(button(t('editor.save')));
+    expect(await main().findByText(t(title))).toBeInTheDocument();
+    expect(main().queryByText(t('editor.rejected'))).toBeNull();
+    expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/a/mine');
   });
 });
 

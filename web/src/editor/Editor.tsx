@@ -423,7 +423,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         else toConnect(error);
       }
       const path = result.path ?? pathOfError(error.errorMsg, kind);
-      setFailure(saveFailure(error, path));
+      setFailure(saveFailure(error, { path, read: result.read }));
       goToField(path);
     }
   }
