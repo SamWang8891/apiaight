@@ -13,6 +13,7 @@ import type { Item, Obj } from '../../api/types';
 import { saveResource, type SaveResult } from '../../editor/save';
 import { ctxOf } from '../../test/ctx';
 import { BAG_KEY, EC_PAIR, EC_PARAMS_KEY, RSA_PAIR } from '../../test/pairs';
+import { LAYOUTS } from '../../test/pemLayouts';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
 import { takenValue, takes } from './pemBox';
 import { sslIssues } from './validate';
@@ -191,6 +192,18 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an SSL, against a live APISIX', () => 
       const created = saved(await saveResource(api, { kind: 'ssls', isNew: true, draft: { status: 1, sni, cert: RSA_PAIR.cert, key } }));
       undo.push(() => api.remove('ssls', created.id));
       if (tlsOpen) expect(await until(sni, 'rsa-extra.apiaight.test', RSA), name).toBe('rsa-extra.apiaight.test');
+    }
+  });
+
+  it('a PEM copied out of YAML, JSON and the like: APISIX refuses it as it was pasted, and stores what the boxes take of it', async () => {
+    const id = `${tag}-pasted`;
+    let item = saved(await saveResource(api, { kind: 'ssls', id, isNew: true, draft: { status: 1, sni: `${id}.live.test`, cert: EC_PAIR.cert, key: EC_PAIR.key } }));
+    undo.push(() => api.remove('ssls', id));
+    for (const [name, layout] of Object.entries(LAYOUTS)) {
+      const save = (pair: Obj) => saveResource(api, { kind: 'ssls', id, isNew: false, draft: { ...stripTimestamps(item.value), key: EC_PAIR.key, ...pair }, original: item });
+      const asPasted = await save({ cert: layout(EC_PAIR.cert) });
+      expect(!asPasted.ok && 'error' in asPasted && asPasted.error.errorMsg, name).toMatch(/^failed to parse cert: /);
+      item = saved(await save({ cert: takenValue('cert', layout(EC_PAIR.cert)), key: takenValue('key', layout(EC_PAIR.key)) }));
     }
   });
 });
