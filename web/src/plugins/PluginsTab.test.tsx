@@ -334,6 +334,21 @@ describe('_meta', () => {
     expect(value()).toEqual(stored);
   });
 
+  // stream_filter never sorts by _meta.priority (apisix/plugin.lua 675–702; seen live), the http filter does (617–661).
+  it('priority: not offered on a stream route, where APISIX ignores it; a stored one shows, and says so', async () => {
+    const conf = { conn: 1, burst: 0, default_conn_delay: 0.1, key: 'remote_addr' };
+    const none = await openMeta('stream_route', { 'limit-conn': conf });
+    expect(within(none.el).queryByRole('spinbutton', { name: 'priority' })).not.toBeInTheDocument();
+    expect(within(none.el).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) })).toHaveTextContent(t('pl.meta.none.stream'));
+    none.unmount();
+    const { user, value, el } = await openMeta('stream_route', { 'limit-conn': { ...conf, _meta: { priority: 5 } } });
+    const priority = within(el).getByRole('spinbutton', { name: 'priority' });
+    expect(priority).toHaveValue('5');
+    expect(priority).toHaveAccessibleDescription(t('pl.meta.priorityIgnored'));
+    await user.clear(priority);
+    expect(value()).toEqual({ 'limit-conn': conf });
+  });
+
   it('disable in _meta is the header switch', async () => {
     const { user, value, el } = await openMeta('route', { cors: {} });
     await user.click(within(el).getByRole('switch', { name: 'disable' }));
@@ -373,6 +388,26 @@ describe('_meta', () => {
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
     await user.click(screen.getByRole('option', { name: t('pl.meta.errorText') }));
     expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'Denied' } } });
+  });
+
+  it('error_response: an object with more than a message goes to text and back with every key; text that is no object stays a message', async () => {
+    const pick = async ({ user, el }: Awaited<ReturnType<typeof openMeta>>, to: string) => {
+      await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
+      await user.click(screen.getByRole('option', { name: t(to) }));
+    };
+    const stored = { 'key-auth': { _meta: { error_response: { code: 4001, message: 'Denied', docs: 'https://d.test' } } } };
+    const rich = await openMeta('route', stored);
+    await pick(rich, 'pl.meta.errorText');
+    expect(rich.value()).toEqual({ 'key-auth': { _meta: { error_response: '{"code":4001,"message":"Denied","docs":"https://d.test"}' } } });
+    await pick(rich, 'pl.meta.errorJson');
+    expect(rich.value()).toEqual(stored);
+    rich.unmount();
+    for (const text of ['[1]', '{"id": 9007199254740993}', '{oops']) {
+      const plain = await openMeta('route', { 'key-auth': { _meta: { error_response: text } } });
+      await pick(plain, 'pl.meta.errorJson');
+      expect(plain.value()).toEqual({ 'key-auth': { _meta: { error_response: { message: text } } } });
+      plain.unmount();
+    }
   });
 
   it('a stored error_response always shows; where APISIX ignores it a line says so (fix round 1, R4.4)', async () => {

@@ -27,6 +27,11 @@ export interface MetaFormProps {
    * credential's sign-in plugin (`signIn`: its config there is the credential; it runs on the route).
    */
   errorResponseIgnored?: 'stream' | 'signIn';
+  /**
+   * APISIX ignores `priority` here (a stream route: stream_filter never sorts by it, plugin.lua 675–702,
+   * unlike the http filter, 617–661): then it is not offered, and a stored one says so.
+   */
+  priorityIgnored?: boolean;
   /** Issues with paths relative to `_meta` (`priority`, `filter`, …). */
   issues: Issue[];
   /** Prefix of the fields' DOM ids. */
@@ -51,6 +56,16 @@ function says(text: string, value: unknown): boolean {
     return deepEqual(JSON.parse(text), value);
   } catch {
     return false;
+  }
+}
+
+/** The object that `text` writes as JSON, when it is one and every number in it can be kept as written. */
+function objectIn(text: string): Obj | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isObj(value) && inexactNumberIn(text) === undefined ? value : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -122,7 +137,7 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
 const arrayOnly: Check = (v) => (Array.isArray(v) ? undefined : t('pl.meta.filterNotArray'));
 const objectOnly: Check = (v) => (isObj(v) ? undefined : t('pl.meta.errorNotObject'));
 
-export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisable, errorResponseIgnored }: MetaFormProps) {
+export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisable, errorResponseIgnored, priorityIgnored }: MetaFormProps) {
   const locked = useLocked();
   const current = meta ?? {};
   const set = (key: string, v: unknown) => {
@@ -142,15 +157,17 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisab
   const errorHeld = useHeld();
   const errorRef = useRef<HTMLDivElement>(null);
   /**
-   * A switch converts what is there: text becomes {"message": text} (as the APISIX docs write it), and
-   * back. It waits while the JSON holds text that is not emitted.
+   * A switch converts what is there, and the one back restores it: text becomes {"message": text} (as
+   * the APISIX docs write it), an object with more than that its JSON as text. It waits while the JSON
+   * holds text that is not emitted.
    */
   function switchKind(to: 'text' | 'json') {
     if (to === kind || errorHeld.refuse(errorRef.current)) return;
     setPick(to);
-    if (to === 'json' && typeof errorResponse === 'string') set('error_response', { message: errorResponse });
+    if (to === 'json' && typeof errorResponse === 'string') set('error_response', objectIn(errorResponse) ?? { message: errorResponse });
     if (to === 'text' && isObj(errorResponse)) {
-      set('error_response', typeof errorResponse.message === 'string' ? errorResponse.message : JSON.stringify(errorResponse));
+      const { message, ...rest } = errorResponse;
+      set('error_response', typeof message === 'string' && Object.keys(rest).length === 0 ? message : JSON.stringify(errorResponse));
     }
   }
   const others = Object.keys(current).filter((key) => !KNOWN.has(key) || (noDisable && key === 'disable'));
@@ -173,17 +190,19 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisab
             onChange={(on) => set('disable', on ? true : undefined)}
           />
         )}
-        <NumberInput
-          id={id('priority')}
-          label={<FieldLabel name="priority" />}
-          fieldName={fieldName('priority')}
-          integer
-          value={priority}
-          placeholder={info?.priority !== undefined ? t('pl.meta.priorityDefault', { priority: info.priority }) : undefined}
-          help={t('pl.meta.priorityHelp')}
-          error={issueAt(issues, 'priority')}
-          onChange={(v) => set('priority', v)}
-        />
+        {(!priorityIgnored || current.priority !== undefined) && (
+          <NumberInput
+            id={id('priority')}
+            label={<FieldLabel name="priority" />}
+            fieldName={fieldName('priority')}
+            integer
+            value={priority}
+            placeholder={info?.priority !== undefined ? t('pl.meta.priorityDefault', { priority: info.priority }) : undefined}
+            help={t(priorityIgnored ? 'pl.meta.priorityIgnored' : 'pl.meta.priorityHelp')}
+            error={issueAt(issues, 'priority')}
+            onChange={(v) => set('priority', v)}
+          />
+        )}
       </div>
       <JsonValue
         id={id('filter')}
