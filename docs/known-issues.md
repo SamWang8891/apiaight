@@ -446,8 +446,6 @@ Paths are relative to the repository root.
   `aria-describedby`, keeping every accessible name, then drop the exclusion.
 
 **Docker server**
-- An upstream `1xx` response makes `httputil.ReverseProxy` (`server/proxy.go`) drop the security
-  headers `server/handler.go` set; the Admin API sends none.
 - Answers that `net/http` writes before the handler runs (400, 431) carry no `X-Apiaight-Refusal`
   marker.
 - `server/proxy.go` `bodyErrorReason`: a body cut off inside its trailer is logged as `malformed`,

@@ -82,9 +82,7 @@ func newHandler(cfg Config, static fs.FS, logger *slog.Logger, dial dialFunc) ht
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	for name, value := range securityHeaders {
-		w.Header().Set(name, value)
-	}
+	setSecurityHeaders(w.Header())
 	if r.URL.Path == "/healthz" {
 		serveHealthz(w, r)
 		return
@@ -105,6 +103,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 	h.route(rec, r)
 	complete = true
+}
+
+func setSecurityHeaders(header http.Header) {
+	for name, value := range securityHeaders {
+		header.Set(name, value)
+	}
 }
 
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
@@ -275,7 +279,8 @@ func refuse(w http.ResponseWriter, jsonBody bool, status int, reason, msg string
 	_, _ = io.WriteString(w, msg+"\n")
 }
 
-// statusRecorder notes the status a handler wrote, for the request log.
+// statusRecorder notes the status a handler wrote, for the request log, and sees to it that the
+// security headers go with it.
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
@@ -284,6 +289,8 @@ type statusRecorder struct {
 func (s *statusRecorder) WriteHeader(code int) {
 	if s.status == 0 && code >= 200 {
 		s.status = code
+		// Once more: after passing on a 1xx answer of APISIX's, the reverse proxy clears every header.
+		setSecurityHeaders(s.Header())
 	}
 	s.ResponseWriter.WriteHeader(code)
 }

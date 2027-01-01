@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -167,6 +169,34 @@ func TestProxyPassesStatusBodyAndHeadersButNotCORS(t *testing.T) {
 		t.Errorf("Cache-Control %q, want no-store", cc)
 	}
 	assertSecurityHeaders(t, "proxied", w.Header())
+}
+
+// APISIX answers 100 Continue to a request that asks for it, as curl does with a body over 1 MiB. Go's
+// reverse proxy passes that on and then clears every header set for the final answer.
+func TestProxySecurityHeadersAfter100Continue(t *testing.T) {
+	up := newUpstream(t)
+	h, _ := server(t, testConfig(t, up.URL, nil))
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	r, err := http.NewRequest("PUT", srv.URL+"/apisix/admin/routes/r1", strings.NewReader(`{"uri":"/a"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("X-Apiaight-Request", "1")
+	r.Header.Set("Expect", "100-continue")
+	continued := false
+	r = r.WithContext(httptrace.WithClientTrace(r.Context(), &httptrace.ClientTrace{Got100Continue: func() { continued = true }}))
+	transport := &http.Transport{ExpectContinueTimeout: 10 * time.Second}
+	defer transport.CloseIdleConnections()
+	res, err := transport.RoundTrip(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if !continued || res.StatusCode != 200 {
+		t.Errorf("100 Continue %v, status %d; want both it and 200", continued, res.StatusCode)
+	}
+	assertSecurityHeaders(t, "after 100 Continue", res.Header)
 }
 
 func TestProxyServerKeyReplacesTheClientKey(t *testing.T) {
