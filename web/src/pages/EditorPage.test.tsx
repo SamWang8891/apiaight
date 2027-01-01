@@ -1,17 +1,23 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
+import type { TabDef } from '../resources/registry';
+import { TagInput } from '../ui';
 import { getToasts } from '../ui/toast';
 import { newPathFor, pathFor } from '../router/paths';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
 import { json } from '../test/fakeAdmin';
+import { renderWithProviders } from '../test/providers';
+import { EditorPage } from './EditorPage';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
   for (const u of undo.splice(0)) u();
+  vi.useRealTimers();
   resetApp();
   resetReadOnlyKeys();
 });
@@ -94,6 +100,43 @@ describe('create', () => {
   });
 });
 
+describe('the create page opened again with another prefill', () => {
+  const open = () => {
+    undo.push(overrideDef('routes', { tabs: [GENERAL_TAB], validate: () => [] }));
+    const user = userEvent.setup();
+    const app = renderWithProviders(<EditorPage kind="routes" />, {
+      path: `${newPathFor('routes')}?service_id=s1`,
+      counts: {},
+      objects: { routes: [], services: [{ id: 's1', name: 'pool' }] },
+    });
+    /** Presses Create, and gives the body it sent. */
+    const create = async () => {
+      await user.click(screen.getByRole('button', { name: t('editor.create') }));
+      await waitFor(() => expect(writesOf(app.admin)).toHaveLength(1));
+      return writesOf(app.admin)[0]?.body;
+    };
+    return { user, create, ...app };
+  };
+
+  it('starts over with it: with none, the field is left out', async () => {
+    const { create, router } = open();
+    await screen.findByRole('textbox', { name: 'URI' });
+    await act(() => router.navigate(newPathFor('routes')));
+    expect(await create()).toEqual({ uri: '/*', status: 1 });
+  });
+
+  it('asks first when there is unsaved work; another tab is not another page', async () => {
+    const { user, create, router } = open();
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'mine');
+    await act(() => router.navigate(`${newPathFor('routes')}?service_id=s1&tab=json`));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await act(() => router.navigate(newPathFor('routes')));
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user.click(within(question).getByRole('button', { name: t('ui.cancel') }));
+    expect(await create()).toEqual({ uri: '/*', status: 1, service_id: 's1', name: 'mine' });
+  });
+});
+
 describe('duplicate', () => {
   it('…/new?from=r1 starts unlocked from a copy: no id, " copy" appended to the name', async () => {
     const { user, admin } = await openEditor(`#${newPathFor('routes')}?from=r1&tab=json`, { objects: objects() });
@@ -112,6 +155,37 @@ describe('duplicate', () => {
     const editor = await screen.findByRole('textbox', { name: t('editor.json.label', { kind: 'Consumer' }) });
     expect(editor.textContent).not.toContain('username');
     expect(editor.textContent).toContain('"key-auth": {}');
+  });
+
+  describe('from the object’s own page, a minute after it was read', () => {
+    async function duplicate(opts: Parameters<typeof openEditor>[1], meanwhile: (admin: Awaited<ReturnType<typeof openEditor>>['admin']) => void) {
+      const { user, admin } = await openEditor('#/routes/r1', opts);
+      await main().findByRole('heading', { level: 1, name: 'web' });
+      meanwhile(admin);
+      vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+      await user.click(main().getByRole('button', { name: t('editor.more') }));
+      await user.click(await screen.findByRole('menuitem', { name: t('action.duplicate') }));
+      await waitFor(() => expect(window.location.hash).toBe('#/routes/~new?from=r1'));
+      return user;
+    }
+
+    it('copies what is stored now, not what that page read', async () => {
+      const user = await duplicate({ objects: objects() }, (admin) => admin.touch('routes', 'r1', { uri: '/theirs' }));
+      await main().findByRole('button', { name: t('editor.create') });
+      await user.click(tab('JSON'));
+      expect((await screen.findByRole('textbox', { name: jsonLabel })).textContent).toContain('"uri": "/theirs"');
+    });
+
+    it('shows not found for an object deleted since, and a failed read as one', async () => {
+      let answer: Response | undefined;
+      const user = await duplicate({ objects: objects(), replies: { 'routes/r1': () => answer } }, () => (answer = json(500, { error_msg: 'etcd down' })));
+      const alert = await main().findByRole('alert');
+      expect(within(alert).getByText(t('editor.loadFailed', { kind: 'Route', id: 'r1' }))).toBeInTheDocument();
+      expect(main().queryByRole('button', { name: t('editor.create') })).toBeNull();
+      answer = json(404, { message: 'Key not found' });
+      await user.click(within(alert).getByRole('button', { name: t('table.retry') }));
+      expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'r1' }) })).toBeInTheDocument();
+    });
   });
 
   it('a copy of something missing shows not found', async () => {
@@ -173,6 +247,29 @@ describe('leaving with unsaved changes', () => {
     const event = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('closing the tab is held for text typed in a tag box and not added yet, which is added first', async () => {
+    const HOSTS: TabDef = {
+      id: 'hosts',
+      label: 'Hosts',
+      fields: ['hosts'],
+      render: ({ draft, setDraft }) => <TagInput label="Hosts" value={(draft.hosts as string[] | undefined) ?? []} onChange={(hosts) => setDraft({ ...draft, hosts })} />,
+    };
+    const closing = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      act(() => void window.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    undo.push(overrideDef('routes', { tabs: [HOSTS] }));
+    const { user } = await openEditor('#/routes/r1', { objects: objects() });
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    await user.keyboard('e');
+    await main().findByRole('textbox', { name: 'Hosts' });
+    expect(closing()).toBe(false);
+    await user.type(main().getByRole('textbox', { name: 'Hosts' }), 'shop.example.com');
+    expect(closing()).toBe(true);
+    expect(main().getByText('shop.example.com')).toBeInTheDocument();
   });
 });
 

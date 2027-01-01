@@ -152,14 +152,19 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   // replaced by the saved object). The tab area is locked meanwhile as well; this is the backstop.
   const editable = !locked && !saving;
 
-  // A background refresh shows on a locked, unchanged page; while editing, the save's conflict check handles it.
+  /** The page is of `stored` from now on, when that is another version than the one it is of. */
+  function adopt(stored: Item | undefined) {
+    if (!stored || stored.modifiedIndex === original?.modifiedIndex) return;
+    setOriginal(stored);
+    reset(valueOf(stored));
+  }
+
+  // A background refresh shows on a locked, unchanged page. One that comes while editing leaves the draft
+  // alone: a save's conflict check handles it, and an edit that ends without a save shows it then (endEdit).
   const [seen, setSeen] = useState(item);
   if (item !== seen) {
     setSeen(item);
-    if (item && locked && !dirty && item.modifiedIndex !== original?.modifiedIndex) {
-      setOriginal(item);
-      reset(valueOf(item));
-    }
+    if (locked && !dirty) adopt(item);
   }
 
   const name = isNew && fixedId === undefined ? t('page.new', { kind: def.singular }) : def.nameOf({ id: id ?? '', value: draft });
@@ -209,7 +214,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   // Leaving the page asks while there is unsaved work; a tab change through the URL (Back, a link
   // to ?tab=) asks, as a chosen tab does, while the active tab holds input. Either is judged once
   // the field being typed in is left.
-  const guard = useLeaveGuard(unsaved, { settle: tabState.leaveField, holdsTab: tabState.holdsTab });
+  const guard = useLeaveGuard(unsaved, { editing: !locked, settle: tabState.leaveField, holdsTab: tabState.holdsTab });
 
   // --- Lock and focus ------------------------------------------------------------------------------
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
@@ -224,6 +229,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     }
     setSaveAttempts(0);
     setFailure(undefined);
+  }
+
+  /** The end of an edit that saved nothing: the page shows what is stored, as the last read found it. */
+  function endEdit(remount: boolean) {
+    reset();
+    adopt(item);
+    lock(remount);
   }
 
   function unlock() {
@@ -335,7 +347,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       return;
     }
     if (!isNew && !dirty && !force) {
-      lock(false);
+      endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
     }
@@ -386,6 +398,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // memory of it goes, so nothing says "nothing else stops the save"; the session's yes stays
       // (Task 16b, item 151). Overwrite goes on anyway through `conflict.anyway`.
       saveAnyway.refused(false);
+      // The page's query has it too, so an edit discarded now ends on it (endEdit).
+      queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, result.conflict.id, parent)), result.conflict);
       setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway } });
     } else if ('exists' in result || 'unchecked' in result) {
       saveAnyway.refused(false);
@@ -394,8 +408,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // On a page fixed to that id (a plugin's metadata), the stored object is shown on request instead of linked.
       const refusal = 'exists' in result ? takenFailure(kind, result.exists, parent, fixedId !== undefined) : uncheckedFailure(createId ?? '', result.unchecked);
       setFailure(refusal);
-      toast.error(refusal.message, refusal.link && { label: refusal.link.label, href: `#${refusal.link.to}` });
-      if (refusal.path !== undefined) goTab(tabOfIssue({ path: refusal.path, message: '' }, tabFields, JSON_TAB));
+      toast.error(refusal.message, refusal.link);
+      goToField(refusal.path);
       if ('unchecked' in result && result.unchecked.kind === 'auth') toConnect(result.unchecked);
     } else {
       // Refused by APISIX: focus goes back where the user was once the page shows why.
@@ -409,8 +423,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       }
       const path = result.path ?? pathOfError(error.errorMsg);
       setFailure(saveFailure(error, path));
-      if (path !== undefined) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
+      goToField(path);
     }
+  }
+
+  /** Shows the tab of the field a failed save is about. Not once the page was left: the tab is in the address, by then another page's. */
+  function goToField(path: string | undefined) {
+    if (path !== undefined && mounted.current) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
   }
 
   /** Not sent (the key is read-only): the draft stays, to be copied out (the JSON tab), the banner says why, and focus goes back where the user was. */
@@ -435,7 +454,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       return;
     }
     if (unsaved) setDialog('discard');
-    else lock(true);
+    else endEdit(true);
   }
 
   /** What holds a refused create's id on this very page (Failure.holder), shown on request. */
@@ -551,8 +570,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         closeDialog={() => setDialog(undefined)}
         onDiscard={() => {
           setDialog(undefined);
-          reset();
-          lock(true);
+          endEdit(true);
         }}
         conflict={conflict?.item}
         onOverwrite={() => {

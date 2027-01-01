@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { MouseEvent } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { Dialog } from './Dialog';
@@ -71,6 +72,31 @@ describe('toasts', () => {
     fireEvent.click(within(moreRow() as HTMLElement).getByRole('button', { name: t('ui.toast.showMore', { more: t('ui.toast.moreShort', { count: 2 }) }) }));
     expect(shown()).toEqual(['Notice 1', 'Notice 2', 'Notice 3', 'Notice 4', 'Notice 5']);
     expect(moreRow()).toBeNull();
+  });
+
+  it("a toast's link is the app's own kind of link when it is given one, else a plain link to the page; pressing it closes the toast", () => {
+    const went: string[] = [];
+    // As the router's Link: the handler it is given first, then the navigation instead of the browser's.
+    const AppLink = ({ to, onClick, ...rest }: { to: string; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void }) => (
+      <a
+        {...rest}
+        href={`/app${to}`}
+        onClick={(e) => {
+          onClick?.(e);
+          e.preventDefault();
+          went.push(to);
+        }}
+      />
+    );
+    const { rerender } = render(<Toaster link={AppLink} />);
+    act(() => toast.error('The ID r1 is taken', { to: '/routes/r1', label: 'Open Route r1' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Open Route r1' }));
+    expect(went).toEqual(['/routes/r1']);
+    expect(getToasts()).toEqual([]);
+
+    rerender(<Toaster />);
+    act(() => toast.error('The ID r1 is taken', { to: '/routes/r1', label: 'Open Route r1' }));
+    expect(screen.getByRole('link', { name: 'Open Route r1' })).toHaveAttribute('href', '#/routes/r1');
   });
 
   it('a waiting toast\'s time does not run: it gets its whole time once it shows', () => {
