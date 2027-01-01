@@ -174,8 +174,8 @@ plugins of its service and plugin config, but not those of global rules. `servic
 upstream of their own. A host is compared as it is written: `host=a.example.com` does not find
 `*.example.com`. Secrets are never searched or suggested.
 
-When something a condition needs could not be loaded (the services, say), the rows it can't decide on
-are left out, and a line above the list says how many and why.
+When something a condition or a quick filter needs could not be loaded (the services, say), the rows it
+can't decide on are left out, and a line above the list says how many and why.
 
 ## Quick start: Docker
 

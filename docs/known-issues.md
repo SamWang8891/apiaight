@@ -408,7 +408,7 @@ Paths are relative to the repository root.
   `web/src/editor/ConflictDialog.tsx`).
 - `web/src/resources/plugin_configs/UsedByTab.tsx` copies the embedded users table of
   `web/src/resources/services/RoutesTab.tsx`.
-- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/Toolbar.tsx`,
+- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/SearchBox.tsx`,
   `web/src/editor/useEditorKeys.ts`) and two lists of Ctx kinds (`CTX_LIST` in
   `web/src/shell/CommandPalette.tsx`, `CTX_LISTS` in `web/src/resources/resolve.ts`).
 
