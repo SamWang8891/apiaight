@@ -5,7 +5,7 @@ import { stripTimestamps } from '../api/sanitize';
 import type { Kind, Obj } from '../api/types';
 import { t } from '../i18n';
 import { DEV_CONN } from '../test/app';
-import { fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { errorPage, fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
 import { setPath } from './draft';
 import { mergePatch, saveResource } from './save';
 
@@ -153,6 +153,18 @@ describe('saveResource, create never overwrites (APISIX takes a PUT to an id tha
     expect(writes()).toEqual([]);
     if (result.ok || !('unchecked' in result)) throw new Error('expected the check to fail');
     expect(result.unchecked.errorMsg).toBe('etcd unavailable');
+  });
+
+  it("a 404 that is not APISIX's says nothing about the id: refused, and what is stored stays", async () => {
+    let gets = 0;
+    const { client, admin, writes } = setup({
+      objects: { routes: [{ id: 'r1', uri: '/theirs' }] },
+      replies: { 'routes/r1': (req) => (req.method === 'GET' && gets++ === 0 ? errorPage(404) : undefined) },
+    });
+    const result = await saveResource(client, { kind: 'routes', id: 'r1', isNew: true, draft: { uri: '/mine' } });
+    expect(writes()).toEqual([]);
+    expect(result.ok === false && 'unchecked' in result).toBe(true);
+    expect(admin.stored('routes')).toEqual([{ id: 'r1', uri: '/theirs' }]);
   });
 
   it('an id the client refuses to put in a path (empty, ".", "..", a slash) could not be checked: never free, nothing sent (Task 16b, item 142)', async () => {

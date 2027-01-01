@@ -118,6 +118,12 @@ describe('duplicate', () => {
     await openEditor(`#${newPathFor('routes')}?from=gone`, { objects: objects() });
     expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'gone' }) })).toBeInTheDocument();
   });
+
+  it('a copy of an id that no path can hold says why it was not read, not that the object is gone', async () => {
+    const { admin } = await openEditor(`#${newPathFor('routes')}?from=${encodeURIComponent('a/b')}`, { objects: objects() });
+    expect(await main().findByRole('alert')).toHaveTextContent(t('api.notAddressable', { id: 'a/b' }));
+    expect(admin.requests.filter((r) => r.url.pathname.includes('/admin/routes/'))).toEqual([]);
+  });
 });
 
 describe('leaving with unsaved changes', () => {

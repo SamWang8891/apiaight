@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { queryKeys, scopedKey, useAllPlugins, useClient, useInvalidate } from '../api/hooks';
 import { stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
-import type { ApiError } from '../api/errors';
+import { mayNotWrite, type ApiError } from '../api/errors';
 import { useMarkReadOnly, useReadOnlyKey, useWrite, writeRefused } from '../api/write';
 import type { ConnectState } from '../connection/ConnectPage';
 import { t } from '../i18n';
@@ -401,10 +401,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Refused by APISIX: focus goes back where the user was once the page shows why.
       refocusNext.current = { left, place, pressed, anyway };
       const { error } = result;
-      // Only a refused write says the key may not write; a refused read says the key is wrong.
+      // Only a refused write can say that the key may not write; a refused read says that it is wrong,
+      // and so can a write (the key was changed in APISIX since that read).
       if (error.kind === 'auth') {
-        if (result.read) toConnect(error);
-        else markReadOnly();
+        if (!result.read && mayNotWrite(error)) markReadOnly();
+        else toConnect(error);
       }
       const path = result.path ?? pathOfError(error.errorMsg);
       setFailure(saveFailure(error, path));
@@ -419,8 +420,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   }
 
   /**
-   * A read on the way to a write was refused for the key: as for a query (App.tsx), Connect, with the
-   * reason; the leave guard asks first when there is something to lose.
+   * The key turned out wrong on the way to a write, or by the write: as for a query (App.tsx), Connect,
+   * with the reason; the leave guard asks first when there is something to lose.
    */
   function toConnect(error: ApiError) {
     const state: ConnectState = { reason: error.errorMsg ?? error.message, connId: client.conn.id };

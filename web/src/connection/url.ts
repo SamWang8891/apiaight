@@ -22,6 +22,14 @@ export function isMixedContent(url: string, pageProtocol: string = window.locati
   return pageProtocol === 'https:' && /^http:/i.test(url);
 }
 
+/**
+ * True for a page opened from disk. A key remembered there is not this page's alone: browsers give local
+ * HTML files one localStorage (Chrome, for one), so any other such file the user opens can read it.
+ */
+export function openedFromDisk(pageProtocol: string = window.location.protocol): boolean {
+  return pageProtocol === 'file:';
+}
+
 /** The host:port of a connection's base URL, for labels; the URL itself if it doesn't parse. */
 export function hostOf(baseUrl: string): string {
   try {

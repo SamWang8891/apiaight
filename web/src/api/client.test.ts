@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { t } from '../i18n';
 import { AdminClient } from './client';
 import { ApiError } from './errors';
 import type { Connection } from './types';
@@ -97,6 +98,11 @@ describe('list', () => {
   it('returns [] for credentials when APISIX answers 404 (a consumer with none)', async () => {
     const { api } = setup(() => json({ message: 'Key not found' }, 404));
     expect(await api.list('credentials', { consumer: 'bob' })).toEqual([]);
+  });
+
+  it("a proxy's 404 page for a consumer's credentials is a failed read, not \"none\"", async () => {
+    const { api } = setup(() => new Response('404 page not found', { status: 404, headers: { 'Content-Type': 'text/plain' } }));
+    expect((await apiError(api.list('credentials', { consumer: 'jo' }))).status).toBe(404);
   });
 
   it('fails with kind parse when the body has no list', async () => {
@@ -238,6 +244,20 @@ describe('errors', () => {
     expect(err.kind).toBe('auth');
     expect(err.status).toBe(401);
     expect(err.errorMsg).toBe('failed to check token: wrong apikey');
+  });
+
+  it.each([
+    ["allow_admin's page (APISIX's nginx, before the key is looked at)", () => new Response('<html><h1>403 Forbidden</h1></html>', { status: 403, headers: { 'Content-Type': 'text/html' } }), 'HTTP 403. '],
+    ["a gateway's JSON", () => json({ message: 'Missing API key in request.' }, 401), 'HTTP 401: Missing API key in request. '],
+    ['a 403 in JSON, which the Admin API never answers', () => json({ error_msg: 'access is not allowed' }, 403), 'HTTP 403: access is not allowed. '],
+    ['an empty body', () => new Response(null, { status: 403 }), 'HTTP 403. '],
+  ])("maps a 401 or 403 that is not the Admin API's own to kind blocked, naming allow_admin: %s", async (_, answer, start) => {
+    const err = await apiError(setup(answer).api.list('routes'));
+    expect(err.kind).toBe('blocked');
+    expect(err.message).toBe(`${start}${t('api.blocked')}`);
+    expect(err.message).toContain('allow_admin');
+    // Not APISIX's words: what shows `errorMsg` verbatim shows the whole sentence instead.
+    expect(err.errorMsg).toBeUndefined();
   });
 
   it('maps a rejected fetch to kind network', async () => {

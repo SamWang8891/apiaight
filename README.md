@@ -79,7 +79,9 @@ make single          # writes dist/apiaight.html (and its licence files)
 Open `dist/apiaight.html` in your browser (double-click it; it works from `file://`, and from any
 web server too). Enter the Admin API address, such as `http://127.0.0.1:9180`, and an admin key
 (see [Admin keys](#admin-keys)).
-apiaight checks them with one small request, then saves the connection in this browser.
+apiaight checks them with one small request, then saves the connection in this browser. Opened from
+disk, it keeps the key for the current tab only unless you tick "Remember the key on this device";
+[Security notes](#security-notes) says why.
 
 The file holds everything (scripts, styles, icons), about 1.8 MB, and loads nothing else. Your
 browser talks to the Admin API directly, so APISIX must allow it; see
@@ -483,9 +485,13 @@ the client's data.
 ## Security notes
 
 - **Where the key lives.** Single file and static folder: in your browser's local storage, or for
-  the current tab only if you untick "Remember the key"; requests go straight from the browser to
-  APISIX. Docker without a server key: the same, and the server only passes the key on. Docker
-  with a server key: in the container's environment or secret file; it never reaches the browser.
+  the current tab only if you untick "Remember the key on this device"; requests go straight from
+  the browser to APISIX. Docker without a server key: the same, and the server only passes the key
+  on. Docker with a server key: in the container's environment or secret file; it never reaches the
+  browser.
+- **Opened from disk, apiaight does not remember the key unless you tick the box.** Browsers can give
+  all local HTML files one local storage (Chrome does), so any other HTML file you open from disk,
+  such as an attachment or a download, could read a remembered key and use it.
 - **The server-key mode without Basic auth gives full Admin API access to anyone who can open the
   page.** Keep the port on `127.0.0.1` (as `compose.yaml` does), or set `BASIC_AUTH_*`.
 - **A viewer key gives a read-only UI.** APISIX refuses its writes; apiaight notices at the first
