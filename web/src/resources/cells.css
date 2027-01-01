@@ -242,3 +242,64 @@
   color: var(--danger);
   font-weight: 600;
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/*
+ * On a phone these are the values of cards (table/Cards.tsx): shown whole, on as many lines as they take.
+ * Lines step 25px there, which is what a finger needs of a link or a "+3" among them: such a target is its
+ * line and the gap around it.
+ */
+:root[data-layout='phone'] :is(.cell-sub, .cell-link, .cell-chip, .cell-chip__text, .cell-id__text) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .cell-under {
+  margin-top: 0;
+}
+
+:root[data-layout='phone'] .cell-chips {
+  gap: 4px 6px;
+}
+
+:root[data-layout='phone'] .cell-chip {
+  height: auto;
+  min-height: 21px;
+  padding-inline: 6px;
+  line-height: 19px;
+}
+
+:root[data-layout='phone'] .cell-method {
+  line-height: 21px;
+}
+
+:root[data-layout='phone'] :is(.cell-link, .cell-time, .cell-copy, .cell-plugin--inherited) {
+  position: relative;
+}
+
+:root[data-layout='phone'] :is(.cell-link, .cell-time, .cell-copy, .cell-plugin--inherited)::after {
+  position: absolute;
+  inset: -2px -3px;
+  content: '';
+}
+
+/* The exact time opens with a tap, like a "+3". */
+:root[data-layout='phone'] .cell-time {
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+:root[data-layout='phone'] .cell-id {
+  height: auto;
+  gap: 0 8px;
+}
+
+:root[data-layout='phone'] .cell-copy::after {
+  inset: -12px;
+}
+
+:root[data-layout='phone'] dd .cell-copy::after {
+  inset: -2px -12px;
+}

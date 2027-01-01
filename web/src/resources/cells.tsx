@@ -11,9 +11,11 @@ import { decryptsOnly } from '../plugins/auth';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
 import { formatAbsolute, formatRelative } from '../table/format';
+import { TapTitle } from '../table/TapTitle';
 import { Badge, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
+import { usePhone } from '../ui/phone';
 import { nameOfValue, type CtxKind, type Reference, type RefTarget, type UpstreamSummary } from './resolve';
 import './cells.css';
 
@@ -68,7 +70,7 @@ function ChipList({ chips, all }: { chips: ReactNode[]; all: ReactNode[] }) {
     <span className="cell-chips">
       {chips.slice(0, SHOWN_CHIPS)}
       {hidden > 0 && (
-        <Tooltip content={<span className="cell-tip-list">{all}</span>}>
+        <Tooltip tap content={<span className="cell-tip-list">{all}</span>}>
           <button type="button" className="tbl-more">
             {t('cell.more', { count: hidden })}
           </button>
@@ -139,13 +141,15 @@ function FitChips({ chips, all, signature }: { chips: ReactNode[]; all: ReactNod
   );
 }
 
-/** HTTP methods as chips on one line (then `+N`); `ANY` (no restriction) quieter than a real list. */
+/** HTTP methods as chips on one line (then `+N`), all of them on a phone; `ANY` (no restriction) quieter than a real list. */
 export function MethodChips({ methods }: { methods: string[] }) {
+  const phone = usePhone();
   const chips = methods.map((method) => (
     <span key={method} className={method === 'ANY' ? 'cell-chip cell-method cell-method--any' : 'cell-chip cell-method'}>
       {method}
     </span>
   ));
+  if (phone) return <span className="cell-chips">{chips}</span>;
   return <FitChips chips={chips} all={methods.map((method) => <span key={method} className="mono">{method}</span>)} signature={methods.join(' ')} />;
 }
 
@@ -202,8 +206,8 @@ const offLabel = (plugin: PluginChip): string => t(plugin.unclassified ? 'cell.p
 function pluginChip(plugin: PluginChip): ReactNode {
   const cls = ['cell-chip', 'cell-plugin', plugin.from && 'cell-plugin--inherited', (plugin.disabled || plugin.notApplied || plugin.notUsed || plugin.notRun) && 'cell-plugin--off'];
   const reason = why(plugin);
-  // The reason is more than the visible text, so it is always the title; the bare name only when cut off.
-  const title = plugin.from ? {} : reason ? { title: `${plugin.name}: ${reason}` } : clipTitle(plugin.name);
+  // The reason is more than the visible text, so it is always the title (TapTitle); the bare name only when cut off.
+  const title = plugin.from || reason ? {} : clipTitle(plugin.name);
   // An inherited chip takes focus, so its tooltip (where it comes from) opens from the keyboard too.
   const chip = (
     <span key={plugin.name} className={cls.filter(Boolean).join(' ')} tabIndex={plugin.from ? 0 : undefined} {...title}>
@@ -221,6 +225,7 @@ function pluginChip(plugin: PluginChip): ReactNode {
   return plugin.from ? (
     <Tooltip
       key={plugin.name}
+      tap
       content={
         <span className="cell-tip-list">
           <span>{plugin.name}</span>
@@ -232,7 +237,9 @@ function pluginChip(plugin: PluginChip): ReactNode {
       {chip}
     </Tooltip>
   ) : (
-    chip
+    <TapTitle key={plugin.name} title={reason && `${plugin.name}: ${reason}`}>
+      {chip}
+    </TapTitle>
   );
 }
 
@@ -317,10 +324,11 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
  * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
- * A name's nodes are in a tooltip.
+ * A name's nodes are in a tooltip; on a phone, where a tap on the link follows it, behind a count beside it.
  */
 export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
+  const phone = usePhone();
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
   const addresses = labelIsNodes(summary);
@@ -336,6 +344,7 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const withNodes =
     nodes.length > 0 && !(addresses && nodes.length === 1) ? (
       <Tooltip
+        tap={phone}
         content={
           <span className="cell-tip-list">
             {nodes.map((node) => (
@@ -346,14 +355,19 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
           </span>
         }
       >
-        {link}
+        {phone ? (
+          <button type="button" className="tbl-more">
+            {nodes.length === 1 ? t('cell.nodesOne') : t('cell.nodes', { count: nodes.length })}
+          </button>
+        ) : (
+          link
+        )}
       </Tooltip>
-    ) : (
-      link
-    );
+    ) : undefined;
   return (
     <>
-      {withNodes}
+      {phone && withNodes && link}
+      {withNodes ?? link}
       {source === 'service' && (
         <span className="cell-under">
           <ViaService />
@@ -375,6 +389,7 @@ export function UsedByCell({ refs }: { refs: Reference[] }) {
   const more = refs.length - SHOWN_REFS;
   return (
     <Tooltip
+      tap
       content={
         <span className="cell-tip-list">
           {refs.slice(0, SHOWN_REFS).map((ref) => (
@@ -395,7 +410,7 @@ export function UsedByCell({ refs }: { refs: Reference[] }) {
 export function TimeCell({ epoch }: { epoch: unknown }) {
   if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return <Empty />;
   return (
-    <Tooltip content={formatAbsolute(epoch)}>
+    <Tooltip tap content={formatAbsolute(epoch)}>
       <time className="cell-time" dateTime={new Date(epoch * 1000).toISOString()}>
         {formatRelative(epoch)}
       </time>

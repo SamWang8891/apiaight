@@ -5,6 +5,7 @@ import type { Item } from '../../api/types';
 import { t } from '../../i18n';
 import { pathFor } from '../../router/paths';
 import { Empty } from '../../table/cells';
+import { TapTitle } from '../../table/TapTitle';
 import { Tooltip } from '../../ui';
 import { UsedByCell } from '../cells';
 import type { Ctx } from '../ctx';
@@ -27,9 +28,9 @@ export function SnisCell({ item }: { item: Item }) {
         </span>
       ))}
       {hidden.length > 0 && (
-        <span className="cell-sub" title={hidden.join('\n')}>
-          {t('cell.more', { count: hidden.length })}
-        </span>
+        <TapTitle title={hidden.join('\n')}>
+          <span className="cell-sub">{t('cell.more', { count: hidden.length })}</span>
+        </TapTitle>
       )}
     </>
   );
@@ -52,6 +53,7 @@ export function UsageCell({ item, ctx }: { item: Item; ctx: Ctx }) {
   const more = hosts.length - SHOWN_HOSTS;
   return (
     <Tooltip
+      tap
       content={
         <span className="cell-tip-list">
           {hosts.slice(0, SHOWN_HOSTS).map(({ host, others }) => (

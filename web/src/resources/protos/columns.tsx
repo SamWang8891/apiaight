@@ -6,6 +6,7 @@ import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { labelPairs, nameOfValue, referenceUse, type Reference, type ReferenceUse } from '../resolve';
 import { timeColumns } from '../timeColumns';
+import { TapTitle } from '../../table/TapTitle';
 import { contentBytes, formatBytes, isDescriptorSet } from './content';
 
 /**
@@ -64,9 +65,9 @@ export const protoColumns: ColumnDef[] = [
       const size = protoSize(item);
       if (size === undefined) return undefined;
       return (
-        <span className="tbl-line cell-count" title={`${size} B`}>
-          {isDescriptorSet(item.value.content) ? `${formatBytes(size)} · ${t('pr.content.binary')}` : formatBytes(size)}
-        </span>
+        <TapTitle title={`${size} B`}>
+          <span className="tbl-line cell-count">{isDescriptorSet(item.value.content) ? `${formatBytes(size)} · ${t('pr.content.binary')}` : formatBytes(size)}</span>
+        </TapTitle>
       );
     },
     defaultVisible: true,

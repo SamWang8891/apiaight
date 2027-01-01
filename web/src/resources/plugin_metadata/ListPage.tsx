@@ -58,7 +58,7 @@ export function MetadataListPage({ kind }: { kind: Kind }) {
             <span className="list-title__count">{plugins.data ? t('pm.count', { configured: list.data.length, total: rows.length }) : t('pm.countStored', { configured: list.data.length })}</span>
           )}
         </div>
-        <NewLink kind={kind} />
+        <NewLink kind={kind} short />
       </div>
       <p className="res-note res-note--page">{t('pm.help')}</p>
       {plugins.isError && (
