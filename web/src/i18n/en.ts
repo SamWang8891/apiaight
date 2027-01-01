@@ -778,6 +778,8 @@ export const en: Record<string, string> = {
   'pl.issue.unknown': 'not loaded on this APISIX',
   'pl.issue.credentialAuth': 'a credential holds only auth plugins',
   'pl.issue.notObject': 'must be a JSON object',
+  'pl.issue.filter': 'must be a JSON list of conditions',
+  'pl.issue.preFunction': 'must be Lua code as text',
   'pl.issue.filterOff': 'must be a JSON list of conditions: APISIX compiles the filter even of a plugin marked off',
   'pl.issue.preFunctionOff': 'must be Lua code as text: APISIX loads it even for a plugin marked off',
   'pl.card.enable': 'Enable {name}',
