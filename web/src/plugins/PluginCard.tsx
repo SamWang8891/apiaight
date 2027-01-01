@@ -18,6 +18,7 @@ import { MetaForm } from './MetaForm';
 import { signInOf, signInRole } from './auth';
 import { formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
 import { runsForInstance, schemaFor, subsystemOf, type Scope } from './scope';
+import { encryptOf } from './secrets';
 import { runOptionsNote, signInBadge, signInNote } from './signInText';
 import { pluginSummary } from './summary';
 import { configErrors } from './validate';
@@ -50,12 +51,6 @@ const categoryLabel = (name: string): string => t(`pl.category.${catalog[name]?.
 
 const isMetaPath = (path: string): boolean => path === META || path.startsWith(`${META}.`);
 
-/** The schema's own top-level encrypt_fields (secrets to mask outside the form). */
-function encryptOf(schema: Obj | undefined): string[] {
-  const list: unknown = schema?.encrypt_fields;
-  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
-}
-
 /** Props equal, `issues` by content: the tab rebuilds every card's list on each change. */
 const sameCard = (a: PluginCardProps, b: PluginCardProps): boolean =>
   (Object.keys(a) as (keyof PluginCardProps)[]).every((key) => key === 'issues' || Object.is(a[key], b[key])) &&
@@ -77,7 +72,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   const nameId = `${ids}-name`;
   const bodyId = `${ids}-body`;
   const schema = info ? schemaFor(info, scope) : undefined;
-  const encrypt = useMemo(() => encryptOf(schema), [schema]);
+  const encrypt = useMemo(() => encryptOf(schema, name), [schema, name]);
   const config = isObj(conf) ? conf : undefined;
   const off = isDisabled(conf);
   // A consumer's or credential's auth plugin: APISIX ignores its `_meta.disable` (plugins/auth.ts), so
@@ -313,6 +308,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
               schema={formSchema}
               value={formValue}
               onChange={(v) => onChange(isObj(v) ? withMeta(v, metaOf(conf)) : v)}
+              encryptFields={encrypt}
               errors={fieldIssues}
               idPrefix={`pl-${name}`}
               name={name}

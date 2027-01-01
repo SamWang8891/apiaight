@@ -464,6 +464,17 @@ describe('search through plugin settings', () => {
     await waitFor(() => expect(main().queryByRole('link', { name: 'jo' })).not.toBeInTheDocument());
   });
 
+  it("ai-request-rewrite's provider key, which its schema does not list as secret, never finds the service", async () => {
+    const services: Obj[] = [{ id: 's1', name: 'llm', plugins: { 'ai-request-rewrite': { provider: 'openai', prompt: 'be brief', auth: { header: { Authorization: 'Bearer sk-live-1' } } } } }];
+    const { user } = await open('#/services', { objects: { services }, replies: pluginReplies() });
+    expect(await main().findByRole('link', { name: 'llm' })).toBeInTheDocument();
+    await user.type(searchbox(t('kind.services.plural')), 'openai');
+    expect(await main().findByRole('link', { name: 'llm' })).toBeInTheDocument();
+    await user.clear(searchbox(t('kind.services.plural')));
+    await user.type(searchbox(t('kind.services.plural')), 'sk-live');
+    await waitFor(() => expect(main().queryByRole('link', { name: 'llm' })).not.toBeInTheDocument());
+  });
+
   it('naming a field that needs the plugin list loads it, so a custom plugin is suggested too', async () => {
     const consumers: Obj[] = [{ username: 'jo', plugins: { 'key-auth': { key: 'k' }, mine: {} } }];
     const plugins = (req: Parameters<NonNullable<NonNullable<ReturnType<typeof pluginReplies>>['plugins']>>[0]) =>
