@@ -406,7 +406,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         if (result.read) toConnect(error);
         else markReadOnly();
       }
-      const path = pathOfError(error.errorMsg);
+      const path = pathOfError(error.errorMsg, kind);
       setFailure(saveFailure(error, path));
       if (path !== undefined) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
     }
