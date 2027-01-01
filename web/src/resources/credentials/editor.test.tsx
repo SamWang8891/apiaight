@@ -238,6 +238,24 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
     },
   );
 
+  it('a custom auth plugin too: a credential is only looked up, so its run options offer no disable', async () => {
+    const myAuth = { schema: { type: 'object' }, type: 'auth', consumer_schema: { type: 'object' } };
+    const { user } = await openEditor('#/consumers/jo/credentials/c9?tab=plugins', {
+      objects: { consumers: CONSUMERS },
+      credentials: { jo: [{ id: 'c9', plugins: { 'my-auth': { token: 't' } } }] },
+      replies: { ...pluginReplies(), plugins: () => json(200, { ...pluginFixture().http, 'my-auth': myAuth }) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'c9' });
+    await settled();
+    await user.keyboard('e');
+    const card = await main().findByRole('group', { name: 'my-auth' });
+    await user.click(within(card).getByRole('button', { name: 'my-auth' }));
+    await user.click(within(card).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
+    expect(within(card).getByText(t('pl.card.signIn.always'))).toBeInTheDocument();
+    expect(within(card).getByText(t('pl.meta.signInCredential', { name: 'my-auth' }))).toBeInTheDocument();
+    expect(within(card).queryByRole('switch')).toBeNull();
+  });
+
   it('jwt-auth with RS256, stored: the note names its key as what to change, not a secret it does not use', async () => {
     const RS: Obj = { id: 'c5', plugins: { 'jwt-auth': { key: 'jo-rs', algorithm: 'RS256', public_key: 'PUBLIC' } } };
     const { user } = await openEditor('#/consumers/jo/credentials/c5?tab=plugins', { objects: { consumers: CONSUMERS }, credentials: { jo: [RS] }, replies: pluginReplies() });

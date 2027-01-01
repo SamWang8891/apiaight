@@ -148,9 +148,6 @@ known gaps:
   also check the password or signature.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
-- For an auth plugin not built into APISIX, the consumer's card hides `_meta.disable`, the one
-  option APISIX honours for its other phases, and its "Always on" / "Off ignored" badges do not say
-  they concern sign-in only. Set `_meta.disable` in the JSON tab.
 - After Duplicate, the notice calls APISIX's duplicate check best effort; for wolf-rbac's `appid`
   there is no check at all. Change the copied `appid` before Create.
 

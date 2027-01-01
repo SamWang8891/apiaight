@@ -15,7 +15,7 @@ import { Button, LockProvider, PendingScope, Switch, useHeld, useLocked, useView
 import { catalog } from './catalog';
 import { ConfigJson } from './ConfigJson';
 import { MetaForm } from './MetaForm';
-import { signInOf, signInRole } from './auth';
+import { onlyLookedUp, signInOf, signInRole } from './auth';
 import { configOf, formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
 import { runsForInstance, schemaFor, subsystemOf, type Scope } from './scope';
 import { encryptOf } from './secrets';
@@ -80,20 +80,22 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   // doesn't know is not used at all; one that can't be classified yet gets no switch and no claim.
   const role = signInRole(scope, name, info, list === 'loaded');
   const signIn = useMemo(() => (role === 'signIn' ? signInOf(name, conf) : undefined), [role, name, conf]);
+  // A consumer's custom auth plugin: its phases other than the sign-in run, and its run options are theirs.
+  const custom = role === 'signIn' && !onlyLookedUp(scope, name);
   // A plugin APISIX runs for the whole instance (scope.ts): this entry does nothing, on or off, so it has
   // no switch and says so (final wave D5).
   const instance = runsForInstance(name);
   const badge = instance
     ? { label: t('pl.card.instance'), className: 'pl-card__signin' }
     : signIn
-      ? signInBadge(name, signIn.state)
+      ? signInBadge(name, signIn.state, custom)
       : role === 'unused'
         ? signInBadge(name, 'unused')
         : undefined;
-  const note = instance ? t('pl.card.instanceNote', { name }) : signIn ? signInNote(name, signIn) : role === 'unused' ? t('pl.card.signIn.unusedNote', { name }) : undefined;
+  const note = instance ? t('pl.card.instanceNote', { name }) : signIn ? signInNote(name, signIn, custom) : role === 'unused' ? t('pl.card.signIn.unusedNote', { name }) : undefined;
   const runNote = instance
     ? t('pl.meta.instance', { name })
-    : role === 'signIn' && (scope === 'consumer' || scope === 'credential')
+    : role === 'signIn'
       ? runOptionsNote(scope, name)
       : undefined;
   const switchless = role !== undefined || instance;
@@ -172,7 +174,8 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
               runNote={runNote}
               switchless={switchless}
               instance={instance}
-              errorResponseIgnored={subsystemOf(scope) === 'stream' ? 'stream' : role !== undefined ? 'signIn' : undefined}
+              custom={custom}
+              errorResponseIgnored={subsystemOf(scope) === 'stream' ? 'stream' : role === 'signIn' && !custom ? 'signIn' : undefined}
               unchecked={unchecked}
               onChange={onChange}
               onJsonHeld={onJsonHeld}
@@ -184,7 +187,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   );
 }, sameCard);
 
-function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, note, danger, runNote, switchless, instance, errorResponseIgnored, unchecked, onChange, onJsonHeld }: {
+function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, note, danger, runNote, switchless, instance, custom, errorResponseIgnored, unchecked, onChange, onJsonHeld }: {
   name: string;
   conf: unknown;
   stored: unknown;
@@ -199,10 +202,12 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
   danger: boolean;
   /** What the run options do for such a plugin. */
   runNote: string | undefined;
-  /** No on/off switch (signInRole): the unchecked note speaks of the mark, and the run options have no disable. */
+  /** No on/off switch (signInRole): the unchecked note speaks of the mark, and the run options have no disable (but for a `custom` one). */
   switchless: boolean;
   /** A plugin run for the whole instance (runsForInstance): the unchecked note says only what the mark does to the check. */
   instance: boolean;
+  /** A consumer's custom auth plugin (onlyLookedUp): `disable` stops its phases other than the sign-in. */
+  custom: boolean;
   /** Where APISIX never sends MetaForm's error_response (a stream route; a sign-in plugin's credential). */
   errorResponseIgnored: 'stream' | 'signIn' | undefined;
   /** What APISIX would refuse in this switched-off plugin's settings once it is switched on. */
@@ -365,7 +370,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
                     issues={metaIssues}
                     idPrefix={`pl-${name}`}
                     name={name}
-                    noDisable={switchless}
+                    disable={custom ? 'custom' : switchless ? 'none' : 'switch'}
                     errorResponseIgnored={errorResponseIgnored}
                     priorityIgnored={errorResponseIgnored === 'stream'}
                   />

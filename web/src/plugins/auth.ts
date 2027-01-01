@@ -60,6 +60,15 @@ export function signInRole(scope: Scope, name: string, info: PluginInfo | undefi
 }
 
 /**
+ * Whether APISIX only looks this auth plugin's entry up, and never runs it from there. A credential's
+ * plugin is never merged into the route (its consumer is what attaches: consumer.lua 98–145), and a
+ * built-in auth plugin has a rewrite phase only, which APISIX skips for an auth plugin from a consumer
+ * (plugin.lua 612–614). A consumer's custom one is merged (merge_consumer_route, plugin.lua 818–867),
+ * so its other phases run for the consumer with its `_meta`, and `_meta.disable` stops those.
+ */
+export const onlyLookedUp = (scope: Scope, name: string): boolean => scope !== 'consumer' || AUTH.has(name);
+
+/**
  * The field of each auth plugin's consumer config that APISIX looks the entry up by, the one
  * find_consumer or consumers_kv is called with: key-auth.lua 85, basic-auth.lua 139–140,
  * jwt-auth.lua 314, hmac-auth.lua 140, jwe-decrypt.lua 196, ldap-auth.lua 158,
