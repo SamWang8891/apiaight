@@ -14,6 +14,7 @@ import { t } from '../i18n';
 import { Button, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
+import { needsPorts } from './meta';
 import { Head, LockedNodes, ShareCell } from './NodeCells';
 import {
   addMapNode,
@@ -117,7 +118,7 @@ const NOTHING_SKIPPED: Skipped = { dup: [], bad: [] };
  * both") ends no other row's hold: what a row holds stays held in the array, which takes it on Enter or
  * when more is typed (a hold ends only when its own text is resolved).
  */
-export function NodesTable({ value, onChange, issues }: SectionProps) {
+export function NodesTable({ value, onChange, issues, subsystem }: SectionProps) {
   const locked = useLocked();
   // Both end with the editing session (Save, Discard): nothing held may come back on the next Edit.
   /** What map rows (or the new-node field) hold that the map can't take, by row id. */
@@ -181,7 +182,17 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
           .join('; '),
   );
   const shares = sharesOf(rows, typeof value.type === 'string' ? value.type : undefined);
-  if (locked) return <LockedNodes rows={rows} shares={shares} />;
+  // APISIX stores a node without a port whatever the scheme, so where it fills none in that is said, and blocks nothing.
+  const portless = (row: NodeRow): boolean => row.port === undefined && needsPorts(value.scheme, subsystem);
+  const noPort = rows.some(portless) && <p className="up-warn">{t('up.nodes.noPort')}</p>;
+  if (locked) {
+    return (
+      <>
+        <LockedNodes rows={rows} shares={shares} />
+        {noPort}
+      </>
+    );
+  }
 
   const map = isObj(value.nodes);
   const issue = (i: number, field: string) => issueAt(issues, `nodes.${i}.${field}`);
@@ -517,6 +528,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
             // A held address shows its port in either form, also once the list became an array.
             value={map || held[idOf(i)] ? address.port : row.port}
             error={issue(i, 'port')}
+            help={portless(row) ? t('up.nodes.needsPort') : undefined}
             // A port edit keeps the host as the field shows it (an IPv6 address as typed, not bracketed).
             onChange={(v) => (map ? editAddress(i, { host: hostText(i), port: v }) : editArrayPort(i, v))}
             onBlur={() => map && leave(i)}
@@ -602,6 +614,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
         <Head priority shares={shares !== undefined} actions />
         <tbody>{[...rows.map(nodeRow), newRow]}</tbody>
       </table>
+      {noPort}
       {skipped.dup.length > 0 && <IssueLine message={t('up.nodes.skipped', { list: skipped.dup.join(', ') })} />}
       {skipped.bad.length > 0 && <IssueLine message={t('up.nodes.skippedBad', { list: skipped.bad.join(', ') })} />}
     </>
