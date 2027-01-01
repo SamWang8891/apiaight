@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { usePhone } from './phone';
+import { Tooltip } from './Tooltip';
+import { useTooltipsAvailable } from './tooltipContext';
 import './badge.css';
 
 export interface BadgeProps {
@@ -8,12 +11,15 @@ export interface BadgeProps {
   icon?: ReactNode;
   /** Extra classes, e.g. a hook for tests or a page's own styles. */
   className?: string;
+  /** Why it says what it says. No touch screen shows a title, so on a phone a tap on the badge does (Tooltip `tap`). */
   title?: string;
 }
 
 export function Badge({ tone, children, icon, className, title }: BadgeProps) {
-  return (
-    <span className={className ? `ui-badge ui-badge--${tone} ${className}` : `ui-badge ui-badge--${tone}`} title={title}>
+  const phone = usePhone();
+  const byTap = useTooltipsAvailable() && phone && title !== undefined && title !== '';
+  const badge = (
+    <span className={['ui-badge', `ui-badge--${tone}`, byTap && 'ui-badge--tap', className].filter(Boolean).join(' ')} title={byTap ? undefined : title}>
       {icon && (
         <span className="ui-badge__icon" aria-hidden="true">
           {icon}
@@ -21,5 +27,12 @@ export function Badge({ tone, children, icon, className, title }: BadgeProps) {
       )}
       {children}
     </span>
+  );
+  return byTap ? (
+    <Tooltip content={title} tap>
+      {badge}
+    </Tooltip>
+  ) : (
+    badge
   );
 }
