@@ -621,3 +621,176 @@
   padding-left: var(--s4);
   color: var(--text);
 }
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * The header is two parts (EditorHeader): a bar with the name and the actions, which takes the place
+ * of the shell's as the page scrolls (as high, and above its z-index 3: shell.css), and under it what
+ * tells of the object, which scrolls away.
+ */
+
+:root[data-layout='phone'] .ed-head {
+  z-index: 4;
+  align-items: center;
+  gap: 0;
+  min-height: var(--bar-h);
+  padding: 0 var(--s1) 0 0;
+
+  /* Nothing covers what is in the bar itself (shell.css). */
+  --covered-top: 0px;
+}
+
+:root[data-layout='phone'] .ed-back {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
+/* Two lines at most; the whole name is among the object's fields. */
+:root[data-layout='phone'] .ed-title {
+  display: -webkit-box;
+  flex: 1 1 0;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+:root[data-layout='phone'] .ed-actions {
+  gap: 6px;
+  padding-left: var(--s2);
+}
+
+/* With Save anyway there are three: they go on a line of their own where the name leaves no room, and the
+   bar covers that much more of the page. */
+:root[data-layout='phone'] .ed:has(.ed-head--three) {
+  --covered-top: calc(2 * var(--bar-h) + var(--s2));
+}
+
+:root[data-layout='phone'] .ed-head--three {
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .ed-head--three .ed-title {
+  flex: 1000 1 200px;
+}
+
+:root[data-layout='phone'] .ed-head--three .ed-actions {
+  flex: 1 0 auto;
+  padding: 0 var(--s1) 6px var(--s2);
+}
+
+:root[data-layout='phone'] .ed-head--three .ed-actions > button {
+  flex: 1 0 auto;
+}
+
+/* No keyboard, no key cap. */
+:root[data-layout='phone'] .ed-kbd {
+  display: none;
+}
+
+/* The wrapper takes the tap that tells why Edit is off. */
+:root[data-layout='phone'] .ed-tipwrap > button {
+  pointer-events: none;
+}
+
+:root[data-layout='phone'] .ed-facts {
+  padding: 0 var(--s3);
+}
+
+/* As high with the status's switch in it (editing) as without, so Edit moves nothing. */
+:root[data-layout='phone'] .ed-facts__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+  min-height: 48px;
+}
+
+:root[data-layout='phone'] .ed-meta {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  line-height: 24px;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .ed-meta__item {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ed-meta__item + .ed-meta__item::before {
+  content: none;
+}
+
+:root[data-layout='phone'] .ed-id {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-layout='phone'] .ed-owner {
+  position: relative;
+}
+
+:root[data-layout='phone'] .ed-owner::after {
+  position: absolute;
+  inset: -5px 0;
+  content: '';
+}
+
+/* A tap on it tells more (TapTitle): dots under it, as under a badge that says why (badge.css), and a target
+   taller than it looks. Among text the lines around it keep theirs. */
+:root[data-layout='phone'] .ed-tap {
+  position: relative;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+:root[data-layout='phone'] .ed-tap::after {
+  position: absolute;
+  inset: -11px 0;
+  content: '';
+}
+
+:root[data-layout='phone'] p .ed-tap::after {
+  inset: -2px 0;
+}
+
+:root[data-layout='phone'] .ed-body {
+  padding: 0 var(--s3) var(--s6);
+}
+
+/* The outlines while an object loads stand where its parts will. */
+:root[data-layout='phone'] .ed-head > .ed-skel {
+  width: 100%;
+  height: 147px;
+  gap: var(--s5);
+  padding: var(--s3) var(--s3) 0;
+}
+
+:root[data-layout='phone'] .ed-head .ed-skel__bar--title {
+  width: 200px;
+}
+
+/* One column on an upright phone, two where each field has 300px. */
+:root[data-layout='phone'] .ed-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s4);
+}
+
+:root[data-layout='phone'] .ed-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A spacer that keeps the second of two columns. */
+:root[data-layout='phone'] .ed-grid > span:empty {
+  display: none;
+}

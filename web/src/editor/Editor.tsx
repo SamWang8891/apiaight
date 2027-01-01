@@ -16,6 +16,7 @@ import { registry, useCtx, type TabProps } from '../resources/registry';
 import { findInCtx } from '../resources/resolve';
 import { newPathFor, pathFor } from '../router/paths';
 import { heldField, LockProvider, PendingProvider, Tabs, toast, ViewMemory, ViewScope } from '../ui';
+import { usePhone } from '../ui/phone';
 import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
 import { useDraft } from './draft';
@@ -102,6 +103,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const [original, setOriginal] = useState(item);
   const { draft, setDraft, dirty, reset, baseline } = useDraft(item ? valueOf(item) : (start?.baseline ?? {}), item ? undefined : start?.draft);
   const [locked, setLocked] = useState(!isNew);
+  const phone = usePhone();
   const [newId, setNewId] = useState(start?.newId ?? '');
   /** Saves blocked by problems since the last lock. */
   const [saveAttempts, setSaveAttempts] = useState(0);
@@ -241,8 +243,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     const target = focusNext.current;
     focusNext.current = undefined;
     if (target === 'edit') editRef.current?.focus();
+    // On a phone a field that takes focus brings up the keyboard, over half the page: focus stays in the bar, where Edit was.
+    else if (target === 'field' && phone) saveRef.current?.focus({ preventScroll: true });
     else if (target === 'field') bodyRef.current?.querySelector<HTMLElement>('input, textarea, select, button[role="switch"], .cm-content')?.focus();
-  }, [locked]);
+  }, [locked, phone]);
 
   // After a create moved the page here (F6): focus goes where a navigation puts it, the main region, as
   // the command palette's navigation does; never body. Unless the user is on something already.
