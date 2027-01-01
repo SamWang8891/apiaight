@@ -10,6 +10,7 @@ import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
 import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import { JsonField } from './JsonField';
 import { NodeField } from './NodeField';
@@ -155,6 +156,8 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
     if (!sameMap(toMap(node, rows), value)) setRows(rowsFor(node, value, rows));
   }
   const latestRef = useLatest({ rows, value, emit });
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const rules = rulesOf(node);
   // The one way the rows change (entryRows.ts rule 1): typing, leaving a row, adding, removing all
@@ -181,6 +184,12 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   /** Leaving a row: a good entry becomes the one the row keeps in the map while it later holds input. */
   const commit = (id: number) => update(commitEntry(latestRef.current.rows, id, rules));
 
+  const remove = (id: number, index: number) =>
+    keepFocus(
+      () => update(latestRef.current.rows.filter((r) => r.id !== id)),
+      () => rowsRef.current?.children[index]?.querySelector<HTMLElement>(':scope > button') ?? addRef.current,
+    );
+
   const refused = entryRefusals(rows, rules);
   const fieldName = useFieldName(path);
   const outerRow = use(RowNameContext);
@@ -192,7 +201,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
         {label}
         {!locked && (
           <span className="sf-list__action">
-            <Button variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
+            <Button ref={addRef} variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
               {t('sf.map.add')}
             </Button>
           </span>
@@ -202,7 +211,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
       {error !== undefined && <ErrorLine message={error} />}
       {locked && rows.length === 0 && <span className="sf-map__empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
-        <div className="sf-map__rows">
+        <div className="sf-map__rows" ref={rowsRef}>
           {rows.map((row, i) => {
             const n = i + 1;
             // A row the map leaves out though it holds something is flagged on its key: a refused
@@ -254,7 +263,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                     variant="ghost"
                     icon={<X size={15} />}
                     aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
-                    onClick={() => update(latestRef.current.rows.filter((r) => r.id !== row.id))}
+                    onClick={() => remove(row.id, i)}
                   />
                 )}
               </div>
