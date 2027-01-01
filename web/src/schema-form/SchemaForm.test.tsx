@@ -374,7 +374,7 @@ describe('SchemaForm: values', () => {
     });
 
     /** Picks a form (the picker is the first of that name: a form that is one text has a select of its own). */
-    const pick = async (form: { user: UserEvent }, name: string, option: string) => {
+    const pick = async (form: { user: UserEvent }, name: string | RegExp, option: string) => {
       await form.user.click(screen.getAllByRole('combobox', { name })[0]!);
       await form.user.click(screen.getByRole('option', { name: option }));
     };
@@ -455,6 +455,27 @@ describe('SchemaForm: values', () => {
       expect(screen.getByRole('textbox', { name: /^service_id/ })).toBeInTheDocument();
       form.update({ errors: fieldErrors(shaped, form.value(), { luaTables: true }) ?? [] });
       expect(screen.getByRole('combobox', { name: /^target/ })).toHaveAccessibleDescription(t('schema.required'));
+    });
+
+    // No 3.20 schema has such a field; a custom plugin's may.
+    it('a form told apart by a fixed key writes that key with its first field, and goes with the last', async () => {
+      const option = (type: string, key: string) => ({ type: 'object', properties: { type: { const: type }, [key]: { type: 'string' } }, required: ['type', key] });
+      const auth: Obj = { type: 'object', properties: { auth: { oneOf: [option('basic', 'user'), option('bearer', 'jwt')] } } };
+      const form = renderSchemaForm(auth, {});
+      const user = screen.getByRole('textbox', { name: /^user/ });
+      await form.user.type(user, 'ab');
+      expect(user).toHaveValue('ab');
+      expect(form.value()).toEqual({ auth: { type: 'basic', user: 'ab' } });
+      await form.user.clear(user);
+      expect(form.value()).toEqual({});
+      // The key itself set by hand is a choice, not nothing.
+      await pick(form, /^type/, 'basic');
+      expect(form.value()).toEqual({ auth: { type: 'basic' } });
+      // One that was there stays what it was.
+      form.unmount();
+      const stored = renderSchemaForm(auth, { auth: { type: 'bearer', jwt: 'x' } });
+      await stored.user.clear(screen.getByRole('textbox', { name: /^jwt/ }));
+      expect(stored.value()).toEqual({ auth: { type: 'bearer' } });
     });
 
     it('a value that matches no option is shown as JSON and emitted unchanged', async () => {

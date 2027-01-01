@@ -48,10 +48,10 @@ export function VariantField(props: FieldProps<VariantNode>) {
     },
     [latestRef, setChosen],
   );
-  const emitObject = useGroupEmit({ name, value, onChange: onInner, required });
+  const option = node.options[index];
+  const emitObject = useGroupEmit({ name, value, onChange: onInner, required }, option?.discriminant);
 
   if (matched < 0 && !empty) return <JsonField {...props} schema={node.schema} note={t('sf.variant.noMatch')} />;
-  const option = node.options[index];
   const key = prop?.key ?? ariaLabel ?? String(name);
   const inner = option?.node;
   const fieldsInside = inner?.kind === 'object';
