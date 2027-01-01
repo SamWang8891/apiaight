@@ -621,6 +621,31 @@ describe('referencesTo', () => {
   });
 });
 
+// APISIX presents the client certificate that the upstream of a traffic-split rule names (init.lua
+// 683–700), takes the delete of one in use all the same, and then answers 502 (checked live).
+describe('a client certificate named by an upstream inside a traffic-split config', () => {
+  const plugins = { 'traffic-split': { rules: [{ weighted_upstreams: [{ weight: 1 }, { weight: 1, upstream: { type: 'roundrobin', nodes: { '10.0.0.1:443': 1 }, tls: { client_cert_id: 'c1' } } }] }] } };
+  it.each([
+    ['routes', 'routes'],
+    ['services', 'services'],
+    ['streamRoutes', 'stream_routes'],
+    ['pluginConfigs', 'plugin_configs'],
+    ['consumers', 'consumers'],
+    ['consumerGroups', 'consumer_groups'],
+    ['globalRules', 'global_rules'],
+  ] as const)('is used by what holds that config: %s', (list, kind) => {
+    const ctx = ctxOf({ ssls: [itemOf('c1', { type: 'client' })], [list]: [itemOf('x', { plugins })] });
+    expect(referenceUse('ssls', 'c1', ctx)).toEqual({ refs: [{ kind, id: 'x', name: 'x' }] });
+    // Until that list has loaded, nothing says it is unused.
+    expect(referenceUse('ssls', 'c1', ctxOf({ loaded: { [list]: false } }))).toEqual({ loading: true });
+  });
+
+  it('named there and by the object\'s own upstream: listed once', () => {
+    const ctx = ctxOf({ routes: [itemOf('r', { upstream: { nodes: {}, tls: { client_cert_id: 'c1' } }, plugins })] });
+    expect(referencesTo('ssls', 'c1', ctx)).toEqual([{ kind: 'routes', id: 'r', name: 'r' }]);
+  });
+});
+
 // Last step, fix round 1, F4: one reverse index per context and kind, built on first use and reused by
 // every referenceUse / referencesTo of that context (the Used-by cells and sorts, the filters, Delete).
 describe('the reverse index, once per context', () => {
