@@ -89,6 +89,17 @@ describe('KeyValueInput', () => {
     expect(keyInput(1)).toHaveValue('team');
   });
 
+  // UI-11: with no row after it, focus fell to the page, and Tab started over at the top.
+  it('removing a row leaves focus on the Remove button that takes its place, or on the last one', async () => {
+    const { user } = setup({ env: 'prod', team: 'core', tier: 'gold' });
+    const remove = (n: number) => screen.getByRole('button', { name: t('ui.kv.remove', { n }) });
+    await user.click(remove(1));
+    expect(remove(1)).toHaveFocus();
+    await user.click(remove(2));
+    expect(keyInput(1)).toHaveValue('team');
+    expect(remove(1)).toHaveFocus();
+  });
+
   it('starts an empty map with one blank row, and never drops to zero rows', async () => {
     const { onChange, user } = setup({});
     expect(keyInput(1)).toHaveValue('');

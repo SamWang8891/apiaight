@@ -111,10 +111,9 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   useEffect(() => {
     if (!focus || !groupRef.current) return;
     const group = groupRef.current;
-    const target =
-      'row' in focus
-        ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`)
-        : (group.querySelectorAll<HTMLElement>('.ui-kv__remove')[focus.removedAt] ?? group.querySelector<HTMLElement>('.ui-kv__add'));
+    // After a removal: the Remove button in its place, or the last one (there is always a row).
+    const removes = [...group.querySelectorAll<HTMLElement>('.ui-kv__remove')];
+    const target = 'row' in focus ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`) : (removes[focus.removedAt] ?? removes.at(-1));
     target?.focus();
   }, [focus]);
 
