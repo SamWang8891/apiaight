@@ -43,6 +43,14 @@ describe('segmentProblem and newIdState', () => {
     expect(secretIdProblem('vault/my-id')).toBeUndefined();
   });
 
+  it('white space around an id typed in its field is not part of it, nor around the part after a secret’s manager', () => {
+    const secret = { idMode: 'required' as const, idProblem: secretIdProblem, idWithSlash: true };
+    expect(newIdState(secret, {}, { isNew: true, newId: 'vault/ my-id ' })).toMatchObject({ createId: 'vault/my-id', fieldId: 'vault/my-id', refused: undefined });
+    expect(newIdState(secret, {}, { isNew: true, newId: 'vault/  ' })).toMatchObject({ createId: 'vault/', refused: t('sc.id.empty') });
+    expect(newIdState({ idMode: 'optional' as const }, { id: 'typed' }, { isNew: true, newId: ' r1 ' })).toMatchObject({ createId: 'r1', fieldId: 'r1' });
+    expect(newIdState({ idMode: 'optional' as const }, { id: 'typed' }, { isNew: true, newId: '  ' })).toMatchObject({ createId: 'typed', fieldId: '' });
+  });
+
   it('a consumer: a missing username is missing, a refused one is refused', () => {
     const consumer = { idMode: 'required' as const, idFromDraft: (d: Obj) => (typeof d.username === 'string' && d.username !== '' ? d.username : undefined), idProblem: (id: string) => (/^[\w-]+$/.test(id) ? undefined : 'bad') };
     expect(newIdState(consumer, {}, { isNew: true, newId: '' })).toMatchObject({ createId: undefined, missing: true });

@@ -174,11 +174,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // --- Issues ------------------------------------------------------------------------------------
   // A new object's id, and the frame's refusals of it (newId.ts), named in the field and the toast.
-  const { typedId, createId, missing: idMissing, refused: idRefused } = newIdState(def, draft, { isNew, fixedId, newId });
+  const { typedId, fieldId, createId, missing: idMissing, refused: idRefused } = newIdState(def, draft, { isNew, fixedId, newId });
   const objectId = isNew ? createId : id;
   const env = useMemo(() => ({ isNew, ctx, plugins, streamPlugins, original, id: objectId }), [isNew, ctx, plugins, streamPlugins, original, objectId]);
   const checked = useMemo(() => def.validate?.(draft, env) ?? [], [def, draft, env]);
-  const frameIssues = useMemo(() => idIssues(def, draft, { id, isNew, newId, typedId }), [def, draft, id, isNew, newId, typedId]);
+  const frameIssues = useMemo(() => idIssues(def, draft, { id, isNew, fieldId, typedId }), [def, draft, id, isNew, fieldId, typedId]);
   const issues = useMemo(() => [...checked, ...frameIssues], [checked, frameIssues]);
   // A new object's required values wait for a refused Save or the user's touch (untouched.ts): such a
   // problem is neither shown nor counted on a badge until then, though Save is refused for it.

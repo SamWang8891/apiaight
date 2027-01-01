@@ -291,8 +291,6 @@ Paths are relative to the repository root.
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 - `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
   (`web/src/pages/EditorPage.tsx`).
-- Secret ids: a leading space in the id part is kept while a trailing one is trimmed, because
-  `newIdState` (`web/src/editor/newId.ts`) trims the whole `<manager>/<id>` text.
 - `web/src/editor/useSaveRequest.ts`: the hook's doc comment sits above the `SaveFrom` interface's
   own, not above `useSaveRequest`.
 
