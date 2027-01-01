@@ -199,6 +199,12 @@ describe('the other kinds', () => {
     expect(find('consumers', items, '-plugin=mine', { ctx })).toEqual({ ids: ['jo'], undecided: { count: 1, loading: false, plugins: true, failed: [] } });
   });
 
+  it('a consumer’s multi-auth is set and does nothing ("no effect" on its chip)', () => {
+    const items = [itemOf('jo', { username: 'jo', plugins: { 'multi-auth': {}, 'key-auth': { key: 'k' } } })];
+    expect(ids('consumers', items, 'plugin-off=multi-auth')).toEqual(['jo']);
+    expect(ids('consumers', items, 'plugin=multi-auth')).toEqual([]);
+  });
+
   it('a consumer group’s auth plugin never runs', () => {
     const items = [itemOf('g', { plugins: { 'key-auth': {}, 'limit-count': {} } })];
     expect(ids('consumer_groups', items, 'plugin=limit-count')).toEqual(['g']);

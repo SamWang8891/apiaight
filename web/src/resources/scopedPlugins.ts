@@ -1,9 +1,10 @@
 // An object's own plugins as its list shows them, with what "off" and auth plugins mean where it
 // lives (plugins/auth.ts): a consumer's or credential's auth plugin stored as off still signs in
 // (jwe-decrypt: is still used) when it has what it is found by and checked against, and signs nobody
-// in without it (signInOf); one this APISIX doesn't know is not used; a consumer group's auth plugin
-// never runs its sign-in step for the group's consumers. A plugin that may or may not be an auth
-// plugin (not built in, the plugin list not loaded) is marked unclassified: nothing definite.
+// in without it (signInOf); one this APISIX doesn't know is not used, and multi-auth does nothing
+// there; a consumer group's auth plugin never runs its sign-in step for the group's consumers. A
+// plugin that may or may not be an auth plugin (not built in, the plugin list not loaded) is marked
+// unclassified: nothing definite.
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import { authPluginOrUnknown, signInOf, signInRole } from '../plugins/auth';
@@ -23,6 +24,7 @@ export function scopedPlugins(value: Obj, owner: PluginOwner, all?: Record<strin
     const role = signInRole(owner, p.name, all?.[p.name], all !== undefined);
     if (role === 'unknown') return { ...p, unclassified: true };
     if (role === 'unused') return { name: p.name, notUsed: true };
+    if (role === 'noEffect') return { name: p.name, noEffect: true };
     if (role === undefined) return p;
     const { state } = signInOf(p.name, confs[p.name]);
     if (state === 'stillSignsIn') return { name: p.name, stillSignsIn: true };

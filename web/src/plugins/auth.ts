@@ -45,16 +45,20 @@ export function authPluginOrUnknown(name: string, all?: Record<string, PluginInf
  *   plugin.filter skips it (plugin.lua 595–597).
  * - 'unused': the loaded list doesn't have it, so APISIX doesn't use the entry (plugin_consumer
  *   skips a plugin plugin.get doesn't know, consumer.lua 166–167; plugin.filter skips it on a route).
+ * - 'noEffect': multi-auth. Nothing asks for its consumers (each plugin a route's multi-auth lists
+ *   looks up its own, multi-auth.lua rewrite), and an auth plugin's rewrite, the one phase it has, is
+ *   skipped for one from a consumer (plugin.lua 612–614): the entry does nothing, on or off.
  * - 'unknown': not built in, and the list hasn't loaded: nothing definite can be said.
  * - undefined: any other plugin, or any other scope: its switch means what it says.
  * Every plugin of a credential is an auth plugin (APISIX refuses others, admin/credentials.lua
  * 38–45), so one the list knows is 'signIn' unless the list says otherwise; a built-in one is
  * classified by the generated lists before the list loads.
  */
-export function signInRole(scope: Scope, name: string, info: PluginInfo | undefined, listLoaded: boolean): 'signIn' | 'unused' | 'unknown' | undefined {
+export function signInRole(scope: Scope, name: string, info: PluginInfo | undefined, listLoaded: boolean): 'signIn' | 'unused' | 'noEffect' | 'unknown' | undefined {
   if (scope !== 'consumer' && scope !== 'credential') return undefined;
+  if (!info && listLoaded) return 'unused';
+  if (name === 'multi-auth') return 'noEffect';
   if (info) return info.type === 'auth' ? 'signIn' : undefined;
-  if (listLoaded) return 'unused';
   if (!BUILT_IN.has(name)) return 'unknown';
   return AUTH.has(name) ? 'signIn' : undefined;
 }
@@ -75,8 +79,8 @@ export const onlyLookedUp = (scope: Scope, name: string): boolean => scope !== '
  * ldap-auth-advanced.lua 387, wolf-rbac.lua 303 and 373 (consumer.lua's plugin_unique_key_attrs,
  * 302–309, lists the first six). A config without it is never found: create_consume_cache skips it
  * (consumer.lua 256–265); and once it changes, nothing that named the old value finds it, whatever
- * else the config holds. So it is the field revoke advice names. multi-auth has none (no consumer
- * schema: the plugins it lists match their own configs), and a custom auth plugin's is not known.
+ * else the config holds. So it is the field revoke advice names. multi-auth has none (signInRole
+ * 'noEffect'), and a custom auth plugin's is not known.
  */
 export const SIGN_IN_FIELD: Readonly<Record<string, string>> = {
   'basic-auth': 'username',
@@ -122,7 +126,7 @@ export interface SignIn {
   /**
    * 'on': not marked off. Marked off (which APISIX ignores here): 'stillSignsIn' (for jwe-decrypt:
    * still used) with the fields it is found by and checked against; 'signsNobodyIn' without one of
-   * them; 'offIgnored' when the plugin's lookup field is not known (multi-auth, a custom plugin).
+   * them; 'offIgnored' when the plugin's lookup field is not known (a custom plugin).
    */
   state: 'on' | 'stillSignsIn' | 'signsNobodyIn' | 'offIgnored';
   /** The field the entry is looked up by (SIGN_IN_FIELD), when known: the one to change to revoke it. */

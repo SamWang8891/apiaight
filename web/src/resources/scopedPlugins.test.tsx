@@ -29,6 +29,16 @@ describe('scopedPlugins', () => {
     expect(scopedPlugins(value, 'credential', { ...pluginFixture().http, 'my-auth': myAuth })).toEqual([{ name: 'my-auth', offIgnored: true }]);
   });
 
+  it('multi-auth on a consumer or credential has no effect, on or off, and the chip says why', () => {
+    for (const conf of [{}, off]) {
+      for (const owner of ['consumer', 'credential'] as const) expect(scopedPlugins({ plugins: { 'multi-auth': conf } }, owner)).toEqual([{ name: 'multi-auth', noEffect: true }]);
+    }
+    const { container } = render(<PluginChips plugins={[{ name: 'multi-auth', noEffect: true }]} />);
+    const chip = container.querySelector('.cell-plugin');
+    expect(chip).toHaveTextContent(t('cell.plugin.noEffect'));
+    expect(chip).toHaveAttribute('title', `multi-auth: ${t('pl.card.signIn.multiAuthNote', { name: 'multi-auth' })}`);
+  });
+
   it('jwe-decrypt stored off with its key and secret is still used; without the secret it decrypts nothing ("off")', () => {
     expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', secret: 's', ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', stillSignsIn: true }]);
     expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', disabled: true }]);
@@ -68,11 +78,11 @@ describe('scopedPlugins', () => {
   });
 
   it('the chips: an unclassified plugin stored off reads "marked off" and says why no more is shown; off ignored says so', () => {
-    const { container } = render(<PluginChips plugins={[{ name: 'my-auth', disabled: true, unclassified: true }, { name: 'multi-auth', offIgnored: true }]} />);
+    const { container } = render(<PluginChips plugins={[{ name: 'my-auth', disabled: true, unclassified: true }, { name: 'your-auth', offIgnored: true }]} />);
     const chips = [...container.querySelectorAll('.cell-plugin')];
-    expect(chips.map((c) => c.textContent)).toEqual([`my-auth${t('cell.plugin.markedOff')}`, `multi-auth${t('cell.plugin.offIgnored')}`]);
+    expect(chips.map((c) => c.textContent)).toEqual([`my-auth${t('cell.plugin.markedOff')}`, `your-auth${t('cell.plugin.offIgnored')}`]);
     expect(chips[0]).toHaveAttribute('title', `my-auth: ${t('cell.plugin.unclassifiedWhy')}`);
-    expect(chips[1]).toHaveAttribute('title', `multi-auth: ${t('cell.plugin.offIgnoredWhy')}`);
+    expect(chips[1]).toHaveAttribute('title', `your-auth: ${t('cell.plugin.offIgnoredWhy')}`);
     expect(container.textContent).not.toContain(t('cell.plugin.stillSignsIn'));
   });
 });
