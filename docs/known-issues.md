@@ -236,12 +236,6 @@ Paths are relative to the repository root.
   which can bring back an older value; the most recently committed should win.
 - `web/src/editor/Editor.tsx`: `env` depends on the typed id, so every keystroke in an ID field
   reruns the whole validation, Ajv plugin checks included.
-- `web/src/ui/TagInput.tsx` decides "typed over the whole text" in `onKeyDown` (`key.length === 1`
-  without Ctrl, Alt or Meta), so an IME composition or an AltGr character typed over what a paste
-  left keeps that text's split, and Enter splits it at spaces. Decide in `onBeforeInput` instead
-  (`insertText` / `insertCompositionText` with the whole value selected). The component's doc
-  ("Text typed is one tag, spaces and all") also says more than it does: text typed inside a
-  paste's leftover is split with it.
 - `asLuaTables` (`web/src/schema/ajv.ts`) turns together the empty-table places whose error lies
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty

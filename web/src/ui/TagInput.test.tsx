@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -44,6 +44,61 @@ describe('TagInput', () => {
     expect(input).toHaveValue('');
   });
 
+  // UI-20: Android's keyboards send key "Unidentified", code 229, for every character. Simulated: no phone was at hand.
+  it('a typed comma separates on a keyboard that names no keys too', () => {
+    const { onChange, input } = setup();
+    input.focus();
+    let text = '';
+    for (const c of 'alice,bob') {
+      fireEvent.keyDown(input, { key: 'Unidentified', keyCode: 229 });
+      fireEvent.change(input, { target: { value: (text = input.value + c) } });
+    }
+    expect(text).toBe('bob');
+    expect(onChange).toHaveBeenLastCalledWith(['alice']);
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenLastCalledWith(['alice', 'bob']);
+  });
+
+  it('text that comes in at once with commas in it (dictated, dropped): a tag before each, the rest stays to be typed on', () => {
+    const validate = (tag: string) => (tag.includes('!') ? 'No !' : undefined);
+    const { onChange, input } = setup({ validate });
+    fireEvent.change(input, { target: { value: 'big cat, dog, ow' } });
+    expect(onChange).toHaveBeenLastCalledWith(['big cat', 'dog']);
+    expect(input).toHaveValue('ow');
+    fireEvent.change(input, { target: { value: 'owl, BAD!, ant' } });
+    expect(onChange).toHaveBeenLastCalledWith(['big cat', 'dog', 'owl']);
+    expect(input).toHaveValue('BAD! ant');
+    expect(screen.getByText('No !')).toBeInTheDocument();
+  });
+
+  it('a refused tag stays in the box when a comma is typed after it, without the comma', async () => {
+    const { onChange, user, input } = setup({ validate: () => 'Not a host name' });
+    await user.type(input, 'x y,');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('x y');
+    expect(screen.getByText('Not a host name')).toBeInTheDocument();
+  });
+
+  it('a comma an input method composes waits for the end of the composition', () => {
+    const { onChange, input } = setup();
+    fireEvent.compositionStart(input);
+    fireEvent(input, createEvent('input', input, { target: { value: 'alice,' }, isComposing: true }, { EventType: 'InputEvent' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('alice,');
+    fireEvent.compositionEnd(input);
+    expect(onChange).toHaveBeenLastCalledWith(['alice']);
+    expect(input).toHaveValue('');
+  });
+
+  // UI-18: the browser's Settings.
+  it.each([{ ctrlKey: true }, { metaKey: true }])('%o and a comma is a shortcut of the browser: nothing is added', (mod) => {
+    const { onChange, input } = setup();
+    fireEvent.change(input, { target: { value: 'half' } });
+    expect(fireEvent.keyDown(input, { key: ',', ...mod })).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('half');
+  });
+
   it('adds the typed tag on Tab', async () => {
     const { onChange, user, input } = setup();
     await user.type(input, 'a');
@@ -83,6 +138,33 @@ describe('TagInput', () => {
     await user.click(input);
     await user.keyboard('{Backspace}');
     expect(onChange).toHaveBeenLastCalledWith(['a']);
+  });
+
+  // UI-5: the key's repeats went on from the emptied box to the tags, about 30 a second.
+  it('Backspace held down to clear the text stops at the empty box; a fresh press then removes a tag', () => {
+    const { onChange, input } = setup({ initial: ['a', 'b', 'c'] });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'x' } });
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    fireEvent.change(input, { target: { value: '' } });
+    for (let i = 0; i < 5; i += 1) fireEvent.keyDown(input, { key: 'Backspace', repeat: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyUp(input, { key: 'Backspace' });
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(onChange).toHaveBeenLastCalledWith(['a', 'b']);
+  });
+
+  // UI-6: with an input method on, Enter accepts its candidate (or commits Latin letters as typed).
+  it.each([
+    ['while it composes', { key: 'Enter', isComposing: true }],
+    ['in Safari, just after it (key code 229)', { key: 'Enter', keyCode: 229 }],
+  ])('Enter that belongs to an input method adds no tag: %s', (_when, init) => {
+    const { onChange, input } = setup();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'ㄓㄨㄥ' } });
+    fireEvent.keyDown(input, init);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('ㄓㄨㄥ');
   });
 
   it('keeps the text and shows the message when validate rejects a tag', async () => {
@@ -143,6 +225,36 @@ describe('TagInput', () => {
     input.setSelectionRange(0, input.value.length);
     await user.keyboard('/a b{Enter}');
     expect(onChange).toHaveBeenLastCalledWith(['/a b']);
+    expect(input).toHaveValue('');
+  });
+
+  it.each(['insertCompositionText', 'insertReplacementText'])('so is what an input method or a correction puts over the whole of it (%s)', async (inputType) => {
+    const validate = (tag: string) => (tag.startsWith('/') ? undefined : 'Starts with /');
+    const { onChange, user, input } = setup({ validate });
+    await user.click(input);
+    await user.paste('bad /x');
+    input.setSelectionRange(0, input.value.length);
+    fireEvent(input, new InputEvent('beforeinput', { inputType, data: '/中 文', bubbles: true }));
+    fireEvent.change(input, { target: { value: '/中 文' } });
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(['/中 文']);
+    // With a comma in it too: one tag before the comma, its space kept.
+    await user.paste('bad /x');
+    input.setSelectionRange(0, input.value.length);
+    fireEvent(input, new InputEvent('beforeinput', { inputType, data: '/a b, /c', bubbles: true }));
+    fireEvent.change(input, { target: { value: '/a b, /c' } });
+    expect(onChange).toHaveBeenLastCalledWith(['/中 文', '/a b']);
+    expect(input).toHaveValue('/c');
+  });
+
+  it('a comma typed inside the text a paste left splits all of it, as Enter does', async () => {
+    const validate = (tag: string) => (tag.startsWith('/') ? undefined : 'Starts with /');
+    const { onChange, user, input } = setup({ validate });
+    await user.click(input);
+    await user.paste('bad /b /c');
+    input.setSelectionRange(0, 'bad'.length);
+    await user.keyboard('/a,');
+    expect(onChange).toHaveBeenLastCalledWith(['/a', '/b', '/c']);
     expect(input).toHaveValue('');
   });
 
