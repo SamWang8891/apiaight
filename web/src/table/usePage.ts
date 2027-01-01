@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useState } from 'react';
-import { useLocation, useNavigationType } from 'react-router';
+import { NavigationType, useLocation, useNavigationType } from 'react-router';
 
 // The pages tables were turned to, by history entry, table and what it listed. They live as long as the
 // lists themselves do: each app (and each test) has its own.
@@ -8,7 +8,7 @@ const turned = new WeakMap<object, Map<string, number>>();
 
 function pagesOf(cache: object): Map<string, number> {
   let pages = turned.get(cache);
-  if (!pages) turned.set(cache, (pages = new Map()));
+  if (!pages) turned.set(cache, (pages = new Map<string, number>()));
   return pages;
 }
 
@@ -19,7 +19,7 @@ function pagesOf(cache: object): Map<string, number> {
  */
 export function usePage(table: string, listed: string): [number, (page: number) => void] {
   const pages = pagesOf(useQueryClient());
-  const back = useNavigationType() === 'POP';
+  const back = useNavigationType() === NavigationType.Pop;
   const here = JSON.stringify([useLocation().key, table, listed]);
   const [chosen, setChosen] = useState({ here: '', listed: '', page: 0 });
   // A new entry that lists the same while the table stays (the list's own link in the sidebar) leaves it as it is.

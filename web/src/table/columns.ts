@@ -36,3 +36,12 @@ export function withStatusColumn(kind: Kind, hasStatus: boolean, columns: Column
   if (!hasStatus || columns.some((c) => c.id === 'status')) return columns;
   return [statusColumn(kind, editable), ...columns];
 }
+
+/**
+ * The column a card is headed by on a phone: what names the object, and links to it. That is its name
+ * where it has one (a consumer group's or a credential's second column), else its first column: a
+ * username, an id, a plugin, an SNI.
+ */
+export function titleColumn(columns: ColumnDef[]): ColumnDef {
+  return columns.find((c) => c.id === 'name') ?? columns.find((c) => c.id !== 'status') ?? (columns[0] as ColumnDef);
+}

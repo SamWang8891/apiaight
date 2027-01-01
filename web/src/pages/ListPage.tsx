@@ -73,7 +73,7 @@ export function ListPage({ kind, parent }: { kind: Kind; parent?: Parent }) {
           <h1 tabIndex={-1}>{def.plural}</h1>
           {list.data && <span className="list-title__count">{list.data.length}</span>}
         </div>
-        <NewLink kind={kind} parent={parent} />
+        <NewLink kind={kind} parent={parent} short />
       </div>
       <DataTable
         kind={kind}
