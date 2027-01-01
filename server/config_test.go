@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/pem"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -327,4 +329,44 @@ func TestConfigFileVariableHoldingAKeyIsNotRepeated(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Go's own reader of SSL_CERT_FILE says nothing about a file it cannot use: every request would then
+// fail with "certificate signed by unknown authority", which points at APISIX.
+func TestConfigChecksTheCAFileOfAnHTTPSAdminAPI(t *testing.T) {
+	srv := httptest.NewTLSServer(nil)
+	defer srv.Close()
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	const httpsURL = "https://apisix:9180"
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": httpsURL})
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": httpsURL, "SSL_CERT_FILE": writeFile(t, "# APISIX's CA\n"+ca)})
+
+	dir := t.TempDir()
+	cases := map[string]struct{ file, want string }{
+		"missing":        {filepath.Join(dir, "absent"), "SSL_CERT_FILE: the file it names does not exist; it takes the path to a PEM file with the CA certificate, such as /etc/apiaight/apisix-ca.pem"},
+		"empty":          {writeFile(t, ""), "SSL_CERT_FILE: the file it names is empty"},
+		"a directory":    {dir, fmt.Sprintf("SSL_CERT_FILE: the file it names cannot be read as UID %d: is a directory", os.Getuid())},
+		"no certificate": {writeFile(t, "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"), "SSL_CERT_FILE: the file it names holds no certificate in PEM form (-----BEGIN CERTIFICATE-----)"},
+	}
+	if os.Getuid() != 0 {
+		locked := writeFile(t, ca)
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		cases["unreadable"] = struct{ file, want string }{locked, fmt.Sprintf("SSL_CERT_FILE: the file it names cannot be read as UID %d: permission denied", os.Getuid())}
+	}
+	for name, tc := range cases {
+		if msg := loadErr(t, map[string]string{"APISIX_ADMIN_URL": httpsURL, "SSL_CERT_FILE": tc.file}); msg != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, msg, tc.want)
+		}
+		// Plain http:// needs no CA: a variable meant for other programs does no harm.
+		mustLoad(t, map[string]string{"APISIX_ADMIN_URL": adminURL, "SSL_CERT_FILE": tc.file})
+	}
+
+	// As Go reads it: a path may be relative, which the _FILE variables above may not.
+	t.Chdir(dir)
+	if err := os.WriteFile("ca.pem", []byte(ca), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": httpsURL, "SSL_CERT_FILE": "ca.pem"})
 }

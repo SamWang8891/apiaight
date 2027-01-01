@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -39,6 +40,11 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	var err error
 	if cfg.AdminURL, err = parseAdminURL(getenv("APISIX_ADMIN_URL")); err != nil {
 		return Config{}, err
+	}
+	if cfg.AdminURL.Scheme == "https" {
+		if err = checkCAFile(getenv("SSL_CERT_FILE")); err != nil {
+			return Config{}, err
+		}
 	}
 	if cfg.Listen, err = parseListen(getenv("LISTEN")); err != nil {
 		return Config{}, err
@@ -135,13 +141,35 @@ func secret(getenv func(string) string, name string) (string, error) {
 	return value, nil
 }
 
-// readSettingFile reads the file a NAME_FILE variable (source) names: an absolute path. Its errors
-// name the variable and the system's reason only, never the path or the contents; hint says what
-// the variable takes. An empty file is an error; callers that trim the contents check that again.
+// checkCAFile reports an SSL_CERT_FILE that cannot be used. Go reads the variable itself, when it
+// first checks a certificate, and says nothing of a file that is missing, unreadable or without a
+// certificate: every request would then fail as if APISIX's certificate were to blame.
+func checkCAFile(file string) error {
+	if file == "" {
+		return nil
+	}
+	data, err := readNamedFile("SSL_CERT_FILE", file, "it takes the path to a PEM file with the CA certificate, such as /etc/apiaight/apisix-ca.pem")
+	if err != nil {
+		return err
+	}
+	if !x509.NewCertPool().AppendCertsFromPEM(data) {
+		return errors.New("SSL_CERT_FILE: the file it names holds no certificate in PEM form (-----BEGIN CERTIFICATE-----)")
+	}
+	return nil
+}
+
+// readSettingFile reads the file a NAME_FILE variable (source) names, which must be an absolute path.
 func readSettingFile(source, file, hint string) ([]byte, error) {
 	if !strings.HasPrefix(file, "/") {
 		return nil, fmt.Errorf("%s: %s", source, hint)
 	}
+	return readNamedFile(source, file, hint)
+}
+
+// readNamedFile reads the file the variable source names. Its errors name the variable and the
+// system's reason only, never the path or the contents; hint says what the variable takes. An empty
+// file is an error; callers that trim the contents check that again.
+func readNamedFile(source, file, hint string) ([]byte, error) {
 	data, err := os.ReadFile(file)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

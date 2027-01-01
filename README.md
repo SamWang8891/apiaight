@@ -431,7 +431,7 @@ with a message naming the variable.
 | `BASIC_AUTH_PASSWORD_FILE` | The absolute path of a file holding the password; wins over `BASIC_AUTH_PASSWORD`. Trimmed and checked like the key file. |
 | `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiaight may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiaight always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
-| `SSL_CERT_FILE` | Optional. A CA certificate (PEM) to trust for an `https://` Admin API; see [An `https://` Admin API](#an-https-admin-api). |
+| `SSL_CERT_FILE` | Optional. The path of a file with a CA certificate (PEM) to trust for an `https://` Admin API, and checked only for one; see [An `https://` Admin API](#an-https-admin-api). |
 | `SSH_HOST` | Optional. The SSH server for a tunnel to the Admin API, as `host` or `host:port` (port 22 by default). Setting it turns the tunnel on; see [Through an SSH tunnel](#through-an-ssh-tunnel). Any other `SSH_*` variable without it is an error. |
 | `SSH_USER` | Required with `SSH_HOST`. The account apiaight signs in as. |
 | `SSH_PASSWORD` | A password for that account. With `SSH_KEY_FILE` too, the key is tried first. |
