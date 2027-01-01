@@ -75,7 +75,7 @@ function websocketOf(route: Obj, ctx: Ctx): boolean | 'loading' | 'unknown' {
 }
 
 /** A referenced object's name (else its id); undefined when the field is unset. */
-export function refName(kind: 'services' | 'plugin_configs', field: unknown, ctx: Ctx): string | undefined {
+export function refName(kind: 'services' | 'plugin_configs' | 'stream_routes', field: unknown, ctx: Ctx): string | undefined {
   const target = resolveRef(kind, field, ctx);
   return target && (target.item ? (nameOfValue(target.item.value) ?? target.id) : target.id);
 }

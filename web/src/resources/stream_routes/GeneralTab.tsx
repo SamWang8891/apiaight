@@ -12,8 +12,9 @@ import { Input, KeyValueInput, useLocked } from '../../ui';
 import type { Ctx } from '../ctx';
 import { Mono, Overview, Parts } from '../Overview';
 import type { TabProps } from '../registry';
-import { asStreamRoute, streamEffectivePlugins } from '../resolve';
+import { asStreamRoute, streamEffectivePlugins, superiorOf } from '../resolve';
 import { listNames } from '../protos/columns';
+import { refName } from '../routes/columns';
 import { inheritLoading } from '../routes/inherit';
 import { targetOf } from '../upstreamSource';
 import { pluginName } from '../pluginName';
@@ -44,7 +45,10 @@ function serverOf(draft: Obj): ReactNode {
   ) : undefined;
 }
 
-function matching(draft: Obj): ReactNode {
+/** What the route matches; a subordinate's own fields match nothing (superiorOf). */
+function matching(draft: Obj, ctx: Ctx): ReactNode {
+  const superior = refName('stream_routes', superiorOf(draft), ctx);
+  if (superior !== undefined) return t('sr.overview.subordinate', { name: superior });
   const server = serverOf(draft);
   const client = typeof draft.remote_addr === 'string' && draft.remote_addr !== '' ? draft.remote_addr : undefined;
   const snis = snisOf(draft);
@@ -118,7 +122,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx }: TabProps) {
       <Overview
         title={t('sr.overview')}
         rows={[
-          { tab: 'matching', label: t('sr.tab.matching'), value: matching(draft) },
+          { tab: 'matching', label: t('sr.tab.matching'), value: matching(draft, ctx) },
           { tab: 'upstream', label: t('rt.tab.upstream'), value: upstream(draft, ctx) },
           { tab: 'plugins', label: t('pl.tab'), value: plugins(draft, ctx, list) },
           { tab: 'advanced', label: t('sr.tab.advanced'), value: advanced(draft) },

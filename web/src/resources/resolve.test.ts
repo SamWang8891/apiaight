@@ -235,6 +235,19 @@ describe('upstreamSummary', () => {
     expect(upstreamSummary(inline, ctxOf({ loaded: { services: false } }))).toMatchObject({ source: 'inline' });
   });
 
+  // By reading: APISIX never matches such a route itself (stream/router/ip_port.lua 102–106), and a protocol
+  // that routes a request to it looks in the route alone, the inline one first (stream/xrpc/sdk.lua 165–177).
+  it("a subordinate stream route (xRPC) has its inline upstream, else its upstream_id, never its service's", () => {
+    const protocol = { name: 'redis', superior_id: 'sup' };
+    const upstream = { nodes: { 'own.test:80': 1 } };
+    expect(upstreamSummary({ protocol, upstream, upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'inline', nodes: ['own.test:80'] });
+    expect(upstreamSummary({ protocol, upstream_id: 'web-pool', service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    expect(upstreamSummary({ protocol, service_id: 'billing' }, ctx, 'stream')).toEqual({ label: t('ui.empty'), nodes: [], source: 'none' });
+    expect(upstreamSummary({ protocol, upstream, service_id: 'gone' }, ctx, 'stream')).toMatchObject({ source: 'inline' });
+    // Its superior is a stream route like any other.
+    expect(upstreamSummary({ protocol: { name: 'redis' }, service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'service', refId: 'billing' });
+  });
+
   it('has none when nothing gives an upstream', () => {
     const none = { label: t('ui.empty'), nodes: [], source: 'none' };
     expect(upstreamSummary({ uri: '/healthz', plugins: { mocking: {} } }, ctx)).toEqual(none);
@@ -753,7 +766,7 @@ describe('every exported resolver, on odd shapes', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
       'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter',
-      'streamEffectivePlugins', 'upstreamSortText', 'upstreamSummary',
+      'streamEffectivePlugins', 'superiorOf', 'upstreamSortText', 'upstreamSummary',
     ]);
   });
 
