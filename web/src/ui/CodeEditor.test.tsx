@@ -38,6 +38,19 @@ describe('CodeEditor', () => {
     expect(onChange).toHaveBeenLastCalledWith('hi');
   });
 
+  it('is described by the element aria-describedby names, while it names one', async () => {
+    const shown = (describedBy?: string) => (
+      <>
+        <CodeEditor value="{" language="json" onChange={() => {}} aria-label="Body" aria-describedby={describedBy} />
+        <p id="why">Not valid JSON</p>
+      </>
+    );
+    const { rerender } = render(shown('why'));
+    expect(await editor('Body')).toHaveAccessibleDescription('Not valid JSON');
+    rerender(shown());
+    expect(await editor('Body')).not.toHaveAccessibleDescription();
+  });
+
   it('with readOnly, does not emit changes and says it is read-only', async () => {
     const onChange = vi.fn<(v: string) => void>();
     const user = userEvent.setup();

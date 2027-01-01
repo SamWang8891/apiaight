@@ -1,6 +1,6 @@
 // The route's conditions (`vars`): rows for a flat list, JSON for anything else, and what the rows
 // show but have not emitted held from Save.
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -246,6 +246,7 @@ describe('VarsBuilder JSON', () => {
     await h.user.paste('[["a", "==",');
     expect(h.held()).toEqual([t('rt.vars.held.json')]);
     expect(h.value()).toBe(NESTED);
+    expect(editor).toHaveAccessibleDescription(t('rt.vars.held.json'));
 
     await h.user.keyboard('{Control>}a{/Control}');
     await h.user.paste('{"a": 1}');
@@ -254,6 +255,7 @@ describe('VarsBuilder JSON', () => {
     await h.user.keyboard('{Control>}a{/Control}');
     await h.user.paste('[["a", "==", "1"]]');
     expect(h.held()).toEqual([]);
+    expect(editor).not.toHaveAccessibleDescription();
     expect(h.value()).toEqual([['a', '==', '1']]);
     // Now representable, so the rows are offered.
     expect(screen.getByRole('button', { name: t('rt.vars.asRows') })).toBeInTheDocument();
@@ -302,6 +304,57 @@ describe('VarsBuilder JSON', () => {
     await h.user.click(screen.getByRole('button', { name: t('rt.vars.asJson') }));
     expect(screen.queryByRole('textbox', { name: t('rt.vars.json') })).not.toBeInTheDocument();
     expect(valueBox(1)).toHaveValue('x');
+  });
+});
+
+describe('VarsBuilder by keyboard: focus stays in the conditions', () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  async function press(user: ReturnType<typeof userEvent.setup>, name: string) {
+    button(name).focus();
+    await user.keyboard('{Enter}');
+  }
+
+  it('removing a condition moves it to the next Remove, and to Add condition after the last', async () => {
+    const h = renderVars([['a', '==', '1'], ['b', '==', '2'], ['c', '==', '3']]);
+    await press(h.user, t('rt.vars.removeN', { n: 1 }));
+    expect(h.value()).toEqual([['b', '==', '2'], ['c', '==', '3']]);
+    expect(button(t('rt.vars.removeN', { n: 1 }))).toHaveFocus();
+    await press(h.user, t('rt.vars.removeN', { n: 2 }));
+    expect(h.value()).toEqual([['b', '==', '2']]);
+    expect(button(t('rt.vars.add'))).toHaveFocus();
+  });
+
+  // A button that turns `disabled` under the user loses focus to the page (ui/Button.tsx).
+  it('a condition moved to the top or the bottom leaves it on the button, which then does nothing', async () => {
+    const h = renderVars([['a', '==', '1'], ['b', '==', '2']]);
+    await press(h.user, t('rt.vars.upN', { n: 2 }));
+    const up = button(t('rt.vars.upN', { n: 1 }));
+    expect(up).toHaveFocus();
+    expect(up).toBeEnabled();
+    expect(up).toHaveAttribute('aria-disabled', 'true');
+    await h.user.keyboard('{Enter}');
+    expect(h.value()).toEqual([['b', '==', '2'], ['a', '==', '1']]);
+    expect(h.changes).toHaveBeenCalledTimes(1);
+
+    await press(h.user, t('rt.vars.downN', { n: 1 }));
+    expect(h.value()).toEqual([['a', '==', '1'], ['b', '==', '2']]);
+    expect(button(t('rt.vars.downN', { n: 2 }))).toHaveFocus();
+    expect(button(t('rt.vars.downN', { n: 2 }))).toBeEnabled();
+  });
+
+  it('a switch to JSON moves it to the editor; back, to the first condition, or to Add condition without one', async () => {
+    const h = renderVars([['a', '==', '1']]);
+    await press(h.user, t('rt.vars.asJson'));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: t('rt.vars.json') })).toHaveFocus());
+    await press(h.user, t('rt.vars.asRows'));
+    expect(variable(1)).toHaveFocus();
+
+    h.unmount();
+    const none = renderVars(undefined);
+    await press(none.user, t('rt.vars.asJson'));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: t('rt.vars.json') })).toHaveFocus());
+    await press(none.user, t('rt.vars.asRows'));
+    expect(button(t('rt.vars.add'))).toHaveFocus();
   });
 });
 
