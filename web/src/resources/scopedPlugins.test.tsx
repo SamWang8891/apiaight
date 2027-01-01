@@ -40,7 +40,7 @@ describe('scopedPlugins', () => {
   });
 
   it('jwe-decrypt stored off with its key and secret is still used; without the secret it decrypts nothing ("off")', () => {
-    expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', secret: 's', ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', stillSignsIn: true }]);
+    expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', secret: 's'.repeat(32), ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', stillSignsIn: true }]);
     expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', disabled: true }]);
     const { container } = render(<PluginChips plugins={[{ name: 'jwe-decrypt', stillSignsIn: true }, { name: 'gone-auth', notUsed: true }]} />);
     const chips = [...container.querySelectorAll('.cell-plugin')];
@@ -52,8 +52,9 @@ describe('scopedPlugins', () => {
   it('stored off without the field it matches by, it signs nobody in: plainly off, never "still signs in"', () => {
     expect(scopedPlugins({ plugins: { 'key-auth': off } }, 'credential')).toEqual([{ name: 'key-auth', disabled: true }]);
     expect(scopedPlugins({ plugins: { 'basic-auth': { password: 'p', ...off } } }, 'consumer')).toEqual([{ name: 'basic-auth', disabled: true }]);
-    // Found by its username, but without a password no request passes.
+    // Found by its username, but without a password, or with an empty one, no request passes.
     expect(scopedPlugins({ plugins: { 'basic-auth': { username: 'u', ...off } } }, 'consumer')).toEqual([{ name: 'basic-auth', disabled: true }]);
+    expect(scopedPlugins({ plugins: { 'basic-auth': { username: 'u', password: '', ...off } } }, 'consumer')).toEqual([{ name: 'basic-auth', disabled: true }]);
   });
 
   it("a consumer's plugin that is not built in, before the plugin list has loaded: unclassified, neither off nor still signing in", () => {
