@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
+import { useCallback, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
 import { composing } from './composing';
 import { Field, type FieldProps } from './Field';
@@ -53,10 +53,11 @@ const TAKEN_OUT = '••••••••';
  * part of a paste is refused, the parts before it are added, and it and every part after it stay in
  * the box, so nothing pasted is lost; that text is split the same way when it is next committed, once
  * the refused part is corrected (final wave O1). Text typed is one tag, spaces and all, also when it
- * is typed over the whole of such text (fix round 1, F4). A private key in text left refused is taken
- * out of the page when the box is left, its words in its place, which are never added as a tag; the
- * held message never quotes a key, nor does a refusal message kept for the field (Codex final pass,
- * fix rounds 1 and 2, Y2, Z1).
+ * comes in over the whole of such text (fix round 1, F4); typed inside it, it is split with it. A comma
+ * is looked for in the text, not among the keys: a phone's keyboard names none. A private key in text
+ * left refused is taken out of the page when the box is left, its words in its place, which are never
+ * added as a tag; the held message never quotes a key, nor does a refusal message kept for the field
+ * (Codex final pass, fix rounds 1 and 2, Y2, Z1).
  */
 export function TagInput({
   label, help, error, required, htmlFor, id, value, onChange, validate, mono, freeText, allowRepeats, placeholder, className, disabled, onBlur, fieldName, ...native
@@ -67,7 +68,7 @@ export function TagInput({
   const [rejected, setRejected] = useEditingState<string | undefined>(undefined);
   /** Editing state: the box holds several parts of a paste, left after a refused one: committed, they are split again (O1). */
   const [parts, setParts] = useEditingState(false);
-  /** A key that types a character went down with the whole text selected: what it types replaces all of it, so it is typed text (F4). */
+  /** The text about to come in (typed, composed, a correction) replaces all there is, so it is typed text (F4). */
   const overAll = useRef(false);
   // Text still being typed is added when the box is left (an editor's Save leaves it first); text
   // that was refused cannot be, so Save waits for it.
@@ -78,6 +79,18 @@ export function TagInput({
       : t('ui.pending.tag', { field: nameOfField(fieldName, label, native['aria-label']), text: withoutPrivateKeys(text, t('ssl.pem.marker')), reason: rejected }),
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  // React has no event of its own for this one, which says it before the change, whatever makes it.
+  const attach = useCallback((box: HTMLInputElement) => {
+    inputRef.current = box;
+    const before = () => {
+      overAll.current = box.value !== '' && box.selectionStart === 0 && box.selectionEnd === box.value.length;
+    };
+    box.addEventListener('beforeinput', before);
+    return () => {
+      inputRef.current = null;
+      box.removeEventListener('beforeinput', before);
+    };
+  }, []);
   const shownError = rejected ?? error;
   const ids = useFieldIds(id ?? htmlFor, { help, error: shownError });
   const field = { label, help, error: shownError, required, htmlFor: locked ? undefined : ids.id };
@@ -100,10 +113,10 @@ export function TagInput({
   }
 
   /**
-   * Adds the candidates that pass, in order, up to the first one refused; returns the text to leave in
-   * the box: that one and every one after it, not looked at yet (O1), or '' when all were taken.
+   * Adds the candidates that pass, in order, up to the first one refused; returns those to leave in the
+   * box: that one and every one after it, not looked at yet (O1).
    */
-  function add(candidates: string[]): string {
+  function add(candidates: string[]): string[] {
     const next = [...value];
     const tags = candidates.map((c) => c.trim()).filter(Boolean);
     for (const [i, tag] of tags.entries()) {
@@ -114,38 +127,47 @@ export function TagInput({
         // refused Save's toast) never hold one (fix round 2, Z1).
         setRejected(holdsPrivateKey(message) ? withoutPrivateKeys(message, t('ssl.pem.marker')) : message);
         if (next.length > value.length) onChange(next);
-        return tags.slice(i).join(between);
+        return tags.slice(i);
       }
       next.push(tag);
     }
     setRejected(undefined);
     if (next.length > value.length) onChange(next);
-    return '';
+    return [];
   }
 
-  /** Splits `text` as a paste is split, adds what passes, and leaves the rest in the box. */
-  function addParts(text: string): string {
-    const left = add(text.split(separator));
-    setDraft(left);
-    setParts(separator.test(left));
-    return left;
+  /** Adds the candidates; the box then holds those left, and `rest`, typed after them. Returns its text. */
+  function take(candidates: string[], rest = ''): string {
+    const left = add(candidates);
+    const held = left.length > 0 && rest.trim() !== '' ? [...left, rest.trim()] : left;
+    const text = left.length > 0 ? held.join(between) : rest.trimStart();
+    setDraft(text);
+    setParts(held.length > 1);
+    return text;
   }
 
   /** Adds what the box holds; returns the text left in it ('' when all was taken). */
   function commit(): string {
     if (!draft.trim()) return '';
-    if (parts) return addParts(draft);
-    const left = add([draft]);
-    setDraft(left);
-    return left;
+    return take(parts ? draft.split(separator) : [draft]);
+  }
+
+  /**
+   * `text` is in the box. Where a comma separates, each one ends a tag and what follows the last is typed
+   * on; in the text a paste left (`split`), a comma commits all of it, as Enter does. The words left where
+   * a private key was taken out hold a comma of their own, which ends nothing.
+   */
+  function endAtComma(text: string, split: boolean) {
+    if (freeText || !text.includes(',') || text.includes(TAKEN_OUT)) return setDraft(text);
+    if (split) return void take(text.split(separator));
+    const typed = text.split(',');
+    take(typed.slice(0, -1), typed.at(-1));
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    overAll.current = false;
     if (composing(e)) return;
-    const comma = e.key === ',' && !freeText;
-    if (e.key === 'Enter' || comma) {
-      if (draft.trim() || comma) e.preventDefault();
+    if (e.key === 'Enter') {
+      if (draft.trim()) e.preventDefault();
       commit();
     } else if (e.key === 'Tab' && draft.trim()) {
       // Move on as usual once the tag is in; stay put if it was refused, so the message is seen.
@@ -154,15 +176,11 @@ export function TagInput({
       // Not a held key's repeats: held to clear the text, it would go on to the tags.
       e.preventDefault();
       onChange(value.slice(0, -1));
-    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const box = e.currentTarget;
-      overAll.current = box.value !== '' && box.selectionStart === 0 && box.selectionEnd === box.value.length;
     }
   }
 
   function onPaste(e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData('text');
-    overAll.current = false;
     // One word (or line): the browser puts it where the selection is, as typing would.
     if (!separator.test(text)) return;
     e.preventDefault();
@@ -170,7 +188,7 @@ export function TagInput({
     const { selectionStart, selectionEnd } = e.currentTarget;
     const start = selectionStart ?? draft.length;
     const end = selectionEnd ?? start;
-    addParts(draft.slice(0, start) + text + draft.slice(end));
+    take((draft.slice(0, start) + text + draft.slice(end)).split(separator));
   }
 
   const classes = ['ui-tags', shownError && 'ui-tags--error', disabled && 'ui-tags--disabled', className].filter(Boolean).join(' ');
@@ -200,7 +218,7 @@ export function TagInput({
         ))}
         <input
           {...native}
-          ref={inputRef}
+          ref={attach}
           id={ids.id}
           type="text"
           disabled={disabled}
@@ -212,12 +230,19 @@ export function TagInput({
           spellCheck={mono ? false : native.spellCheck}
           className={mono ? 'ui-tags__input mono' : 'ui-tags__input'}
           onChange={(e) => {
-            setDraft(e.target.value);
+            const text = e.target.value;
             setRejected(undefined);
             // Emptied, or typed over as a whole (fix round 1, F4), the box holds no part of a paste any more: what is typed is one tag.
-            if (e.target.value === '' || overAll.current) setParts(false);
+            const anew = text === '' || overAll.current;
             overAll.current = false;
+            const split = parts && !anew;
+            setParts(split);
+            // A comma an input method is composing ends nothing yet. Nor does one the box held before:
+            // that is in the words for a private key taken out, being deleted from the front.
+            if ((e.nativeEvent as InputEvent).isComposing || (!anew && draft.includes(','))) setDraft(text);
+            else endAtComma(text, split);
           }}
+          onCompositionEnd={(e) => endAtComma(e.currentTarget.value, parts)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           onBlur={(e) => {
