@@ -16,6 +16,7 @@ import type { ErrorObject } from 'ajv';
 import type { Obj } from '../../api/types';
 import { errorMessage, shownErrors } from '../../schema/ajv';
 import { expand, isObj, testPattern } from '../../schema/refs';
+import { MASK } from '../../schema/secrets';
 
 type Segment = string | number;
 
@@ -102,7 +103,10 @@ function rangeOf(state: EditorState, root: SyntaxNode, error: ErrorObject): { fr
   return { from: node.from, to: node.to };
 }
 
-/** Schema violations of the document, positioned on the offending text. Empty if the text is not JSON. */
+/**
+ * Schema violations of the document, positioned on the offending text. Empty if the text is not JSON.
+ * None on a masked value: the dots (or the words that stand for a key) are not what is checked.
+ */
 export function schemaDiagnostics(state: EditorState, schema: Obj): Diagnostic[] {
   let data: unknown;
   try {
@@ -121,6 +125,7 @@ export function schemaDiagnostics(state: EditorState, schema: Obj): Diagnostic[]
   const out: Diagnostic[] = [];
   for (const error of errors) {
     const { from, to } = rangeOf(state, root, error);
+    if (state.sliceDoc(from, to).includes(MASK)) continue;
     const message = describe(error);
     const id = `${from}:${to}:${message}`;
     if (seen.has(id)) continue;
