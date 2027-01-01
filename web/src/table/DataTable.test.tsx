@@ -149,6 +149,31 @@ describe('paging', () => {
   });
 });
 
+describe('the page, when the list is grouped or no longer', () => {
+  it('goes back to the first one; not when the same grouping is only computed anew (the lists it reads reloaded)', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}`, team: `t${i % 7}` }));
+    let group: (groupBy: DataTableProps['groupBy']) => void = () => {};
+    function Live() {
+      const [groupBy, setGroupBy] = useState<DataTableProps['groupBy']>();
+      group = (next) => setGroupBy(() => next);
+      return <DataTable kind="upstreams" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={many} groupBy={groupBy} />;
+    }
+    const user = userEvent.setup();
+    renderWithProviders(<Live />, { path: '/routes', counts: {} });
+    const next = () => user.click(screen.getByRole('button', { name: t('table.page.next') }));
+    const onPage = (page: number) => expect(screen.getByText(t('table.page.of', { page, count: 3 }))).toBeInTheDocument();
+    await next();
+    onPage(2);
+    act(() => group((item) => [String(item.value.team)]));
+    onPage(1);
+    await next();
+    act(() => group((item) => [String(item.value.team)]));
+    onPage(2);
+    act(() => group(undefined));
+    onPage(1);
+  });
+});
+
 // Rows rebuilt with a list would drop the focus in one of them and close its open menu.
 describe('a list that reloads', () => {
   const [a, b, c] = ['a', 'b', 'c'].map((name) => itemOf(name, { name, team: name === 'c' ? 'web' : 'ops' })) as [Item, Item, Item];
