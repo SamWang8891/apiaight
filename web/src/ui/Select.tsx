@@ -61,9 +61,8 @@ export function Select({
   const activeId = open && filtered[active] ? optionId(active) : undefined;
   const field = { label, help, error, required, htmlFor: locked ? undefined : ids.id };
 
-  useEffect(() => {
-    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeId]);
+  const showActive = () => void (activeId && document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' }));
+  useEffect(showActive, [activeId]);
 
   if (locked) {
     return (
@@ -173,6 +172,8 @@ export function Select({
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               (searchRef.current ?? listRef.current)?.focus();
+              // The selected option, once Radix has placed the list: until then it is as tall as all its options.
+              requestAnimationFrame(showActive);
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
