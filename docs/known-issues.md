@@ -481,8 +481,6 @@ Paths are relative to the repository root.
   in milliseconds (`apiaight-live-${Date.now().toString(36)}`), so two of them loaded in the same
   millisecond by parallel workers write and delete each other's objects (seen once: two clean-ups
   answered 404). Give each file an id of its own.
-- `web/src/ui/Button.test.tsx`: "a press on an inert button still closes an open popover" is tested
-  only as "the press reaches a listener on the document", not with an open popover closing.
 - `server/proxy_test.go` depends on `apisix.invalid` not resolving, and nothing exercises the
   `http.Server.ErrorLog` wired to slog in `server/main.go`.
 
