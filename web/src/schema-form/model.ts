@@ -119,20 +119,25 @@ function declaredKeys(node: Node): Set<string> {
 /**
  * The value after switching a variant from option `from` to option `to`: the keys both options
  * have are kept, the rest dropped; a discriminating key gets the new option's value. Values of
- * another type are dropped (undefined).
+ * another type are dropped (undefined). `left` is what option `to` held when it was switched away from,
+ * if it was: that comes back, except that the keys both have stay as they are now.
  */
-export function switchOption(node: VariantNode, from: number, to: number, value: unknown): unknown {
+export function switchOption(node: VariantNode, from: number, to: number, value: unknown, left?: unknown): unknown {
   const target = node.options[to];
   const source = node.options[from];
   if (!target) return value;
-  const kept: Obj = {};
-  if (isObj(value) && source) {
-    const shared = declaredKeys(target.node);
-    const own = declaredKeys(source.node);
-    for (const [k, v] of Object.entries(value)) if (shared.has(k) && own.has(k)) kept[k] = v;
+  if (left !== undefined && !isObj(left)) return left;
+  const at = isObj(value) ? value : {};
+  const own = source ? declaredKeys(source.node) : new Set<string>();
+  const both = new Set([...declaredKeys(target.node)].filter((k) => own.has(k)));
+  // Each key where it was before, so that switching there and back changes nothing.
+  const back = Object.entries(left ?? {}).filter(([k]) => !both.has(k) || Object.hasOwn(at, k));
+  const next: Obj = Object.fromEntries([...back, ...Object.entries(at).filter(([k]) => both.has(k))]);
+  if (target.discriminant) {
+    const { key, value: first } = target.discriminant;
+    return { ...next, [key]: left?.[key] ?? first };
   }
-  if (target.discriminant) return { ...kept, [target.discriminant.key]: target.discriminant.value };
-  return Object.keys(kept).length > 0 ? kept : undefined;
+  return left || Object.keys(next).length > 0 ? next : undefined;
 }
 
 // --- Maps ------------------------------------------------------------------------------------
