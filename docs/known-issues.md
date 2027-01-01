@@ -88,9 +88,6 @@ known gaps:
 
 ### Upstreams
 
-- Where no TLS client private key is set yet, one cannot be typed by hand: after the first
-  character the box closes and reads "A new private key was entered, not shown". Paste the whole key
-  or upload the file, or press Replace key and type in the box it opens.
 - In the map form of the node list (`{"host:port": weight}`), a node whose host you clear is not
   flagged as missing a host, and a second one cleared at the same port is flagged as having the same
   address as the first. Enter every host before saving.

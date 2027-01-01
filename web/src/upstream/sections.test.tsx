@@ -239,6 +239,8 @@ describe('health checks', () => {
 
     it('a section that sets nothing says "defaults"; the locked view shows the same sections and summaries', async () => {
       const h = renderUpstream({ checks: { active: { http_path: '/h', ...BOTH } } }, { section: 'health', locked: true });
+      // Both parts stored, if only as {} (typed into the JSON tab, say): nothing is missing.
+      expect(h.container.querySelector('.up-warn')).toBeNull();
       expect(toggle(t('up.hc.healthy'))).toHaveAccessibleDescription(t('up.hc.sum.defaults'));
       expect(toggle(t('up.hc.unhealthy'))).toHaveAccessibleDescription(t('up.hc.sum.defaults'));
       await h.user.click(toggle(t('up.hc.probe')));
