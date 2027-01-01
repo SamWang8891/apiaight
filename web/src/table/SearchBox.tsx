@@ -160,9 +160,11 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
           onKeyDown={onKeyDown}
         />
         {shortcut && value === '' && (
-          <kbd className="tbl-search__key" title={t('table.search.hint')} aria-hidden="true">
-            /
-          </kbd>
+          <span className="tbl-search__hint" aria-hidden="true">
+            <kbd className="tbl-search__key" title={t('table.search.hint')}>
+              /
+            </kbd>
+          </span>
         )}
         {fields.length > 0 && (
           <button

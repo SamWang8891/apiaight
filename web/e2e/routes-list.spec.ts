@@ -375,6 +375,25 @@ test.describe('pages', () => {
   });
 });
 
+test('the search box shows its "/" only where the placeholder leaves room for it', async ({ page }) => {
+  const main = await openList(page, 'routes');
+  const hint = main.locator('.tbl-search__key');
+  await expect(hint).toBeVisible();
+  for (const width of [1280, 1200, 1152, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await afterFrames(page);
+    const gap = await main.getByRole('searchbox').evaluate((input: HTMLInputElement) => {
+      const style = getComputedStyle(input);
+      const text = document.createElement('canvas').getContext('2d')!;
+      text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const key = input.parentElement!.querySelector('.tbl-search__key')!.getBoundingClientRect();
+      // Hidden, it has no box.
+      return key.width === 0 ? undefined : key.left - input.getBoundingClientRect().left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - text.measureText(input.placeholder).width;
+    });
+    if (gap !== undefined) expect(gap, `at ${width}px`).toBeGreaterThanOrEqual(2);
+  }
+});
+
 // EXPLORE-5: text for screen readers in the rows below the fold made the document as high as the whole
 // list, so the wheel took the page's header, title and filters away.
 test.describe('a page taller than the window', () => {
