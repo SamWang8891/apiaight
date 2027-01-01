@@ -6,7 +6,7 @@
 # platform: the web build is the same for every platform, and Go cross-compiles the server for the
 # target's, so no stage runs under emulation.
 
-FROM --platform=$BUILDPLATFORM node:22.23.5-alpine3.24 AS web
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine3.25 AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -15,7 +15,7 @@ COPY LICENSE NOTICE /src/
 COPY web/ ./
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.24 AS server
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS server
 ARG TARGETOS TARGETARCH
 WORKDIR /src/server
 # The module download is its own layer: it is redone only when go.mod or go.sum changes.
@@ -29,7 +29,7 @@ RUN cp "$(go env GOROOT)/LICENSE" ./dist/GO-LICENSE.txt
 RUN cmp "$(go list -m -f '{{.Dir}}' golang.org/x/crypto)/LICENSE" ./dist/GO-LICENSE.txt
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/apiaight .
 
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=server /out/apiaight /apiaight
 # Also served by the app, at /LICENSE.txt, /NOTICE.txt, /THIRD-PARTY-LICENSES.txt and /GO-LICENSE.txt (embedded in dist/).
 COPY --from=server /src/server/dist/LICENSE.txt /src/server/dist/NOTICE.txt /src/server/dist/THIRD-PARTY-LICENSES.txt /src/server/dist/GO-LICENSE.txt /licenses/

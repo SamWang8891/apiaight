@@ -66,7 +66,7 @@ A route, with a plugin's form open:
 Each release publishes the Docker image to GitHub's container registry, for `linux/amd64` and
 `linux/arm64`, and attaches the static folder, as `apiaight-<version>-static.zip`, to its page under
 [Releases](../../releases). You can build all three from this repository as well. You need Node.js
-22 for the web builds and Docker for the image (`make` targets are listed under
+26 (or 22.22.2 and later 22.x) for the web builds and Docker for the image (`make` targets are listed under
 [Development](#development)). On a fresh checkout, the first `make` target that builds the web app
 installs its dependencies first (`cd web && npm ci`).
 
@@ -564,7 +564,7 @@ surprising in this release, with workarounds, including where private keys are a
 
 ## Development
 
-You need Node.js 22, Go 1.27 and Docker.
+You need Node.js 26 (or 22.22.2 and later 22.x), Go 1.27 and Docker.
 
 ```sh
 make dev-up     # APISIX 3.20 + etcd from dev/compose.yaml (the file says which host ports it uses)

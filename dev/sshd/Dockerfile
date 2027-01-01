@@ -1,6 +1,6 @@
 # An OpenSSH server for the dev stack's SSH tunnel tests (dev/compose.yaml). Its keys and the
 # password are public test values committed to the repository: never use them anywhere real.
-FROM alpine:3.24.4
+FROM alpine:3.25.1
 RUN apk add --no-cache openssh-server \
  && adduser -D apiaight \
  && echo 'apiaight:apiaight-dev-ssh-password' | chpasswd \
