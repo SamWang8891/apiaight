@@ -544,6 +544,71 @@ describe('a background refresh', () => {
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     expect(await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) })).toBeInTheDocument();
   });
+
+  describe('that brings a newer version while editing shows it once the edit ends without a save', () => {
+    const uriBox = () => screen.findByRole('textbox', { name: 'URI' });
+    const press = (user: Awaited<ReturnType<typeof renderRoute>>['user'], name: string) => user.click(screen.getByRole('button', { name }));
+    const confirmDiscard = async (user: Awaited<ReturnType<typeof renderRoute>>['user']) =>
+      user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+
+    /** Another client's save, and the refresh that finds it. */
+    async function savedElsewhere({ admin, queryClient }: Awaited<ReturnType<typeof renderRoute>>) {
+      admin.touch('routes', 'r1', { uri: '/elsewhere' });
+      await act(() => queryClient.invalidateQueries());
+      expect(await uriBox()).not.toHaveValue('/elsewhere');
+    }
+
+    /** The locked page shows the other client's version, and is of it: the next edit is no conflict. */
+    async function expectElsewhere({ user, admin }: Awaited<ReturnType<typeof renderRoute>>) {
+      await screen.findByRole('button', { name: t('editor.edit') });
+      expect(screen.getByText('/elsewhere')).toBeInTheDocument();
+      expect(writesOf(admin)).toEqual([]);
+      await user.keyboard('e');
+      await user.type(await uriBox(), '/mine');
+      await press(user, t('editor.save'));
+      await waitFor(() => expect(writesOf(admin)).toMatchObject([{ method: 'PUT', body: { uri: '/elsewhere/mine' } }]));
+    }
+
+    it('by Discard', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await app.user.type(await uriBox(), '/mine');
+      await savedElsewhere(app);
+      await press(app.user, t('editor.discard'));
+      await confirmDiscard(app.user);
+      await expectElsewhere(app);
+    });
+
+    it('by Discard with nothing changed', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await savedElsewhere(app);
+      await press(app.user, t('editor.discard'));
+      await expectElsewhere(app);
+    });
+
+    it('by Save with nothing changed', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await savedElsewhere(app);
+      await press(app.user, t('editor.save'));
+      await expectElsewhere(app);
+    });
+
+    it('by Discard after a conflict was cancelled, which no refresh but the save itself found', async () => {
+      const app = await renderRoute();
+      await app.user.keyboard('e');
+      await app.user.type(await uriBox(), '/mine');
+      app.admin.touch('routes', 'r1', { uri: '/elsewhere' });
+      await press(app.user, t('editor.save'));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) });
+      await app.user.click(within(dialog).getByRole('button', { name: t('ui.cancel') }));
+      expect(await uriBox()).toHaveValue('/a/mine');
+      await press(app.user, t('editor.discard'));
+      await confirmDiscard(app.user);
+      await expectElsewhere(app);
+    });
+  });
 });
 
 /** A promise to hold a request with, and its release. */
