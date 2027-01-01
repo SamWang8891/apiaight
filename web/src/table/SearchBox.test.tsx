@@ -9,6 +9,7 @@ import { routeColumns } from '../resources/routes/columns';
 import { routeFilters } from '../resources/routes/filters';
 import type { Ctx } from '../resources/ctx';
 import { ctxOf, itemOf } from '../test/ctx';
+import { pluginReplies } from '../test/plugins';
 import { renderWithProviders } from '../test/providers';
 import { DataTable } from './DataTable';
 
@@ -19,9 +20,11 @@ const ITEMS = [
 ];
 const CTX = ctxOf({ routes: ITEMS, services: [itemOf('s1', { name: 'web', plugins: { 'key-auth': {} } })] });
 
-function show({ items = ITEMS, ctx = CTX, path = '/routes' }: { items?: Item[]; ctx?: Ctx; path?: string } = {}) {
+/** `plugins`: APISIX answers the plugin list, which a search by word reads; without it that list fails to load. */
+function show({ items = ITEMS, ctx = CTX, path = '/routes', plugins = false }: { items?: Item[]; ctx?: Ctx; path?: string; plugins?: boolean } = {}) {
   const user = userEvent.setup();
-  return { user, ...renderWithProviders(<DataTable kind="routes" items={items} columns={routeColumns} filters={routeFilters} ctx={ctx} rowActions={() => []} />, { path, counts: {} }) };
+  const admin = { counts: {}, replies: plugins ? pluginReplies() : {} };
+  return { user, ...renderWithProviders(<DataTable kind="routes" items={items} columns={routeColumns} filters={routeFilters} ctx={ctx} rowActions={() => []} />, { path, ...admin }) };
 }
 
 const box = () => screen.getByRole<HTMLInputElement>('searchbox');
@@ -79,9 +82,9 @@ describe('conditions in the list', () => {
   });
 
   it('a field the list doesn’t have is named when nothing matches, with the fields it has', async () => {
-    const { user } = show();
+    const { user } = show({ plugins: true });
     await user.type(box(), 'hots=api.test');
-    const none = screen.getByRole('region', { name: t('table.empty.noMatch', { plural: t('kind.routes.plural') }) });
+    const none = await screen.findByRole('region', { name: t('table.empty.noMatch', { plural: t('kind.routes.plural') }) });
     expect(none).toHaveTextContent('“hots” is not a field here');
     expect(none).toHaveTextContent('host, uri, plugin, plugin-off');
   });

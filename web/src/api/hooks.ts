@@ -129,8 +129,9 @@ export function useInvalidate(): (kind: Kind, parent?: Parent) => Promise<void> 
 
 /**
  * Returns a function that reloads what a kind's list shows: every list in use on the active connection,
- * as its rows read from others too (a route's hosts come from its service), and what is cached of the
- * kind itself. Not another kind's items: the list may be a table in an editor that has one open.
+ * as its rows read from others too (a route's hosts come from its service), a plugin list that failed
+ * (one that loaded is the client's for its lifetime), and what is cached of the kind itself. Not another
+ * kind's items: the list may be a table in an editor that has one open.
  */
 export function useRefresh(): (kind: Kind, parent?: Parent) => Promise<void> {
   const connId = useClient().conn.id;
@@ -138,8 +139,9 @@ export function useRefresh(): (kind: Kind, parent?: Parent) => Promise<void> {
   return useCallback(
     (kind: Kind, parent?: Parent) =>
       queryClient.invalidateQueries({
-        predicate: ({ queryKey: [conn, ofKind, consumer, what] }) =>
-          conn === connId && (what === 'list' || (ofKind === kind && (!parent || consumer === parent.consumer))),
+        predicate: ({ queryKey: [conn, ofKind, consumer, what], state }) =>
+          conn === connId &&
+          (what === 'list' || (ofKind === 'plugins' && state.status === 'error') || (ofKind === kind && (!parent || consumer === parent.consumer))),
       }),
     [queryClient, connId],
   );
