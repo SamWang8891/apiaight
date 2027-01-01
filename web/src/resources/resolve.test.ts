@@ -15,6 +15,13 @@ describe('nameOfValue', () => {
     expect(nameOfValue({ name: 3 })).toBeUndefined();
     expect(nameOfValue({})).toBeUndefined();
   });
+
+  // EXPLORE-28: APISIX stores a name of spaces, and a link of one can't be seen or clicked.
+  it('skips a name of nothing but spaces, and shows any other as it is', () => {
+    expect(nameOfValue({ name: '   ', desc: 'd' })).toBe('d');
+    expect(nameOfValue({ name: ' ', username: '\t', desc: '\u3000\n' })).toBeUndefined();
+    expect(nameOfValue({ name: ' n ' })).toBe(' n ');
+  });
 });
 
 describe('routeHosts', () => {
@@ -88,6 +95,15 @@ describe('upstreamSummary', () => {
       itemOf('empty', { name: 'empty' }),
       itemOf('broken', { name: 'broken', upstream_id: 'gone' }),
     ],
+  });
+
+  it('an upstream or a service with a name of spaces is called what one without a name is', () => {
+    const blank = ctxOf({
+      upstreams: [itemOf('u', { name: '  ', nodes: { '10.0.9.1:80': 1 } })],
+      services: [itemOf('s', { name: '  ', upstream_id: 'u' })],
+    });
+    expect(upstreamSummary({ upstream_id: 'u' }, blank).label).toBe('10.0.9.1:80');
+    expect(upstreamSummary({ service_id: 's' }, blank).label).toBe('10.0.9.1:80');
   });
 
   it('gives the same nodes for the map and the array shape', () => {

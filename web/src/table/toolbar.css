@@ -39,6 +39,7 @@
  * keeps a focused chip clear of the faded end and its button.
  */
 .tbl-toolbar__filters {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   align-items: center;
@@ -186,6 +187,7 @@
 }
 
 .tbl-suggest__list {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
@@ -306,6 +308,7 @@
 }
 
 .tbl-menu--columns .tbl-menu__list {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
@@ -333,6 +336,7 @@
 }
 
 .tbl-menu__list--scroll {
+  position: relative;
   max-height: 300px;
   overflow-y: auto;
 }

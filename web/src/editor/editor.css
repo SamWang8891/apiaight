@@ -442,6 +442,7 @@
 }
 
 .ed-diff {
+  position: relative;
   max-height: 50vh;
   padding: 6px 0;
   overflow: auto;
