@@ -73,10 +73,10 @@ describe('changing the pairs: every remaining key is entered again', () => {
     expect(withPairRemoved({ ...STORED, keys: ['K1', 'K2'] }, 0, false, STORED)).toEqual({ ...STORED, certs: ['C2'], keys: ['K2'] });
   });
 
-  it('removing the last of a stored set sends keys: [] (APISIX drops the stored keys), with or without a new main key; a new one drops both', () => {
+  it('removing the last one leaves neither list, stored or new, with or without a new main key', () => {
     const one = { ...STORED, certs: ['C1'] };
-    expect(withPairRemoved(one, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0', keys: [] });
-    expect(withPairRemoved({ ...one, key: 'K' }, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0', key: 'K', keys: [] });
+    expect(withPairRemoved(one, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0' });
+    expect(withPairRemoved({ ...one, key: 'K' }, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0', key: 'K' });
     expect(withPairRemoved({ certs: ['C1'], keys: ['K1'] }, 0, true)).toEqual({});
   });
 

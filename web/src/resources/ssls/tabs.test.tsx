@@ -267,13 +267,13 @@ describe('additional pairs', () => {
     expect(value().keys).toEqual([null, SEED_KEY]);
   });
 
-  it('removing the first pair keeps the second on its own row; removing the last of a stored set sends keys: []', async () => {
+  it('removing the first pair keeps the second on its own row; removing the last leaves neither list', async () => {
     const { user, value } = renderSsl(CertificateTab, withPairs, { original });
     await user.click(screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
     expect(value()).toEqual({ ...STORED, certs: [EC_IPV6], keys: [null] });
     expect(screen.getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent('v6.example.org');
     await user.click(screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
-    expect(value()).toEqual({ ...STORED, keys: [] });
+    expect(value()).toEqual(STORED);
   });
 });
 

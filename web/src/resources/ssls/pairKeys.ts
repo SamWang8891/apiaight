@@ -6,7 +6,8 @@
 // null where a key is still to be entered (sslIssues refuses those). A change that ends where it began
 // (the stored certs, no key entered) is no change: `keys` goes again (settled). Checked live: a PATCH
 // of certs + keys with every key works; certs alone that changes their number is refused; removing
-// them all needs `keys: []` (`keys: null` crashes APISIX's PATCH, a 500); `{cert, key}` keeps them.
+// them all needs `keys: []`, which the save adds (`keys: null` crashes APISIX's PATCH, a 500);
+// `{cert, key}` keeps them.
 import { deepEqual } from '../../editor/draft';
 import type { Issue } from '../../editor/issues';
 import type { Obj } from '../../api/types';
@@ -99,8 +100,8 @@ export function withPairAdded(draft: Obj, cert: string, key: string): Obj {
 
 /**
  * `draft` without pair `index`; the others' keys are to be entered again (unless they already are,
- * or the pairs are back as stored: settled). With none left, both lists go, except that a stored
- * object sends `keys: []` so that APISIX drops the stored keys too (mergePatch sends `certs: null`).
+ * or the pairs are back as stored: settled). With none left, both lists go, and the save of a stored
+ * object drops the stored keys with them (editor/save.ts).
  */
 export function withPairRemoved(draft: Obj, index: number, isNew: boolean, original?: Obj): Obj {
   const certs = list(draft.certs).filter((_, i) => i !== index);
@@ -109,8 +110,6 @@ export function withPairRemoved(draft: Obj, index: number, isNew: boolean, origi
   if (certs.length > 0) return settled(next, isNew, original);
   delete next.certs;
   delete next.keys;
-  const storedPairs = list(original?.certs).length > 0;
-  if (!isNew && storedPairs) next.keys = [];
   return next;
 }
 

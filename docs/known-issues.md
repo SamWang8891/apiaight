@@ -129,9 +129,6 @@ known gaps:
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
-- Deleting `certs` in the JSON tab of a stored certificate with additional pairs is refused with
-  "enter the private key of each again", although there is nothing to enter. Remove the pairs with
-  their Remove buttons instead, or also set `keys` to `[]` in the JSON tab.
 - While a `$secret://` or `$env://` reference is being typed, the bare prefix is described as "no
   spaces, nothing after it" rather than as not complete yet.
 - On a new certificate, a private key given as a `$secret://` or `$env://` reference is called a

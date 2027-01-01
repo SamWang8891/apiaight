@@ -209,6 +209,19 @@ describe('saveResource, SSL', () => {
     expect(admin.stored('ssls')[0]).toMatchObject({ cert: 'NEW CERT', key: 'NEW KEY', certs: ['C1'], keys: ['K1'] });
   });
 
+  // Without it APISIX refuses a server certificate ("mismatched number of certs and keys"), and keeps
+  // a client one's keys stored where no GET shows them (both checked live).
+  it.each<[string, (draft: Obj) => Obj, Obj]>([
+    ['deleted', (draft) => setPath(draft, ['certs'], undefined), { certs: null, keys: [] }],
+    ['emptied', (draft) => ({ ...draft, certs: [] }), { certs: [], keys: [] }],
+  ])('all additional certificates %s: their stored keys go too', async (_what, mine, body) => {
+    const { admin, client, writes } = setup({ objects: { ssls: [{ ...SSL, certs: ['C1'], keys: ['K1'] }] } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    expect(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: mine(draft), original })).toMatchObject({ ok: true });
+    expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body }]);
+    expect(admin.stored('ssls')[0]).toMatchObject({ cert: 'CERT', keys: [] });
+  });
+
   it('the saved item is re-read, so it never carries the key a write response echoes', async () => {
     const { client } = setup({ objects: { ssls: [SSL] } });
     const { original, draft } = await load(client, 'ssls', 's1');
@@ -265,6 +278,16 @@ describe('saveResource, SSL', () => {
       expect(result).toMatchObject({ ok: false, path: field, error: { kind: 'refused', message: t(field === 'key' ? 'editor.conflict.needKey' : 'editor.conflict.needKeys') } });
       expect(sent).toEqual([]);
       expect(now).toMatchObject({ ...before, ...theirs, update_time: expect.any(Number) as number });
+    });
+
+    it('additional certificates I deleted go with their keys, whatever they have become; none is sent for when they are gone already', async () => {
+      const before = { ...SSL, certs: ['C1'], keys: ['K1'] };
+      const mine = (draft: Obj): Obj => setPath(noted(draft), ['certs'], undefined);
+      const renewed = await overwrite(before, mine, { certs: ['C2', 'C3'], keys: ['K2', 'K3'] });
+      expect(renewed.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { certs: null, keys: [], desc: 'mine' } }]);
+      expect(renewed.now.keys).toEqual([]);
+      const gone = await overwrite(before, mine, { certs: undefined, keys: undefined });
+      expect(gone.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
     });
 
     it('a certificate only I changed is sent without its key, as in a save without a conflict', async () => {
