@@ -76,7 +76,7 @@ export interface DataTableProps {
   statusEditable?: boolean;
 }
 
-/** How many rows the conditions could not decide on, and why: they are left out, and the list says so. */
+/** How many rows the conditions and filters could not decide on, and why: they are left out, and the list says so. */
 function UndecidedNote({ undecided, pluginsFailed }: { undecided: Undecided; pluginsFailed: boolean }) {
   const { count, failed } = undecided;
   if (count === 0) return null;
