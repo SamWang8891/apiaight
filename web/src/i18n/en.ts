@@ -691,6 +691,7 @@ export const en: Record<string, string> = {
   'sf.variant.form': 'Form of {key}',
   'sf.variant.noMatch': "This value doesn't match any of the forms the schema allows, so it is shown as JSON.",
   'sf.default': 'default: {value}',
+  'sf.usual': 'usually {value}',
   'sf.bool.default': 'Default ({value})',
   'sf.bool.noDefault': 'Not set',
   'sf.bool.unset': 'Reset to default',

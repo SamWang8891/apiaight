@@ -149,6 +149,13 @@ describe('SchemaForm: real plugins', () => {
 });
 
 describe('SchemaForm: values', () => {
+  it('a required field does not claim a default APISIX never fills in: it says what is usual', () => {
+    renderSchemaForm(schemaOf('jwe-decrypt'), {});
+    const header = screen.getByRole('textbox', { name: /^header/ });
+    expect(header).toHaveAttribute('placeholder', t('sf.usual', { value: 'Authorization' }));
+    expect(screen.queryByPlaceholderText(/^default: Authorization/)).toBeNull();
+  });
+
   it('writes no defaults: a form with defaults emits nothing until edited; clearing a field deletes its key', async () => {
     const form = renderSchemaForm(schemaOf('limit-count'), { count: 2, time_window: 60 });
     expect(form.changes).not.toHaveBeenCalled();

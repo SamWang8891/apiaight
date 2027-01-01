@@ -47,7 +47,7 @@ function requiredSet(sub: unknown, root: Obj): string[] | undefined {
   return strings(s.required);
 }
 
-function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx, beside: ReadonlySet<string>): Prop {
+function propOf(key: string, raw: unknown, required: boolean, asked: boolean, ctx: Ctx, beside: ReadonlySet<string>): Prop {
   const target = deref(ctx.root, raw);
   const outer = isObj(raw) ? raw : {};
   const description = text(outer.description) ?? text(target?.description);
@@ -56,8 +56,8 @@ function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx, beside: 
   const title = text(outer.title) ?? text(target?.title);
   if (title !== undefined) prop.title = title;
   if (description !== undefined) prop.description = description;
-  if ('default' in outer) prop.default = outer.default;
-  else if (target && 'default' in target) prop.default = target.default;
+  const fallback = 'default' in outer ? outer : target && 'default' in target ? target : undefined;
+  if (fallback) prop[asked ? 'usual' : 'default'] = fallback.default;
   return prop;
 }
 
@@ -70,13 +70,20 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
   const pieces = [s, ...(Array.isArray(s.allOf) ? s.allOf.map((p) => deref(ctx.root, p)).filter(isObj) : [])];
   const schemas = new Map<string, unknown>();
   const required = new Set<string>();
+  /** Required by the piece that declares it or one before it: asked for before its default is filled in (schema/ajv.ts propertiesOf). */
+  const asked = new Set<string>();
   for (const piece of pieces) {
-    if (isObj(piece.properties)) for (const [k, v] of Object.entries(piece.properties)) if (!schemas.has(k)) schemas.set(k, v);
     strings(piece.required).forEach((k) => required.add(k));
+    if (!isObj(piece.properties)) continue;
+    for (const [k, v] of Object.entries(piece.properties)) {
+      if (schemas.has(k)) continue;
+      schemas.set(k, v);
+      if (required.has(k)) asked.add(k);
+    }
   }
   const keys = new Set([...known, ...schemas.keys()]);
   const beside = new Set(schemas.keys());
-  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), ctx, beside));
+  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), asked.has(key), ctx, beside));
 
   for (const piece of pieces) {
     for (const which of ['oneOf', 'anyOf'] as const) {
