@@ -112,7 +112,7 @@ export const upstreamColumns: ColumnDef[] = [
     },
     accessor: (item) => schemeOf(item.value),
     defaultVisible: true,
-    width: 84,
+    width: 92,
     mono: true,
   },
   {
