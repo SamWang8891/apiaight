@@ -30,6 +30,12 @@ describe('hostGrouping', () => {
     expect(hostGrouping.groupBy(itemOf('r4', { uri: '/*' }), CTX)).toEqual([]);
   });
 
+  // APISIX compares hosts in lower case, its own and the request's (apisix/router.lua 39–42).
+  it('hosts that differ only in case are one group, a route in it once', () => {
+    expect(hostGrouping.groupBy(itemOf('r1', { hosts: ['API.example', 'api.example'] }), CTX)).toEqual(['api.example']);
+    expect(hostGrouping.groupBy(itemOf('r2', { host: 'Api.example' }), CTX)).toEqual(['api.example']);
+  });
+
   it('puts a route with two hosts in two groups, and one without under the ungrouped group', () => {
     const items = [itemOf('r1', { name: 'both', hosts: ['b.example', 'a.example'] }), itemOf('r2', { name: 'any' })];
     const { rows } = buildPage(items, 0, 50, (item) => hostGrouping.groupBy(item, CTX));

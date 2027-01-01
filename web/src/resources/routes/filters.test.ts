@@ -86,6 +86,12 @@ describe('routeFilters', () => {
     expect(filter('host').options(items, ctx).at(-1)?.label).toBe(t('filter.anyHost'));
   });
 
+  it('host: hosts that differ only in case are one choice, as they are one host to APISIX; a link with either finds both', () => {
+    const items = [itemOf('h1', { name: 'upper', host: 'API.example' }), itemOf('h2', { name: 'lower', hosts: ['api.example', 'b.example'] })];
+    expect(filter('host').options(items, ctxOf()).map((o) => o.value)).toEqual(['api.example', 'b.example']);
+    for (const host of ['api.example', 'API.example']) expect(applyFilters(items, '', routeFilters, { host: [host] }, ctxOf()).map((i) => i.value.name), host).toEqual(['upper', 'lower']);
+  });
+
   it('host, while the services load: a route that takes its hosts from one is neither offered nor matched as Any host (fix round 1, R4.1)', () => {
     const items = [itemOf('h1', { name: 'own', host: 'a.example' }), itemOf('h2', { name: 'via', service_id: 'sh' }), itemOf('h3', { name: 'anywhere' })];
     const ctx = ctxOf({ routes: items, loaded: { services: false } });
