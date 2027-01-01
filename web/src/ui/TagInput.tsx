@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useCallback, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
+import { useCallback, useMemo, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
 import { composing } from './composing';
 import { Field, type FieldProps } from './Field';
@@ -91,6 +91,24 @@ export function TagInput({
       box.removeEventListener('beforeinput', before);
     };
   }, []);
+  // Drawn when they change, not for each character typed in the box: a list can hold thousands.
+  const chips = useMemo(
+    () =>
+      value.map((tag, i) => (
+        // Keyed by position too: a value loaded from the API may repeat a tag.
+        <span key={`${i}:${tag}`} className={mono ? 'ui-chip mono' : 'ui-chip'}>
+          {tag}
+          {!locked && !disabled && (
+            <LabelTip label={t('ui.tags.remove', { tag })}>
+              <button type="button" className="ui-chip__remove" aria-label={t('ui.tags.remove', { tag })} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+                <X aria-hidden="true" size={12} strokeWidth={2.5} />
+              </button>
+            </LabelTip>
+          )}
+        </span>
+      )),
+    [value, onChange, mono, locked, disabled],
+  );
   const shownError = rejected ?? error;
   const ids = useFieldIds(id ?? htmlFor, { help, error: shownError });
   const field = { label, help, error: shownError, required, htmlFor: locked ? undefined : ids.id };
@@ -98,16 +116,7 @@ export function TagInput({
   if (locked) {
     return (
       <Field {...field} error={error}>
-        <ReadOnlyValue className="ro-value--chips">
-          {value.length === 0
-            ? undefined
-            : value.map((tag, i) => (
-              // Keyed by position too: a value loaded from the API may repeat a tag.
-              <span key={`${i}:${tag}`} className={mono ? 'ui-chip mono' : 'ui-chip'}>
-                {tag}
-              </span>
-            ))}
-        </ReadOnlyValue>
+        <ReadOnlyValue className="ro-value--chips">{value.length === 0 ? undefined : chips}</ReadOnlyValue>
       </Field>
     );
   }
@@ -204,18 +213,7 @@ export function TagInput({
           inputRef.current?.focus();
         }}
       >
-        {value.map((tag, i) => (
-          <span key={`${i}:${tag}`} className={mono ? 'ui-chip mono' : 'ui-chip'}>
-            {tag}
-            {!disabled && (
-              <LabelTip label={t('ui.tags.remove', { tag })}>
-                <button type="button" className="ui-chip__remove" aria-label={t('ui.tags.remove', { tag })} onClick={() => onChange(value.filter((_, j) => j !== i))}>
-                  <X aria-hidden="true" size={12} strokeWidth={2.5} />
-                </button>
-              </LabelTip>
-            )}
-          </span>
-        ))}
+        {chips}
         <input
           {...native}
           ref={attach}
