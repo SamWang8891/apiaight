@@ -168,7 +168,7 @@ describe('the other kinds', () => {
   });
 
   it('upstreams', () => {
-    const items = [itemOf('u1', { nodes: { 'a:80': 1 }, checks: { active: {} } }), itemOf('u2', { type: 'chash', scheme: 'grpc', discovery_type: 'dns', service_name: 'x' })];
+    const items = [itemOf('u1', { nodes: { 'a:80': 1 }, checks: { active: { healthy: {}, unhealthy: {} } } }), itemOf('u2', { type: 'chash', scheme: 'grpc', discovery_type: 'dns', service_name: 'x' })];
     for (const [text, expected] of [
       ['node=a:80', ['u1']],
       ['node=dns:x', ['u2']],
@@ -179,6 +179,8 @@ describe('the other kinds', () => {
       ['health=off', ['u2']],
       ['used=no', ['u1', 'u2']],
     ] as const) expect(ids('upstreams', items, text), text).toEqual(expected);
+    // Stored without the parts APISIX probes by (upstream/checkParts.ts).
+    expect(ids('upstreams', [...items, itemOf('u3', { checks: { active: {} } })], 'health=incomplete')).toEqual(['u3']);
   });
 
   it('consumers: an auth plugin stored as off still signs in, as its chip says; a custom one waits for the plugin list', () => {
