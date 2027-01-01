@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { onlineManager, QueryObserver } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './errors';
 import { createQueryClient } from './queryClient';
 
@@ -43,5 +44,38 @@ describe('createQueryClient', () => {
     const mutation = qc.getMutationCache().build(qc, { mutationFn: () => Promise.reject(viewer) });
     await expect(mutation.execute(undefined)).rejects.toBe(viewer);
     expect(onQueryAuthError).not.toHaveBeenCalled();
+  });
+});
+
+// A browser without a network (Wi-Fi off) still reaches an APISIX on this machine or over a wire it does not count.
+describe('while the browser says it is offline', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('a read and the Connect check are sent all the same', async () => {
+    onlineManager.setOnline(false);
+    const qc = createQueryClient({ onQueryAuthError: () => {} });
+    await expect(qc.fetchQuery({ queryKey: ['c', 'routes'], queryFn: () => Promise.resolve('read') })).resolves.toBe('read');
+    const check = qc.getMutationCache().build(qc, { mutationFn: () => Promise.resolve('checked') });
+    await expect(check.execute(undefined)).resolves.toBe('checked');
+  });
+
+  it('a read that fails is tried again there too', async () => {
+    onlineManager.setOnline(false);
+    const qc = createQueryClient({ onQueryAuthError: () => {} });
+    const queryFn = vi.fn().mockRejectedValueOnce(new ApiError('network', 'Network error: Failed to fetch')).mockResolvedValue('read');
+    await expect(qc.fetchQuery({ queryKey: ['c', 'routes'], queryFn, retryDelay: 0 })).resolves.toBe('read');
+  });
+
+  it('back online, what is shown and stale is read again', async () => {
+    const qc = createQueryClient({ onQueryAuthError: () => {} });
+    const queryFn = vi.fn(() => Promise.resolve('read'));
+    qc.mount();
+    const stop = new QueryObserver(qc, { queryKey: ['c', 'routes'], queryFn, staleTime: 0 }).subscribe(() => {});
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+    stop();
+    qc.unmount();
   });
 });

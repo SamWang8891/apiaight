@@ -24,7 +24,12 @@ export function createQueryClient({ onQueryAuthError }: QueryClientOptions): Que
         // Only a request that got no answer is worth repeating; an answer won't change by asking again.
         retry: (failures, error) => error instanceof ApiError && error.kind === 'network' && failures < 2,
         staleTime: 15_000,
+        // Also while the browser says it is offline: APISIX may be on this very machine. The library then
+        // turns the next option off by itself.
+        networkMode: 'always',
+        refetchOnReconnect: true,
       },
+      mutations: { networkMode: 'always' },
     },
   });
 }
