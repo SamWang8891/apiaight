@@ -17,11 +17,16 @@ import './connect.css';
 export interface ConnectState {
   /** Why: a read failed with this auth error. */
   reason?: string;
-  /** The connection whose key was rejected. */
+  /** The connection whose key was rejected, or is not in this tab. */
   connId?: string;
+  /** The page the user was on, or on the way to: where to go once connected. One of `connId`'s, when that is given. */
+  to?: string;
   /** The user chose Disconnect. Done on arrival, so that an editor's leave guard holds it with the navigation, and Stay cancels both. */
   disconnect?: true;
 }
+
+/** Where a connection opens when no page was asked for. */
+const HOME = '/routes';
 
 /**
  * Where a connection is made: Admin API URL + key, checked with a ping before it is saved. Also
@@ -41,19 +46,22 @@ export function ConnectPage() {
     disconnect();
   }, [leaving, navigate, disconnect]);
   if (serverManaged && !keyRequired) {
-    return state?.reason ? <ServerKeyRejected reason={state.reason} /> : <Navigate to="/routes" replace />;
+    const to = state?.to ?? HOME;
+    return state?.reason ? <ServerKeyRejected reason={state.reason} to={to} /> : <Navigate to={to} replace />;
   }
-  return <ConnectScreen reason={state?.reason} reasonConnId={state?.connId} />;
+  return <ConnectScreen {...state} />;
 }
 
-function ConnectScreen({ reason, reasonConnId }: { reason?: string; reasonConnId?: string }) {
+function ConnectScreen({ reason, connId, to }: ConnectState) {
   const { list, active, serverManaged } = useConnections();
   const navigate = useNavigate();
+  /** Where to go once connected to `id` (undefined: to a new one): an object's id means nothing on another connection. */
+  const next = (id?: string) => (to !== undefined && (serverManaged || connId === undefined || id === connId) ? to : HOME);
   // Whose key this page asks for: first the rejected connection's, or the active one's when this tab has
   // no key for it; nobody's after "Use another connection"; then that of the one chosen from the list.
   const [asking, setAsking] = useState<'first' | 'nobody' | 'chosen'>('first');
   // The rejected one may be this tab's alone by now: another tab removed it from the list.
-  const rejected = asking === 'first' && reasonConnId !== undefined ? [...list, active].find((c) => c?.id === reasonConnId) : undefined;
+  const rejected = asking === 'first' && connId !== undefined ? [...list, active].find((c) => c?.id === connId) : undefined;
   const target = serverManaged || asking === 'nobody' ? undefined : (rejected ?? (active && needsKey(active) ? active : undefined));
   const backTo = !serverManaged && !target && active && !needsKey(active) ? active : undefined;
 
@@ -63,7 +71,7 @@ function ConnectScreen({ reason, reasonConnId }: { reason?: string; reasonConnId
         <div className="connect-top">
           <Brand />
           {backTo && (
-            <Button variant="ghost" size="sm" icon={<ArrowLeft size={14} />} onClick={() => void navigate('/routes')}>
+            <Button variant="ghost" size="sm" icon={<ArrowLeft size={14} />} onClick={() => void navigate(next(backTo.id))}>
               {t('connect.back', { name: backTo.name })}
             </Button>
           )}
@@ -74,8 +82,8 @@ function ConnectScreen({ reason, reasonConnId }: { reason?: string; reasonConnId
         </p>
         {/* Only while the rejected connection still exists: Back after a fix must not show a stale reason. */}
         {reason && rejected && <Alert title={t('connect.reason.auth')} detail={reason} />}
-        <ConnectForm key={target?.id ?? 'new'} target={target} onOther={() => setAsking('nobody')} />
-        {!serverManaged && !target && list.length > 0 && <SavedList onUse={() => setAsking('chosen')} />}
+        <ConnectForm key={target?.id ?? 'new'} target={target} next={next(target?.id)} onOther={() => setAsking('nobody')} />
+        {!serverManaged && !target && list.length > 0 && <SavedList next={next} onUse={() => setAsking('chosen')} />}
         {!serverManaged && <p className="connect-note">{t('connect.note')}</p>}
       </div>
     </div>
@@ -154,8 +162,8 @@ function oddCharacter(key: string): { position: number; code: string } | undefin
   return { position: at + 1, code: `U+${(key.codePointAt(at) ?? 0).toString(16).toUpperCase().padStart(4, '0')}` };
 }
 
-/** The form. With a `target`, only the key is asked for, and success replaces that saved connection. */
-function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: () => void }) {
+/** The form. With a `target`, only the key is asked for, and success replaces that saved connection. `next`: the page it opens. */
+function ConnectForm({ target, next, onOther }: { target?: SavedConnection; next: string; onOther: () => void }) {
   const { add, serverManaged, keyRequired, serverBaseUrl } = useConnections();
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -208,7 +216,7 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
     check.mutate(conn, {
       onSuccess: () => {
         add(conn, rememberNow.current, target);
-        void navigate('/routes');
+        void navigate(next);
       },
     });
   };
@@ -309,7 +317,7 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
   );
 }
 
-function SavedList({ onUse }: { onUse: () => void }) {
+function SavedList({ next, onUse }: { next: (id: string) => string; onUse: () => void }) {
   const { list, active, setActive, remove } = useConnections();
   const navigate = useNavigate();
   const [removing, setRemoving] = useState<SavedConnection>();
@@ -341,7 +349,7 @@ function SavedList({ onUse }: { onUse: () => void }) {
                   setActive(c.id);
                   onUse();
                   // Without its key, this page asks for it next.
-                  if (!needsKey(c)) void navigate('/routes');
+                  if (!needsKey(c)) void navigate(next(c.id));
                 }}
               >
                 {t('connect.use')}
@@ -376,7 +384,7 @@ function SavedList({ onUse }: { onUse: () => void }) {
 }
 
 /** Server-managed mode without a key to ask for: the server's own key is wrong, and only its operator can fix it. */
-function ServerKeyRejected({ reason }: { reason: string }) {
+function ServerKeyRejected({ reason, to }: { reason: string; to: string }) {
   const navigate = useNavigate();
   return (
     <div className="connect">
@@ -388,7 +396,7 @@ function ServerKeyRejected({ reason }: { reason: string }) {
         <p className="connect-intro">{t('connect.serverKeyRejected.body')}</p>
         <p className="connect-alert__detail connect-reason mono">{reason}</p>
         <div className="connect-actions">
-          <Button variant="primary" onClick={() => void navigate('/routes', { replace: true })}>
+          <Button variant="primary" onClick={() => void navigate(to, { replace: true })}>
             {t('connect.retry')}
           </Button>
         </div>

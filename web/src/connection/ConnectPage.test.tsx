@@ -382,6 +382,65 @@ describe('a rejected key', () => {
   });
 });
 
+// A link opened in a new tab asks for the key whenever it is kept per tab: the page it names comes after.
+describe('the page asked for', () => {
+  const objects = { routes: [{ id: 'r1', name: 'shop', uri: '/' }] };
+  const perTab = { id: 'tab', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true };
+  const enterKey = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(await screen.findByLabelText(t('connect.key'), { exact: false }), KEY);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+  };
+
+  it("opens once its connection's key is in, with its tab", async () => {
+    saveConnections([perTab], 'tab');
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1?tab=json', counts: {}, objects, key: KEY });
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1?tab=json'));
+  });
+
+  it('opens with the first connection ever made', async () => {
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1', counts: {}, objects, key: KEY });
+    await user.type(await screen.findByLabelText(t('connect.url')), 'http://127.0.0.1:9180');
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+
+  it('opens with a saved connection chosen while on none', async () => {
+    saveConnections([DEV_CONN]);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1', counts: {}, objects });
+    await user.click(await screen.findByRole('button', { name: t('connect.useNamed', { name: 'dev' }) }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+
+  it('comes back after a rejected key was entered again; not on another connection, where its id means nothing', async () => {
+    const user = userEvent.setup();
+    const open = () => renderApp({ hash: '#/routes/r1', counts: {}, objects, key: KEY });
+    saveConnections([DEV_CONN, { ...DEV_CONN, id: 'other', name: 'other', key: KEY }], DEV_CONN.id);
+    const first = open();
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    await user.click(screen.getByRole('button', { name: t('connect.other') }));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'other' }) }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    first.unmount();
+
+    sessionStorage.clear();
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    open();
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+
+  it('opens once the key is in with apiaight’s server too', async () => {
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1', config: { adminBase: '/apisix/admin', keyRequired: true }, counts: {}, objects, key: KEY });
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+});
+
 describe('server-managed Connect', () => {
   it('with keyRequired, asks only for the key and talks to the page origin', async () => {
     const { user, admin } = await openConnect({ config: { adminBase: '/apisix/admin', keyRequired: true }, key: KEY });
