@@ -1,5 +1,5 @@
 // The consumer editor's tabs, each rendered as the frame renders it (controlled by the draft).
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
@@ -159,6 +159,31 @@ describe('Plugins', () => {
       `key-auth${t('pl.inherited.fromConsumerGroup')}${t('pl.inherited.notApplied')}${t('pl.inherited.notAppliedWhy')}`,
       `limit-count${t('pl.inherited.fromConsumerGroup')}`,
     ]);
+  });
+
+  // merge_consumer_route marks only the first to bring a name (the group), and the rewrite phase run for a
+  // consumer skips what has no mark (apisix/plugin.lua 612–614, 818–867): seen live, neither redirect ran.
+  it('a plugin that works in the rewrite phase, set here and in the group: may not run, with what to do; not "overridden here"', async () => {
+    const both = { 'proxy-rewrite': { uri: '/a' }, 'response-rewrite': { body: 'a' }, 'my-plugin': {}, redirect: { uri: '/b' } };
+    const ctx = ctxOf({ consumerGroups: [itemOf('both', { plugins: both })] });
+    tab(Plugins, { username: 'jo', group_id: 'both', plugins: { ...both, redirect: { uri: '/b', _meta: { disable: true } } } }, { locked: true, ctx });
+    const inherited = await screen.findByRole('list', { name: t('pl.inherited.title') });
+    const rows = within(inherited).getAllByRole('listitem').map((li) => li.textContent);
+    const from = t('pl.inherited.fromConsumerGroup');
+    const may = `${t('pl.inherited.mayNotRun')}${t('pl.inherited.mayNotRunWhy')}`;
+    expect(rows).toEqual([
+      // Not built in: APISIX does not say in which phases it works.
+      `my-plugin${from}${may}`,
+      `proxy-rewrite${from}${may}`,
+      // Switched off here: that is what the consumer's own entry does.
+      `redirect${from}${t('pl.inherited.overridden')}`,
+      `response-rewrite${from}${t('pl.inherited.overridden')}`,
+    ]);
+    cleanup();
+    tab(GeneralTab, { username: 'jo', group_id: 'both', plugins: { 'proxy-rewrite': {}, 'response-rewrite': {} } }, { locked: true, ctx });
+    expect(screen.getByRole('region', { name: t('cs.overview') })).toHaveTextContent(
+      t('cs.overview.fromGroup', { names: `my-plugin, ${t('cs.overview.mayNotRun', { name: 'proxy-rewrite' })}, redirect, ${t('cs.overview.overridden', { name: 'response-rewrite' })}` }),
+    );
   });
 
   it('says "loading…" while the groups load, and lists nothing as inherited meanwhile', async () => {

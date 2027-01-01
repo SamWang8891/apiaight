@@ -5,13 +5,14 @@
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useAllPlugins, useList, useSupports } from '../../api/hooks';
+import { isObj } from '../../api/sanitize';
 import type { Obj, PluginInfo } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
 import { pathFor } from '../../router/paths';
 import { decryptsOnly } from '../../plugins/auth';
-import { consumerGroupWaiting, consumerInheritedPlugins } from '../../plugins/inherited';
+import { consumerGroupWaiting, consumerInheritedPlugins, mayRunNeither } from '../../plugins/inherited';
 import { Badge, Field, Input, useLocked } from '../../ui';
 import type { PluginChip } from '../cells';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
@@ -66,9 +67,9 @@ function Own({ plugins }: { plugins: PluginChip[] }) {
 
 /**
  * Its own plugins, then those of its group ("loading…" while the groups load, unknown once they could
- * not be read): one it sets itself
- * reads "overridden here" (its own wins, merge_consumer_route), a group's auth plugin "sign-in
- * skipped" (plugins/auth.ts). "None" only when neither has any.
+ * not be read): one it sets itself reads "overridden here" (its own wins, merge_consumer_route), or
+ * that it may not run (mayRunNeither), a group's auth plugin "sign-in skipped" (plugins/auth.ts).
+ * "None" only when neither has any.
  */
 function plugins(draft: Obj, ctx: Ctx, all: Record<string, PluginInfo> | undefined) {
   const own = scopedPlugins(draft, 'consumer', all);
@@ -76,8 +77,12 @@ function plugins(draft: Obj, ctx: Ctx, all: Record<string, PluginInfo> | undefin
   const waiting = consumerGroupWaiting(draft, ctx);
   if (waiting) parts.push(waiting === 'loading' ? t('picker.loading') : t('cs.overview.groupUnknown', { lists: t('kind.consumer_groups.plural') }));
   else {
-    const mine = new Set(own.map((p) => p.name));
-    const inherited = consumerInheritedPlugins(draft, ctx, all).map((p) => (!p.notApplied && mine.has(p.name) ? t('cs.overview.overridden', { name: p.name }) : named(p)));
+    const mine = isObj(draft.plugins) ? draft.plugins : {};
+    const inherited = consumerInheritedPlugins(draft, ctx, all).map((p) =>
+      p.notApplied || !Object.hasOwn(mine, p.name)
+        ? named(p)
+        : t(mayRunNeither(p, mine[p.name]) ? 'cs.overview.mayNotRun' : 'cs.overview.overridden', { name: p.name }),
+    );
     if (inherited.length > 0) parts.push(t('cs.overview.fromGroup', { names: inherited.join(', ') }));
   }
   return parts.length > 0 ? <Parts parts={parts} /> : t('cs.overview.noPlugins');
