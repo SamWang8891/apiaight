@@ -19,7 +19,7 @@ export function CredentialCount({ username }: { username: string }) {
   if (list.isError) {
     const why = t('shell.countFailed', { error: list.error.message });
     return (
-      <Tooltip content={why}>
+      <Tooltip tap content={why}>
         <span className="tbl-line cell-count cell-count--error" tabIndex={0}>
           <span aria-hidden="true">!</span>
           <span className="ui-sr-only">{why}</span>

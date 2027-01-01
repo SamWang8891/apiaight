@@ -1,0 +1,266 @@
+/*
+ * The cards a list is on a phone (Cards.tsx), the line above them and the selection's bar below. Only the
+ * phone layout has them, so their rules need no mark of it. Class prefix tbl-, like table.css.
+ *
+ * A card: its corners are the checkbox's and the menu's, 44px each; between them what names the object,
+ * the status under it; then the values, label and value on a line, as many pairs to a line as fit. Lines
+ * of values step 25px, so a link or a "+3" in one has a finger's 24px to itself.
+ */
+
+.tbl-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+}
+
+.tbl-cards__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tbl-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title actions'
+    'status status'
+    'fields fields';
+  padding: 0 0 var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+
+.tbl-card--selectable {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas:
+    'check title actions'
+    'check status status'
+    'fields fields fields';
+}
+
+.tbl-card--selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+/* --- What names the object, and the corners ---------------------------------------------------- */
+
+.tbl-card__title {
+  grid-area: title;
+  min-width: 0;
+  padding-left: var(--s3);
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
+  overflow-wrap: anywhere;
+}
+
+.tbl-card--selectable .tbl-card__title {
+  padding-left: 0;
+}
+
+/* The link takes a tap anywhere on the card: it lies under everything else there that can be tapped. */
+.tbl-card .tbl-name {
+  display: block;
+  padding: 10px 0 11px;
+  overflow: visible;
+  font-size: var(--fs-l);
+  line-height: var(--lh-l);
+  text-decoration: none;
+  white-space: normal;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tbl-card .tbl-name.mono {
+  font-size: var(--fs-m);
+}
+
+.tbl-card .tbl-name::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
+/* What follows the name (a description, more SNIs) closes up to it. */
+.tbl-card__title .tbl-name + * {
+  margin-top: -9px;
+}
+
+.tbl-card__title > :not(.tbl-name) {
+  margin-bottom: 2px;
+  line-height: var(--lh-s);
+}
+
+.tbl-card:has(.tbl-name:active) {
+  background: color-mix(in srgb, var(--accent-bg) 60%, var(--bg-raised));
+}
+
+.tbl-card :is(a:not(.tbl-name), button, label, [role='button']) {
+  position: relative;
+  z-index: 1;
+}
+
+.tbl-card__check {
+  display: grid;
+  grid-area: check;
+  align-self: start;
+  place-items: center;
+  height: 44px;
+  cursor: pointer;
+}
+
+.tbl-card__actions {
+  grid-area: actions;
+  align-self: start;
+  height: 44px;
+}
+
+/* A line of its own around the switch, so that a tap meant for the name never lands on it. */
+.tbl-card__status {
+  grid-area: status;
+  padding: 4px var(--s3);
+}
+
+.tbl-card--selectable .tbl-card__status {
+  padding-left: 0;
+}
+
+/* --- The values --------------------------------------------------------------------------------- */
+
+.tbl-card__fields {
+  display: grid;
+  grid-area: fields;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 4px var(--s5);
+  margin: 2px 0 0;
+  padding: 0 var(--s3);
+}
+
+.tbl-card__field {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 var(--s3);
+}
+
+.tbl-card__label {
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  line-height: var(--lh-m);
+}
+
+/* Several values, and a tag that belongs to them, follow one another on a line where they fit. */
+.tbl-card__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--s3);
+  min-width: 0;
+  margin: 0;
+  line-height: var(--lh-m);
+  overflow-wrap: anywhere;
+}
+
+.tbl-card__value > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The lines of one value stand closer than the values do. */
+.tbl-card__value > .tbl-line + .tbl-line {
+  margin-top: -4px;
+}
+
+/* While the list loads: bones as high as what they stand for, so that little moves when it is in. */
+.tbl-card .tbl-card__bone {
+  height: 14px;
+  margin: 15px 0;
+}
+
+.tbl-card .tbl-card__bone--status {
+  width: 96px;
+  margin: 5px 0;
+}
+
+.tbl-card__value.tbl-skeleton {
+  margin: 5px 0 6px;
+}
+
+/* --- Groups ------------------------------------------------------------------------------------- */
+
+.tbl-cards__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-m);
+  font-weight: 400;
+  line-height: var(--lh-m);
+  overflow-wrap: anywhere;
+}
+
+/* --- The line above the cards: "Select all", over their checkboxes ------------------------------- */
+
+.tbl-all {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.tbl-all > :first-child {
+  margin: 0 14px 0 15px;
+}
+
+.tbl-sortby {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* --- The selection's bar ------------------------------------------------------------------------- */
+
+.tbl-dock {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s2);
+  padding: var(--s2) max(var(--s3), env(safe-area-inset-right)) max(var(--s2), env(safe-area-inset-bottom)) max(var(--s1), env(safe-area-inset-left));
+  border-top: 1px solid var(--border-strong);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow);
+}
+
+.tbl-dock__count {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tbl-dock__progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.tbl-dock__actions {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  gap: var(--s2);
+}

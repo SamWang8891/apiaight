@@ -75,3 +75,12 @@ export function nextSort(sort: SortRule[], id: string, multi: boolean): SortRule
   if (sort.length !== 1 || !current) return [{ id, desc: false }];
   return current.desc ? [] : [{ id, desc: true }];
 }
+
+/**
+ * The sort after a choice in the phone's Sort menu: by that column alone, ascending; chosen again, the
+ * other way round. "Default order" is a choice of its own there, so turning never ends the sort.
+ */
+export function turnSort(sort: SortRule[], id: string): SortRule[] {
+  const [first] = sort;
+  return [{ id, desc: first?.id === id && !first.desc }];
+}

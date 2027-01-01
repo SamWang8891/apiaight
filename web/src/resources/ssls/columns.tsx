@@ -5,6 +5,7 @@
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty } from '../../table/cells';
+import { TapTitle } from '../../table/TapTitle';
 import { IdCell, LabelChips, TimeCell } from '../cells';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
@@ -49,7 +50,12 @@ export const sslColumns: ColumnDef[] = [
     accessor: (item) => shortName(certOf(item.value)?.issuer),
     cell: (item) => {
       const issuer = certOf(item.value)?.issuer;
-      return issuer === undefined ? <Empty /> : <span className="tbl-line" title={issuer}>{shortName(issuer)}</span>;
+      if (issuer === undefined) return <Empty />;
+      return (
+        <TapTitle title={issuer}>
+          <span className="tbl-line">{shortName(issuer)}</span>
+        </TapTitle>
+      );
     },
     defaultVisible: true,
     width: 150,

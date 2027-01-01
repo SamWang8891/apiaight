@@ -394,3 +394,136 @@
   padding-top: 4px;
   border-top: 1px solid var(--border);
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* The search, the chips and the list's controls in rows of their own; on a phone's side the first two share one. */
+:root[data-layout='phone'] .tbl .tbl-toolbar {
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+:root[data-layout='phone'] .tbl-toolbar__start {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .tbl-search {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__chips {
+  flex: 1 1 280px;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__chips:has(> .tbl-toolbar__filters:empty) {
+  display: none;
+}
+
+/* The row goes to the screen's edges, and a finger moves it: no buttons at its ends. */
+:root[data-layout='phone'] .tbl-toolbar__filters {
+  margin: -4px calc(-1 * var(--s3));
+  padding: 4px var(--s3);
+  scrollbar-width: none;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__scroll {
+  display: none;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__end {
+  flex: 1 1 100%;
+  gap: 0;
+  min-width: 0;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__count {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+/* --- The search ------------------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .tbl-search__key {
+  display: none;
+}
+
+:root[data-layout='phone'] .tbl-search__input {
+  padding-right: 88px;
+  padding-left: 36px;
+  appearance: none;
+}
+
+:root[data-layout='phone'] .tbl-search__input:placeholder-shown {
+  padding-right: 44px;
+  text-overflow: ellipsis;
+}
+
+:root[data-layout='phone'] .tbl-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+:root[data-layout='phone'] .tbl-search__icon {
+  left: 12px;
+}
+
+:root[data-layout='phone'] .tbl-search__help,
+:root[data-layout='phone'] .tbl-search__clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  transform: none;
+}
+
+:root[data-layout='phone'] .tbl-search__clear {
+  right: 44px;
+}
+
+:root[data-layout='phone'] .tbl-suggest {
+  width: calc(100vw - 2 * var(--s3));
+}
+
+:root[data-layout='phone'] .tbl-suggest__option {
+  align-items: center;
+  min-height: 44px;
+}
+
+/* --- The menus -------------------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .tbl-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 2 * var(--s3)));
+  max-height: var(--radix-popover-content-available-height);
+}
+
+:root[data-layout='phone'] .tbl-menu > :not(.tbl-menu__list) {
+  flex: none;
+}
+
+:root[data-layout='phone'] .tbl-menu__list--scroll {
+  min-height: 0;
+  max-height: none;
+}
+
+:root[data-layout='phone'] .tbl-menu__item,
+:root[data-layout='phone'] .tbl-menu__label {
+  min-height: 44px;
+}
+
+:root[data-layout='phone'] .tbl-menu__label > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

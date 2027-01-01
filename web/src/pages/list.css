@@ -102,3 +102,15 @@
   color: var(--text);
   overflow-wrap: anywhere;
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* A long count ("3 configured of 28") goes under the title rather than break. */
+:root[data-layout='phone'] .list-title {
+  flex-wrap: wrap;
+  gap: 2px var(--s2);
+}
+
+:root[data-layout='phone'] .list-title__count {
+  white-space: nowrap;
+}

@@ -1,12 +1,14 @@
 import { ChevronDown } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import type { Ctx } from '../resources/ctx';
 import { Button, escapeFallback, type Option } from '../ui';
+import { usePhone } from '../ui/phone';
 import { SelectBox } from './cells';
 import type { FilterDef } from './filter';
+import { useRoomBelow } from './useRoomBelow';
 
 /** Options longer than this get a box to narrow them down. */
 const SEARCH_FROM = 8;
@@ -23,10 +25,14 @@ export interface FilterChipProps {
 /** A quick filter: a button with the selected count, opening a multi-select of the values in use. */
 export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChipProps) {
   const [open, setOpen] = useState(false);
+  const phone = usePhone();
+  const chip = useRef<HTMLButtonElement>(null);
+  useRoomBelow(chip, open);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <Button
+          ref={chip}
           className={selected.length > 0 ? 'tbl-chip tbl-chip--on' : 'tbl-chip'}
           aria-label={
             selected.length > 0 ? t('table.filter.labelCount', { label: filter.label, count: selected.length }) : t('table.filter.label', { label: filter.label })
@@ -40,13 +46,27 @@ export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChi
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content className="ui-popover tbl-menu" align="start" sideOffset={4} collisionPadding={8} aria-label={filter.label} onKeyDown={escapeFallback(() => setOpen(false))}>
+        <Popover.Content
+          className="ui-popover tbl-menu"
+          align="start"
+          sideOffset={4}
+          collisionPadding={8}
+          aria-label={filter.label}
+          onKeyDown={escapeFallback(() => setOpen(false))}
+          // On a phone the field in it would bring up the keyboard, over the values there are to choose from.
+          onOpenAutoFocus={phone ? focusItself : undefined}
+        >
           {/* Mounted only while open: the options are computed from the data then. */}
           <Options filter={filter} items={items} ctx={ctx} selected={selected} onChange={onChange} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
   );
+}
+
+function focusItself(e: Event): void {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement).focus();
 }
 
 function Options({ filter, items, ctx, selected, onChange }: FilterChipProps) {

@@ -1,11 +1,13 @@
-import { ListFilter, Search } from 'lucide-react';
+import { ListFilter, Search, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
+import { usePhone } from '../ui/phone';
 import type { SearchEnv } from './filter';
 import type { SearchField } from './query';
 import { countValues, suggest, type Suggestion, type Suggestions } from './suggest';
+import { useRoomBelow } from './useRoomBelow';
 
 /** True while the user types into a field, where "/" is a character, not a shortcut. */
 function typing(target: EventTarget | null): boolean {
@@ -34,6 +36,7 @@ export interface SearchBoxProps {
  */
 export function SearchBox({ value, onChange, label, shortcut, fields, items, env }: SearchBoxProps) {
   const ids = useId();
+  const phone = usePhone();
   const input = useRef<HTMLInputElement>(null);
   const [caret, setCaret] = useState(value.length);
   /** Closed; open for what is being typed; or asked for (every field, when there is nothing to complete). */
@@ -48,6 +51,7 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
   );
   const options = suggestions?.options ?? [];
   const current = active < options.length ? active : -1;
+  useRoomBelow(input, suggestions !== undefined);
 
   useEffect(() => {
     if (!shortcut) return;
@@ -95,6 +99,12 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
       setActive(to);
       document.getElementById(optionId(to))?.scrollIntoView?.({ block: 'nearest' });
     };
+    // The on-screen keyboard's own key for "done": it goes, and what was found is seen.
+    if (phone && e.key === 'Enter' && !options[current]) {
+      e.preventDefault();
+      e.currentTarget.blur();
+      return;
+    }
     if (!suggestions) {
       if (e.key === 'ArrowDown' && fields.length > 0) {
         e.preventDefault();
@@ -141,6 +151,7 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
+          enterKeyHint="search"
           onChange={(e) => {
             setCaret(e.target.selectionStart ?? e.target.value.length);
             show('typing');
@@ -160,6 +171,22 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
           <kbd className="tbl-search__key" title={t('table.search.hint')} aria-hidden="true">
             /
           </kbd>
+        )}
+        {phone && value !== '' && (
+          // In place of the browser's own, which is too small for a finger (toolbar.css).
+          <button
+            type="button"
+            className="tbl-search__clear"
+            aria-label={t('table.search.clear')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              input.current?.focus();
+              show(false);
+              onChange('');
+            }}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
         )}
         {fields.length > 0 && (
           <button
