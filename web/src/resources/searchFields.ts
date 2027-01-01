@@ -16,7 +16,6 @@ import {
   nameOfValue,
   nodesOf,
   ownUpstream,
-  referenceLists,
   referenceUse,
   resolveRef,
   routeHosts,
@@ -80,6 +79,8 @@ interface UsedUpstream {
   upstream?: Obj;
   /** The referenced upstream's id. */
   id?: string;
+  /** The id of the service it is taken from, when it is not the object's own. */
+  service?: string;
   missing?: Missing;
 }
 
@@ -98,7 +99,7 @@ function usedUpstream(value: Obj, ctx: Ctx, subsystem: 'http' | 'stream'): UsedU
   const service = resolveRef('services', obj.service_id, ctx);
   if (!service) return {};
   if (!service.item) return { missing: missingList('services', ctx) };
-  return upstreamIn(service.item.value, subsystem === 'stream') ?? {};
+  return { ...upstreamIn(service.item.value, subsystem === 'stream'), service: service.id };
 }
 
 /** `host:port` per node, or `consul:billing` for a discovery upstream. */
@@ -112,6 +113,8 @@ const upstreamFields = (subsystem: 'http' | 'stream' = 'http'): SearchField[] =>
     const used = usedUpstream(item.value, ctx, subsystem);
     if (used.id !== undefined) return refValues('upstreams', used.id, ctx);
     if (!used.upstream) return { values: [], missing: used.missing };
+    // Its service's inline one has no ID and is not its own: the service finds it, as the Upstream column names it.
+    if (used.service !== undefined) return refValues('services', used.service, ctx);
     return { values: [INLINE, ...text(used.upstream.name)] };
   }),
   field('node', 'field.node', (item, ctx) => {
@@ -180,10 +183,7 @@ const used = (kind: Kind): SearchField =>
 const sslUsed = field('used', 'field.used.ssl', (item, ctx) => {
   const usage = usageOf(item, ctx);
   if (!usage) return { values: [], missing: 'loading' };
-  if (usage.type === 'unknown') {
-    const lists: readonly CtxList[] = sslTypeOf(item.value) === 'server' ? ['routes', 'services'] : referenceLists('ssls');
-    return { values: [], missing: lists.filter((list) => ctx.failed[list]).map((list) => LIST_KINDS[list]) };
-  }
+  if (usage.type === 'unknown') return { values: [], missing: usage.failed };
   return { values: [(usage.type === 'server' ? usage.hosts : usage.refs).length > 0 ? 'yes' : 'no'] };
 });
 

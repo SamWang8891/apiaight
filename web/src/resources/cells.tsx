@@ -10,7 +10,7 @@ import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
+import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
 import { useNow } from '../table/useNow';
 import { Badge, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
@@ -423,10 +423,10 @@ export function UseCell({ use }: { use: ReferenceUse }) {
   return <span className="cell-muted">{'failed' in use ? t('cell.usedBy.unknown') : t('picker.loading')}</span>;
 }
 
-/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
-export function TimeCell({ epoch }: { epoch: unknown }) {
-  const at = typeof epoch === 'number' && Number.isFinite(epoch) ? epoch : undefined;
-  const age = useNow((now) => formatRelative(at, now));
+/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip; `ahead`: or as how far ahead, when it may be. */
+export function TimeCell({ epoch, ahead = false }: { epoch: unknown; ahead?: boolean }) {
+  const at = epochOf(epoch);
+  const age = useNow((now) => (ahead ? formatWhen : formatRelative)(at, now));
   if (at === undefined) return <Empty />;
   return (
     <Tooltip content={formatAbsolute(at)}>

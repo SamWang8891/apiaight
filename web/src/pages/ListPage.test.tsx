@@ -204,6 +204,26 @@ describe('status', () => {
     await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
   });
 
+  it('shows what is stored once the list is back, also when someone else has switched it again meanwhile', async () => {
+    const alpha = { ...ROUTES[0], status: 1, update_time: 1 };
+    let stored = alpha;
+    const { user, admin } = await open('#/routes', {
+      replies: {
+        routes: () => json(200, { total: 1, list: [{ key: '/apisix/routes/r1', value: stored }] }),
+        'routes/r1': (req) => {
+          if (req.method !== 'PATCH') return undefined;
+          // Enabled again, right after this write switched it off.
+          stored = { ...alpha, update_time: 2 };
+          return json(200, { key: '/apisix/routes/r1', value: { ...alpha, status: 0, update_time: 2 } });
+        },
+      },
+    });
+    await user.click(await toggle('alpha'));
+    await waitFor(async () => expect(await toggle('alpha')).not.toHaveAttribute('aria-busy'));
+    expect(requestsTo(admin, 'PATCH')).toEqual([{ path: 'routes/r1', body: { status: 0 } }]);
+    await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
+  });
+
   it('rolls back and shows the error when the write is rejected', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -443,9 +463,11 @@ describe('rows of odd shapes', () => {
       { id: 'o2', name: 'two', labels: 'x' },
       { id: 'o3', name: 'three', plugins: null },
       { id: 'o4', name: 'four', methods: 'GET', hosts: 'a', uris: 7 },
+      // In microseconds: past the last date a Date holds.
+      { id: 'o5', name: 'five', update_time: 1.7e15 },
     ];
     const { user } = await open('#/routes', { objects: { routes: odd, upstreams: [] } });
-    for (const name of ['one', 'two', 'three', 'four']) expect(await main().findByRole('link', { name })).toBeInTheDocument();
+    for (const name of ['one', 'two', 'three', 'four', 'five']) expect(await main().findByRole('link', { name })).toBeInTheDocument();
     expect(screen.queryByText(t('error.title'))).not.toBeInTheDocument();
     await user.type(main().getByRole('searchbox'), 'GET');
     await waitFor(() => expect(main().queryByRole('link', { name: 'one' })).not.toBeInTheDocument());
@@ -659,6 +681,22 @@ describe('read-only key', () => {
   async function toggle(name: string) {
     return main().findByRole('switch', { name: t('table.status.toggle', { name }) });
   }
+});
+
+describe('the Usage filter', () => {
+  it('says it is loading, not "no match", until the lists that tell are in', async () => {
+    let answer: () => void = () => {};
+    const held = new Promise<undefined>((resolve) => (answer = () => resolve(undefined)));
+    await open('#/upstreams?f.unused=unused', {
+      objects: { routes: ROUTES, upstreams: [{ id: 'u1', name: 'backend' }, { id: 'u2', name: 'spare' }] },
+      replies: { routes: () => held },
+    });
+    expect(await main().findByRole('heading', { name: t('table.search.waiting') })).toBeInTheDocument();
+    expect(main().getByText(t('table.search.undecided.loading', { count: 2 }))).toBeInTheDocument();
+    answer();
+    expect(await main().findByRole('link', { name: 'spare' })).toBeInTheDocument();
+    expect(main().queryByRole('link', { name: 'backend' })).not.toBeInTheDocument();
+  });
 });
 
 describe('group by host', () => {

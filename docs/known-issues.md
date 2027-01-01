@@ -8,12 +8,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ## Things you may notice
 
-### Lists and search
-
-- With the Usage filter on, the services, upstreams, plugin configs and SSL lists say that nothing
-  matches while the lists they are checked against are still loading. Wait for loading to finish.
-  If one of those lists failed to load, the services, plugin configs and SSL lists go on saying
-  that nothing matches (the upstreams list offers Unknown instead): reload the page.
 
 ### Editing in general
 
@@ -109,8 +103,7 @@ known gaps:
 ### SSL certificates
 
 - "Presented for N route hosts" counts HTTP route hosts only, not a stream route's `sni`.
-- The SSL list sorts client certificates as enabled or disabled although APISIX ignores their
-  status, and its mTLS column reads "Yes" for a client certificate with a `client` block, which
+- The SSL list's mTLS column reads "Yes" for a client certificate with a `client` block, which
   APISIX never applies to one.
 - Removing an additional certificate pair asks for no confirmation, although every other additional
   pair's private key must then be entered again.
@@ -367,7 +360,7 @@ Paths are relative to the repository root.
   `web/src/editor/ConflictDialog.tsx`).
 - `web/src/resources/plugin_configs/UsedByTab.tsx` copies the embedded users table of
   `web/src/resources/services/RoutesTab.tsx`.
-- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/Toolbar.tsx`,
+- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/SearchBox.tsx`,
   `web/src/editor/useEditorKeys.ts`) and two lists of Ctx kinds (`CTX_LIST` in
   `web/src/shell/CommandPalette.tsx`, `CTX_LISTS` in `web/src/resources/resolve.ts`).
 

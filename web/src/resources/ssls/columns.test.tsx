@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
+import { withStatusColumn } from '../../table/columns';
 import { applyFilters, type FilterSelection } from '../../table/filter';
 import { formatAbsolute } from '../../table/format';
 import { sortItems } from '../../table/sort';
@@ -99,6 +100,13 @@ describe('SSL columns', () => {
     expect(title(ssl('main', { snis: ['m.test'], cert: EC_IPV6, certs: [FAR] }))).toBe(t('expiry.title', { date }));
   });
 
+  it('sorted by status, a client certificate comes last both ways: APISIX ignores its status', () => {
+    const items = [CLIENT, ssl('mtls-off', { type: 'client', status: 0 }), EXACT, ssl('off', { snis: ['off.test'], status: 0 })];
+    const sorted = (desc: boolean) => sortItems(items, [{ id: 'status', desc }], withStatusColumn('ssls', true, sslColumns), ctxOf()).map((i) => i.id);
+    expect(sorted(false)).toEqual(['off', 'exact', 'mtls-client', 'mtls-off']);
+    expect(sorted(true)).toEqual(['exact', 'off', 'mtls-client', 'mtls-off']);
+  });
+
   it("issuer: the issuer's CN, else its O, the whole name in the title; subject and serial alike", () => {
     expect(value('issuer', EXACT)).toBe('apiaight Test Root');
     expect(cell('issuer', EXACT).el.querySelector('[title]')).toHaveAttribute('title', 'C=TW, O=apiaight test CA, CN=apiaight Test Root');
@@ -106,6 +114,15 @@ describe('SSL columns', () => {
     expect(value('subject', SEED)).toBe('CN=apiaight.test');
     expect(value('serial', SEED)).toBe('493512B66094780277105F6C6F37DA5ED26CC0DE');
     expect(value('not_before', SEED)).toBe(parseCert(SEED_CERT)?.notBefore);
+  });
+
+  it('valid from: how long ago, or how far ahead for one not valid yet', () => {
+    const from = parseCert(SEED_CERT)?.notBefore ?? 0;
+    vi.useFakeTimers({ now: from + 3 * 86_400_000, toFake: ['Date'] });
+    expect(cell('not_before', SEED).el).toHaveTextContent(t('time.days', { n: 3 }));
+    cleanup();
+    vi.setSystemTime(from - 20 * 86_400_000);
+    expect(cell('not_before', SEED).el).toHaveTextContent(t('time.in.days', { n: 20 }));
   });
 
   it('type: server unless stored as client; mtls: whether client verification is set', () => {

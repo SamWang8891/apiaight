@@ -56,6 +56,12 @@ describe('the editor meta line', () => {
     expect(line.map(([, shrinks]) => shrinks)).toEqual([true, false, true, false]);
   });
 
+  it('a stored time past the last date there is, is left out', () => {
+    header({ dirty: false, original: itemOf('r1', { create_time: 1.7e15, update_time: 1.7e15 }) });
+    expect(screen.getByRole('heading', { name: 'web' })).toBeInTheDocument();
+    expect(items()).toEqual([]);
+  });
+
   it('a copy: its note shrinks before the mark, which stays last', () => {
     header({ isNew: true, note: t('editor.copyOf', { kind: 'Route', name: LONG }) });
     expect(items()).toEqual([

@@ -308,7 +308,7 @@ export const en: Record<string, string> = {
   'table.search.plugins': 'Still looking through plugin settings…',
   'table.search.pluginsFailed': 'Plugin settings could not be searched: the plugin list did not load ({error}).',
   'table.search.pluginList': 'the plugin list',
-  'table.search.waiting': 'Still loading what the search needs…',
+  'table.search.waiting': 'Still loading what tells which ones match…',
   'table.search.undecided.loading': '{count} not shown yet: still loading what tells whether they match.',
   'table.search.undecided.failed': '{count} not shown: it can’t be told whether they match, because {lists} didn’t load.',
   'table.search.unknownField': '“{field}” is not a field here, so it was searched as text. Fields: {fields}.',
@@ -317,6 +317,7 @@ export const en: Record<string, string> = {
   'table.suggest.fields': 'Fields',
   'table.suggest.values': 'Values of {field}',
   'table.suggest.count': '{count} suggestions',
+  'table.suggest.count.one': '1 suggestion',
   'table.suggest.unset': 'not set',
   'table.suggest.exact': 'exactly a or b',
   'table.suggest.contains': 'contains a',
@@ -547,6 +548,11 @@ export const en: Record<string, string> = {
   'time.days': '{n}d ago',
   'time.months': '{n}mo ago',
   'time.years': '{n}y ago',
+  'time.in.minutes': 'in {n}m',
+  'time.in.hours': 'in {n}h',
+  'time.in.days': 'in {n}d',
+  'time.in.months': 'in {n}mo',
+  'time.in.years': 'in {n}y',
 
   // Answers apiaight's own server made (api/client.ts serverRefusal)
   'api.server.refused': 'The apiaight server refused this request',

@@ -115,7 +115,7 @@ export const sslColumns: ColumnDef[] = [
     accessor: (item) => certOf(item.value)?.notBefore,
     cell: (item) => {
       const from = certOf(item.value)?.notBefore;
-      return from === undefined ? <Empty /> : <TimeCell epoch={from / 1000} />;
+      return from === undefined ? <Empty /> : <TimeCell epoch={from / 1000} ahead />;
     },
     defaultVisible: false,
     width: 100,
