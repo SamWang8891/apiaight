@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
+import type { TabDef } from '../resources/registry';
+import { TagInput } from '../ui';
 import { getToasts } from '../ui/toast';
 import { newPathFor, pathFor } from '../router/paths';
 import { resetApp } from '../test/app';
@@ -245,6 +247,29 @@ describe('leaving with unsaved changes', () => {
     const event = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('closing the tab is held for text typed in a tag box and not added yet, which is added first', async () => {
+    const HOSTS: TabDef = {
+      id: 'hosts',
+      label: 'Hosts',
+      fields: ['hosts'],
+      render: ({ draft, setDraft }) => <TagInput label="Hosts" value={(draft.hosts as string[] | undefined) ?? []} onChange={(hosts) => setDraft({ ...draft, hosts })} />,
+    };
+    const closing = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      act(() => void window.dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    undo.push(overrideDef('routes', { tabs: [HOSTS] }));
+    const { user } = await openEditor('#/routes/r1', { objects: objects() });
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    await user.keyboard('e');
+    await main().findByRole('textbox', { name: 'Hosts' });
+    expect(closing()).toBe(false);
+    await user.type(main().getByRole('textbox', { name: 'Hosts' }), 'shop.example.com');
+    expect(closing()).toBe(true);
+    expect(main().getByText('shop.example.com')).toBeInTheDocument();
   });
 });
 

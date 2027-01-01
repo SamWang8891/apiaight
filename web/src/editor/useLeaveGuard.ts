@@ -17,6 +17,8 @@ export interface LeaveGuard {
 }
 
 export interface LeaveGuardOptions {
+  /** The page takes input: a field may hold text that `settle` has yet to put in the draft. */
+  editing?: boolean;
   /** Runs before a navigation is judged: lets the focused field commit what it holds (blur), at once. */
   settle?: () => void;
   /** For a change of `?tab=` only: whether that tab change must ask first (the active tab holds input). */
@@ -38,10 +40,10 @@ const isLeaving = (from: Location, to: Location): boolean => from.pathname !== t
 /**
  * While `dirty`, holds navigation to another page of the app for the user to confirm, and has the
  * browser ask before the tab is closed or reloaded. A change of `?tab=` alone is not leaving: it is
- * held only when `holdsTab` says so. Before either is judged, `settle` lets the field being typed in
- * commit what it holds.
+ * held only when `holdsTab` says so. Before any of these is judged, `settle` lets the field being typed
+ * in commit what it holds.
  */
-export function useLeaveGuard(dirty: boolean, { settle, holdsTab }: LeaveGuardOptions = {}): LeaveGuard {
+export function useLeaveGuard(dirty: boolean, { editing = false, settle, holdsTab }: LeaveGuardOptions = {}): LeaveGuard {
   const free = useRef(false);
   // Read when a navigation is judged, after `settle` re-rendered: the values of that render.
   const latest = useRef({ dirty, settle, holdsTab });
@@ -65,13 +67,15 @@ export function useLeaveGuard(dirty: boolean, { settle, holdsTab }: LeaveGuardOp
   }, [blocker, dirty, location]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!editing) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!free.current) e.preventDefault();
+      if (free.current) return;
+      latest.current.settle?.();
+      if (latest.current.dirty) e.preventDefault();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty]);
+  }, [editing]);
 
   const leaveFreely = useCallback(() => {
     free.current = true;

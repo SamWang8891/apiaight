@@ -214,7 +214,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   // Leaving the page asks while there is unsaved work; a tab change through the URL (Back, a link
   // to ?tab=) asks, as a chosen tab does, while the active tab holds input. Either is judged once
   // the field being typed in is left.
-  const guard = useLeaveGuard(unsaved, { settle: tabState.leaveField, holdsTab: tabState.holdsTab });
+  const guard = useLeaveGuard(unsaved, { editing: !locked, settle: tabState.leaveField, holdsTab: tabState.holdsTab });
 
   // --- Lock and focus ------------------------------------------------------------------------------
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
