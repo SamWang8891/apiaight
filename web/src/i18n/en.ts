@@ -1143,7 +1143,7 @@ export const en: Record<string, string> = {
   'up.issue.warmType': 'Slow start works with round robin only.',
   'up.issue.warmInterval': 'No longer than the ramp-up time.',
   'up.issue.warmPriority': 'Slow start needs every node at the same priority.',
-  'up.issue.labels': "Label values can't be empty or contain spaces.",
+  'up.issue.labels': 'Label values must be 1 to 256 characters, without spaces.',
 
   // Route editor (web/src/resources/routes)
   'rt.issue.noUri': 'Add at least one URI.',
@@ -1158,7 +1158,7 @@ export const en: Record<string, string> = {
   'rt.issue.vars': 'Conditions must be a JSON list.',
   'rt.issue.filterFunc': 'A Lua function: text starting with "function", 10 characters at least.',
   'rt.issue.priority': 'A whole number.',
-  'rt.issue.labels': "Label values can't be empty or contain spaces.",
+  'rt.issue.labels': 'Label values must be 1 to 256 characters, without spaces.',
   'rt.issue.timeoutAll': 'APISIX needs all three timeouts.',
   'rt.issue.positive': 'A number above 0.',
   'rt.issue.nothing': 'Choose where requests go: add a node, pick an upstream or a service, or add a plugin that answers by itself.',

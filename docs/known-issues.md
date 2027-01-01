@@ -87,8 +87,6 @@ known gaps:
 
 ### Routes
 
-- A label value with a non-breaking space, or near the 256-character limit with emoji, is refused
-  although APISIX accepts it. Use Save anyway.
 - `methods` written as a single string (`"GET"`), or an empty `hosts` or `remote_addrs` list, typed
   in the JSON tab, is not caught before saving; APISIX refuses it and its message is shown.
 - Grouped by host, the routes list can say "No certificate is served for" an IP address. That holds
@@ -328,9 +326,6 @@ Paths are relative to the repository root.
 - `web/src/resources/routes/MatchingTab.tsx` and `web/src/resources/routes/VarsBuilder.tsx` use kit
   class names and a raw `<input className="ui-input">` instead of kit components.
 - `web/src/resources/routes/VarsBuilder.tsx` `OPERATOR_OPTIONS` calls `t()` once at module load.
-- The other patterns copied from `schema_def.lua` into the `…Issues` functions have not been checked
-  for the JavaScript-versus-PCRE differences behind the label check (`\s`, `\w`, `\d`, `.`,
-  anchors).
 - `web/src/resources/routes/pairs.ts` `readPair` lets `sni` win while APISIX's router reads `snis`
   first; a client SSL may store both, and an SNIs edit then drops `snis`.
 
@@ -409,8 +404,7 @@ Paths are relative to the repository root.
   `web/src/resources/timeColumns.tsx` and eight columns files), `Mono`
   (`web/src/resources/Overview.tsx`, `web/src/resources/routes/GeneralTab.tsx`), `text` (the three
   stream-route tab files,
-  `web/src/resources/MetaFields.tsx`, `web/src/resources/routes/GeneralTab.tsx`), the labels rule
-  repeated in `web/src/upstream/validate.ts` instead of `labelsRefused`, `servicePlugins as
+  `web/src/resources/MetaFields.tsx`, `web/src/resources/routes/GeneralTab.tsx`), `servicePlugins as
   ownPlugins` imported across folders, and the Show/Hide secrets button in four places
   (`web/src/editor/JsonTab.tsx`, `web/src/plugins/ConfigJson.tsx`, `web/src/pages/RowActions.tsx`,
   `web/src/editor/ConflictDialog.tsx`).

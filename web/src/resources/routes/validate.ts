@@ -8,7 +8,7 @@
 // addrProblem, the Matching tab's tag boxes. Pure; the registry composes it into the route's
 // `validate`, with the inline upstream's and the plugins' checks.
 import { isObj } from '../../api/sanitize';
-import { isLuaArray, isLuaObject } from '../../api/lua';
+import { isLuaArray } from '../../api/lua';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
@@ -18,7 +18,10 @@ import type { ValidateEnv } from '../registry';
 import { resolveRef, type CtxKind } from '../resolve';
 import type { CtxList } from '../ctx';
 import { IPV4, IPV4_CIDR, isIPv6 } from '../ip';
+import { labelsRefused } from '../labels';
 import { readPair } from './pairs';
+
+export { labelsRefused };
 
 /** The methods a route can match, in the schema's order (method_schema in schema_def.lua). */
 export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'PURGE'] as const;
@@ -62,13 +65,6 @@ export function uriProblem(uri: string): string | undefined {
 /** Why a client address is refused as it is typed: stricter than the schema's loose IPv6/CIDR pattern. */
 export function addrProblem(addr: string): string | undefined {
   return soundAddress(addr) ? undefined : t('rt.issue.addr', { addr });
-}
-
-/** Whether APISIX refuses these labels: labels_def (schema_def.lua 108–115), each value a label_value_def (98–105): text without spaces, 1–256 characters. */
-export function labelsRefused(labels: unknown): boolean {
-  if (labels === undefined) return false;
-  // An empty table is an object to APISIX (`labels: []` is stored): isLuaObject.
-  return !(isLuaObject(labels) && Object.values(labels as object).every((v) => typeof v === 'string' && /^\S+$/.test(v) && v.length <= 256));
 }
 
 type Add = (path: string, message: string) => void;
