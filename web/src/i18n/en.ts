@@ -580,6 +580,7 @@ export const en: Record<string, string> = {
   'connect.keyRequired': 'Enter the admin key.',
   'connect.remember': 'Remember the key on this device',
   'connect.rememberHelp': 'Unchecked, the key is kept for this tab only and forgotten when it closes.',
+  'connect.rememberFromDisk': 'This page was opened from disk, so another HTML file opened in this browser could read a remembered key.',
   'connect.submit': 'Connect',
   'connect.badKey': 'The Admin API rejected this key.',
   'connect.blocked': 'The request was refused before the Admin API checked the key.',

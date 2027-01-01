@@ -152,6 +152,47 @@ describe('Connect page', () => {
   });
 });
 
+// Browsers give all local HTML files one localStorage (Chrome, for one): another file could read the key.
+describe('the page opened from disk', () => {
+  const openedFromDisk = () =>
+    vi.stubGlobal('location', new Proxy(window.location, { get: (target, name) => (name === 'protocol' ? 'file:' : (Reflect.get(target, name) as unknown)) }));
+  const remember = () => screen.getByRole('checkbox', { name: t('connect.remember') });
+
+  it('"remember" starts unticked and says why: the key is kept for this tab only', async () => {
+    openedFromDisk();
+    const { user } = await openConnect({ key: KEY });
+    expect(remember()).not.toBeChecked();
+    expect(remember()).toHaveAccessibleDescription(`${t('connect.rememberHelp')} ${t('connect.rememberFromDisk')}`);
+    await fillAndSubmit(user, 'http://127.0.0.1:9180', KEY);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(JSON.stringify({ ...localStorage })).not.toContain(KEY);
+    expect(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)).toContain(KEY);
+  });
+
+  it('ticked by the user, the key is remembered', async () => {
+    openedFromDisk();
+    const { user } = await openConnect({ key: KEY });
+    await user.click(remember());
+    await fillAndSubmit(user, 'http://127.0.0.1:9180', KEY);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain(KEY);
+  });
+
+  it('asked again for a key that was remembered, it starts unticked too', async () => {
+    openedFromDisk();
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    renderApp({ hash: '#/routes', key: 'another-key' });
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    expect(remember()).not.toBeChecked();
+  });
+
+  it('from a web server it starts ticked, without that sentence', async () => {
+    await openConnect();
+    expect(remember()).toBeChecked();
+    expect(remember()).toHaveAccessibleDescription(t('connect.rememberHelp'));
+  });
+});
+
 // Final wave G1: what is kept is decided when the check answers, and a check is about the fields as submitted.
 describe('a check still pending', () => {
   /** A fake Admin API whose answer to the check waits for `release`. */

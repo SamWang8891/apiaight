@@ -9,7 +9,7 @@ import logo from '../assets/logo.png';
 import { t } from '../i18n';
 import { Badge, Button, Checkbox, ConfirmDialog, Input } from '../ui';
 import { needsKey, useConnections, type SavedConnection } from './store';
-import { hostOf, isMixedContent, normalizeAdminUrl } from './url';
+import { hostOf, isMixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 import { pageTitle, useDocumentTitle } from '../shell/documentTitle';
 import './connect.css';
 
@@ -140,8 +140,9 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
+  const fromDisk = openedFromDisk();
   // Asking again for a key that was kept for one tab only keeps that choice.
-  const [remember, setRemember] = useState(!target?.sessionOnly);
+  const [remember, setRemember] = useState(!fromDisk && !target?.sessionOnly);
   // The choice as it is when the check answers, not as it was on submit (it may change meanwhile).
   const rememberNow = useRef(remember);
   const [urlError, setUrlError] = useState<string>();
@@ -263,7 +264,7 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
           rememberNow.current = on;
           setRemember(on);
         }}
-        help={t('connect.rememberHelp')}
+        help={fromDisk ? `${t('connect.rememberHelp')} ${t('connect.rememberFromDisk')}` : t('connect.rememberHelp')}
       >
         {t('connect.remember')}
       </Checkbox>
