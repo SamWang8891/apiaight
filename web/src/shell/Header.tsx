@@ -52,7 +52,8 @@ export function SearchTrigger({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function ConnectionSwitcher() {
+/** The connection's name with a menu of the others; in server-managed mode, this server. */
+export function ConnectionSwitcher() {
   const { list, active, disconnect, serverManaged, keyRequired } = useConnections();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -61,7 +62,7 @@ function ConnectionSwitcher() {
   if (serverManaged) {
     return (
       <span className="shell-conn shell-conn--static">
-        <Tooltip content={t('header.serverManaged')}>
+        <Tooltip content={t('header.serverManaged')} tap>
           <span className="shell-conn__label" tabIndex={0}>
             <Server aria-hidden="true" size={14} />
             <span className="mono">{location.host}</span>
@@ -136,7 +137,7 @@ const THEMES: { value: ThemeChoice; icon: ReactNode }[] = [
   { value: 'system', icon: <Monitor size={14} /> },
 ];
 
-function ThemeToggle() {
+export function ThemeToggle() {
   const [choice, setChoice] = useTheme();
   return (
     <div className="shell-theme" role="group" aria-label={t('theme.label')}>
