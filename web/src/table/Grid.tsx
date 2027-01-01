@@ -142,7 +142,7 @@ export function Grid(props: GridProps) {
                   checked={props.allSelected}
                   onChange={props.onSelectAll}
                   disabled={!rows}
-                  label={t('table.selectAll', { count: props.matchCount })}
+                  label={props.matchCount === 1 ? t('table.selectAllOne') : t('table.selectAll', { count: props.matchCount })}
                 />
               </th>
             )}

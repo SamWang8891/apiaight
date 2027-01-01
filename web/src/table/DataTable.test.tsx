@@ -478,6 +478,11 @@ describe('selection', () => {
     expect(screen.getByRole('checkbox', { name: t('table.selectAll', { count: 40 }) })).toBeChecked();
   });
 
+  it('select-all with one matching row is named in the singular', () => {
+    renderTable({ items: many.slice(0, 1), bulkActions });
+    expect(screen.getByRole('checkbox', { name: 'Select the 1 matching row' })).toBeInTheDocument();
+  });
+
   it('marks select-all as mixed for a partial selection, and drops rows the filter hides', async () => {
     const { user } = renderTable({ items: many.slice(0, 6), bulkActions });
     await user.click(screen.getByRole('checkbox', { name: t('table.selectRow', { name: 'keep-1' }) }));

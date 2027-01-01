@@ -373,6 +373,16 @@ describe('creating an SSL', () => {
     expect(writesOf(admin)).toEqual([]);
   });
 
+  it.each([
+    [1, 'the private key and the key of the additional certificate.'],
+    [2, 'the private key and the keys of the 2 additional certificates.'],
+  ])('Duplicate with %i additional certificate(s): the notice names their keys too', async (count, keys) => {
+    const pairs = { certs: Array.from({ length: count }, () => SEED_CERT), keys: Array.from({ length: count }, () => SEED_KEY) };
+    await openEditor(`#${newPathFor('ssls')}?from=apiaight-test&tab=snis`, { objects: { ssls: [{ ...STORED, ...pairs }], routes: [], services: [] } });
+    await main().findByRole('button', { name: t('editor.create') });
+    expect(main().getByRole('note', { name: t('editor.copyNotice.title') })).toHaveTextContent(keys);
+  });
+
   it('Duplicate: a notice above the tabs (on any tab) names the keys left out and the SNIs still shared; Create waits for a key', async () => {
     const { user, admin } = await openEditor(`#${newPathFor('ssls')}?from=apiaight-test&tab=snis`, { objects: { ssls: [STORED], routes: [], services: [] } });
     await main().findByRole('button', { name: t('editor.create') });

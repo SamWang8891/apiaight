@@ -20,9 +20,18 @@ function statuses(v: unknown): string | undefined {
   return t('up.hc.sum.statuses', { list: v.map(String).join(', ') });
 }
 
+/** The singular of the texts that count something, for one of it. */
+const ONE: Record<string, string> = {
+  'up.hc.sum.headers': 'up.hc.sum.headersOne',
+  'up.hc.sum.successes': 'up.hc.sum.successesOne',
+  'up.hc.sum.httpFailures': 'up.hc.sum.httpFailuresOne',
+  'up.hc.sum.tcpFailures': 'up.hc.sum.tcpFailuresOne',
+  'up.hc.sum.timeouts': 'up.hc.sum.timeoutsOne',
+};
+
 const count = (key: string, v: unknown): string | undefined => {
   const n = num(v);
-  return n === undefined ? undefined : t(key, { n });
+  return n === undefined ? undefined : t((n === 1 && ONE[key]) || key, { n });
 };
 
 /** Whether a check block reads HTTP's fields: any protocol but tcp (http is the default). */
@@ -42,7 +51,7 @@ export function probeSummary(active: Obj): string {
     count('up.hc.sum.concurrency', active.concurrency),
     str(active.type) === 'https' && active.https_verify_certificate === false && t('up.hc.sum.noVerify'),
     web && str(active.http_req_body) && t('up.hc.sum.body'),
-    web && headers > 0 && t('up.hc.sum.headers', { n: headers }),
+    web && headers > 0 && count('up.hc.sum.headers', headers),
   ]);
 }
 

@@ -147,11 +147,11 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
     danger: true,
     disabled: readOnly,
     confirm: (items) => ({
-      title: t('bulk.delete.title', { count: items.length, plural: def.plural }),
+      title: items.length === 1 ? t('bulk.delete.titleOne', { singular: def.singular }) : t('bulk.delete.title', { count: items.length, plural: def.plural }),
       confirmLabel: t('bulk.delete.confirm', { count: items.length }),
       body: (
         <div className="list-delete">
-          <p>{t('delete.body')}</p>
+          <p>{items.length === 1 ? t('delete.body') : t('bulk.delete.body')}</p>
           <ul className="list-names">
             {items.slice(0, LISTED).map((item) => (
               <li key={item.id}>{def.nameOf(item)}</li>

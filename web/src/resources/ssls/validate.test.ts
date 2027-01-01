@@ -102,7 +102,7 @@ describe('sslIssues: additional pairs, as APISIX counts them after the save (ssl
       { path: 'keys', message: t('ssl.issue.needKeys') },
     ]);
     expect(issues({ cert: CERT, key: KEY, snis: ['a.test'], certs: [RSA_LEAF], keys: [KEY, KEY] }, { isNew: true })).toEqual([
-      { path: 'keys', message: t('ssl.issue.countKeys', { certs: 1, keys: 2 }) },
+      { path: 'keys', message: '1 additional certificate but 2 private keys: APISIX needs one key for each.' },
     ]);
   });
 
