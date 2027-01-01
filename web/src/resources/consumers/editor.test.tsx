@@ -53,10 +53,10 @@ async function openConsumer(hash = '#/consumers/jo', opts: FakeAdminOptions = {}
   return app;
 }
 
-/** Waits for the active tab's body (lazy, and its cards) to settle. */
 /** The copy's notice above the tabs (CopyNotice). */
 const notice = () => main().getByRole('note', { name: t('editor.copyNotice.title') });
 
+/** Waits for the active tab's body (lazy, and its cards) to settle. */
 async function settled() {
   const panel = await main().findByRole('tabpanel');
   await waitFor(() => expect(panel.querySelector('.ed-lazy__loading, [aria-busy="true"], .pl-note:not(.pl-note--warn)')).toBeNull());
@@ -238,6 +238,38 @@ describe('Duplicate', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     const body = writesOf(admin)[0]?.body as Obj;
     expect(body).toMatchObject({ username: 'jo2', desc: 'Jo', group_id: 'partners', plugins: { 'key-auth': { key: 'jo2-key' }, 'limit-count': { count: 5, time_window: 60, x_plugin: 'kept' } } });
+  });
+});
+
+// "To use another username, duplicate the consumer", then delete the old one: APISIX deletes the credentials with it.
+describe('Duplicate of a consumer with credentials, which a copy does not take', () => {
+  const copyOf = async (source: Obj, credentials: Record<string, Obj[]>, replies = pluginReplies()) => {
+    await openEditor(`#${newPathFor('consumers')}?from=src`, { objects: { consumers: [source] }, credentials, replies });
+    await main().findByRole('button', { name: t('editor.create') });
+    await settled();
+  };
+  const two = [{ id: 'c1', plugins: { 'key-auth': { key: 'k1' } } }, { id: 'c2', plugins: { 'key-auth': { key: 'k2' } } }];
+
+  it('says how many are left behind, though nothing else was left out', async () => {
+    await copyOf({ username: 'src' }, { src: two });
+    expect(await main().findByRole('note', { name: t('editor.copyNotice.title') })).toHaveTextContent(t('editor.copyNotice.consumerCredentials', { from: 'src', count: 2 }));
+  });
+
+  it('one, beside what else was left out', async () => {
+    await copyOf({ username: 'src', plugins: { 'key-auth': { key: KEY } } }, { src: two.slice(0, 1) });
+    await waitFor(() => expect(notice()).toHaveTextContent(t('editor.copyNotice.consumerCredential', { from: 'src' })));
+    expect(notice()).toHaveTextContent(t('editor.copyNotice.secretItem', { plugin: 'key-auth', fields: 'key' }));
+  });
+
+  it('that it may have some, when they could not be read', async () => {
+    await copyOf({ username: 'src' }, {}, { ...pluginReplies(), 'consumers/src/credentials': () => json(500, { error_msg: 'etcd down' }) });
+    expect(await main().findByRole('note', { name: t('editor.copyNotice.title') })).toHaveTextContent(t('editor.copyNotice.consumerCredentialsUnread', { from: 'src' }));
+  });
+
+  it('nothing with none', async () => {
+    await copyOf({ username: 'src' }, {});
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(main().queryByRole('note', { name: t('editor.copyNotice.title') })).toBeNull();
   });
 });
 

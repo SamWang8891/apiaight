@@ -13,7 +13,7 @@ import { newPathFor, pathFor } from '../router/paths';
 import type { BulkAction, MenuItemFor } from '../table/DataTable';
 import { toast } from '../ui';
 import { BulkReferences } from './BulkReferences';
-import { DeleteResourceDialog, ViewJsonDialog } from './RowActions';
+import { CredentialsToo, DeleteResourceDialog, ViewJsonDialog } from './RowActions';
 
 /** Names listed in the bulk delete confirmation before "and N more". */
 const LISTED = 10;
@@ -143,6 +143,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
       body: (
         <div className="list-delete">
           <p>{t('delete.body')}</p>
+          {kind === 'consumers' && <CredentialsToo />}
           <ul className="list-names">
             {items.slice(0, LISTED).map((item) => (
               <li key={item.id}>{def.nameOf(item)}</li>

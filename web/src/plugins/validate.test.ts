@@ -100,6 +100,21 @@ describe('validatePlugins', () => {
     expect(validatePlugins({ cors: { _meta: { priority: 'high' } } }, http, 'route')).toEqual([{ plugin: 'cors', path: '_meta.priority', message: 'must be integer' }]);
   });
 
+  // A consumer schema has no _meta, and APISIX answers 500 to such a filter all the same (seen live): it
+  // compiles the filter and loads the function of every plugin it checks (plugin.lua 1048–1064).
+  it('_meta.filter and _meta.pre_function of the wrong type are refused where the schema does not declare _meta, switched on too', () => {
+    const conf = { key: 'k', _meta: { filter: 'arg_x == 1', pre_function: 42 } };
+    for (const scope of ['consumer', 'credential'] as const) {
+      expect(validatePlugins({ 'key-auth': conf }, http, scope)).toEqual([
+        { plugin: 'key-auth', path: '_meta.filter', message: t('pl.issue.filter') },
+        { plugin: 'key-auth', path: '_meta.pre_function', message: t('pl.issue.preFunction') },
+      ]);
+    }
+    expect(validatePlugins({ 'key-auth': { key: 'k', _meta: { filter: [['arg_x', '==', '1']], pre_function: 'return 1' } } }, http, 'consumer')).toEqual([]);
+    // Declared, the schema's own complaint is enough.
+    expect(validatePlugins({ cors: { _meta: { filter: 'arg_x == 1' } } }, http, 'route')).toEqual([{ plugin: 'cors', path: '_meta.filter', message: 'must be array' }]);
+  });
+
   it('a schema Ajv cannot compile gives no issues (APISIX decides)', () => {
     const odd: Record<string, PluginInfo> = { odd: { schema: { type: 5 } } };
     expect(validatePlugins({ odd: { a: 1 } }, odd, 'route')).toEqual([]);

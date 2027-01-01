@@ -433,7 +433,6 @@ Paths are relative to the repository root.
   table.
 - `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case; the `saved()`
   helper's doc comment is wrong.
-- `web/src/resources/consumers/editor.test.tsx`: an orphaned doc comment.
 - SSL: no test for "held edit of a stored CA, Discard and switch, the stored value is sent
   unchanged".
 - PEM box property tests: `web/src/resources/ssls/pemBoxes.page.property.test.tsx` asserts the

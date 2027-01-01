@@ -345,7 +345,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
           >
             <ChevronRight className="pl-card__chevron" size={14} aria-hidden="true" />
             <span className="pl-metabox__title">{t('pl.meta.title')}</span>{' '}
-            <span className="pl-metabox__keys mono">{metaKeys.length > 0 ? t('pl.meta.set', { keys: metaKeys.join(', ') }) : t('pl.meta.none')}</span>
+            <span className="pl-metabox__keys mono">{metaKeys.length > 0 ? t('pl.meta.set', { keys: metaKeys.join(', ') }) : t(errorResponseIgnored === 'stream' ? 'pl.meta.none.stream' : 'pl.meta.none')}</span>
             {metaIssues.length > 0 && <span className="pl-card__problems">{metaIssues.length}</span>}
           </button>
           {metaOpen && (
@@ -367,6 +367,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
                     name={name}
                     noDisable={switchless}
                     errorResponseIgnored={errorResponseIgnored}
+                    priorityIgnored={errorResponseIgnored === 'stream'}
                   />
                 </LockProvider>
               </PendingScope>
