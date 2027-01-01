@@ -275,6 +275,20 @@ describe('status', () => {
     expect(main().getByRole('link', { name: 'beta' })).toBeInTheDocument();
   });
 
+  it('deleting an object that someone else deleted first: it is gone, as asked, and the list is read again', async () => {
+    const { user, admin } = await open('#/routes');
+    const beta = await rowOf('beta');
+    // Another user deletes it, and adds a route.
+    await admin.fetch(`${DEV_CONN.baseUrl}/apisix/admin/routes/r2`, { method: 'DELETE' });
+    await admin.fetch(`${DEV_CONN.baseUrl}/apisix/admin/routes/r4`, { method: 'PUT', body: '{"name":"delta","uri":"/d"}' });
+    expect(beta).toBeInTheDocument();
+    await rowAction(user, 'beta', t('action.delete'));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('delete.confirm', { kind: t('kind.routes.singular') }) }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(main().queryByRole('link', { name: 'beta' })).toBeNull());
+    expect(main().getByRole('link', { name: 'delta' })).toBeInTheDocument();
+  });
+
   // Final wave G2: the bulk confirmation shows what uses each selected object, as the single dialog does.
   describe('bulk Delete names what uses each selected object', () => {
     const UPSTREAMS = [{ id: 'u1', name: 'backend' }, { id: 'u2', name: 'spare' }, { id: 'u3', name: 'split-target' }];

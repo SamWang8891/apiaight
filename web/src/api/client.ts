@@ -134,8 +134,13 @@ export class AdminClient {
     return toItem(kind, res.body);
   }
 
+  /** Done as well when the object is gone already (someone else deleted it): that is what was asked for. */
   async remove(kind: Kind, id: string, parent?: Parent): Promise<void> {
-    await this.request('DELETE', itemPath(kind, id, parent));
+    try {
+      await this.request('DELETE', itemPath(kind, id, parent));
+    } catch (err) {
+      if (!(err instanceof ApiError && isAbsent(err))) throw err;
+    }
   }
 
   /** Checks the URL and key with one small page of routes; the version comes from the Server header. */

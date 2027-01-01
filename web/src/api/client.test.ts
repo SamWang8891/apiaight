@@ -468,6 +468,19 @@ describe('create, replace, patch, remove', () => {
   });
 });
 
+describe('remove', () => {
+  it('is done when the object is gone already: someone else deleted it', async () => {
+    const { api } = setup(() => json({ message: 'Key not found' }, 404));
+    await expect(api.remove('routes', 'r1')).resolves.toBeUndefined();
+  });
+
+  it("is not done when something else answered 404, or APISIX refused", async () => {
+    expect((await apiError(setup(() => new Response('404 page not found', { status: 404 })).api.remove('routes', 'r1'))).status).toBe(404);
+    expect((await apiError(setup(() => json({ error_msg: 'in use' }, 400)).api.remove('routes', 'r1'))).errorMsg).toBe('in use');
+    expect((await apiError(setup(() => json({})).api.remove('routes', 'a/b'))).kind).toBe('refused');
+  });
+});
+
 describe('ping', () => {
   it('requests one small page of routes and reads the version from the Server header', async () => {
     const { api, calls } = setup(() => json({ total: 0, list: {} }, 200, { Server: 'APISIX/3.20.0' }));
