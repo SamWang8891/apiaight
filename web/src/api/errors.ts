@@ -5,8 +5,8 @@ import { t } from '../i18n';
  * - auth: APISIX refused the key, in its own JSON 401 (admin/init.lua 135): missing, wrong, or a viewer's writing
  * - blocked: a 401/403 made before the Admin API looked at the key: the address is not in allow_admin
  *   (APISIX's nginx refuses it with an HTML page, cli/ngx_tpl.lua 785-792), or a proxy in front refused
- * - network: no response at all (offline, refused, or blocked by CORS), or apiaight's server's
- *   502 saying it could not reach APISIX (`refusal.reason` upstream)
+ * - network: no response at all (offline, refused, blocked by CORS, or none in time: `timedOut`), or
+ *   apiaight's server's 502 saying it could not reach APISIX (`refusal.reason` upstream)
  * - http: any other error status with a JSON body
  * - parse: the response is not the JSON the Admin API sends (e.g. an HTML error page)
  * - refused: never sent, as the id would not stay one path segment (api/segments.ts); status 404
@@ -31,8 +31,10 @@ export class ApiError extends Error {
   readonly refusal?: Refusal;
   /** Set on a parse error whose answer is in the Admin API's v2 format (`admin_api_version` is not v3). */
   readonly v2Format?: boolean;
+  /** Set when no answer began in time, and the request was given up (client.ts ANSWER_WITHIN_S). */
+  readonly timedOut?: boolean;
 
-  constructor(kind: ApiErrorKind, message: string, opts: { status?: number; errorMsg?: string; refusal?: Refusal; v2Format?: boolean; cause?: unknown } = {}) {
+  constructor(kind: ApiErrorKind, message: string, opts: { status?: number; errorMsg?: string; refusal?: Refusal; v2Format?: boolean; timedOut?: boolean; cause?: unknown } = {}) {
     super(message, { cause: opts.cause });
     this.name = 'ApiError';
     this.kind = kind;
@@ -40,6 +42,7 @@ export class ApiError extends Error {
     this.errorMsg = opts.errorMsg;
     this.refusal = opts.refusal;
     this.v2Format = opts.v2Format;
+    this.timedOut = opts.timedOut;
   }
 }
 

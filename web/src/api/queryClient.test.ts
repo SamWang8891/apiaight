@@ -13,6 +13,8 @@ describe('createQueryClient', () => {
     expect(retry(0, network)).toBe(true);
     expect(retry(1, network)).toBe(true);
     expect(retry(2, network)).toBe(false);
+    // It waited its full time already: the page says so, with Try again, instead of waiting three times as long.
+    expect(retry(0, new ApiError('network', 'Network error: no answer', { timedOut: true }))).toBe(false);
     expect(retry(0, auth())).toBe(false);
     expect(retry(0, new ApiError('http', 'HTTP 500', { status: 500 }))).toBe(false);
     expect(retry(0, new ApiError('parse', 'HTTP 502: not an APISIX Admin API response', { status: 502 }))).toBe(false);

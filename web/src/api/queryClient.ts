@@ -22,7 +22,8 @@ export function createQueryClient({ onQueryAuthError }: QueryClientOptions): Que
     defaultOptions: {
       queries: {
         // Only a request that got no answer is worth repeating; an answer won't change by asking again.
-        retry: (failures, error) => error instanceof ApiError && error.kind === 'network' && failures < 2,
+        // One that timed out has had its time: the page says so, with its own Try again.
+        retry: (failures, error) => error instanceof ApiError && error.kind === 'network' && !error.timedOut && failures < 2,
         staleTime: 15_000,
         // Also while the browser says it is offline: APISIX may be on this very machine. The library then
         // turns the next option off by itself.

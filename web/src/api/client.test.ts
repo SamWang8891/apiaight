@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { AdminClient } from './client';
 import { ApiError } from './errors';
+import { resetReachability, unreachableError } from './reachability';
 import type { Connection } from './types';
 
 interface Call {
@@ -295,6 +296,60 @@ describe('errors', () => {
   it('maps a 200 with a non-JSON body to kind parse', async () => {
     const { api } = setup(() => new Response('<!doctype html><title>app</title>', { status: 200 }));
     expect((await apiError(api.list('routes'))).kind).toBe('parse');
+  });
+});
+
+describe('a request that gets no answer', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    resetReachability();
+  });
+
+  /** A fetch on a stalled connection: like a browser's, silent until it is aborted. */
+  const stalled: typeof fetch = (_, init) =>
+    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('signal is aborted without reason', 'AbortError'))));
+
+  it('a read fails after 60 seconds, as a network error that says so', async () => {
+    const api = new AdminClient(CONN, stalled);
+    let err: ApiError | undefined;
+    void apiError(api.list('routes')).then((e) => (err = e));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(err).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(err?.kind).toBe('network');
+    expect(err?.timedOut).toBe(true);
+    expect(err?.message).toBe(t('api.noAnswer', { seconds: 60 }));
+    expect(unreachableError(CONN.id)).toBe(err);
+  });
+
+  it.each([
+    ['a save', (api: AdminClient) => api.replace('routes', 'r1', {})],
+    ['a create', (api: AdminClient) => api.create('routes', {})],
+    ['a switch', (api: AdminClient) => api.patch('routes', 'r1', {})],
+    ['a delete', (api: AdminClient) => api.remove('routes', 'r1')],
+  ])('%s does too, and does not claim that nothing was changed', async (_, write) => {
+    let err: ApiError | undefined;
+    void apiError(write(new AdminClient(CONN, stalled))).then((e) => (err = e));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(err?.kind).toBe('network');
+    expect(err?.message).toBe(t('api.noAnswerToWrite', { seconds: 60 }));
+  });
+
+  it('an answer that began in time may take as long as it needs', async () => {
+    const body = JSON.stringify({ total: 1, list: [entry('routes', 'r1')] });
+    const slow = new ReadableStream<Uint8Array>({
+      start(stream) {
+        setTimeout(() => {
+          stream.enqueue(new TextEncoder().encode(body));
+          stream.close();
+        }, 300_000);
+      },
+    });
+    const { api } = setup(() => new Response(slow, { headers: { 'Content-Type': 'application/json' } }));
+    const list = api.list('routes');
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect((await list).map((r) => r.id)).toEqual(['r1']);
   });
 });
 
