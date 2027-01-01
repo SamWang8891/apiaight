@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useItem } from '../api/hooks';
-import type { Kind, Obj, Parent } from '../api/types';
+import type { Item, Kind, Obj, Parent } from '../api/types';
 import { EditorFrame } from '../editor/EditorFrame';
 import { EditorSkeleton, LoadErrorState, NotFoundState } from '../editor/states';
 import { registry } from '../resources/registry';
@@ -26,10 +27,16 @@ export function EditorPage({ kind, id, parent }: { kind: Kind; id?: string; pare
   return <DuplicateEditor key={from} kind={kind} from={from} parent={parent} />;
 }
 
-/** Loads the object to copy, then opens the create page from it. */
+/**
+ * Loads the object to copy, then opens the create page from it. What another page read of it may be out
+ * of date: while it is asked for again the copy waits. It is made once: a later read (on window focus)
+ * changes nothing in it.
+ */
 function DuplicateEditor({ kind, from, parent }: { kind: Kind; from: string; parent?: Parent }) {
   const source = useItem(kind, from, parent);
-  if (source.data) return <EditorFrame kind={kind} parent={parent} duplicateFrom={source.data} />;
+  const [copied, setCopied] = useState<Item>();
+  if (!copied && source.isSuccess && !source.isFetching) setCopied(source.data);
+  if (copied) return <EditorFrame kind={kind} parent={parent} duplicateFrom={copied} />;
   if (source.error?.status === 404) return <NotFoundState kind={kind} id={from} parent={parent} copying />;
   if (source.error) return <LoadErrorState kind={kind} id={from} error={source.error} retrying={source.isFetching} onRetry={() => void source.refetch()} copying />;
   return <EditorSkeleton kind={kind} />;

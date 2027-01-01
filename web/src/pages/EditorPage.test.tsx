@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
@@ -12,6 +12,7 @@ import { json } from '../test/fakeAdmin';
 const undo: (() => void)[] = [];
 afterEach(() => {
   for (const u of undo.splice(0)) u();
+  vi.useRealTimers();
   resetApp();
   resetReadOnlyKeys();
 });
@@ -112,6 +113,37 @@ describe('duplicate', () => {
     const editor = await screen.findByRole('textbox', { name: t('editor.json.label', { kind: 'Consumer' }) });
     expect(editor.textContent).not.toContain('username');
     expect(editor.textContent).toContain('"key-auth": {}');
+  });
+
+  describe('from the object’s own page, a minute after it was read', () => {
+    async function duplicate(opts: Parameters<typeof openEditor>[1], meanwhile: (admin: Awaited<ReturnType<typeof openEditor>>['admin']) => void) {
+      const { user, admin } = await openEditor('#/routes/r1', opts);
+      await main().findByRole('heading', { level: 1, name: 'web' });
+      meanwhile(admin);
+      vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+      await user.click(main().getByRole('button', { name: t('editor.more') }));
+      await user.click(await screen.findByRole('menuitem', { name: t('action.duplicate') }));
+      await waitFor(() => expect(window.location.hash).toBe('#/routes/~new?from=r1'));
+      return user;
+    }
+
+    it('copies what is stored now, not what that page read', async () => {
+      const user = await duplicate({ objects: objects() }, (admin) => admin.touch('routes', 'r1', { uri: '/theirs' }));
+      await main().findByRole('button', { name: t('editor.create') });
+      await user.click(tab('JSON'));
+      expect((await screen.findByRole('textbox', { name: jsonLabel })).textContent).toContain('"uri": "/theirs"');
+    });
+
+    it('shows not found for an object deleted since, and a failed read as one', async () => {
+      let answer: Response | undefined;
+      const user = await duplicate({ objects: objects(), replies: { 'routes/r1': () => answer } }, () => (answer = json(500, { error_msg: 'etcd down' })));
+      const alert = await main().findByRole('alert');
+      expect(within(alert).getByText(t('editor.loadFailed', { kind: 'Route', id: 'r1' }))).toBeInTheDocument();
+      expect(main().queryByRole('button', { name: t('editor.create') })).toBeNull();
+      answer = json(404, { message: 'Key not found' });
+      await user.click(within(alert).getByRole('button', { name: t('table.retry') }));
+      expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'r1' }) })).toBeInTheDocument();
+    });
   });
 
   it('a copy of something missing shows not found', async () => {
