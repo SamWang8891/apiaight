@@ -3,14 +3,16 @@
 // it first for kinds with a status), so it is not defined here.
 import type { ReactNode } from 'react';
 import { isObj } from '../../api/sanitize';
-import type { Obj } from '../../api/types';
+import type { Kind, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
 import { HostsCell, IdCell, LabelChips, MethodChips, NameDescCell, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
 import type { Ctx } from '../ctx';
 import { ExpiryBadge } from '../expiry';
+import { listNames } from '../protos/columns';
 import type { ColumnDef } from '../registry';
 import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSummary, type EffectivePlugin } from '../resolve';
+import { inheritLoading, inheritMissing } from './inherit';
 import { methodsOf } from './methods';
 
 function strings(value: unknown): string[] {
@@ -103,12 +105,35 @@ export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = e
   });
 }
 
-/** The plugins cell: "loading…" while whether a service's script runs instead isn't known yet, "unknown" when it can't be. */
-function pluginsCell(route: Obj, ctx: Ctx): ReactNode {
+/** Plugins as far as they are certain; `missing` says why there may be others (inheritMissing). */
+export interface KnownPlugins {
+  chips: PluginChip[];
+  missing?: 'loading' | Kind[];
+}
+
+/** A route's plugins as far as they are certain, for the column and the search alike. */
+export function routePlugins(route: Obj, ctx: Ctx): KnownPlugins {
+  const missing = inheritMissing(route, ctx);
+  // Until the service is known, so is not whether its script runs instead of every plugin.
   const script = routeScript(route, ctx);
-  if (script === 'loading') return <span className="cell-muted">{t('picker.loading')}</span>;
-  if (script === 'unknown') return <span className="cell-muted">{t('cell.pluginsUnknown')}</span>;
-  return <PluginChips plugins={pluginChips(route, ctx, undefined, script)} />;
+  if (script === 'loading' || script === 'unknown') return { chips: [], missing };
+  const plugins = effectivePlugins(route, ctx);
+  // A plugin config not read may set any plugin over the service's: only the route's own are certain.
+  const certain = inheritLoading(route, ctx).pluginConfig ? plugins.filter((p) => p.from === 'route') : plugins;
+  return { chips: pluginChips(route, ctx, certain, script), missing };
+}
+
+/** The plugins cell: the certain ones, then "loading…" or "unknown" on a line of its own while there may be others. */
+export function pluginsCell({ chips, missing }: KnownPlugins): ReactNode {
+  if (!missing) return <PluginChips plugins={chips} />;
+  const others = <span className="cell-muted">{missing === 'loading' ? t('picker.loading') : t('cell.pluginsUnknown', { lists: listNames(missing) })}</span>;
+  if (chips.length === 0) return others;
+  return (
+    <>
+      <PluginChips plugins={chips} />
+      <span className="cell-under">{others}</span>
+    </>
+  );
 }
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
@@ -181,7 +206,7 @@ export const routeColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item, ctx) => effectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(item.value, ctx),
+    cell: (item, ctx) => pluginsCell(routePlugins(item.value, ctx)),
     defaultVisible: true,
     width: 124,
   },

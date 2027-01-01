@@ -95,6 +95,21 @@ describe('stream route columns', () => {
     expect(shown.querySelectorAll('.cell-plugin--off')).toHaveLength(0);
   });
 
+  it("plugins: until the services are in, its own and that the rest is loading…, or unknown when they failed; nothing of the kind when it takes none", () => {
+    const own = itemOf('sr9', { server_port: 9100, service_id: 'web', plugins: { 'limit-conn': {} } });
+    const unbound = itemOf('sr10', { server_port: 9100, service_id: 'web', upstream_id: 'web-pool' });
+    for (const [state, text] of [
+      [{ loaded: { services: false } }, t('picker.loading')],
+      [{ loaded: { services: false }, failed: { services: true } }, t('cell.pluginsUnknown', { lists: t('kind.services.plural') })],
+    ] as const) {
+      const ctx = ctxOf({ upstreams: CTX.upstreams, ...state });
+      expect(cell('plugins', own, ctx).textContent).toBe(`limit-conn${text}`);
+      expect(cell('plugins', TLS, ctx).textContent).toBe(text);
+      // With an upstream_id of its own it merges nothing of its service (asStreamRoute).
+      expect(cell('plugins', unbound, ctx).textContent).toBe(t('ui.empty'));
+    }
+  });
+
   it('the optional columns: id, description, service, labels', () => {
     expect(value('id', ETCD)).toBe('etcd-tcp');
     expect(value('desc', ETCD)).toBe('TCP 9100 to etcd');

@@ -10,7 +10,6 @@ import type { Ctx, CtxList } from './ctx';
 import {
   asStreamRoute,
   discoveryOf,
-  effectivePlugins,
   isEnabled,
   labelPairs,
   LIST_KINDS,
@@ -21,17 +20,15 @@ import {
   referenceUse,
   resolveRef,
   routeHosts,
-  routeScript,
-  streamEffectivePlugins,
 } from './resolve';
-import { oneOrMany, pluginChips } from './routes/columns';
+import { oneOrMany, routePlugins, type KnownPlugins } from './routes/columns';
 import { methodsOf } from './routes/methods';
 import { scopedPlugins, type PluginOwner } from './scopedPlugins';
 import { managerName } from './secrets/columns';
 import { servicePlugins } from './services/columns';
 import { expiryOf } from './ssls/filters';
 import { sniNames, statusApplies, typeOf as sslTypeOf, usageOf } from './ssls/usage';
-import { snisOf } from './stream_routes/columns';
+import { snisOf, streamRoutePlugins } from './stream_routes/columns';
 import { healthOf, schemeOf, typeOf as upstreamTypeOf } from './upstreams/columns';
 
 /** The value of `upstream` for an object with an upstream of its own, which has no ID. */
@@ -123,12 +120,7 @@ const upstreamFields = (subsystem: 'http' | 'stream' = 'http'): SearchField[] =>
 
 // --- plugins -----------------------------------------------------------------------------------
 
-interface Plugins {
-  chips: PluginChip[];
-  missing?: Missing;
-}
-
-type PluginsOf = (item: Item, ctx: Ctx, all?: Record<string, PluginInfo>) => Plugins;
+type PluginsOf = (item: Item, ctx: Ctx, all?: Record<string, PluginInfo>) => KnownPlugins;
 
 /**
  * Whether a chip says the plugin runs for its object: "still signs in" does, "off", "not run" and
@@ -149,22 +141,6 @@ function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPl
   const more = { readsPlugins: true, needsPluginList };
   return [field('plugin', hint, having(true), more), field('plugin-off', 'field.pluginOff', having(false), more)];
 }
-
-const routePlugins: PluginsOf = ({ value }, ctx) => {
-  // Until the service is known, so is not whether its script runs instead of every plugin.
-  const script = routeScript(value, ctx);
-  if (script === 'loading' || script === 'unknown') return { chips: [], missing: missingList('services', ctx) };
-  const plugins = effectivePlugins(value, ctx);
-  const service = resolveRef('services', value.service_id, ctx) ? missingList('services', ctx) : undefined;
-  // A plugin config not read may set any plugin over the service's: only the route's own are certain.
-  const config = resolveRef('plugin_configs', value.plugin_config_id, ctx) ? missingList('pluginConfigs', ctx) : undefined;
-  return { chips: pluginChips(value, ctx, config ? plugins.filter((p) => p.from === 'route') : plugins, script), missing: config ?? service };
-};
-
-const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({
-  chips: pluginChips(value, ctx, streamEffectivePlugins(value, ctx)),
-  missing: resolveRef('services', asStreamRoute(value).service_id, ctx) ? missingList('services', ctx) : undefined,
-});
 
 const ownPlugins: PluginsOf = ({ value }) => ({ chips: servicePlugins(value) });
 
@@ -205,7 +181,7 @@ export const searchFields: Record<Kind, SearchField[]> = {
       return { values: hosts, missing: inherits ? missingList('services', ctx) : undefined };
     }),
     own('uri', 'field.uri', (value) => oneOrMany(value, 'uris', 'uri')),
-    ...pluginFields(routePlugins, 'field.plugin.route'),
+    ...pluginFields(({ value }, ctx) => routePlugins(value, ctx), 'field.plugin.route'),
     own('method', 'field.method', methodsOf),
     status,
     name,
@@ -221,7 +197,7 @@ export const searchFields: Record<Kind, SearchField[]> = {
     own('sni', 'field.sni', snisOf),
     own('addr', 'field.addr.stream', (value) => [...text(value.server_addr), ...text(value.remote_addr)]),
     own('port', 'field.port', (value) => text(value.server_port)),
-    ...pluginFields(streamRoutePlugins, 'field.plugin.stream'),
+    ...pluginFields(({ value }, ctx) => streamRoutePlugins(value, ctx), 'field.plugin.stream'),
     name,
     service,
     ...upstreamFields('stream'),

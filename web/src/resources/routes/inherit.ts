@@ -20,3 +20,10 @@ export function inheritLoading(draft: Obj, ctx: Ctx): { service: boolean; plugin
     failed: [...(service && ctx.failed.services ? ['services' as const] : []), ...(pluginConfig && ctx.failed.pluginConfigs ? ['plugin_configs' as const] : [])],
   };
 }
+
+/** Why what it inherits can't be told, as a list says it: `loading`, or the kinds whose read failed; undefined once it is known. */
+export function inheritMissing(route: Obj, ctx: Ctx): 'loading' | Kind[] | undefined {
+  const { service, pluginConfig, failed } = inheritLoading(route, ctx);
+  if (failed.length > 0) return failed;
+  return service || pluginConfig ? 'loading' : undefined;
+}

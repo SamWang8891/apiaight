@@ -258,7 +258,28 @@ describe('plugins', () => {
 
   it('says unknown when the services failed to load', () => {
     const r = route({ plugins: { 'key-auth': {} }, service_id: 's9' });
-    expect(cell('plugins', r, ctxOf({ loaded: { services: false }, failed: { services: true } })).el).toHaveTextContent(t('cell.pluginsUnknown'));
+    expect(cell('plugins', r, ctxOf({ loaded: { services: false }, failed: { services: true } })).el).toHaveTextContent(t('cell.pluginsUnknown', { lists: t('kind.services.plural') }));
+  });
+
+  // The plugin config may set any plugin over the service's (effectivePlugins), so only the route's own are certain.
+  it("until the plugin configs are in, names the route's own plugins and says the rest is loading…, or unknown when they failed", () => {
+    const r = route({ plugins: { 'key-auth': {} }, service_id: 's1', plugin_config_id: 'pc1' });
+    for (const [state, text] of [
+      [{ loaded: { pluginConfigs: false } }, t('picker.loading')],
+      [{ loaded: { pluginConfigs: false }, failed: { pluginConfigs: true } }, t('cell.pluginsUnknown', { lists: t('kind.plugin_configs.plural') })],
+    ] as const) {
+      const ctx = ctxOf({ services: [itemOf('s1', { plugins: { gzip: {} } })], ...state });
+      const mixed = cell('plugins', r, ctx);
+      expect(mixed.el).toHaveTextContent(`key-auth${text}`);
+      expect(mixed.el).not.toHaveTextContent('gzip');
+      mixed.unmount();
+      const none = cell('plugins', route({ plugin_config_id: 'pc1' }), ctx);
+      expect(none.el.textContent).toBe(text);
+      none.unmount();
+      const without = cell('plugins', route({ service_id: 's1' }), ctx);
+      expect(without.el.textContent).toBe(`gzip (${t('cell.plugin.fromService', { name: 's1' })})`);
+      without.unmount();
+    }
   });
 
   // Fix round 1, J1: a plugin APISIX runs for the whole instance does nothing as an entry, on or off
