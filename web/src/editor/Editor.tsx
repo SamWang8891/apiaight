@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { queryKeys, scopedKey, useAllPlugins, useClient, useInvalidate } from '../api/hooks';
 import { stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
-import { mayNotWrite, type ApiError } from '../api/errors';
+import { isAbsent, mayNotWrite, type ApiError } from '../api/errors';
 import { useMarkReadOnly, useReadOnlyKey, useWrite, writeRefused } from '../api/write';
 import type { ConnectState } from '../connection/ConnectPage';
 import { t } from '../i18n';
@@ -416,6 +416,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Refused by APISIX: focus goes back where the user was once the page shows why.
       refocusNext.current = { left, place, pressed, anyway };
       const { error } = result;
+      if (original && isAbsent(error)) {
+        // Deleted meanwhile: nothing was refused. The page finds that out as from any read, and says so (EditorFrame.tsx).
+        saveAnyway.refused(false);
+        toast.error(t('editor.removed.notSaved', { kind: def.singular, name: def.nameOf(original) }), { pageBound: true });
+        void invalidate(kind, parent);
+        return;
+      }
       // Only a refused write can say that the key may not write; a refused read says that it is wrong,
       // and so can a write (the key was changed in APISIX since that read).
       if (error.kind === 'auth') {

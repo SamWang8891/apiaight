@@ -512,6 +512,7 @@ export const en: Record<string, string> = {
   'editor.foundMeanwhile.title': 'Stored meanwhile',
   'editor.foundMeanwhile.body': 'A {kind} {id} was stored while this page was open: Create would be refused. What you entered stays here until you leave or show what is stored.',
   'editor.removed.title': 'Deleted meanwhile',
+  'editor.removed.notSaved': 'Not saved: {kind} {name} was deleted in APISIX',
   'editor.removed.body': '{kind} {name} was deleted in APISIX while this page was open: Save can’t store your changes there any more. What you entered stays here until you leave or Discard.',
   'editor.taken.show': 'Show what is stored (drops your changes)',
   'editor.taken.unchecked': "Couldn't check that the ID {id} is free, so nothing was written: {error}",

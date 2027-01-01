@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
 import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { getToasts } from '../ui/toast';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
@@ -126,6 +127,24 @@ describe('a save that failed is not called APISIX’s refusal when it was not on
     expect(await main().findByText(t(title))).toBeInTheDocument();
     expect(main().queryByText(t('editor.rejected'))).toBeNull();
     expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/a/mine');
+  });
+});
+
+describe('a save of an object that was deleted meanwhile', () => {
+  it('says so as a refresh does, calls it no refusal, and keeps the draft; Discard then shows Not found', async () => {
+    const { user, admin } = await edited();
+    await admin.fetch('http://apisix.test:9180/apisix/admin/routes/r1', { method: 'DELETE', headers: { 'X-API-KEY': 'k' } });
+    const before = writesOf(admin).length;
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('note', { name: t('editor.removed.title') })).toBeInTheDocument();
+    expect(getToasts().at(-1)).toMatchObject({ tone: 'error', message: t('editor.removed.notSaved', { kind: 'Route', name: 'web' }) });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(writesOf(admin)).toHaveLength(before);
+    expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/a/mine');
+
+    await user.click(button(t('editor.discard')));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'r1' }) })).toBeInTheDocument();
   });
 });
 
