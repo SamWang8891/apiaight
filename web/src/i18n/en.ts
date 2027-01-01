@@ -472,6 +472,7 @@ export const en: Record<string, string> = {
   'editor.id.segment': 'The ID "{id}" can’t be used: an ID can’t be . or .. or hold a slash, as the Admin API would read it as another path.',
   'editor.id.empty': 'The ID can’t be empty: remove "id" from the JSON, or give it a value.',
   'editor.id.mismatch': 'The id in the JSON ({json}) differs from the ID field ({id}).',
+  'editor.id.notThisPage': 'The id in the JSON ({json}) differs from the ID this page creates ({id}).',
   'editor.fixOne': 'Fix 1 problem before saving',
   'editor.fixMany': 'Fix {count} problems before saving',
   'editor.fixHeld': '{fix}. {message}',

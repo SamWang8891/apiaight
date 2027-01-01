@@ -286,8 +286,6 @@ Paths are relative to the repository root.
 - `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
-- On a create-when-missing page the JSON tab's `id` is compared only with `newId`, not with the
-  fixed id (`idIssues`, `web/src/editor/issues.ts`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 - `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
   (`web/src/pages/EditorPage.tsx`).
