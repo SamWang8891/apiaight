@@ -33,14 +33,20 @@ type SSHConfig struct {
 // Target is "<user>@<addr>", as the messages name the SSH server.
 func (c *SSHConfig) Target() string { return c.User + "@" + c.Addr }
 
+// The ways to sign in, as the messages name them.
+const (
+	byKey      = "public key"
+	byPassword = "password"
+)
+
 // Methods lists the configured ways to sign in, in the order they are tried.
 func (c *SSHConfig) Methods() []string {
 	var methods []string
 	if c.Signer != nil {
-		methods = append(methods, "public key")
+		methods = append(methods, byKey)
 	}
 	if c.Password != "" {
-		methods = append(methods, "password")
+		methods = append(methods, byPassword)
 	}
 	return methods
 }

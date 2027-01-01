@@ -258,18 +258,53 @@ func TestTunnelRefusesARevokedHostKey(t *testing.T) {
 }
 
 func TestTunnelReportsAFailedSignIn(t *testing.T) {
-	up := newUpstream(t)
-	s := startTestSSHServer(t, testSSHOptions{Password: "the-right-password"})
-	cfg := tunnelConfig(s)
-	cfg.Password = "a-wrong-password"
-	tun, logs := openTunnel(t, cfg)
-	_, _, err := fetch(tun, up.URL+"/apisix/admin/routes")
-	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": SSH sign-in as deploy failed (tried: password)")
-	for _, text := range []string{err.Error(), logs.String()} {
-		if strings.Contains(text, "a-wrong-password") {
-			t.Errorf("%q repeats the password", text)
-		}
+	mine, other := newSigner(t), newSigner(t).PublicKey()
+	for name, tc := range map[string]struct {
+		server   testSSHOptions
+		key      ssh.Signer
+		password string
+		want     string
+	}{
+		"a wrong password": {testSSHOptions{Password: "the-right-password"}, nil, "a-wrong-password",
+			"(tried: password)"},
+		// x/crypto then returns keyboard-interactive's own error, "unexpected message type 51".
+		"a wrong password, at an OpenSSH without PAM": {testSSHOptions{Password: "the-right-password", NoPAM: true}, nil, "a-wrong-password",
+			"(tried: password)"},
+		"a wrong key and a wrong password": {testSSHOptions{Password: "the-right-password", AuthorizedKey: other}, mine, "a-wrong-password",
+			"(tried: public key, password)"},
+		"a password, where only keys are taken": {testSSHOptions{AuthorizedKey: other}, nil, "a-wrong-password",
+			"(the SSH server accepts only: publickey)"},
+		"a wrong key and a password, where only keys are taken": {testSSHOptions{AuthorizedKey: other}, mine, "a-wrong-password",
+			"(tried: public key; the SSH server accepts only: publickey)"},
+		"the right key, where a second factor is asked for": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondFactor: true}, mine, "",
+			"(tried: public key; the SSH server also asks for: keyboard-interactive)"},
+		"the right key, and a password that is not the second factor": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondFactor: true}, mine, "a-wrong-password",
+			"(tried: public key, password; the SSH server also asks for: keyboard-interactive)"},
+		"a server that breaks off at the first refusal": {testSSHOptions{Password: "the-right-password", NoPAM: true, MaxAuthTries: 1}, nil, "a-wrong-password",
+			`(tried: password; the SSH server broke off: "too many authentication failures")`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := startTestSSHServer(t, tc.server)
+			cfg := tunnelConfig(s)
+			cfg.Signer, cfg.Password = tc.key, tc.password
+			tun, logs := openTunnel(t, cfg)
+			_, err := dial(t, tun, "127.0.0.1:9180")
+			assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": SSH sign-in as deploy failed "+tc.want)
+			for _, text := range []string{err.Error(), logs.String()} {
+				if strings.Contains(text, "a-wrong-password") {
+					t.Errorf("%q repeats the password", text)
+				}
+			}
+		})
 	}
+}
+
+// A connection that breaks off while signing in says nothing about the credentials.
+func TestTunnelDoesNotTakeALostConnectionForAFailedSignIn(t *testing.T) {
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw", NoPAM: true, DropOnPassword: true})
+	tun, _ := openTunnel(t, tunnelConfig(s))
+	_, err := dial(t, tun, "127.0.0.1:9180")
+	assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH handshake failed: ")
 }
 
 func TestTunnelReportsRefusedForwarding(t *testing.T) {

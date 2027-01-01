@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -204,9 +205,10 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 	}
 	// The callback runs again at each later key exchange; only the first key is kept here.
 	presented := make(chan ssh.PublicKey, 1)
+	var in signIn
 	config := &ssh.ClientConfig{
 		User:              t.cfg.User,
-		Auth:              t.authMethods(),
+		Auth:              t.authMethods(&in),
 		HostKeyAlgorithms: hostKeyAlgorithms(t.cfg.HostKeys),
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			select {
@@ -214,6 +216,10 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 			default:
 			}
 			return t.checkHostKey(key)
+		},
+		AuthCallback: func(c *ssh.ClientAuthContext) (ssh.AuthMethod, error) {
+			in.accepted, in.partly = c.AllowedMethods, len(c.PartialSuccessMethods) > 0
+			return nil, nil // go on with the next of Auth that the SSH server accepts
 		},
 	}
 	stop := context.AfterFunc(t.ctx, func() { raw.Close() })
@@ -226,8 +232,8 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 		switch {
 		case errors.As(err, &refused):
 			return nil, refused
-		case strings.Contains(err.Error(), "unable to authenticate"):
-			return nil, t.fail(fmt.Sprintf("SSH sign-in as %s failed (tried: %s)", t.cfg.User, strings.Join(t.cfg.Methods(), ", ")))
+		case in.refused(err):
+			return nil, t.fail(fmt.Sprintf("SSH sign-in as %s failed (%s)", t.cfg.User, in.outcome(t.cfg.Methods(), err)))
 		case errors.Is(err, os.ErrDeadlineExceeded) || !time.Now().Before(deadline):
 			return nil, t.fail(fmt.Sprintf("the SSH server did not finish the handshake within %d s", int(t.handshakeTimeout/time.Second)))
 		}
@@ -243,23 +249,73 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 }
 
 // authMethods are the configured ways to sign in, in the order of SSHConfig.Methods: the key, then
-// the password, which also answers keyboard-interactive prompts.
-func (t *tunnel) authMethods() []ssh.AuthMethod {
+// the password, which also answers keyboard-interactive prompts. Each notes its use in in.
+func (t *tunnel) authMethods(in *signIn) []ssh.AuthMethod {
 	var methods []ssh.AuthMethod
 	if t.cfg.Signer != nil {
-		methods = append(methods, ssh.PublicKeys(t.cfg.Signer))
+		methods = append(methods, ssh.PublicKeysCallback(func() ([]ssh.Signer, error) {
+			in.try(byKey)
+			return []ssh.Signer{t.cfg.Signer}, nil
+		}))
 	}
 	if password := t.cfg.Password; password != "" {
 		answer := func(_, _ string, questions []string, _ []bool) ([]string, error) {
 			answers := make([]string, len(questions))
 			for i := range answers {
+				in.try(byPassword)
 				answers[i] = password
 			}
 			return answers, nil
 		}
-		methods = append(methods, ssh.Password(password), ssh.KeyboardInteractive(answer))
+		methods = append(methods, ssh.PasswordCallback(func() (string, error) {
+			in.try(byPassword)
+			return password, nil
+		}), ssh.KeyboardInteractive(answer))
 	}
 	return methods
+}
+
+// signIn is what is known of one attempt to sign in.
+type signIn struct {
+	tried    []string // the ways used, as SSHConfig.Methods names them
+	accepted []string // the SSH methods the server last said it accepts; none before it said so
+	partly   bool     // the server took a way to sign in, and asks for another besides
+}
+
+func (in *signIn) try(way string) {
+	if !slices.Contains(in.tried, way) {
+		in.tried = append(in.tried, way)
+	}
+}
+
+// refused reports whether err, which ended the handshake, is the SSH server's no: it had said how to
+// sign in, and the connection did not break off. The error's text is no guide: x/crypto returns the
+// last method's own, such as "unexpected message type 51" from an OpenSSH without PAM, which fails
+// keyboard-interactive without asking anything.
+func (in *signIn) refused(err error) bool {
+	var broken net.Error
+	return len(in.accepted) > 0 && !errors.As(err, &broken) && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+// outcome says which of the configured ways a refused sign-in used and, where that is not the whole
+// story, what the SSH server wants.
+func (in *signIn) outcome(configured []string, err error) string {
+	var parts []string
+	if len(in.tried) > 0 {
+		parts = append(parts, "tried: "+strings.Join(in.tried, ", "))
+	}
+	_, said, brokeOff := strings.Cut(err.Error(), "ssh: disconnect, reason ")
+	accepted := strings.Join(in.accepted, ", ")
+	switch {
+	case brokeOff:
+		_, said, _ = strings.Cut(said, ": ") // after the reason's number
+		parts = append(parts, "the SSH server broke off: "+said)
+	case in.partly:
+		parts = append(parts, "the SSH server also asks for: "+accepted)
+	case len(in.tried) < len(configured):
+		parts = append(parts, "the SSH server accepts only: "+accepted)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // hostKeyAlgorithms are the algorithms of the accepted keys, so that a server with several host keys
