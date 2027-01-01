@@ -120,6 +120,8 @@ function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
     case 'network':
       // apiaight's server could not reach APISIX: this browser's address and CORS do not matter.
       if (error.refusal) return <Alert title={t('api.server.upstream')} detail={error.refusal.message} />;
+      // Nor do they when nothing came at all: a refusal by either arrives at once.
+      if (error.timedOut) return <Alert title={t('connect.network', { url: `${baseUrl}/apisix/admin` })} detail={error.message} />;
       return (
         <Alert
           title={t('connect.network', { url: `${baseUrl}/apisix/admin` })}

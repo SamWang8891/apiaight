@@ -30,6 +30,12 @@ const METHODS: Record<Kind, { post: boolean; patch: boolean }> = {
 /** APISIX accepts page_size 10..500. */
 const PAGE_SIZE = 500;
 const SMALL_PAGE = { page: '1', page_size: '10' };
+/**
+ * Seconds a request may wait for its answer to begin; how long the answer then takes to arrive is not
+ * limited. Without it a page on a stalled connection reads "loading" or "Saving…" until the browser
+ * gives up, minutes later. apiaight's server waits as long for APISIX (server/proxy.go ResponseHeaderTimeout).
+ */
+const ANSWER_WITHIN_S = 60;
 
 type Query = Record<string, string>;
 
@@ -215,6 +221,8 @@ export class AdminClient {
 
     let res: Response;
     let text: string;
+    const wait = new AbortController();
+    const timer = setTimeout(() => wait.abort(), ANSWER_WITHIN_S * 1000);
     try {
       res = await this.fetchImpl(`${this.adminUrl}/${path}${search}`, {
         method,
@@ -222,12 +230,18 @@ export class AdminClient {
         // See isPageOrigin: credentials only for apiaight's server, never for APISIX's `*` CORS.
         credentials: this.viaServer ? 'same-origin' : 'omit',
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: wait.signal,
       });
+      clearTimeout(timer);
       text = await res.text();
     } catch (err) {
-      const error = new ApiError('network', `Network error: ${err instanceof Error ? err.message : 'request failed'}`, {
-        cause: err,
-      });
+      clearTimeout(timer);
+      const timedOut = wait.signal.aborted;
+      // A write may have been carried out although its answer never came.
+      const message = timedOut
+        ? t(method === 'GET' ? 'api.noAnswer' : 'api.noAnswerToWrite', { seconds: ANSWER_WITHIN_S })
+        : `Network error: ${err instanceof Error ? err.message : 'request failed'}`;
+      const error = new ApiError('network', message, { cause: err, timedOut });
       noteUnreached(this.conn.id, error);
       throw error;
     }

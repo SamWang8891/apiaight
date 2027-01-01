@@ -98,6 +98,24 @@ describe('Connect page', () => {
     expect(alert.textContent).toContain('enable_admin_cors');
   });
 
+  it('says that no answer came, not that APISIX must allow this browser, when the connection is silent', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+      renderApp({ hash: '#/connect' });
+      await screen.findByRole('heading', { level: 1, name: t('connect.title') });
+      vi.stubGlobal('fetch', (_: unknown, init?: RequestInit) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+      await fillAndSubmit(user, 'http://10.1.2.3:9180', KEY);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(t('connect.network', { url: 'http://10.1.2.3:9180/apisix/admin' }));
+      expect(alert).toHaveTextContent(t('api.noAnswer', { seconds: 60 }));
+      expect(alert).not.toHaveTextContent('enable_admin_cors');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says when the answer is not from an APISIX Admin API, with the status', async () => {
     const { user } = await openConnect({ replies: { routes: html502 } });
     await fillAndSubmit(user, 'http://10.1.2.3:9180', KEY);

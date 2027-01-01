@@ -553,6 +553,10 @@ export const en: Record<string, string> = {
   'api.server.signIn': 'Sign in again: reload the page',
   'api.server.upstream': "APISIX can't be reached from the apiaight server",
 
+  // No answer in time (api/client.ts ANSWER_WITHIN_S); "{error}. What this page shows …" may follow
+  'api.noAnswer': 'Network error: no answer came within {seconds} seconds',
+  'api.noAnswerToWrite': 'Network error: no answer came within {seconds} seconds; APISIX may have made the change all the same',
+
   // A 401 or 403 that is not the Admin API's own (api/errors.ts, kind blocked), after "HTTP <status>. "
   'api.blocked':
     "Usually allow_admin in APISIX's config.yaml does not list the address these requests come from (this browser's; with Docker, the apiaight container's). A proxy in front of the Admin API can refuse them too.",
