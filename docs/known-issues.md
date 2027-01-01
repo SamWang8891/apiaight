@@ -333,8 +333,6 @@ Paths are relative to the repository root.
   anchors).
 
 **SSL certificates**
-- `time()` in `web/src/resources/ssls/parseCert.ts` mis-maps `GeneralizedTime` years 0000–0099 and
-  lets impossible dates (Feb 31) roll over.
 - `web/src/resources/ssls/usage.ts` `sniNames` / `typeOf` repeat the rules of `sniList` /
   `servedToClients` in `web/src/resources/resolve.ts` without the normalising.
 - A CA, or a new SSL's certificate (a duplicate's included), whose text is a reference followed by

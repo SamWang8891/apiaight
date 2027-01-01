@@ -95,8 +95,12 @@ function time(der: Uint8Array, node: Node): number {
   if (!match) fail();
   const [y, mo, d, h, mi, s] = match.slice(1).map(Number) as [number, number, number, number, number, number];
   const year = node.tag === UTC_TIME ? (y >= 50 ? 1900 + y : 2000 + y) : y;
-  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) fail();
-  return Date.UTC(year, mo - 1, d, h, mi, s);
+  // Not Date.UTC, which reads the years 0–99 as 1900–1999. A day its month doesn't have (31 February)
+  // lands in another month, on another day.
+  const date = new Date(0);
+  date.setUTCFullYear(year, mo - 1, d);
+  if (mo < 1 || mo > 12 || date.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) fail();
+  return date.setUTCHours(h, mi, s);
 }
 
 function ip(bytes: Uint8Array): string | undefined {

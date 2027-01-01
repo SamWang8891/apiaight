@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, STRINGS, V1 } from '../../test/certs';
+import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, STRINGS, UUID_OID, V1 } from '../../test/certs';
+import { Malformed, oid } from './der';
 import { fingerprintOf, knownFingerprint } from './fingerprint';
 import { fingerprintSha256, parseCert } from './parseCert';
 
@@ -98,6 +99,35 @@ describe('parseCert', () => {
 
   it('decodes PrintableString, TeletexString and BMPString values', () => {
     expect(parseCert(STRINGS)?.subject).toBe('C=DE, O=Müller GmbH, OU=日本チーム, CN=strings.example.org');
+  });
+
+  // Anyone may use an OID of their own under 2.25, a UUID as its number (X.667), and APISIX serves such a certificate.
+  it('reads a certificate whose OIDs hold a number of 128 bits, and writes it out as openssl does', () => {
+    expect(parseCert(UUID_OID)).toMatchObject({
+      subject: 'CN=uuid.example.org, 2.25.329800735698586629295641978511506172918=seven',
+      sans: ['uuid.example.org'],
+    });
+  });
+
+  it('gives up on an OID longer than openssl writes out: the work grows with the square of its length', () => {
+    const number = (bytes: number) => new Uint8Array(bytes).fill(0xff).with(-1, 0x7f);
+    expect(oid(number(586))).toMatch(/^2\.\d{1200,}$/);
+    expect(() => oid(number(587))).toThrow(Malformed);
+  });
+
+  it.each([
+    ['00500101000000Z', new Date('0050-01-01T00:00:00Z').getTime()],
+    ['20280229000000Z', Date.UTC(2028, 1, 29)],
+    ['20510229000000Z', undefined],
+    ['20510431000000Z', undefined],
+    ['20510600000000Z', undefined],
+    ['20511301000000Z', undefined],
+  ])('reads the year and day of GeneralizedTime %s as written, never another date for one that does not exist', (written, end) => {
+    const der = derOf(FAR);
+    const text = new TextEncoder().encode('20510630235959Z');
+    const at = der.findIndex((_, i) => text.every((b, k) => der[i + k] === b));
+    der.set(new TextEncoder().encode(written), at);
+    expect(parseCert(pemOf(der))?.notAfter).toBe(end);
   });
 
   it('parses the first certificate of a chain', () => {
