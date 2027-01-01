@@ -441,4 +441,12 @@ describe('mergePatch', () => {
     expect(mergePatch({ o: { x: 1 } }, { o: {} })).toEqual({ o: {} });
     expect(mergePatch({ o: [1] }, { o: { x: 1 } })).toEqual({ o: { x: 1 } });
   });
+
+  it.each(['__proto__', 'constructor'])('a key named %s is added, changed and removed as any other', (key) => {
+    // Compared as JSON: toEqual takes an object's prototype for a key of that name.
+    const patch = (before: string, after: string) => JSON.stringify(mergePatch(JSON.parse(before) as Obj, JSON.parse(after) as Obj));
+    expect(patch('{"o":{"a":1}}', `{"o":{"a":1,"${key}":{"x":1}}}`)).toBe(`{"o":{"${key}":{"x":1}}}`);
+    expect(patch(`{"o":{"a":1,"${key}":{"x":1,"y":1}}}`, `{"o":{"a":1,"${key}":{"x":2,"y":1}}}`)).toBe(`{"o":{"${key}":{"x":2}}}`);
+    expect(patch(`{"o":{"a":1,"${key}":"x"}}`, '{"o":{"a":1}}')).toBe(`{"o":{"${key}":null}}`);
+  });
 });
