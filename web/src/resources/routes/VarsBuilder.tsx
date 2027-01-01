@@ -13,7 +13,7 @@ import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, us
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { addrProblem } from './validate';
 import {
-  blankRow, conditionOf, describeCondition, edited, heldMessage, LISTS, OPERATORS, representable, resultOf, rowsFor, rowsOf, valueOfRows, type Row,
+  blankRow, conditionOf, describeCondition, edited, heldMessage, LISTS, OPERATORS, representable, resultOf, rowsFor, rowsOf, valueOfRows, variableOf, type Row,
 } from './vars';
 import './routes.css';
 
@@ -161,6 +161,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
               spellCheck={false}
               autoComplete="off"
               onChange={(e) => edit(row.id, { variable: e.target.value })}
+              onBlur={() => variableOf(row) !== row.variable && edit(row.id, { variable: variableOf(row) })}
             />
             <span className="rt-vars__not">
               <Checkbox aria-label={t('rt.vars.notN', { n })} checked={row.not} onChange={(not) => edit(row.id, { not })}>

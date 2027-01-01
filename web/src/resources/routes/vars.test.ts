@@ -73,6 +73,22 @@ describe('a row that holds input keeps its last good condition in the value', ()
   });
 });
 
+// Live on 3.20: ["arg_x ","==","1"] never matches, though APISIX takes it.
+describe('spaces around a variable', () => {
+  it('typed ones are left out, those inside kept', () => {
+    const typed = (variable: string) => valueOfRows([edited(edited(blankRow(), { variable }), { text: '1' })]);
+    expect(typed(' arg_x ')).toEqual([['arg_x', '==', '1']]);
+    expect(typed('post_arg.first name ')).toEqual([['post_arg.first name', '==', '1']]);
+  });
+
+  it('stored ones are sent back as they are, unless the variable itself is changed', () => {
+    const [stored] = rowsOf([['arg_x ', '==', '1']]);
+    if (!stored) throw new Error('no row');
+    expect(valueOfRows([edited(stored, { text: '2' })])).toEqual([['arg_x ', '==', '2']]);
+    expect(valueOfRows([edited(stored, { variable: 'arg_y ' })])).toEqual([['arg_y', '==', '1']]);
+  });
+});
+
 describe('rows for a value from outside (fix round 2)', () => {
   it('a held row whose condition the value no longer has is kept as a new row that sends nothing', () => {
     const rows = rowsOf([['a', '==', '1'], ['b', '>', 2]]);

@@ -160,6 +160,22 @@ describe('VarsBuilder rows', () => {
     expect(h.value()).toEqual([['arg_a', '==', 'x'], ['arg_b', '==', 'v']]);
   });
 
+  it('spaces typed around a variable are never sent, and go from the box when it is left; a stored one is left alone', async () => {
+    const h = renderVars([['arg_a ', '==', 'x']]);
+    await h.user.click(variable(1));
+    await h.user.tab();
+    expect(h.changes).not.toHaveBeenCalled();
+
+    await addRow(h.user);
+    await h.user.type(valueBox(2), 'y');
+    await h.user.type(variable(2), ' arg_b ');
+    expect(h.value()).toEqual([['arg_a ', '==', 'x'], ['arg_b', '==', 'y']]);
+    expect(variable(2)).toHaveValue(' arg_b ');
+    await h.user.tab();
+    expect(variable(2)).toHaveValue('arg_b');
+    expect(h.value()).toEqual([['arg_a ', '==', 'x'], ['arg_b', '==', 'y']]);
+  });
+
   it('removing the last row removes vars', async () => {
     const h = renderVars([['arg_a', '==', 'x']]);
     await h.user.click(screen.getByRole('button', { name: t('rt.vars.removeN', { n: 1 }) }));
