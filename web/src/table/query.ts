@@ -41,6 +41,8 @@ export interface ConditionValue {
   /** Where it is in the search text, quotes included. */
   from: number;
   to: number;
+  /** Its quote is still open: it takes in all the text after it. */
+  open: boolean;
 }
 
 export interface Condition {
@@ -73,6 +75,7 @@ const LOOKALIKE = /^-?([a-z][\w-]*)=./i;
 function readValue(text: string, at: number): { value: ConditionValue; quoted: boolean } {
   let i = at;
   let out = '';
+  let open = false;
   const quoted = text[i] === '"';
   if (quoted) {
     i++;
@@ -82,12 +85,13 @@ function readValue(text: string, at: number): { value: ConditionValue; quoted: b
       i++;
     }
     if (i < text.length) i++;
+    else open = true;
   }
   while (i < text.length && text[i] !== ',' && !SPACE.test(text[i] ?? '')) {
     out += text[i];
     i++;
   }
-  return { value: { text: out, from: at, to: i }, quoted };
+  return { value: { text: out, from: at, to: i, open }, quoted };
 }
 
 /** What a value typed so far reads as, its quotes taken off. */
