@@ -24,8 +24,9 @@ masked), or by reloading the page, which reads everything from APISIX again.
 ### Editing in general
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts
-  one (for example an SSL's `type`, an item of `ssl_protocols`, or a route's host). Enter the
-  reference in the JSON tab and use Save anyway, which lets APISIX decide.
+  one (for example an SSL's `type`, or an item of `ssl_protocols`). Enter the reference in the JSON
+  tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
+  a reference there but never looks it up, so the route matches nothing.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
@@ -87,8 +88,6 @@ known gaps:
 
 ### Routes
 
-- `methods` written as a single string (`"GET"`), or an empty `hosts` or `remote_addrs` list, typed
-  in the JSON tab, is not caught before saving; APISIX refuses it and its message is shown.
 - Grouped by host, the routes list can say "No certificate is served for" an IP address. That holds
   only when APISIX has no `apisix.ssl.fallback_sni`, which the dashboard cannot read.
 

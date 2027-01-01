@@ -72,21 +72,30 @@ type Add = (path: string, message: string) => void;
 type Problem = (v: string) => string | undefined;
 
 /**
- * One of a single/plural pair: both set (check_conf / the schema's oneOf), then each value (at
- * `single`, or `plural.<i>`), and repeats in the plural list (uniqueItems).
+ * A single/plural pair, each key as its schema has it: not both (check_conf / the schema's oneOf), the
+ * single one text, the plural one a list of at least one text (at `plural.<i>`) without repeats.
  */
-function checkPair(draft: Obj, single: string, plural: string, problems: { single: Problem; item: Problem }, add: Add): string[] {
-  if (draft[single] !== undefined && draft[plural] !== undefined) add(plural, t('rt.issue.both', { single, plural }));
-  const values = readPair(draft, single, plural);
-  const one = typeof draft[single] === 'string' && draft[single] !== '';
-  const seen = new Set<string>();
-  values.forEach((value, i) => {
-    const path = one ? single : `${plural}.${i}`;
-    const message = (one ? problems.single : problems.item)(value) ?? (seen.has(value) ? t('rt.issue.twice', { value }) : undefined);
+function checkPair(draft: Obj, single: string, plural: string, problems: { single: Problem; item: Problem }, add: Add): void {
+  const one = draft[single];
+  const many = draft[plural];
+  if (one !== undefined && many !== undefined) add(plural, t('rt.issue.both', { single, plural }));
+  if (one !== undefined) {
+    const message = typeof one === 'string' ? problems.single(one) : t('rt.issue.text');
+    if (message) add(single, message);
+  }
+  if (many === undefined) return;
+  if (!Array.isArray(many) || many.length === 0) {
+    // `{}` is an empty table, so an empty list to APISIX (isLuaArray).
+    add(plural, t(isLuaArray(many) ? 'rt.issue.listEmpty' : 'rt.issue.list'));
+    return;
+  }
+  const seen = new Set<unknown>();
+  many.forEach((value: unknown, i) => {
+    const problem = typeof value === 'string' ? problems.item(value) : t('rt.issue.text');
+    const message = problem ?? (seen.has(value) ? t('rt.issue.twice', { value: String(value) }) : undefined);
     seen.add(value);
-    if (message) add(path, message);
+    if (message) add(`${plural}.${i}`, message);
   });
-  return values;
 }
 
 const REFERENCES: [field: string, kind: CtxKind, list: CtxList, message: string][] = [
@@ -108,15 +117,16 @@ export function routeIssues(draft: Obj, env: ValidateEnv): Issue[] {
 
   // uri: a string of 1–4096 characters; uris: strings, no length set, no repeats.
   const uriLength: Problem = (v) => (v.length > 4096 ? t('rt.issue.uriLong') : undefined);
-  const uris = checkPair(draft, 'uri', 'uris', { single: uriLength, item: () => undefined }, add);
-  if (uris.length === 0) add('uri', t('rt.issue.noUri'));
+  if (readPair(draft, 'uri', 'uris').length === 0) add('uri', t('rt.issue.noUri'));
+  else checkPair(draft, 'uri', 'uris', { single: uriLength, item: () => undefined }, add);
   checkPair(draft, 'host', 'hosts', { single: hostProblem, item: hostProblem }, add);
   const address: Problem = (v) => (schemaAddress(v) ? undefined : t('rt.issue.addr', { addr: v }));
   checkPair(draft, 'remote_addr', 'remote_addrs', { single: address, item: address }, add);
 
-  if (draft.methods !== undefined) {
-    // `methods: {}` is an empty table, so an empty list to APISIX (isLuaArray).
-    const methods: unknown[] = Array.isArray(draft.methods) ? draft.methods : isLuaArray(draft.methods) ? [] : [draft.methods];
+  // `methods: {}` is an empty table, so an empty list to APISIX (isLuaArray): any method.
+  if (draft.methods !== undefined && !isLuaArray(draft.methods)) add('methods', t('rt.issue.list'));
+  else if (Array.isArray(draft.methods)) {
+    const methods: unknown[] = draft.methods;
     const bad = methods.find((m) => !(METHODS as readonly unknown[]).includes(m));
     const twice = methods.find((m, i) => methods.indexOf(m) !== i);
     if (bad !== undefined) add('methods', t('rt.issue.method', { method: typeof bad === 'string' ? bad : JSON.stringify(bad) }));
