@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
+import { composing } from './composing';
 import { Field, type FieldProps } from './Field';
 import { nameOfField, useFieldIds } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
@@ -141,6 +142,7 @@ export function TagInput({
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     overAll.current = false;
+    if (composing(e)) return;
     const comma = e.key === ',' && !freeText;
     if (e.key === 'Enter' || comma) {
       if (draft.trim() || comma) e.preventDefault();

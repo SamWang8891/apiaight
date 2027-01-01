@@ -99,6 +99,19 @@ describe('TagInput', () => {
     expect(onChange).toHaveBeenLastCalledWith(['a', 'b']);
   });
 
+  // UI-6: with an input method on, Enter accepts its candidate (or commits Latin letters as typed).
+  it.each([
+    ['while it composes', { key: 'Enter', isComposing: true }],
+    ['in Safari, just after it (key code 229)', { key: 'Enter', keyCode: 229 }],
+  ])('Enter that belongs to an input method adds no tag: %s', (_when, init) => {
+    const { onChange, input } = setup();
+    input.focus();
+    fireEvent.change(input, { target: { value: 'ㄓㄨㄥ' } });
+    fireEvent.keyDown(input, init);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('ㄓㄨㄥ');
+  });
+
   it('keeps the text and shows the message when validate rejects a tag', async () => {
     const validate = (tag: string) => (/^[a-z.]+$/.test(tag) ? undefined : 'Not a host name');
     const { onChange, user, input } = setup({ validate });

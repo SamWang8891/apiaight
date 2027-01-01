@@ -2,6 +2,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
+import { composing, keepWhileComposing } from './composing';
 import { Field, type FieldProps } from './Field';
 import { escapeFallback } from './escape';
 import { useFieldIds } from './fieldIds';
@@ -92,6 +93,7 @@ export function Select({
   }
 
   function onListKey(e: KeyboardEvent) {
+    if (composing(e)) return;
     const last = filtered.length - 1;
     const moves: Record<string, () => number> = {
       ArrowDown: () => Math.min(last, active + 1),
@@ -181,6 +183,7 @@ export function Select({
               if (now instanceof HTMLElement && now !== document.body && now.isConnected) return;
               triggerRef.current?.focus();
             }}
+            onEscapeKeyDown={keepWhileComposing}
             onKeyDown={escapeFallback(() => setOpen(false))}
           >
             {searchable && (

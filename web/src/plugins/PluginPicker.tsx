@@ -5,7 +5,7 @@ import { Search } from 'lucide-react';
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PluginInfo } from '../api/types';
 import { t } from '../i18n';
-import { Dialog } from '../ui';
+import { composing, Dialog } from '../ui';
 import { CATEGORIES, catalog } from './catalog';
 import { pluginsAvailable, type Scope } from './scope';
 
@@ -81,6 +81,7 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
   }
 
   function keys(e: KeyboardEvent<HTMLInputElement>) {
+    if (composing(e)) return;
     const at = current === undefined ? -1 : selectable.indexOf(current);
     const move = (to: number) => {
       e.preventDefault();

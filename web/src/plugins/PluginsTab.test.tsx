@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
@@ -90,6 +90,18 @@ describe('adding a plugin', () => {
     await user.type(search, 'proxy-rew');
     await user.keyboard('{Enter}');
     expect(value()).toEqual({ 'limit-count': { count: 1, time_window: 1 }, 'proxy-rewrite': {} });
+  });
+
+  it('Enter or Escape that belongs to an input method adds no plugin and keeps the picker open', async () => {
+    const { user, changes } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const search = within(dialog).getByRole('combobox', { name: t('pl.picker.search') });
+    await user.type(search, 'limit');
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect(changes).not.toHaveBeenCalled();
+    expect(search).toHaveValue('limit');
+    expect(dialog).toBeInTheDocument();
   });
 
   it('Enter takes the best name match, not the first row: "limit" adds limit-conn, not ai-rate-limiting', async () => {
