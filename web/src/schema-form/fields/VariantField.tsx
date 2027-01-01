@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from 'react';
-import type { Obj } from '../../api/types';
+import { useRef, useState } from 'react';
 import { t } from '../../i18n';
+import { isObj } from '../../schema/refs';
 import { PendingScope, Select, useHeld } from '../../ui';
 import type { VariantNode } from '../analyze';
-import { useFieldError, useFieldId, useLatest } from '../context';
-import { activeOption, isEmpty, switchOption } from '../model';
+import { useFieldError, useFieldId } from '../context';
+import { activeOption, completeEmpty, isEmpty, switchOption } from '../model';
 import { FieldLabel } from './chrome';
+import { useGroupEmit } from './group';
 import { useFieldHelp } from './help';
 import { JsonField } from './JsonField';
 import { NodeField } from './NodeField';
@@ -16,7 +17,7 @@ import type { FieldProps } from './types';
  * Alternatives (oneOf/anyOf) the analysis can tell apart: a select of the forms, then the chosen
  * form's fields. Switching keeps what both forms have and drops the rest; it waits while a field of
  * the current form holds input it has not emitted (useHeld). A value that matches no form is shown,
- * and kept, as JSON.
+ * and kept, as JSON. An object's form is a group of fields (group.ts): the picker clears an optional one.
  */
 export function VariantField(props: FieldProps<VariantNode>) {
   const { node, value, name, path, onChange, prop, required, ariaLabel } = props;
@@ -26,14 +27,9 @@ export function VariantField(props: FieldProps<VariantNode>) {
   const [chosen, setChosen] = useState<number>();
   const held = useHeld();
   const bodyRef = useRef<HTMLDivElement>(null);
-  const latestRef = useLatest({ name, onChange, required });
-  const emitObject = useCallback(
-    (next: Obj) => {
-      const { name: key, onChange: change, required: needed } = latestRef.current;
-      change(key, isEmpty(next) && !needed ? undefined : next);
-    },
-    [latestRef],
-  );
+  /** How often the value was cleared: the fields are mounted anew then, so none goes on showing what it held. */
+  const [cleared, setCleared] = useState(0);
+  const emitObject = useGroupEmit({ name, value, onChange, required });
 
   const matched = activeOption(node, value);
   const empty = isEmpty(value);
@@ -44,6 +40,7 @@ export function VariantField(props: FieldProps<VariantNode>) {
   const key = prop?.key ?? ariaLabel ?? String(name);
   const inner = option?.node;
   const fieldsInside = inner?.kind === 'object';
+  const group = fieldsInside && isObj(value);
 
   return (
     <div className="sf-variant">
@@ -58,7 +55,13 @@ export function VariantField(props: FieldProps<VariantNode>) {
           required={required}
           value={String(index)}
           options={node.options.map((o, i) => ({ value: String(i), label: o.label }))}
+          clearable={group && !required}
           onChange={(picked) => {
+            if (picked === undefined) {
+              setCleared((n) => n + 1);
+              onChange(name, undefined);
+              return;
+            }
             const to = Number(picked);
             if (!Number.isInteger(to) || to === index || held.refuse(bodyRef.current)) return;
             setChosen(to);
@@ -68,7 +71,8 @@ export function VariantField(props: FieldProps<VariantNode>) {
       </div>
       {inner && (
         <div className="sf-variant__body" ref={bodyRef}>
-          <PendingScope onChange={held.track}>
+          {group && empty && completeEmpty(inner) && <p className="sf-hint">{t('sf.group.empty')}</p>}
+          <PendingScope key={cleared} onChange={held.track}>
             {inner.kind === 'object' ? (
               <ObjectBody node={inner} value={value} path={path} emit={emitObject} />
             ) : (

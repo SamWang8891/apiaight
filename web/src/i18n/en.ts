@@ -715,6 +715,8 @@ export const en: Record<string, string> = {
   'sf.pattern.invalid': "Doesn't match {pattern}",
   'sf.group.set': '{count} set: {keys}',
   'sf.group.oneSet': '1 set: {keys}',
+  'sf.group.empty': 'set, all defaults',
+  'sf.group.remove': 'Remove {key}',
   'sf.list.add': 'Add',
   'sf.list.addTo': 'Add to {key}',
   'sf.list.item': 'Item {n}',

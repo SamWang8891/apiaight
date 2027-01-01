@@ -360,6 +360,12 @@ export function objectView(node: ObjectNode, value: unknown): ObjectView {
   return view;
 }
 
+/** Whether a group with nothing set in it is complete: every field has a default, or may be left out. */
+export function completeEmpty(node: ObjectNode): boolean {
+  const view = objectView(node, {});
+  return (node.minProperties ?? 0) === 0 && [...view.fields, ...view.blocks.flatMap((b) => b.fields)].every((f) => !f.required);
+}
+
 // --- Ids -------------------------------------------------------------------------------------
 
 /** The DOM id of the field at `path` (dotted) in the form with this id prefix. */

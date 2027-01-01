@@ -185,20 +185,128 @@ describe('SchemaForm: values', () => {
     expect(screen.getByText(t('sf.default', { value: '5' }))).toBeInTheDocument();
   });
 
-  it('removes an object that becomes empty, unless it is required', async () => {
+  // An empty group can be the setting itself: kafka-logger turns TLS on by `if conf.tls` (kafka-logger.lua
+  // 285), and a health check probes nothing while its `healthy` is absent (resty/healthcheck.lua 1510).
+  describe('a group of fields', () => {
     const schema: Obj = {
       type: 'object',
       required: ['must'],
       properties: {
-        redis: { type: 'object', properties: { host: { type: 'string' } } },
-        must: { type: 'object', properties: { host: { type: 'string' } } },
+        redis: { type: 'object', properties: { host: { type: 'string' }, tls: { type: 'object', properties: { sni: { type: 'string' } } } } },
+        must: { type: 'object', properties: { port: { type: 'string' } } },
       },
     };
-    const form = renderSchemaForm(schema, { redis: { host: 'r' }, must: { host: 'm' } });
-    const [redisHost, mustHost] = screen.getAllByRole('textbox', { name: 'host' });
-    await form.user.clear(redisHost as HTMLElement);
-    await form.user.clear(mustHost as HTMLElement);
-    expect(form.value()).toEqual({ must: {} });
+    const toggle = (name: RegExp) => screen.getByRole('button', { name, expanded: false });
+    const field = (name: string) => screen.getByRole('textbox', { name });
+
+    it('that was there stays, empty, when its last field is cleared, and says what that means', async () => {
+      const form = renderSchemaForm(schema, { redis: { host: 'r' }, must: { port: '1' } });
+      await form.user.clear(field('host'));
+      await form.user.clear(field('port'));
+      expect(form.value()).toEqual({ redis: {}, must: {} });
+      expect(screen.getAllByText(t('sf.group.empty'))).toHaveLength(2);
+    });
+
+    it('that only typing brought in goes again, with the one around it', async () => {
+      const form = renderSchemaForm(schema, { must: { port: '1' } });
+      await form.user.click(toggle(/^redis/));
+      await form.user.click(toggle(/^tls/));
+      await form.user.type(field('sni'), 'a');
+      expect(form.value()).toEqual({ must: { port: '1' }, redis: { tls: { sni: 'a' } } });
+      await form.user.clear(field('sni'));
+      expect(form.value()).toEqual({ must: { port: '1' } });
+      // In one that was there, only what was typed goes.
+      form.unmount();
+      const there = renderSchemaForm(schema, { redis: {}, must: { port: '1' } });
+      await there.user.click(toggle(/^redis/));
+      await there.user.type(field('host'), 'h');
+      await there.user.clear(field('host'));
+      expect(there.value()).toEqual({ redis: {}, must: { port: '1' } });
+    });
+
+    it('once saved, was there', async () => {
+      const form = renderSchemaForm(schema, { must: { port: '1' } });
+      await form.user.click(toggle(/^redis/));
+      await form.user.type(field('host'), 'h');
+      form.update({ locked: true });
+      form.update({ locked: false });
+      await form.user.clear(field('host'));
+      expect(form.value()).toEqual({ must: { port: '1' }, redis: {} });
+    });
+
+    it('that is optional and there can be removed, with all it holds; focus stays on it', async () => {
+      const form = renderSchemaForm(schema, { redis: { host: 'r', tls: {} }, must: { port: '1' } });
+      expect(screen.queryByRole('button', { name: t('sf.group.remove', { key: 'must' }) })).toBeNull();
+      await form.user.click(screen.getByRole('button', { name: t('sf.group.remove', { key: 'redis' }) }));
+      expect(form.value()).toEqual({ must: { port: '1' } });
+      expect(screen.queryByRole('textbox', { name: 'host' })).toBeNull();
+      expect(toggle(/^redis/)).toHaveFocus();
+      expect(screen.queryByRole('button', { name: t('sf.group.remove', { key: 'redis' }) })).toBeNull();
+    });
+
+    it('removed, no longer holds what was typed in it', async () => {
+      const numbers: Obj = { type: 'object', properties: { redis: { type: 'object', properties: { port: { type: 'integer' } } } } };
+      const form = renderSchemaForm(numbers, { redis: { port: 1 } });
+      await form.user.type(screen.getByRole('spinbutton', { name: 'port' }), '-');
+      expect(form.held()).toHaveLength(1);
+      await form.user.click(screen.getByRole('button', { name: t('sf.group.remove', { key: 'redis' }) }));
+      expect(form.held()).toEqual([]);
+      expect(form.value()).toEqual({});
+    });
+
+    it('locked, one that is there and empty is told from none (kafka-logger tls: {} means TLS)', () => {
+      const conf = { brokers: [{ host: 'k', port: 9093 }], kafka_topic: 't' };
+      const on = renderSchemaForm(schemaOf('kafka-logger'), { ...conf, tls: {} }, { locked: true });
+      expect(toggle(/^tls/).closest('.sf-group')).toHaveTextContent(t('sf.group.empty'));
+      expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+      on.unmount();
+      renderSchemaForm(schemaOf('kafka-logger'), conf, { locked: true });
+      expect(toggle(/^tls/).closest('.sf-group')).not.toHaveTextContent(t('sf.group.empty'));
+    });
+
+    it('a default given back keeps the group: TLS stays on, a health check goes on probing', async () => {
+      const kafka = renderSchemaForm(schemaOf('kafka-logger'), { brokers: [{ host: 'k', port: 9093 }], kafka_topic: 't', tls: { verify: true } });
+      await kafka.user.click(screen.getByRole('button', { name: 'Reset to default' }));
+      expect(kafka.value()).toMatchObject({ tls: {} });
+      kafka.unmount();
+      const checks = { active: { http_path: '/h', healthy: { interval: 2 } } };
+      const split = renderSchemaForm(schemaOf('traffic-split'), { rules: [{ weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: { '127.0.0.1:1': 1 }, checks } }] }] });
+      await split.user.clear(screen.getByRole('spinbutton', { name: 'interval' }));
+      expect(JSON.stringify(split.value())).toContain('"active":{"http_path":"/h","healthy":{}}');
+    });
+
+    it('as one of several forms: the same, and the picker clears it', async () => {
+      const tls: Obj = { type: 'object', properties: { tls: { oneOf: [{ type: 'object', properties: { sni: { type: 'string' }, depth: { type: 'integer' } } }, { type: 'boolean' }] } } };
+      const form = renderSchemaForm(tls, { tls: { sni: 'a' } });
+      await form.user.clear(field('sni'));
+      expect(form.value()).toEqual({ tls: {} });
+      expect(screen.getByText(t('sf.group.empty'))).toBeInTheDocument();
+      // Removed: with what a field held, and without a way to remove what is not there.
+      await form.user.type(screen.getByRole('spinbutton', { name: 'depth' }), '-');
+      expect(form.held()).toHaveLength(1);
+      await form.user.click(screen.getByRole('button', { name: t('ui.select.clear') }));
+      expect(form.value()).toEqual({});
+      expect(form.held()).toEqual([]);
+      expect(screen.getByRole('combobox', { name: /^tls/ })).toHaveFocus();
+      expect(screen.queryByText(t('sf.group.empty'))).toBeNull();
+      expect(screen.queryByRole('button', { name: t('ui.select.clear') })).toBeNull();
+      // One that typing brought in goes again.
+      await form.user.type(field('sni'), 'b');
+      expect(form.value()).toEqual({ tls: { sni: 'b' } });
+      await form.user.clear(field('sni'));
+      expect(form.value()).toEqual({});
+    });
+
+    it('of a list row, or one the schema requires, has no Remove of its own', () => {
+      renderSchemaForm({ type: 'object', properties: { nodes: { type: 'array', items: { type: 'object', properties: { host: { type: 'string' } } } }, must: schema }, required: ['must'] }, { nodes: [{}], must: { must: {} } });
+      expect(screen.queryByRole('button', { name: t('sf.group.remove', { key: 'must' }) })).toBeNull();
+      expect(screen.getAllByRole('button', { name: /^Remove/ }).map((b) => b.getAttribute('aria-label'))).toEqual([t('sf.list.remove', { n: 1 })]);
+    });
+
+    it('with a required field unset is not said to have defaults', () => {
+      renderSchemaForm({ type: 'object', properties: { sasl: { type: 'object', required: ['user'], properties: { user: { type: 'string' } } } } }, { sasl: {} });
+      expect(toggle(/^sasl/).closest('.sf-group')).not.toHaveTextContent(t('sf.group.empty'));
+    });
   });
 
   it('booleans are tri-state: unset emits nothing, On true, Off false, Reset removes the key', async () => {
