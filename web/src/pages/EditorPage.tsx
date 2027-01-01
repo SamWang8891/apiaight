@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { isAbsent } from '../api/errors';
 import { useItem } from '../api/hooks';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { EditorFrame } from '../editor/EditorFrame';
@@ -37,7 +38,7 @@ function DuplicateEditor({ kind, from, parent }: { kind: Kind; from: string; par
   const [copied, setCopied] = useState<Item>();
   if (!copied && source.isSuccess && !source.isFetching) setCopied(source.data);
   if (copied) return <EditorFrame kind={kind} parent={parent} duplicateFrom={copied} />;
-  if (source.error?.status === 404) return <NotFoundState kind={kind} id={from} parent={parent} copying />;
+  if (isAbsent(source.error)) return <NotFoundState kind={kind} id={from} parent={parent} copying />;
   if (source.error) return <LoadErrorState kind={kind} id={from} error={source.error} retrying={source.isFetching} onRetry={() => void source.refetch()} copying />;
   return <EditorSkeleton kind={kind} />;
 }

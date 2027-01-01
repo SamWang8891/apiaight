@@ -1,6 +1,6 @@
 // Writing a draft back to APISIX. Pure (no React): the frame decides what to show for each outcome.
 import type { AdminClient } from '../api/client';
-import { ApiError } from '../api/errors';
+import { ApiError, isAbsent } from '../api/errors';
 import { isObj, stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { t } from '../i18n';
@@ -100,8 +100,8 @@ function asApiError(err: unknown): ApiError {
 /**
  * What already holds `id`, if anything: a create with a chosen id (typed, a consumer's username, a
  * copy's) is a PUT, which APISIX takes as a replace of whatever has that id, so the editor looks
- * first. APISIX's 404 is free; any other failure is reported, as the id could not be checked, and so
- * is the client's refusal of an id no path can hold (its 404 is not APISIX's: Task 16b, item 142).
+ * first. APISIX's own "not stored" (isAbsent) is free; any other failure is reported, as the id could
+ * not be checked: a proxy's 404 page too, and the client's refusal of an id no path can hold (Task 16b, item 142).
  * Someone could still create the same id between this GET and the PUT: the Admin API has no "create
  * only" PUT (no If-None-Match, no PUT that fails on an existing key) to close that window.
  */
@@ -110,7 +110,7 @@ async function holderOf(client: AdminClient, kind: Kind, id: string, parent?: Pa
     return { exists: await client.get(kind, id, parent) };
   } catch (err) {
     const error = asApiError(err);
-    return error.status === 404 && error.kind !== 'refused' ? undefined : { unchecked: error };
+    return isAbsent(error) ? undefined : { unchecked: error };
   }
 }
 

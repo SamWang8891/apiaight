@@ -58,7 +58,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
 
   /**
    * One write per item, in order; then one reload and one toast with the outcome. A write refused for
-   * the key (it is then read-only, api/write.ts) ends the run: the rest would be refused too.
+   * the key (read-only, or wrong by now) ends the run: the rest would be refused too.
    */
   async function each(label: string, items: Item[], op: (client: AdminClient, item: Item) => Promise<unknown>, progress?: (done: number, total: number) => void, deletes = false) {
     const failed: { item: Item; error: ApiError }[] = [];
