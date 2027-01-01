@@ -1051,6 +1051,7 @@ export const en: Record<string, string> = {
   'up.conn.scheme': 'Scheme',
   'up.conn.timeouts': 'Timeouts',
   'up.conn.timeoutsHelp': 'Seconds. APISIX needs all three: filling one fills the others with 60.',
+  'up.conn.timeoutsHelpStream': 'Seconds. APISIX needs all three: filling one fills the others with their defaults. On a stream route, send and read are one limit, the longer of the two: a connection without traffic for that long is closed.',
   'up.conn.connect': 'Connect timeout',
   'up.conn.send': 'Send timeout',
   'up.conn.read': 'Read timeout',

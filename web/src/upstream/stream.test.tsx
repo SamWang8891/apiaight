@@ -51,6 +51,30 @@ describe('Connection, stream', () => {
   });
 });
 
+// nginx's stream module has one idle timeout for both ways, 10 minutes by default (proxy_timeout), and APISIX's template sets
+// none; ngx.balancer takes the longer of send and read for it. Live: 75 s without traffic, the connection still answers; with
+// 60 in both, APISIX closes it.
+describe('Connection, stream: the timeouts', () => {
+  const field = (key: string) => screen.getByRole('spinbutton', { name: t(`up.conn.${key}`) });
+
+  it.each([
+    ["a stream route's upstream", NODES, 'stream'],
+    ['an upstream of its own with an L4 scheme, which only stream routes can use', { ...NODES, scheme: 'udp' }, undefined],
+  ] as const)('%s: filling one never shortens the others to 60 seconds', async (_, up, subsystem) => {
+    const h = renderUpstream(up, { section: 'connection', subsystem });
+    expect(['connect', 'send', 'read'].map((key) => field(key).getAttribute('placeholder'))).toEqual(['60', '600', '600']);
+    await h.user.type(field('connect'), '5');
+    expect(h.value()).toEqual({ ...up, timeout: { connect: 5, send: 600, read: 600 } });
+    expect(screen.getByText(t('up.conn.timeoutsHelpStream'))).toBeInTheDocument();
+    expect(screen.queryByText(t('up.conn.timeoutsHelp'))).not.toBeInTheDocument();
+  });
+
+  it('locked, an unset one reads as the default there', () => {
+    renderUpstream({ ...NODES, timeout: { connect: 5 } }, { section: 'connection', subsystem: 'stream', locked: true });
+    expect(screen.getAllByText(t('up.default', { value: 600 }))).toHaveLength(2);
+  });
+});
+
 describe('a stored keepalive pool stays for the editing session (fix round 1, B2)', () => {
   const pool = (name: string) => screen.getByRole('spinbutton', { name: t(name) });
 
