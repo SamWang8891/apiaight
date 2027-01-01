@@ -1215,7 +1215,7 @@ export const en: Record<string, string> = {
   'rt.general.labels': 'Labels',
   'rt.general.labelsHelp': 'Key/value pairs to find and group routes by.',
   'rt.general.priority': 'Priority',
-  'rt.general.priorityHelp': 'When several routes match a request, the higher priority wins.',
+  'rt.general.priorityHelp': "Between routes with the same host and URI, the higher goes first. It can't put /* before /api/*, nor, by default, a wildcard host before an exact one.",
   'rt.general.priorityDefault': '0 (default)',
   'rt.overview': 'At a glance',
   'rt.overview.viaService': '(from the service)',
