@@ -6,7 +6,7 @@ import { Field, type FieldProps } from './Field';
 import { errorId, helpId, nameOfField } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
 import { usePending } from './PendingContext';
-import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from './entryRows';
+import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from './entryRows';
 import { Input } from './Input';
 import { ReadOnlyValue } from './ReadOnly';
 import './collection.css';
@@ -116,10 +116,9 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   useEffect(() => {
     if (!focus || !groupRef.current) return;
     const group = groupRef.current;
-    const target =
-      'row' in focus
-        ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`)
-        : (group.querySelectorAll<HTMLElement>('.ui-kv__remove')[focus.removedAt] ?? group.querySelector<HTMLElement>('.ui-kv__add'));
+    // After a removal: the Remove button in its place, or the last one (there is always a row).
+    const removes = [...group.querySelectorAll<HTMLElement>('.ui-kv__remove')];
+    const target = 'row' in focus ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`) : (removes[focus.removedAt] ?? removes.at(-1));
     target?.focus();
   }, [focus]);
 
@@ -234,7 +233,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
                 icon={<X size={15} />}
                 aria-label={t('ui.kv.remove', { n: i + 1 })}
                 onClick={() => {
-                  const rest = current().filter((r) => r.id !== row.id);
+                  const rest = removeRow(current(), row.id, RULES, (entry) => newRow(entry.key, entry.value, true));
                   if (rest.length > 0) {
                     update(rest);
                     setFocus({ removedAt: i });

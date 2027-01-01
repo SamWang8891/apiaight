@@ -18,10 +18,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
-- In a key/value list (labels, headers and the like), a row you were editing when the object changed
-  in APISIX is kept, with the advice "Edit it to keep it, or remove it". If that row has taken the
-  place of an entry the newer version has, removing it deletes that entry too. Check the JSON tab
-  before saving.
 
 ### Private keys
 
@@ -198,7 +194,7 @@ Paths are relative to the repository root.
 
 **Kit, schema form, plugin forms**
 - A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/ui/KeyValueInput.tsx`, `web/src/schema-form/fields/MapField.tsx`.
+  object is built from it: `web/src/schema-form/fields/MapField.tsx`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
   completion included, whenever the `jsonSchema` prop's identity changes. The Ajv compile is cached
   per schema object (`web/src/schema/ajv.ts`), so a caller that passes a new but equal schema still

@@ -67,6 +67,7 @@ describe('map rows send what they show (property, seeded)', () => {
     let heldSteps = 0;
     let outsideSteps = 0;
     let carriedSteps = 0;
+    let restoredSteps = 0;
     for (let seed = 1; seed <= SEEDS; seed += 1) {
       const r = prng(seed);
       const count = 2 + r.int(3);
@@ -171,14 +172,21 @@ describe('map rows send what they show (property, seeded)', () => {
           fireEvent.focusOut(inputs(row as HTMLElement)[0]);
           commitRow(i);
         } else {
-          log.push(`remove ${i + 1}`);
-          fireEvent.click(row?.querySelector('button[aria-label^="Remove"]') as HTMLElement);
-          const gone = ids[i];
-          if (gone !== undefined) {
-            committed.delete(gone);
-            carried.delete(gone);
-          }
-          ids = ids.filter((_, j) => j !== i);
+          // A carried row, when there is one: what its Remove gives back is the rule least often reached.
+          const kept = ids.findIndex((id) => carried.has(id));
+          const at = kept >= 0 ? kept : i;
+          log.push(`remove ${at + 1}`);
+          const before = shownRows();
+          fireEvent.click(rows()[at]?.querySelector('button[aria-label^="Remove"]') as HTMLElement);
+          const gone = ids[at] as number;
+          // The entry a carried row stood for (no good row shows its key) comes back in its place, as a row of its own.
+          const last = committed.get(gone);
+          const back = last !== undefined && carried.has(gone) && !before.some((s) => good(s) && s.key === last.key) ? nextId++ : undefined;
+          if (back !== undefined && last) committed.set(back, last);
+          committed.delete(gone);
+          carried.delete(gone);
+          ids = ids.flatMap((id) => (id !== gone ? [id] : back === undefined ? [] : [back]));
+          if (back !== undefined) restoredSteps += 1;
         }
         const focused = document.activeElement;
         if (focused instanceof HTMLInputElement) {
@@ -229,5 +237,6 @@ describe('map rows send what they show (property, seeded)', () => {
     expect(heldSteps).toBeGreaterThan(SEEDS);
     expect(outsideSteps).toBeGreaterThan(SEEDS / 2);
     expect(carriedSteps).toBeGreaterThan(SEEDS / 4);
+    expect(restoredSteps).toBeGreaterThan(0);
   }, 30_000);
 });

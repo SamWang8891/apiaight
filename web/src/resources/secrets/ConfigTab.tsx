@@ -6,7 +6,7 @@ import { useMemo } from 'react';
 import { t } from '../../i18n';
 import { SchemaForm } from '../../schema-form/SchemaForm';
 import { SchemaGapsNote } from '../../schema-form/SchemaGapsNote';
-import { Badge, Button, toast } from '../../ui';
+import { Badge, Button, copyText, toast } from '../../ui';
 import type { TabProps } from '../registry';
 import { withId, withoutId } from '../withoutId';
 import { managerOf, SCHEMAS, SECRET_FIELDS, splitSecretId, type Manager } from './schemas';
@@ -14,8 +14,7 @@ import '../resources.css';
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('sc.ref.copied', { prefix: text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

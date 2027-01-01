@@ -82,6 +82,27 @@ describe('ListPage', () => {
     expect(await navigator.clipboard.readText()).toBe(text);
     expect(await screen.findByText(t('json.copied'))).toBeInTheDocument();
   });
+
+  // UI-12: the page as the container serves it, opened as http://server:8080.
+  it('Copy works where the browser has no navigator.clipboard (plain http), and says why where it may not copy', async () => {
+    const { user } = await open('#/routes');
+    const clipboard = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard);
+    const copy = vi.fn(() => true);
+    document.execCommand = copy;
+    try {
+      await rowAction(user, 'alpha', t('action.viewJson'));
+      const button = within(await screen.findByRole('dialog')).getByRole('button', { name: t('json.copy') });
+      await user.click(button);
+      expect(copy).toHaveBeenCalledWith('copy');
+      expect(await screen.findByText(t('json.copied'))).toBeInTheDocument();
+      copy.mockReturnValue(false);
+      await user.click(button);
+      expect(await screen.findByText(t('json.copyFailed', { error: t('ui.copy.refused') }))).toBeInTheDocument();
+    } finally {
+      clipboard.mockRestore();
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
 });
 
 // A route's hosts, plugins and upstream come from other lists: Refresh reloads what the rows show.

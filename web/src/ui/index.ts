@@ -4,6 +4,7 @@ export { heldField, PendingProvider, PendingScope, refuseHeld, useHeld, usePendi
 export { useSessionViewState, useViewState, ViewMemory, ViewScope } from './ViewMemory';
 export { escapeFallback } from './escape';
 export { composing, keepWhileComposing } from './composing';
+export { copyText } from './copyText';
 export { Field, type FieldProps } from './Field';
 export { Input, type InputProps } from './Input';
 export { NumberInput, type NumberInputProps } from './NumberInput';

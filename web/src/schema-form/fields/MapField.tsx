@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
 import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
-import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from '../../ui/entryRows';
+import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
@@ -50,7 +50,9 @@ function rulesOf(node: MapNode): EntryRules<unknown> {
 }
 
 let lastRow = 0;
-const toRows = (map: Obj): Row[] => Object.entries(map).map(([key, value]) => ({ id: ++lastRow, key, value, last: { key, value } }));
+/** The row of an entry of the map. */
+const rowOf = (entry: { key: string; value: unknown }): Row => ({ id: ++lastRow, ...entry, last: entry });
+const toRows = (map: Obj): Row[] => Object.entries(map).map(([key, value]) => rowOf({ key, value }));
 
 /** The map the rows stand for: each row's entry, or while it holds input, its last committed one. */
 const toMap = (node: MapNode, rows: Row[]): Obj => entriesOf(rows, rulesOf(node));
@@ -85,7 +87,7 @@ function heldRows(rows: Row[], refused: (string | undefined)[], rules: EntryRule
     if (refusal === CARRIED) return [t('ui.pending.kept', { field, n: i + 1 })];
     if (refusal === '') return [t('ui.pending.noKey', { field, n: i + 1 })];
     if (refusal === NO_VALUE) return [t('ui.pending.noValue', { field, key: row.key })];
-    // Not the row's own line ("only the first is kept"): while it holds, Save is refused and nothing is kept.
+    // Not the row's own line, which tells what to do about it: here it says which field holds Save.
     if (refusal === rules.duplicate(row.key)) return [t('ui.pending.duplicateKey', { field, key: row.key })];
     return [t('ui.pending.problem', { field, problem: refusal ?? '' })];
   });
@@ -186,7 +188,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
 
   const remove = (id: number, index: number) =>
     keepFocus(
-      () => update(latestRef.current.rows.filter((r) => r.id !== id)),
+      () => update(removeRow(latestRef.current.rows, id, rules, rowOf)),
       () => rowsRef.current?.children[index]?.querySelector<HTMLElement>(':scope > button') ?? addRef.current,
     );
 
