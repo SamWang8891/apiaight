@@ -232,8 +232,6 @@ known gaps:
 Paths are relative to the repository root.
 
 **API client, connection, shell**
-- `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
-  the credentials path.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
 - `web/index.html` has a hard-coded `<title>`, not one from `t()`.
 - `web/src/shell/CommandPalette.tsx` fetches plugin metadata, protos and secrets even for kinds this
@@ -416,8 +414,7 @@ Paths are relative to the repository root.
   list").
 - Host names quoted inside sentences (the SNI note, the duplicate-SNI note) are in the body font, not
   monospace; this needs rich interpolation in i18n.
-- Unused i18n keys in `web/src/i18n/en.ts` (for example `editor.saving`), and no test that every key
-  is used.
+- No test checks that every key in `web/src/i18n/en.ts` is used.
 - Word order fixed in code instead of `web/src/i18n/en.ts`: `web/src/editor/EditorHeader.tsx` (the
   owner's kind before its link), `web/src/resources/cells.tsx` (`${name}: ${reason}`).
 

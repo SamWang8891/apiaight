@@ -214,9 +214,8 @@ export class AdminClient {
   async supports(kind: Kind): Promise<boolean> {
     // Credentials have no list of their own, but APISIX 3.11+ routes the bare /credentials path to
     // that resource (answering with a listing) while older versions answer 404 "Unsupported resource type".
-    const path = kind === 'credentials' ? 'credentials' : kind;
     try {
-      await this.request('GET', path, SMALL_PAGE);
+      await this.request('GET', kind, SMALL_PAGE);
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.kind === 'http') {
