@@ -3,9 +3,9 @@ import { t } from '../i18n';
 import { EC_IPV6, FAR } from '../test/certs';
 import { ctxOf, itemOf } from '../test/ctx';
 import * as resolve from './resolve';
-import type { Kind, Obj } from '../api/types';
+import type { Item, Kind, Obj } from '../api/types';
 import type { Ctx } from './ctx';
-import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslExpiries, sslForHost, upstreamSortText, upstreamSummary } from './resolve';
+import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslEnd, sslExpiries, sslForHost, sslNotAfter, upstreamSortText, upstreamSummary } from './resolve';
 
 describe('nameOfValue', () => {
   it('takes name, then username, then desc, skipping empty strings', () => {
@@ -456,6 +456,31 @@ describe('sslForHost', () => {
     expect(sslForHost('*.other.test', ctx)).toBeUndefined();
   });
 
+  it('reads a list of SSLs once, however many hosts it is asked about: the SSL list and a sort of the routes by expiry ask for every route host', () => {
+    let reads = 0;
+    const ssls = Array.from({ length: 200 }, (_, i): Item => {
+      const { value } = ssl(`s${i}`, { snis: [`a${i}.test`, `*.b${i}.test`] });
+      return {
+        id: `s${i}`,
+        get value() {
+          reads += 1;
+          return value;
+        },
+      };
+    });
+    const ctx = ctxOf({ ssls });
+    expect(sslForHost('a0.test', ctx)?.item.id).toBe('s0');
+    reads = 0;
+    for (let i = 0; i < 200; i++) {
+      expect(sslForHost(`a${i}.test`, ctx)?.item.id).toBe(`s${i}`);
+      expect(sslForHost(`www.b${i}.test`, ctx)?.item.id).toBe(`s${i}`);
+    }
+    // Only the certificate each answer names, for its expiry.
+    expect(reads).toBe(400);
+    // A new list is looked up afresh.
+    expect(sslForHost('a0.test', { ...ctx, ssls: [ssl('new', { snis: ['a0.test'] })] })?.item.id).toBe('new');
+  });
+
   it('gives notAfter in milliseconds from validity_end in seconds, else undefined', () => {
     const ctx = ctxOf({
       ssls: [ssl('dated', { snis: ['a.test'], validity_end: 1_800_000_000 }), ssl('plain', { snis: ['b.test'] })],
@@ -483,6 +508,45 @@ describe('sslForHost', () => {
     });
     expect(sslForHost('a.test', ctx)?.item.id).toBe('soon');
     expect(sslExpiries(sslForHost('a.test', ctx))).toEqual([Date.UTC(2027, 10, 14, 13, 47, 19), Date.UTC(2051, 5, 30, 23, 59, 59)]);
+  });
+});
+
+// APISIX presents a server certificate's additional pairs too, whichever a client can use (an ECDSA one
+// beside an RSA one): one that has ended breaks TLS for those clients, whatever the main one says.
+describe('sslEnd: the first of an SSL\'s certificates to end', () => {
+  const SOON = Date.UTC(2027, 10, 14, 13, 47, 19);
+  const LATE = Date.UTC(2051, 5, 30, 23, 59, 59);
+
+  it.each<[string, Obj, { notAfter: number; extra?: number } | undefined]>([
+    ['the main one alone', { cert: EC_IPV6 }, { notAfter: SOON }],
+    ['the main one, ending first', { cert: EC_IPV6, certs: [FAR] }, { notAfter: SOON }],
+    ['an additional one, by its place', { cert: FAR, certs: [FAR, EC_IPV6] }, { notAfter: SOON, extra: 2 }],
+    ['both the same: the main one', { cert: EC_IPV6, certs: [EC_IPV6] }, { notAfter: SOON }],
+    ['an additional one before validity_end', { cert: FAR, validity_end: 1_900_000_000, certs: [EC_IPV6] }, { notAfter: SOON, extra: 1 }],
+    ['one that cannot be read is left out', { cert: FAR, certs: ['$secret://vault/1/cert', 7] }, { notAfter: LATE }],
+    ['only an additional one can be read', { cert: '$secret://vault/1/cert', certs: [EC_IPV6] }, { notAfter: SOON, extra: 1 }],
+    ['none can be read', { cert: 'not a PEM', certs: ['neither'] }, undefined],
+    ['a client certificate: APISIX presents no additional one of it', { type: 'client', cert: FAR, certs: [EC_IPV6] }, { notAfter: LATE }],
+  ])('%s', (_what, value, end) => {
+    expect(sslEnd({ type: 'server', ...value })).toEqual(end);
+    expect(sslNotAfter({ type: 'server', ...value })).toBe(end?.notAfter);
+  });
+
+  it('counts where the routes show it: for each certificate a host may get', () => {
+    const ctx = ctxOf({ ssls: [itemOf('pair', { snis: ['a.test'], cert: FAR, certs: [EC_IPV6] }), itemOf('far', { snis: ['a.test'], cert: FAR })] });
+    expect(sslExpiries(sslForHost('a.test', ctx))).toEqual([SOON, LATE]);
+  });
+
+  it('is worked out once per stored object: every sort and filter by expiry asks for each', () => {
+    let reads = 0;
+    const ssl: Obj = {
+      get cert() {
+        reads += 1;
+        return EC_IPV6;
+      },
+    };
+    expect([sslNotAfter(ssl), sslNotAfter(ssl), sslEnd(ssl)?.notAfter]).toEqual([SOON, SOON, SOON]);
+    expect(reads).toBe(1);
   });
 });
 
@@ -724,7 +788,7 @@ describe('every exported resolver, on odd shapes', () => {
   it('lists every exported function once, so a new one is added here', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
-      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter',
+      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslEnd', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
       'streamEffectivePlugins', 'upstreamSortText', 'upstreamSummary',
     ]);
   });
@@ -755,6 +819,7 @@ describe('every exported resolver, on odd shapes', () => {
         resolve.sniList(v);
         resolve.servedToClients(v);
         resolve.sslNotAfter(v);
+        resolve.sslEnd(v);
         for (const kind of ['services', 'upstreams', 'plugin_configs', 'consumer_groups', 'consumers', 'routes', 'stream_routes', 'ssls'] as const) {
           resolve.resolveRef(kind, v.id, ctx);
           resolve.findInCtx(kind, String(v.id), ctx);

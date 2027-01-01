@@ -3,6 +3,7 @@ import { AdminClient } from '../api/client';
 import { ApiError } from '../api/errors';
 import { stripTimestamps } from '../api/sanitize';
 import type { Kind, Obj } from '../api/types';
+import { t } from '../i18n';
 import { DEV_CONN } from '../test/app';
 import { fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
 import { setPath } from './draft';
@@ -216,6 +217,66 @@ describe('saveResource, SSL', () => {
     expect(result.item.value.key).toBeUndefined();
     expect(result.item.value.snis).toEqual(['c.test']);
   });
+
+  // APISIX never returns a private key and never compares one with its certificate (ssl.lua 131): a
+  // certificate of mine beside a key of theirs is stored without a word, and TLS fails for its SNIs.
+  describe('Overwrite after someone else saved it too', () => {
+    /** I load the SSL and change it, they change it meanwhile, and I overwrite. */
+    async function overwrite(stored: Obj, mine: (draft: Obj) => Obj, theirs: Obj) {
+      const { admin, client, writes } = setup({ objects: { ssls: [stored] } });
+      const { original, draft } = await load(client, 'ssls', 's1');
+      admin.touch('ssls', 's1', theirs);
+      const args = { kind: 'ssls' as const, id: 's1', isNew: false, draft: mine(draft), original };
+      expect(await saveResource(client, args)).toMatchObject({ ok: false, conflict: { id: 's1' } });
+      const result = await saveResource(client, { ...args, force: true });
+      return { result, sent: writes(), now: admin.stored('ssls')[0] as Obj };
+    }
+    const noted = (draft: Obj): Obj => ({ ...draft, desc: 'mine' });
+
+    it('a certificate renewed meanwhile stays with its key: I changed neither', async () => {
+      const { sent, now } = await overwrite(SSL, noted, { cert: 'RENEWED', key: 'RENEWED KEY' });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+      expect(now).toMatchObject({ cert: 'RENEWED', key: 'RENEWED KEY', desc: 'mine' });
+    });
+
+    it.each<[string, Obj, Obj]>([
+      ['renewed', { certs: ['C1'], keys: ['K1'] }, { certs: ['C2'], keys: ['K2'] }],
+      ['added', {}, { certs: ['C2'], keys: ['K2'] }],
+      ['added beside mine', { certs: ['C1'], keys: ['K1'] }, { certs: ['C1', 'C2'], keys: ['K1', 'K2'] }],
+      ['removed', { certs: ['C1', 'C2'], keys: ['K1', 'K2'] }, { certs: ['C2'], keys: ['K2'] }],
+    ])('additional certificates %s meanwhile stay with their keys', async (_what, before, theirs) => {
+      const { sent, now } = await overwrite({ ...SSL, ...before }, noted, theirs);
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+      expect(now).toMatchObject(theirs);
+    });
+
+    it('with my keys in the draft, my certificates go with them, main and additional', async () => {
+      const mine = (draft: Obj): Obj => ({ ...draft, key: 'MY KEY', keys: ['MY K1'] });
+      const { sent } = await overwrite({ ...SSL, certs: ['C1'], keys: ['K1'] }, mine, { cert: 'RENEWED', key: 'RENEWED KEY', certs: ['C2', 'C3'], keys: ['K2', 'K3'] });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { cert: 'CERT', key: 'MY KEY', certs: ['C1'], keys: ['MY K1'] } }]);
+    });
+
+    it.each<[string, 'key' | 'keys', Obj, Obj]>([
+      ['the certificate', 'key', { cert: 'MINE' }, { cert: 'RENEWED', key: 'RENEWED KEY' }],
+      ['an additional certificate', 'keys', { certs: ['MINE'] }, { certs: ['C2'], keys: ['K2'] }],
+    ])('%s changed on both sides, mine without its key: nothing is written, and the key is asked for', async (_what, field, mine, theirs) => {
+      const before = { ...SSL, certs: ['C1'], keys: ['K1'] };
+      const { result, sent, now } = await overwrite(before, (draft) => ({ ...noted(draft), ...mine }), theirs);
+      expect(result).toMatchObject({ ok: false, path: field, error: { kind: 'refused', message: t(field === 'key' ? 'editor.conflict.needKey' : 'editor.conflict.needKeys') } });
+      expect(sent).toEqual([]);
+      expect(now).toMatchObject({ ...before, ...theirs, update_time: expect.any(Number) as number });
+    });
+
+    it('a certificate only I changed is sent without its key, as in a save without a conflict', async () => {
+      const { sent } = await overwrite(SSL, (draft) => ({ ...draft, cert: 'MINE' }), { snis: ['b.test'] });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { cert: 'MINE', snis: ['a.test'] } }]);
+    });
+
+    it('the same certificate on both sides: theirs is there already, with its key', async () => {
+      const { sent } = await overwrite(SSL, (draft) => ({ ...noted(draft), cert: 'RENEWED' }), { cert: 'RENEWED', key: 'RENEWED KEY' });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+    });
+  });
 });
 
 describe('a write APISIX answers with its secrets encrypted (consumers, credentials)', () => {
@@ -323,6 +384,14 @@ describe('when the read after a write fails, what was sent stands in: never a va
     expect(writes().map((w) => w.method)).toEqual(['PATCH', 'PATCH']);
     expect(writes()[1]?.body).toEqual({ snis: ['b.test'] });
     expect(admin.stored('ssls')[0]?.key).toBe(`AES:${btoa(encodeURIComponent(PEM))}`);
+  });
+
+  it('an SSL overwritten after its certificate was renewed elsewhere: the certificate that stayed stands in, not the loaded one', async () => {
+    const { client, admin } = setup({ objects: { ssls: [{ id: 's1', cert: 'CERT', key: 'AES:old', snis: ['a.test'] }] }, replies: { 'ssls/s1': failReadAfterWrite() } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    admin.touch('ssls', 's1', { cert: 'RENEWED', key: 'AES:renewed', certs: ['C2'], keys: ['AES:k2'] });
+    const item = saved(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...draft, desc: 'mine' }, original, force: true }));
+    expect(item.value).toMatchObject({ cert: 'RENEWED', certs: ['C2'], desc: 'mine' });
   });
 
   it('a POST: the id APISIX generated comes from the response (nothing else does); the secret stands in as sent', async () => {

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { applyFilters, type FilterSelection } from '../../table/filter';
+import { formatAbsolute } from '../../table/format';
 import { sortItems } from '../../table/sort';
 import { EC_IPV6, FAR, RSA_LEAF } from '../../test/certs';
 import { ctxOf, itemOf } from '../../test/ctx';
@@ -85,6 +86,17 @@ describe('SSL columns', () => {
     vi.useFakeTimers({ now: Date.UTC(2027, 10, 10), toFake: ['Date'] });
     expect(cell('expires', soon).el.querySelector('.ui-badge')).toHaveClass('expiry--warn');
     expect(cell('expires', ref).el).toHaveTextContent(t('ui.empty'));
+  });
+
+  it('expires: an additional certificate that ends before the main one, which the title names', () => {
+    vi.useFakeTimers({ now: Date.UTC(2027, 10, 20), toFake: ['Date'] });
+    const pair = ssl('pair', { snis: ['p.test'], cert: FAR, certs: [RSA_LEAF, EC_IPV6] });
+    expect(value('expires', pair)).toBe(parseCert(EC_IPV6)?.notAfter);
+    const title = (item: Item) => cell('expires', item).el.querySelector('.ui-badge')?.getAttribute('title');
+    const date = formatAbsolute(Date.UTC(2027, 10, 14, 13, 47, 19) / 1000);
+    expect(title(pair)).toBe(t('expiry.titleExtra', { n: 2, date }));
+    cleanup();
+    expect(title(ssl('main', { snis: ['m.test'], cert: EC_IPV6, certs: [FAR] }))).toBe(t('expiry.title', { date }));
   });
 
   it("issuer: the issuer's CN, else its O, the whole name in the title; subject and serial alike", () => {
@@ -190,6 +202,13 @@ describe('SSL filters', () => {
     expect(ids({ expiry: ['unknown'] })).toEqual(['ref']);
     vi.useFakeTimers({ now: Date.UTC(2030, 0, 1), toFake: ['Date'] });
     expect(ids({ expiry: ['expired'] })).toEqual(['exact', 'mtls-client']);
+  });
+
+  it('expiry: an additional certificate that has ended makes it expired, whatever the main one says', () => {
+    vi.useFakeTimers({ now: Date.UTC(2030, 0, 1), toFake: ['Date'] });
+    const pair = ssl('pair', { snis: ['p.test'], cert: FAR, certs: [EC_IPV6] });
+    const found = (bucket: string) => applyFilters([pair], '', sslFilters, { expiry: [bucket] }, CTX).length;
+    expect([found('expired'), found('ok')]).toEqual([1, 0]);
   });
 
   it('unused: no route host and no upstream that names it; nothing while the lists load', () => {

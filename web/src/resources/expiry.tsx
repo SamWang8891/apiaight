@@ -35,14 +35,16 @@ function dateOf(ms: number): string {
 
 /**
  * A certificate's expiry: `69d 2027-01-22` (amber under 14 days), `expired 2026-11-11` in red, or
- * a plain — when it is unknown. The exact time is in the title.
+ * a plain — when it is unknown. The exact time is in the title, which also says so when it is not the
+ * main certificate's (`extra`: which additional one, from 1).
  */
-export const ExpiryBadge: FC<{ notAfter: number | undefined; now?: number }> = ({ notAfter, now }) => {
+export const ExpiryBadge: FC<{ notAfter: number | undefined; extra?: number; now?: number }> = ({ notAfter, extra, now }) => {
   const tone = expiryTone(notAfter, now);
   if (notAfter === undefined || tone === 'none') return <Empty />;
   const date = dateOf(notAfter);
+  const at = formatAbsolute(notAfter / 1000);
   return (
-    <Badge tone={tone} className={`expiry--${tone}`} title={t('expiry.title', { date: formatAbsolute(notAfter / 1000) })}>
+    <Badge tone={tone} className={`expiry--${tone}`} title={extra === undefined ? t('expiry.title', { date: at }) : t('expiry.titleExtra', { n: extra, date: at })}>
       {tone === 'danger' ? (
         t('expiry.expired', { date })
       ) : (

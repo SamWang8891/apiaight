@@ -128,10 +128,6 @@ known gaps:
   pair's private key must then be entered again.
 - If you change the main certificate in the JSON tab without a new key, the key still reads "Stored
   in APISIX, not shown", although it belongs to the old certificate. Enter the new key too.
-- If someone else changed the additional pairs while you edited, "Overwrite with mine" in the
-  conflict dialog sends your certificates without keys. With a different count APISIX refuses; with
-  the same count it stores them with the other person's keys, which do not match, and TLS fails
-  for them. Choose "Reload theirs" and redo your change.
 - A client certificate used only by an upstream inside a traffic-split plugin config counts as
   unused.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
@@ -333,14 +329,8 @@ Paths are relative to the repository root.
 - The other patterns copied from `schema_def.lua` into the `…Issues` functions have not been checked
   for the JavaScript-versus-PCRE differences behind the label check (`\s`, `\w`, `\d`, `.`,
   anchors).
-- `web/src/resources/routes/pairs.ts` `readPair` lets `sni` win while APISIX's router reads `snis`
-  first; a client SSL may store both, and an SNIs edit then drops `snis`.
 
 **SSL certificates**
-- `time()` in `web/src/resources/ssls/parseCert.ts` mis-maps `GeneralizedTime` years 0000–0099 and
-  lets impossible dates (Feb 31) roll over.
-- `sslIssues` (`web/src/resources/ssls/validate.ts`) counts stored keys on the object as loaded,
-  while a conflict Overwrite's PATCH merges into the server's current value.
 - `web/src/resources/ssls/usage.ts` `sniNames` / `typeOf` repeat the rules of `sniList` /
   `servedToClients` in `web/src/resources/resolve.ts` without the normalising.
 - A CA, or a new SSL's certificate (a duplicate's included), whose text is a reference followed by
