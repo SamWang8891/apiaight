@@ -344,6 +344,22 @@ describe('fieldErrors with luaTables (as APISIX validates: an empty table is a l
 });
 
 describe('specificErrors', () => {
+  it.each<[string, string, Obj, string, RegExp]>([
+    [
+      'traffic-split: the bad host in a list of nodes, which may also be a map',
+      'traffic-split',
+      { rules: [{ weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: [{ host: 'bad host', port: 80, weight: 1 }] } }] }] },
+      'rules.0.weighted_upstreams.0.upstream.nodes.0.host',
+      /^must match pattern/,
+    ],
+    ['ai-proxy-multi: the bad member of a list, which may also be one word', 'ai-proxy-multi', { instances: [], fallback_strategy: ['x', 'y'] }, 'fallback_strategy.0', /^must be one of/],
+    ['proxy-rewrite: the bad item of a header’s values, which may also be one text', 'proxy-rewrite', { headers: { set: { 'X-A': [true] } } }, 'headers.set.X-A.0', /^must be string/],
+  ])('%s is named, not the other form the value does not have', (_, plugin, value, path, message) => {
+    const errors = fieldErrors(schemaOf(plugin), value, { luaTables: true }) ?? [];
+    expect(errors.filter((e) => path.startsWith(`${e.path}.`))).toEqual([]);
+    expect(errors.find((e) => e.path === path)?.message).toMatch(message);
+  });
+
   it('leaves errors outside any combinator alone', () => {
     const schema: Obj = { type: 'object', properties: { a: { type: 'string' } } };
     const errors = schemaErrors(schema, { a: 1 }) ?? [];
