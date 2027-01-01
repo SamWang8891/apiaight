@@ -259,6 +259,41 @@ describe('saved connections', () => {
   });
 });
 
+describe('a rejected key', () => {
+  const staging = { id: 'stg', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true };
+  /** dev's key is rejected on the first read, so the app lands here asking for dev's key. */
+  async function rejected() {
+    saveConnections([DEV_CONN, staging], DEV_CONN.id);
+    const user = userEvent.setup();
+    const wrong = () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' });
+    const view = renderApp({ hash: '#/routes', replies: { routes: (req) => (req.url.origin === DEV_CONN.baseUrl ? wrong() : undefined) } });
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    return { user, ...view };
+  }
+
+  it("says so, and asks for that connection's key", async () => {
+    await rejected();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connect.reason.auth'));
+    expect(screen.getByText(DEV_CONN.baseUrl)).toBeInTheDocument();
+  });
+
+  it('another saved connection chosen instead is asked for its own key, which goes to its own address', async () => {
+    const { user, admin } = await rejected();
+    await user.click(screen.getByRole('button', { name: t('connect.other') }));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'staging' }) }));
+    expect(screen.getByText(t('connect.keyFor', { name: 'staging' }))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await user.type(screen.getByLabelText(t('connect.key'), { exact: false }), 'key-of-staging');
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    const sentTo = new Set(admin.requests.filter((r) => r.key === 'key-of-staging').map((r) => r.url.origin));
+    expect(sentTo).toEqual(new Set(['http://staging.test:9180']));
+    // dev is left as it was.
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain(DEV_CONN.key);
+  });
+});
+
 describe('server-managed Connect', () => {
   it('with keyRequired, asks only for the key and talks to the page origin', async () => {
     const { user, admin } = await openConnect({ config: { adminBase: '/apisix/admin', keyRequired: true }, key: KEY });

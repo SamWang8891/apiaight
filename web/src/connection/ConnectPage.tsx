@@ -38,10 +38,11 @@ export function ConnectPage() {
 function ConnectScreen({ reason, reasonConnId }: { reason?: string; reasonConnId?: string }) {
   const { list, active, serverManaged } = useConnections();
   const navigate = useNavigate();
-  // "Use another connection" leaves the connection this page was asking a key for.
-  const [dismissed, setDismissed] = useState(false);
-  const rejected = reasonConnId === undefined ? undefined : list.find((c) => c.id === reasonConnId);
-  const target = serverManaged || dismissed ? undefined : (rejected ?? (active && needsKey(active) ? active : undefined));
+  // Whose key this page asks for: first the rejected connection's, or the active one's when this tab has
+  // no key for it; nobody's after "Use another connection"; then that of the one chosen from the list.
+  const [asking, setAsking] = useState<'first' | 'nobody' | 'chosen'>('first');
+  const rejected = asking === 'first' && reasonConnId !== undefined ? list.find((c) => c.id === reasonConnId) : undefined;
+  const target = serverManaged || asking === 'nobody' ? undefined : (rejected ?? (active && needsKey(active) ? active : undefined));
   const backTo = !serverManaged && !target && active && !needsKey(active) ? active : undefined;
 
   return (
@@ -60,9 +61,9 @@ function ConnectScreen({ reason, reasonConnId }: { reason?: string; reasonConnId
           {target ? t('connect.keyFor', { name: target.name }) : serverManaged ? t('connect.keyFor', { name: location.host }) : t('connect.intro')}
         </p>
         {/* Only while the rejected connection still exists: Back after a fix must not show a stale reason. */}
-        {reason && rejected && !dismissed && <Alert title={t('connect.reason.auth')} detail={reason} />}
-        <ConnectForm key={target?.id ?? 'new'} target={target} onOther={() => setDismissed(true)} />
-        {!serverManaged && !target && list.length > 0 && <SavedList onUse={() => setDismissed(false)} />}
+        {reason && rejected && <Alert title={t('connect.reason.auth')} detail={reason} />}
+        <ConnectForm key={target?.id ?? 'new'} target={target} onOther={() => setAsking('nobody')} />
+        {!serverManaged && !target && list.length > 0 && <SavedList onUse={() => setAsking('chosen')} />}
         {!serverManaged && <p className="connect-note">{t('connect.note')}</p>}
       </div>
     </div>
