@@ -350,3 +350,145 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * A node is a block: each cell says what it is (its data-label, for the header row, which is not
+ * shown), the numbers side by side under the host. Styles only, so turning the phone keeps what is
+ * typed and where the cursor is. Rows of three fields go by the editor's grid.
+ */
+
+:root[data-layout='phone'] .up-table,
+:root[data-layout='phone'] .up-table td {
+  display: block;
+  width: auto;
+}
+
+:root[data-layout='phone'] .up-table thead,
+:root[data-layout='phone'] .up-table__new td:last-child {
+  display: none;
+}
+
+/* Two nodes side by side where each has 300px, as the fields. */
+:root[data-layout='phone'] .up-table tbody {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s3);
+}
+
+:root[data-layout='phone'] .up-table tr {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: var(--s2);
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+:root[data-layout='phone'] .up-table td,
+:root[data-layout='phone'] .up-table td.up-table__actions {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-layout='phone'] .up-table td[data-label]::before {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-2);
+  content: attr(data-label);
+  font-family: var(--font-sans);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  line-height: var(--lh-s);
+}
+
+/* The fields have names of their own (aria-label): the label is for the eye. */
+:root[data-layout='phone'] .up-table:not(.up-table--locked) td[data-label]::before {
+  content: attr(data-label) / '';
+}
+
+:root[data-layout='phone'] .up-table .up-table__host {
+  grid-column: 1 / -1;
+}
+
+/* The last line: the share on the left, the actions on the right. */
+:root[data-layout='phone'] .up-table .up-table__share {
+  display: flex;
+  grid-column: span 2;
+  align-items: center;
+  gap: var(--s2);
+}
+
+:root[data-layout='phone'] .up-table .up-table__share[data-label]::before {
+  margin: 0;
+}
+
+:root[data-layout='phone'] .up-table .up-table__actions {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* A place to add, as large as the node it becomes, so typing moves nothing. */
+:root[data-layout='phone'] .up-table .up-table__new {
+  border: 1px dashed var(--border-strong);
+  background: none;
+}
+
+:root[data-layout='phone'] .up-table__new input {
+  border-style: solid;
+}
+
+:root[data-layout='phone'] .up-table__new input::placeholder {
+  font-family: var(--font-sans);
+}
+
+/* Locked, the numbers and the share fit one line. */
+:root[data-layout='phone'] .up-table--locked tr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+}
+
+:root[data-layout='phone'] .up-table--locked .up-table__host {
+  flex: 1 0 100%;
+}
+
+:root[data-layout='phone'] .up-table--locked .up-table__num {
+  min-width: 52px;
+}
+
+:root[data-layout='phone'] .up-table--locked .up-table__share {
+  display: block;
+}
+
+:root[data-layout='phone'] .up-table--locked td[data-label]::before,
+:root[data-layout='phone'] .up-table--locked .up-table__share[data-label]::before {
+  margin-bottom: 2px;
+}
+
+:root[data-layout='phone'] .up-table--locked .up-share__track {
+  width: 32px;
+}
+
+:root[data-layout='phone'] .up-row3 {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s4);
+}
+
+:root[data-layout='phone'] .up-span2 {
+  grid-column: 1 / -1;
+}
+
+:root[data-layout='phone'] .up-aside {
+  margin: 0;
+}
+
+:root[data-layout='phone'] .up-block {
+  padding: var(--s1) var(--s3) var(--s3);
+}
+
+:root[data-layout='phone'] .up-indent {
+  padding-left: var(--s3);
+}

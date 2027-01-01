@@ -130,29 +130,32 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
         const list = LISTS.has(row.op);
         const messageId = `${listId}-${row.id}-problem`;
         return (
+          // data-label: a field's name on a phone, where a condition is a block and the head row is not shown (routes.css).
           <div key={row.id} className="rt-vars__row" data-row={row.id}>
-            <input
-              className="ui-input mono rt-vars__variable"
-              aria-label={t('rt.vars.variableN', { n })}
-              aria-invalid={problem?.on === 'variable' || undefined}
-              aria-describedby={problem?.on === 'variable' ? messageId : undefined}
-              list={listId}
-              placeholder={t('rt.vars.variablePlaceholder')}
-              value={row.variable}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => edit(row.id, { variable: e.target.value })}
-            />
+            <span className="rt-vars__field" data-label={t('rt.vars.variableN', { n })}>
+              <input
+                className="ui-input mono rt-vars__variable"
+                aria-label={t('rt.vars.variableN', { n })}
+                aria-invalid={problem?.on === 'variable' || undefined}
+                aria-describedby={problem?.on === 'variable' ? messageId : undefined}
+                list={listId}
+                placeholder={t('rt.vars.variablePlaceholder')}
+                value={row.variable}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(e) => edit(row.id, { variable: e.target.value })}
+              />
+            </span>
             <span className="rt-vars__not">
               <Checkbox aria-label={t('rt.vars.notN', { n })} checked={row.not} onChange={(not) => edit(row.id, { not })}>
                 {t('rt.vars.not')}
               </Checkbox>
             </span>
-            <span className="rt-vars__cell">
+            <span className="rt-vars__cell" data-label={t('rt.vars.operatorMeans', { meaning: t(`rt.vars.op.${row.op}`) })}>
               <Select aria-label={t('rt.vars.operatorN', { n })} mono value={row.op} options={OPERATOR_OPTIONS} onChange={(op) => op && edit(row.id, { op: op as Row['op'] })} />
             </span>
             {list ? (
-              <span className="rt-vars__cell">
+              <span className="rt-vars__cell" data-label={t('rt.vars.value')}>
                 <TagInput
                   aria-label={t('rt.vars.valuesN', { n })}
                   fieldName={t('rt.vars.valuesN', { n })}
@@ -164,16 +167,18 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
                 />
               </span>
             ) : (
-              <input
-                className="ui-input mono"
-                aria-label={t('rt.vars.valueN', { n })}
-                aria-invalid={problem?.on === 'value' || undefined}
-                aria-describedby={problem?.on === 'value' ? messageId : undefined}
-                value={row.text}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(e) => edit(row.id, { text: e.target.value })}
-              />
+              <span className="rt-vars__field" data-label={t('rt.vars.value')}>
+                <input
+                  className="ui-input mono"
+                  aria-label={t('rt.vars.valueN', { n })}
+                  aria-invalid={problem?.on === 'value' || undefined}
+                  aria-describedby={problem?.on === 'value' ? messageId : undefined}
+                  value={row.text}
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(e) => edit(row.id, { text: e.target.value })}
+                />
+              </span>
             )}
             <span className="rt-vars__tools">
               <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} disabled={i === 0} onClick={() => move(i, i - 1)} />

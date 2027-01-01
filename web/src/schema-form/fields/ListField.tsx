@@ -93,7 +93,8 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
   if (item.kind === 'string') {
     return (
       <div className="sf-row">
-        <div className="sf-row__field">
+        {/* data-label: its name on a phone, where an item is a block (schema-form.css). */}
+        <div className="sf-row__field" data-label={label}>
           <NodeField node={item} value={value} name={index} path={path} onChange={onItem} required ariaLabel={label} />
         </div>
         {actions}

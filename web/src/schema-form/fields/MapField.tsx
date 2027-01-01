@@ -200,31 +200,36 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                     : (refusal ?? (unchanged ? badKey(node, row.key) : undefined));
             return (
               <div className="sf-map__row" key={row.id} onBlur={() => commit(row.id)}>
-                {locked ? (
-                  <span className="sf-map__key mono">{row.key}</span>
-                ) : (
-                  <Input
-                    aria-label={t('sf.map.keyOf', { n })}
-                    mono
-                    spellCheck={false}
-                    autoComplete="off"
-                    placeholder={t('sf.map.key')}
-                    value={row.key}
-                    error={keyError}
-                    onChange={(e) => update(latestRef.current.rows.map((r) => (r.id === row.id ? changedEntry({ ...r, key: e.target.value }, rules) : r)))}
-                  />
-                )}
+                {/* data-label: a field's name on a phone, where an entry is a block (schema-form.css). */}
+                <div className="sf-map__cell" data-label={t('sf.map.key')}>
+                  {locked ? (
+                    <span className="sf-map__key mono">{row.key}</span>
+                  ) : (
+                    <Input
+                      aria-label={t('sf.map.keyOf', { n })}
+                      mono
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder={t('sf.map.key')}
+                      value={row.key}
+                      error={keyError}
+                      onChange={(e) => update(latestRef.current.rows.map((r) => (r.id === row.id ? changedEntry({ ...r, key: e.target.value }, rules) : r)))}
+                    />
+                  )}
+                </div>
                 {/* A row without a key is named by its place in messages, never by its internal path; a keyed one, as around it. */}
                 <RowNameContext value={row.key === '' ? { at: joinPath(path, `~${row.id}`), name: t('sf.map.rowName', { field: fieldName, n }) } : outerRow}>
-                  <NodeField
-                    node={node.value}
-                    value={row.value}
-                    name={row.id}
-                    path={joinPath(path, row.key === '' ? `~${row.id}` : row.key)}
-                    onChange={onValue}
-                    required
-                    ariaLabel={row.key === '' ? t('sf.map.valueOfEntry', { n }) : t('sf.map.valueOf', { key: row.key })}
-                  />
+                  <div className="sf-map__cell sf-map__cell--value" data-label={t('sf.map.value')}>
+                    <NodeField
+                      node={node.value}
+                      value={row.value}
+                      name={row.id}
+                      path={joinPath(path, row.key === '' ? `~${row.id}` : row.key)}
+                      onChange={onValue}
+                      required
+                      ariaLabel={row.key === '' ? t('sf.map.valueOfEntry', { n }) : t('sf.map.valueOf', { key: row.key })}
+                    />
+                  </div>
                 </RowNameContext>
                 {!locked && (
                   <Button

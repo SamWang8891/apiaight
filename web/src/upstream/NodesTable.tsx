@@ -12,6 +12,7 @@ import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
 import { Button, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
+import { usePhone } from '../ui/phone';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
 import { Head, LockedNodes, ShareCell } from './NodeCells';
@@ -119,6 +120,7 @@ const NOTHING_SKIPPED: Skipped = { dup: [], bad: [] };
  */
 export function NodesTable({ value, onChange, issues }: SectionProps) {
   const locked = useLocked();
+  const phone = usePhone();
   // Both end with the editing session (Save, Discard): nothing held may come back on the next Edit.
   /** What map rows (or the new-node field) hold that the map can't take, by row id. */
   const [held, setHeld] = useEditingState<Record<number, Held>>({});
@@ -493,7 +495,8 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
     const copyable = canDuplicate(value, i);
     return (
       <tr key={idOf(i)}>
-        <td className="up-table__host">
+        {/* data-label: the cell's name on a phone, where a node is a block and the header row is not shown (upstream.css). */}
+        <td className="up-table__host" data-label={t('up.nodes.hostN', { n })}>
           <HostInput
             aria-label={t('up.nodes.hostN', { n })}
             value={hostText(i)}
@@ -507,7 +510,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
           {keepButton(i)}
           {moveButton(i)}
         </td>
-        <td className="up-table__num">
+        <td className="up-table__num" data-label={t('up.nodes.port')}>
           <NumberInput
             aria-label={t('up.nodes.portN', { n })}
             mono
@@ -522,7 +525,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
             onBlur={() => map && leave(i)}
           />
         </td>
-        <td className="up-table__num">
+        <td className="up-table__num" data-label={t('up.nodes.weight')}>
           <NumberInput
             aria-label={t('up.nodes.weightN', { n })}
             integer
@@ -532,7 +535,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
             onChange={(v) => write(setNodeField(value, i, 'weight', v))}
           />
         </td>
-        <td className="up-table__num">
+        <td className="up-table__num" data-label={t('up.nodes.priority')}>
           <NumberInput
             aria-label={t('up.nodes.priorityN', { n })}
             integer
@@ -549,7 +552,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
           />
         </td>
         {shares && (
-          <td className="up-table__share">
+          <td className="up-table__share" data-label={t('up.nodes.share')}>
             <ShareCell share={shares[i]} />
           </td>
         )}
@@ -573,11 +576,11 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
   // place, so the field keeps focus. It spans host, port and weight; the cells after stay empty.
   const newRow = (
     <tr key={idOf(fresh)} className="up-table__new">
-      <td className="up-table__host" colSpan={3}>
+      <td className="up-table__host" colSpan={3} data-label={t('up.nodes.add')}>
         <HostInput
           aria-label={t('up.nodes.new')}
           value={held[idOf(fresh)]?.host ?? ''}
-          placeholder={t('up.nodes.newPlaceholder')}
+          placeholder={t(phone ? 'up.nodes.newPlaceholderPhone' : 'up.nodes.newPlaceholder')}
           error={heldMessage(fresh)}
           onChange={(e) => editNew(e.target.value)}
           // Enter adds what the field holds, `host:port` read as an address; leaving it writes nothing.

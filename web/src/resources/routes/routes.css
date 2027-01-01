@@ -37,6 +37,11 @@
   min-width: 0;
 }
 
+/* Only a phone draws it (below). */
+.rt-vars__field {
+  display: contents;
+}
+
 /* The not box sits on the controls' line. */
 .rt-vars__not {
   display: flex;
@@ -218,4 +223,97 @@
   color: var(--text-2);
   font-family: var(--font-sans);
   font-size: var(--fs-s);
+}
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * A condition is a block: each field under its name (its data-label, for the head row, which is not
+ * shown; the operator's says what the operator means), its tools on the last line.
+ */
+
+:root[data-layout='phone'] .rt-vars__head {
+  display: none;
+}
+
+:root[data-layout='phone'] .rt-vars__rows {
+  gap: var(--s3);
+}
+
+:root[data-layout='phone'] .rt-vars__row {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2) var(--s3);
+  padding: var(--s3) var(--s3) var(--s1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+:root[data-layout='phone'] .rt-vars__field,
+:root[data-layout='phone'] .rt-vars__cell {
+  display: block;
+  grid-column: 1 / -1;
+}
+
+:root[data-layout='phone'] .rt-vars__row > [data-label]::before {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-2);
+  content: attr(data-label);
+  /* The fields have names of their own (aria-label): this one is for the eye. */
+  content: attr(data-label) / '';
+  font-size: var(--fs-s);
+  font-weight: 500;
+  line-height: var(--lh-s);
+}
+
+/* "not", then the operator it turns round, on one line. */
+:root[data-layout='phone'] .rt-vars__not {
+  align-self: end;
+}
+
+:root[data-layout='phone'] .rt-vars__not + .rt-vars__cell {
+  grid-column: 2;
+}
+
+:root[data-layout='phone'] .rt-vars__tools {
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin-right: calc(-1 * var(--s2));
+}
+
+:root[data-layout='phone'] .rt-vars__problem {
+  padding-bottom: var(--s2);
+}
+
+:root[data-layout='phone'] .rt-vars__foot {
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+  margin: 0;
+}
+
+:root[data-layout='phone'] .rt-methods__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 0 var(--s2);
+}
+
+:root[data-layout='phone'] .rt-methods__shortcuts {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-layout='phone'] .rt-methods__shortcuts > button {
+  min-width: 44px;
+}
+
+/* "Any method". */
+:root[data-layout='phone'] .rt-methods__shortcuts + * {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-bottom: var(--s1);
+}
+
+:root[data-layout='phone'] .rt-group__three {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s4);
 }
