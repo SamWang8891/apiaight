@@ -547,6 +547,9 @@ export const en: Record<string, string> = {
   'api.server.signIn': 'Sign in again: reload the page',
   'api.server.upstream': "APISIX can't be reached from the apiaight server",
 
+  // In place of a private key that APISIX's message quotes back (api/client.ts apisixMessage)
+  'api.quotedKey': '•••••••• (a private key, not shown)',
+
   // An Admin API answer in the v2 format (api/client.ts notAdminApi)
   'api.adminApiV2': "APISIX answers in the Admin API's v2 format; apiaight needs deployment.admin.admin_api_version: v3",
 

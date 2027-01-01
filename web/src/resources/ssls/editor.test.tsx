@@ -278,6 +278,19 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(main().queryByRole('note')).toBeNull();
   });
 
+  it('a refusal that quotes a private key back: the banner, the field it is about and the page hold none of it', async () => {
+    const error_msg = `invalid configuration: property "snis" validation failed: failed to validate item 1: failed to match pattern "^\\S+$" with "${SEED_KEY.replace(/\n/g, '\\\n')}"`;
+    const { user } = await openSsl('#/ssls/apiaight-test?tab=general', [STORED], { 'ssls/apiaight-test': (req) => (req.method === 'PATCH' ? json(400, { error_msg }) : undefined) });
+    await user.keyboard('e');
+    await user.type(main().getByRole('textbox', { name: t('ssl.general.desc') }), 'x');
+    await save(user);
+    expect(await main().findByRole('alert')).toHaveTextContent(`with "${t('api.quotedKey')}`);
+    await waitFor(() => expect(tab(t('ssl.tab.snis'))).toHaveAttribute('aria-selected', 'true'));
+    await settled();
+    expect(main().getAllByText(new RegExp('failed to validate item 1')).length).toBeGreaterThan(1);
+    expect(document.body.innerHTML).not.toContain(SEED_KEY_TEXT);
+  });
+
   describe('two consecutive edits in the JSON tab after the extra pairs moved (F1)', () => {
     const KA = `-----BEGIN PRIVATE KEY-----\n${'KEYALPHA'.repeat(9)}\n-----END PRIVATE KEY-----\n`;
     const KB = `-----BEGIN PRIVATE KEY-----\n${'KEYBRAVO'.repeat(9)}\n-----END PRIVATE KEY-----\n`;
