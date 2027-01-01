@@ -589,6 +589,7 @@ export const en: Record<string, string> = {
   'connect.urlQuery': "Leave out what starts with ? or #: the Admin API's paths are added to the end of this address.",
   'connect.urlCredentials': "Leave out the user name and password: browsers don't send a request to an address that holds them.",
   'connect.mixedContent': 'This page is served over HTTPS, so the browser will block requests to an http:// Admin API.',
+  'connect.mixedContentLocal': 'This page is served over HTTPS: some browsers then block requests to an http:// address, even on this machine.',
   'connect.key': 'Admin key',
   'connect.keyHelp': 'Sent as the X-API-KEY header.',
   'connect.keyRequired': 'Enter the admin key.',

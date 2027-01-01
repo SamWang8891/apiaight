@@ -146,9 +146,10 @@ deployment:
   Docker gateway rather than from `127.0.0.1`.
 - `enable_admin_cors` must stay `true`: it is what lets a page from another origin (including a
   `file://` page) read the Admin API's answers.
-- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content.
-  Serve the static folder over `http://`, open its `index.html` (or the single file) from disk, or
-  put the Admin API behind HTTPS too.
+- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content
+  (except, in Chrome for one, to an APISIX on the same machine at `http://127.0.0.1`). Serve the
+  static folder over `http://`, open its `index.html` (or the single file) from disk, or put the
+  Admin API behind HTTPS too.
 
 ## Searching a list
 
