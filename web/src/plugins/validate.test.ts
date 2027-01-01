@@ -76,6 +76,11 @@ describe('validatePlugins', () => {
     expect(validatePlugins({ 'no-such-plugin': { a: 1 } }, http, 'route')).toEqual([{ plugin: 'no-such-plugin', path: '', message: 'not loaded on this APISIX' }]);
   });
 
+  it('so is one with a name every object has: it is not taken for a plugin of the list', () => {
+    const plugins = JSON.parse('{"constructor":{},"toString":{}}') as Record<string, Obj>;
+    expect(validatePlugins(plugins, http, 'route')).toEqual(['constructor', 'toString'].map((plugin) => ({ plugin, path: '', message: t('pl.issue.unknown') })));
+  });
+
   it('uses the consumer schema on a consumer: key-auth needs a key there, not on a route', () => {
     expect(validatePlugins({ 'key-auth': {} }, http, 'consumer')).toEqual([{ plugin: 'key-auth', path: 'key', message: 'Required' }]);
     expect(validatePlugins({ 'key-auth': {} }, http, 'route')).toEqual([]);

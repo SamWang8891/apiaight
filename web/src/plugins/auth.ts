@@ -11,7 +11,7 @@ import type { Obj, PluginInfo } from '../api/types';
 import { isSecretRef } from '../schema/prepare';
 import { atEncryptPath, isSecretEntry, REMOVE } from '../schema/secrets';
 import { isDisabled } from './meta';
-import type { Scope } from './scope';
+import { infoOf, type Scope } from './scope';
 import { AUTH_PLUGINS, HTTP_PLUGINS } from './subsystems';
 
 const AUTH = new Set(AUTH_PLUGINS);
@@ -23,7 +23,7 @@ const BUILT_IN = new Set(HTTP_PLUGINS);
  * column can decide synchronously.
  */
 export function isAuthPlugin(name: string, all?: Record<string, PluginInfo>): boolean {
-  const info = all?.[name];
+  const info = infoOf(all, name);
   return info ? info.type === 'auth' : AUTH.has(name);
 }
 
@@ -209,7 +209,7 @@ export type RemovedSecret =
 
 /** The secret fields of an auth plugin's consumer schema (its encrypt_fields); the loaded list's, else AUTH_SECRETS. */
 function signInSecretsOf(name: string, all: Record<string, PluginInfo> | null): readonly string[] {
-  const listed: unknown = all?.[name]?.consumer_schema?.encrypt_fields;
+  const listed: unknown = infoOf(all, name)?.consumer_schema?.encrypt_fields;
   if (all) return Array.isArray(listed) ? listed.filter((f): f is string => typeof f === 'string') : [];
   return AUTH_SECRETS[name] ?? [];
 }
@@ -237,7 +237,7 @@ export function withoutSignInSecrets(plugins: Obj, all: Record<string, PluginInf
         if (hasContent(conf)) removed.push({ plugin: name, why });
         return [name, {}];
       };
-      if (all ? all[name] === undefined : !BUILT_IN.has(name)) return dropped(all ? 'unknown' : 'unloaded');
+      if (all ? infoOf(all, name) === undefined : !BUILT_IN.has(name)) return dropped(all ? 'unknown' : 'unloaded');
       if (!isAuthPlugin(name, all ?? undefined) || !isObj(conf)) return [name, conf];
       const fields = signInSecretsOf(name, all);
       if (fields.length === 0) return dropped('noSecretFields');

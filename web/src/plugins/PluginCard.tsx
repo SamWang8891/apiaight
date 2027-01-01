@@ -45,9 +45,11 @@ export interface PluginCardProps {
   cardRef?: (name: string, el: HTMLDivElement | null) => void;
 }
 
-const docsUrl = (name: string): string => `https://apisix.apache.org/docs/apisix/plugins/${catalog[name]?.doc ?? name}/`;
+const entryOf = (name: string) => (Object.hasOwn(catalog, name) ? catalog[name] : undefined);
 
-const categoryLabel = (name: string): string => t(`pl.category.${catalog[name]?.category ?? 'other'}`);
+const docsUrl = (name: string): string => `https://apisix.apache.org/docs/apisix/plugins/${entryOf(name)?.doc ?? name}/`;
+
+const categoryLabel = (name: string): string => t(`pl.category.${entryOf(name)?.category ?? 'other'}`);
 
 const isMetaPath = (path: string): boolean => path === META || path.startsWith(`${META}.`);
 
@@ -150,7 +152,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
               }}
             />
           )}
-          {catalog[name] && (
+          {entryOf(name) && (
             <a className="pl-card__docs" href={docsUrl(name)} target="_blank" rel="noreferrer" aria-label={t('pl.card.docs', { name })} title={t('pl.card.docs', { name })}>
               <BookOpen size={15} aria-hidden="true" />
             </a>

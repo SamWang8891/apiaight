@@ -476,6 +476,15 @@ describe('issues', () => {
     expect(await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'my-plugin' }) })).toBeInTheDocument();
   });
 
+  it('a plugin named like what every object has, typed on the JSON tab: an unknown plugin, without a docs link', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value: JSON.parse('{"constructor":{"token":"T-1"}}') as Record<string, Obj> });
+    const el = await card('constructor');
+    await user.click(toggle(el, 'constructor'));
+    expect(within(el).getByText(t('pl.issue.unknown'))).toBeInTheDocument();
+    expect(within(el).queryByRole('link')).toBeNull();
+    expect(el.querySelector('.pl-card__summary')?.textContent).toBe('');
+  });
+
   it('a plugin this APISIX has not loaded, locked: no summary and every value masked (which are secret is not known), revealable', async () => {
     const { user } = renderPluginsTab({ scope: 'route', locked: true, value: { 'my-logger': { endpoint: 'https://log.example', auth_header: 'Bearer zz9', port: 4433 } } });
     const el = await card('my-logger');

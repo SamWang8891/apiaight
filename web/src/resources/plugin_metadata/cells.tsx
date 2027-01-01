@@ -2,7 +2,7 @@
 // declares no metadata), and a one-line summary of what is stored, its secrets masked.
 import { usePluginsIfLoaded } from '../../api/hooks';
 import { t } from '../../i18n';
-import { metadataSchemaOf } from '../../plugins/scope';
+import { infoOf, metadataSchemaOf } from '../../plugins/scope';
 import { redactObject } from '../../plugins/secrets';
 import { pluginSummary } from '../../plugins/summary';
 import { Badge } from '../../ui';
@@ -27,7 +27,7 @@ export function SummaryCell({ item }: { item: MetadataRow }) {
   const all = usePluginsIfLoaded();
   if (!item.stored) return <span className="cell-muted">{t('ui.empty')}</span>;
   const masked = redactObject(item.stored.value, 'plugin_metadata', all, item.id).value;
-  const text = pluginSummary(item.id, withoutId(masked), [], metadataSchemaOf(all?.[item.id]));
+  const text = pluginSummary(item.id, withoutId(masked), [], metadataSchemaOf(infoOf(all, item.id)));
   return (
     <span className="tbl-line mono" title={text}>
       {text}
