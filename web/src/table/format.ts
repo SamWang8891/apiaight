@@ -5,6 +5,12 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /**
+ * A stored timestamp (epoch seconds) a Date can hold; undefined for anything else. One in microseconds,
+ * say, is past the last date there is, and writing it as a date throws.
+ */
+export const epochOf = (value: unknown): number | undefined => (typeof value === 'number' && !Number.isNaN(new Date(value * 1000).getTime()) ? value : undefined);
+
+/**
  * How long ago an APISIX timestamp (`create_time` / `update_time`, epoch seconds) was:
  * just now, 5m ago, 3h ago, 2d ago, 4mo ago (30-day months), 2y ago (365-day years). On the screen
  * `nowMs` comes from useNow, which keeps it current.

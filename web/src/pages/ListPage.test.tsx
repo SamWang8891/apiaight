@@ -443,9 +443,11 @@ describe('rows of odd shapes', () => {
       { id: 'o2', name: 'two', labels: 'x' },
       { id: 'o3', name: 'three', plugins: null },
       { id: 'o4', name: 'four', methods: 'GET', hosts: 'a', uris: 7 },
+      // In microseconds: past the last date a Date holds.
+      { id: 'o5', name: 'five', update_time: 1.7e15 },
     ];
     const { user } = await open('#/routes', { objects: { routes: odd, upstreams: [] } });
-    for (const name of ['one', 'two', 'three', 'four']) expect(await main().findByRole('link', { name })).toBeInTheDocument();
+    for (const name of ['one', 'two', 'three', 'four', 'five']) expect(await main().findByRole('link', { name })).toBeInTheDocument();
     expect(screen.queryByText(t('error.title'))).not.toBeInTheDocument();
     await user.type(main().getByRole('searchbox'), 'GET');
     await waitFor(() => expect(main().queryByRole('link', { name: 'one' })).not.toBeInTheDocument());

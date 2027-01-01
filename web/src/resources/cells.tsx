@@ -10,7 +10,7 @@ import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
+import { epochOf, formatAbsolute, formatRelative } from '../table/format';
 import { useNow } from '../table/useNow';
 import { Badge, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
@@ -424,7 +424,7 @@ export function UseCell({ use }: { use: ReferenceUse }) {
 
 /** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
 export function TimeCell({ epoch }: { epoch: unknown }) {
-  const at = typeof epoch === 'number' && Number.isFinite(epoch) ? epoch : undefined;
+  const at = epochOf(epoch);
   const age = useNow((now) => formatRelative(at, now));
   if (at === undefined) return <Empty />;
   return (
