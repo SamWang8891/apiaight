@@ -724,6 +724,28 @@ describe('a save in flight', () => {
     expect(window.location.hash).toBe('#/routes/r2?tab=json');
     expect(tab('JSON')).toHaveAttribute('aria-selected', 'true');
   });
+
+  it('stored while the question about leaving is open: nothing is unsaved any more, so the page goes where the user was going', async () => {
+    const { held, sidebar } = await saveHeld();
+    await sidebar(/^Services/);
+    await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    expect(window.location.hash).toBe('#/routes/r1');
+    held.open();
+    await waitFor(() => expect(window.location.hash).toBe('#/services'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(getToasts().at(-1)?.message).toBe(t('editor.saved', { name: 'web' }));
+  });
+
+  it('refused while the question about leaving is open: it still asks, and staying keeps the draft', async () => {
+    const { user, held, sidebar } = await saveHeld(() => json(400, { error_msg: 'nope' }));
+    await sidebar(/^Services/);
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    held.open();
+    await answered();
+    await user.click(within(question).getByRole('button', { name: t('ui.cancel') }));
+    expect(window.location.hash).toBe('#/routes/r1');
+    expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');
+  });
 });
 
 describe('the draft while locked', () => {

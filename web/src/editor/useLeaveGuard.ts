@@ -52,6 +52,11 @@ export function useLeaveGuard(dirty: boolean, { settle, holdsTab }: LeaveGuardOp
   const blocker = useBlocker(shouldBlock);
   const location = useLocation();
 
+  // The save that was out when the user left is stored meanwhile: there is nothing to ask about any more.
+  useEffect(() => {
+    if (blocker.state === 'blocked' && !dirty && isLeaving(location, blocker.location)) blocker.proceed();
+  }, [blocker, dirty, location]);
+
   useEffect(() => {
     if (!dirty) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
