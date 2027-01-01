@@ -25,8 +25,15 @@ export interface LeaveGuardOptions {
 
 const param = (location: Location, name: string): string | null => new URLSearchParams(location.search).get(name);
 
-/** Another page: another path, or another `?from=` (the create page copying another object). */
-const isLeaving = (from: Location, to: Location): boolean => from.pathname !== to.pathname || param(from, 'from') !== param(to, 'from');
+/** What of an address's search belongs to the page: all but `tab` (the object a create page copies, its prefills). Another one is another page. */
+export function pageSearch(search: string | URLSearchParams): string {
+  const params = new URLSearchParams(search);
+  params.delete('tab');
+  return params.toString();
+}
+
+/** Another page: another path, or another search (pageSearch). */
+const isLeaving = (from: Location, to: Location): boolean => from.pathname !== to.pathname || pageSearch(from.search) !== pageSearch(to.search);
 
 /**
  * While `dirty`, holds navigation to another page of the app for the user to confirm, and has the

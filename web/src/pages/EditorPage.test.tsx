@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
@@ -8,6 +9,8 @@ import { newPathFor, pathFor } from '../router/paths';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
 import { json } from '../test/fakeAdmin';
+import { renderWithProviders } from '../test/providers';
+import { EditorPage } from './EditorPage';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
@@ -92,6 +95,43 @@ describe('create', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
     await user.click(within(dialog).getByRole('button', { name: t('editor.leave.confirm') }));
     await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+  });
+});
+
+describe('the create page opened again with another prefill', () => {
+  const open = () => {
+    undo.push(overrideDef('routes', { tabs: [GENERAL_TAB], validate: () => [] }));
+    const user = userEvent.setup();
+    const app = renderWithProviders(<EditorPage kind="routes" />, {
+      path: `${newPathFor('routes')}?service_id=s1`,
+      counts: {},
+      objects: { routes: [], services: [{ id: 's1', name: 'pool' }] },
+    });
+    /** Presses Create, and gives the body it sent. */
+    const create = async () => {
+      await user.click(screen.getByRole('button', { name: t('editor.create') }));
+      await waitFor(() => expect(writesOf(app.admin)).toHaveLength(1));
+      return writesOf(app.admin)[0]?.body;
+    };
+    return { user, create, ...app };
+  };
+
+  it('starts over with it: with none, the field is left out', async () => {
+    const { create, router } = open();
+    await screen.findByRole('textbox', { name: 'URI' });
+    await act(() => router.navigate(newPathFor('routes')));
+    expect(await create()).toEqual({ uri: '/*', status: 1 });
+  });
+
+  it('asks first when there is unsaved work; another tab is not another page', async () => {
+    const { user, create, router } = open();
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'mine');
+    await act(() => router.navigate(`${newPathFor('routes')}?service_id=s1&tab=json`));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await act(() => router.navigate(newPathFor('routes')));
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user.click(within(question).getByRole('button', { name: t('ui.cancel') }));
+    expect(await create()).toEqual({ uri: '/*', status: 1, service_id: 's1', name: 'mine' });
   });
 });
 

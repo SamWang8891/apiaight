@@ -5,6 +5,7 @@ import { useItem } from '../api/hooks';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { EditorFrame } from '../editor/EditorFrame';
 import { EditorSkeleton, LoadErrorState, NotFoundState } from '../editor/states';
+import { pageSearch } from '../editor/useLeaveGuard';
 import { registry } from '../resources/registry';
 
 /** The search params the kind lets a create page start with (ResourceDef.prefill), as fields of the new object. */
@@ -24,8 +25,10 @@ function prefillOf(kind: Kind, params: URLSearchParams): Obj | undefined {
 export function EditorPage({ kind, id, parent }: { kind: Kind; id?: string; parent?: Parent }) {
   const [params] = useSearchParams();
   const from = id === undefined ? (params.get('from') ?? undefined) : undefined;
-  if (from === undefined) return <EditorFrame kind={kind} id={id} parent={parent} initial={id === undefined ? prefillOf(kind, params) : undefined} />;
-  return <DuplicateEditor key={from} kind={kind} from={from} parent={parent} />;
+  // Keyed by what the leave guard tells pages apart by: opened again with another prefill, a create page starts over.
+  const page = pageSearch(params);
+  if (from === undefined) return <EditorFrame key={page} kind={kind} id={id} parent={parent} initial={id === undefined ? prefillOf(kind, params) : undefined} />;
+  return <DuplicateEditor key={page} kind={kind} from={from} parent={parent} />;
 }
 
 /**
