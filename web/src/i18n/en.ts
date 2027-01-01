@@ -536,6 +536,11 @@ export const en: Record<string, string> = {
   'time.days': '{n}d ago',
   'time.months': '{n}mo ago',
   'time.years': '{n}y ago',
+  'time.in.minutes': 'in {n}m',
+  'time.in.hours': 'in {n}h',
+  'time.in.days': 'in {n}d',
+  'time.in.months': 'in {n}mo',
+  'time.in.years': 'in {n}y',
 
   // Answers apiaight's own server made (api/client.ts serverRefusal)
   'api.server.refused': 'The apiaight server refused this request',

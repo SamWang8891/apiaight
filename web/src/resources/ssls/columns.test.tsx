@@ -104,6 +104,15 @@ describe('SSL columns', () => {
     expect(value('not_before', SEED)).toBe(parseCert(SEED_CERT)?.notBefore);
   });
 
+  it('valid from: how long ago, or how far ahead for one not valid yet', () => {
+    const from = parseCert(SEED_CERT)?.notBefore ?? 0;
+    vi.useFakeTimers({ now: from + 3 * 86_400_000, toFake: ['Date'] });
+    expect(cell('not_before', SEED).el).toHaveTextContent(t('time.days', { n: 3 }));
+    cleanup();
+    vi.setSystemTime(from - 20 * 86_400_000);
+    expect(cell('not_before', SEED).el).toHaveTextContent(t('time.in.days', { n: 20 }));
+  });
+
   it('type: server unless stored as client; mtls: whether client verification is set', () => {
     expect(value('type', EXACT)).toBe(t('ssl.type.server'));
     expect(value('type', CLIENT)).toBe(t('ssl.type.client'));

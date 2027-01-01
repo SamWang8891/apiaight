@@ -10,21 +10,31 @@ const DAY = 24 * HOUR;
  */
 export const epochOf = (value: unknown): number | undefined => (typeof value === 'number' && !Number.isNaN(new Date(value * 1000).getTime()) ? value : undefined);
 
+/** A length of time in its largest unit (30-day months, 365-day years); undefined under a minute. */
+function span(seconds: number): { unit: 'minutes' | 'hours' | 'days' | 'months' | 'years'; n: number } | undefined {
+  if (seconds < MINUTE) return undefined;
+  if (seconds < HOUR) return { unit: 'minutes', n: Math.floor(seconds / MINUTE) };
+  if (seconds < DAY) return { unit: 'hours', n: Math.floor(seconds / HOUR) };
+  const days = Math.floor(seconds / DAY);
+  if (days < 30) return { unit: 'days', n: days };
+  return days < 365 ? { unit: 'months', n: Math.floor(days / 30) } : { unit: 'years', n: Math.floor(days / 365) };
+}
+
 /**
- * How long ago an APISIX timestamp (`create_time` / `update_time`, epoch seconds) was:
- * just now, 5m ago, 3h ago, 2d ago, 4mo ago (30-day months), 2y ago (365-day years). On the screen
- * `nowMs` comes from useNow, which keeps it current.
+ * How long ago an APISIX timestamp (`create_time` / `update_time`, epoch seconds) was: just now, 5m ago,
+ * 3h ago, 2d ago, 4mo ago, 2y ago. One ahead of `nowMs` is just now: the server's clock is a little
+ * ahead. On the screen `nowMs` comes from useNow, which keeps it current.
  */
 export function formatRelative(epochSeconds: number | undefined, nowMs: number): string {
   if (epochSeconds === undefined || !Number.isFinite(epochSeconds)) return t('ui.empty');
-  const seconds = Math.floor(nowMs / 1000 - epochSeconds);
-  if (seconds < MINUTE) return t('time.justNow');
-  if (seconds < HOUR) return t('time.minutes', { n: Math.floor(seconds / MINUTE) });
-  if (seconds < DAY) return t('time.hours', { n: Math.floor(seconds / HOUR) });
-  const days = Math.floor(seconds / DAY);
-  if (days < 30) return t('time.days', { n: days });
-  if (days < 365) return t('time.months', { n: Math.floor(days / 30) });
-  return t('time.years', { n: Math.floor(days / 365) });
+  const ago = span(Math.floor(nowMs / 1000 - epochSeconds));
+  return ago ? t(`time.${ago.unit}`, { n: ago.n }) : t('time.justNow');
+}
+
+/** The same of a time that may really lie ahead (when a certificate becomes valid): in 30d. */
+export function formatWhen(epochSeconds: number | undefined, nowMs: number): string {
+  const ahead = epochSeconds === undefined ? undefined : span(Math.floor(epochSeconds - nowMs / 1000));
+  return ahead ? t(`time.in.${ahead.unit}`, { n: ahead.n }) : formatRelative(epochSeconds, nowMs);
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
