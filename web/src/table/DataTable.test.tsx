@@ -369,6 +369,17 @@ describe('columns menu', () => {
     expect(headerNames()).toEqual(['Host', 'Name', 'Priority', 'Tags', 'WebSocket', 'ID']);
   });
 
+  it('Alt+↑ on the first column moves nothing, and a later change keeps the focus where it is', async () => {
+    const { user } = renderTable({ items });
+    const menu = await openColumns(user);
+    menu.getByRole('checkbox', { name: 'Name' }).focus();
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    menu.getByRole('checkbox', { name: 'Host' }).focus();
+    await user.keyboard(' ');
+    expect(headerNames()).toEqual(['Name', 'Priority', 'Tags', 'WebSocket']);
+    expect(menu.getByRole('checkbox', { name: 'Host' })).toHaveFocus();
+  });
+
   it('reorders by dragging', async () => {
     const { user } = renderTable({ items });
     const menu = await openColumns(user);
