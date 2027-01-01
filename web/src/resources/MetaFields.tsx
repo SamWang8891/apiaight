@@ -5,7 +5,7 @@ import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { setPath } from '../editor/draft';
 import { issueAt, type Issue } from '../editor/issues';
-import { Input, KeyValueInput, useLocked } from '../ui';
+import { Input, KeyValueInput, TextBox, useLocked } from '../ui';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -27,7 +27,7 @@ export function MetaFields({ draft, setDraft, issues, labels: l }: MetaFieldsPro
       {l.name !== undefined && (
         <Input label={l.name} value={text(draft.name)} error={issueAt(issues, 'name')} onChange={(e) => setDraft(setPath(draft, ['name'], e.target.value))} />
       )}
-      <Input label={l.desc} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(e) => setDraft(setPath(draft, ['desc'], e.target.value))} />
+      <TextBox label={l.desc} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(v) => setDraft(setPath(draft, ['desc'], v))} />
       <div className="ed-wide">
         <KeyValueInput
           label={l.labels}

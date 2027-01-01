@@ -7,6 +7,8 @@ export { Field, type FieldProps } from './Field';
 export { Input, type InputProps } from './Input';
 export { NumberInput, type NumberInputProps } from './NumberInput';
 export { Textarea, type TextareaProps } from './Textarea';
+export { TextBox, type TextBoxProps } from './TextBox';
+export { hasLineBreak, useManyLines } from './lineBreaks';
 export { Select, type Option, type SelectProps } from './Select';
 export { Switch, type SwitchProps } from './Switch';
 export { BusySwitch, type BusySwitchProps } from './BusySwitch';

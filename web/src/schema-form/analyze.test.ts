@@ -134,6 +134,27 @@ describe('analyze: real plugins', () => {
     expect(functions).toMatchObject({ kind: 'array-object', item: { kind: 'string', multiline: true } });
   });
 
+  it('makes the texts of several lines whose name does not say so multi-line, and not the names beside which they look the same', () => {
+    const many = { kind: 'string', multiline: true, mono: true };
+    for (const kind of ['schema', 'metadata_schema'] as const) {
+      const casbin = analyze(schemaOf('authz-casbin', kind));
+      expect(propOf(casbin, 'model').node).toMatchObject(many);
+      expect(propOf(casbin, 'policy').node).toMatchObject(many);
+    }
+    expect(propOf(analyze(schemaOf('oas-validator')), 'spec').node).toMatchObject(many);
+    expect(propOf(analyze(schemaOf('mocking')), 'response_example').node).toMatchObject(many);
+    for (const plugin of ['ext-plugin-pre-req', 'ext-plugin-post-req', 'ext-plugin-post-resp']) {
+      const conf = propOf(analyze(schemaOf(plugin)), 'conf').node;
+      if (conf.kind !== 'array-object') throw new Error(conf.kind);
+      expect(propOf(conf.item, 'value').node, plugin).toMatchObject(many);
+      expect(propOf(conf.item, 'name').node, plugin).toMatchObject({ multiline: false });
+    }
+    // opa's policy is the name of one; so is the model of every ai-* plugin.
+    expect(propOf(analyze(schemaOf('opa')), 'policy').node).toMatchObject({ multiline: false });
+    expect(propOf(propOf(analyze(schemaOf('ai-proxy')), 'options').node, 'model').node).toMatchObject({ multiline: false });
+    expect(propOf(analyze(schemaOf('oas-validator')), 'spec_url').node).toMatchObject({ multiline: false });
+  });
+
   it('merges an anyOf of strings into one field that says what it accepts (ip-restriction)', () => {
     const whitelist = propOf(analyze(schemaOf('ip-restriction')), 'whitelist').node;
     expect(whitelist).toMatchObject({ kind: 'array-scalar', item: { kind: 'string', accepts: ['IPv4', 'IPv4/CIDR', 'IPv6', 'IPv6/CIDR'] } });

@@ -47,11 +47,11 @@ function requiredSet(sub: unknown, root: Obj): string[] | undefined {
   return strings(s.required);
 }
 
-function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx): Prop {
+function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx, beside: ReadonlySet<string>): Prop {
   const target = deref(ctx.root, raw);
   const outer = isObj(raw) ? raw : {};
   const description = text(outer.description) ?? text(target?.description);
-  const node = ctx.at(raw, { ...ctx, key, description: description ?? '', path: [...ctx.path, key] });
+  const node = ctx.at(raw, { ...ctx, key, description: description ?? '', beside, path: [...ctx.path, key] });
   const prop: Prop = { key, node, required };
   const title = text(outer.title) ?? text(target?.title);
   if (title !== undefined) prop.title = title;
@@ -75,7 +75,8 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
     strings(piece.required).forEach((k) => required.add(k));
   }
   const keys = new Set([...known, ...schemas.keys()]);
-  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), ctx));
+  const beside = new Set(schemas.keys());
+  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), ctx, beside));
 
   for (const piece of pieces) {
     for (const which of ['oneOf', 'anyOf'] as const) {
