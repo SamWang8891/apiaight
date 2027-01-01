@@ -4,9 +4,9 @@
 // apisix/admin/routes.lua (host with hosts, remote_addr with remote_addrs, references that must
 // exist). Nothing stricter: `routeIssues` runs on the whole draft, so a check APISIX doesn't make
 // would lock a stored route out of this editor. Advice that is stricter than APISIX (a URI must start
-// with /, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and addrProblem,
-// the Matching tab's tag boxes. Pure; the registry composes it into the route's `validate`, with the
-// inline upstream's and the plugins' checks.
+// with / or *, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and
+// addrProblem, the Matching tab's tag boxes. Pure; the registry composes it into the route's
+// `validate`, with the inline upstream's and the plugins' checks.
 import { isObj } from '../../api/sanitize';
 import { isLuaArray, isLuaObject } from '../../api/lua';
 import type { Obj } from '../../api/types';
@@ -49,10 +49,13 @@ export function hostProblem(host: string): string | undefined {
 
 /**
  * Why a URI is refused as it is typed: it must start with / (APISIX takes any text, but request
- * paths start with /, so it would never match) and fit the schema's 4096 characters.
+ * paths start with /, so it would never match) or with * (any path, or with more after a /, any that
+ * ends so), and fit the schema's 4096 characters. Text right after that * only names it (resty.radixtree
+ * fetch_pat), so *.php would match every path.
  */
 export function uriProblem(uri: string): string | undefined {
-  if (!uri.startsWith('/')) return t('rt.issue.uriSlash', { uri });
+  if (/^\*[^/]+$/.test(uri)) return t('rt.issue.uriStar', { uri });
+  if (!/^[/*]/.test(uri)) return t('rt.issue.uriSlash', { uri });
   return uri.length > 4096 ? t('rt.issue.uriLong') : undefined;
 }
 

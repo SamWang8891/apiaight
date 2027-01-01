@@ -201,6 +201,12 @@ describe('field checks the Matching tab uses', () => {
     expect(uriProblem(`/${'a'.repeat(4096)}`)).toBe(t('rt.issue.uriLong'));
   });
 
+  // Live on 3.20: what follows a * up to the next / is a name APISIX gives that part, not text it compares.
+  it('uriProblem: * is every path and */edit every path that ends so; *.php is every path too, so it is not taken as typed', () => {
+    for (const ok of ['*', '*/edit', '/*', '/api/*/edit']) expect(uriProblem(ok), ok).toBeUndefined();
+    for (const uri of ['*.php', '*foo']) expect(uriProblem(uri), uri).toBe(t('rt.issue.uriStar', { uri }));
+  });
+
   it('addrProblem (as typed): IPv4, IPv6 and CIDR, an IPv6 prefix of at most 128', () => {
     for (const ok of ['1.2.3.4', '10.0.0.0/8', '0.0.0.0/0', '::', '::1', 'fe80::1', '2001:db8::/32', '::ffff:10.0.0.1', '1:2:3:4:5:6:7:8']) expect(addrProblem(ok), ok).toBeUndefined();
     for (const bad of ['1.2.3', '256.1.1.1', '01.2.3.4x', '10.0.0.0/33', '10.0.0.0/05', 'fe80::/200', 'a.b.c.d', '1:2:3:4:5:6:7:8:9', ':::1', 'fe80::1::2', 'host']) expect(addrProblem(bad), bad).toBeDefined();

@@ -1148,6 +1148,7 @@ export const en: Record<string, string> = {
   // Route editor (web/src/resources/routes)
   'rt.issue.noUri': 'Add at least one URI.',
   'rt.issue.uriSlash': '"{uri}" never matches: request paths start with /.',
+  'rt.issue.uriStar': '"{uri}" matches every path, as APISIX ignores the text after the *. Enter /* if that is what you want.',
   'rt.issue.uriLong': 'A URI of at most 4096 characters.',
   'rt.issue.host': '"{host}" is not a host APISIX takes: letters, digits and - . _ : [ ], with an optional leading * (such as *.example.org).',
   'rt.issue.addr': '"{addr}" is not an IPv4 or IPv6 address or CIDR range.',
