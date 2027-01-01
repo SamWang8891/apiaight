@@ -93,7 +93,6 @@ known gaps:
 
 ### SSL certificates
 
-- "Presented for N route hosts" counts HTTP route hosts only, not a stream route's `sni`.
 - The SSL list's mTLS column reads "Yes" for a client certificate with a `client` block, which
   APISIX never applies to one.
 - Removing an additional certificate pair asks for no confirmation, although every other additional

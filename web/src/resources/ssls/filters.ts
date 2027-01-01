@@ -1,5 +1,5 @@
 // Quick-filter chips of the SSL list. Each says only what is true of APISIX: a client certificate's
-// status does nothing (usage.ts statusApplies), and "no route host" is not "unused" for a server
+// status does nothing (usage.ts statusApplies), and "no route host or SNI" is not "unused" for a server
 // certificate that TLS clients still get for its SNIs, so the usage chip names what it checked.
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
