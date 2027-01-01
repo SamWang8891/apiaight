@@ -148,7 +148,8 @@ export function TagInput({
     } else if (e.key === 'Tab' && draft.trim()) {
       // Move on as usual once the tag is in; stay put if it was refused, so the message is seen.
       if (commit() !== '') e.preventDefault();
-    } else if (e.key === 'Backspace' && draft === '' && value.length > 0) {
+    } else if (e.key === 'Backspace' && !e.repeat && draft === '' && value.length > 0) {
+      // Not a held key's repeats: held to clear the text, it would go on to the tags.
       e.preventDefault();
       onChange(value.slice(0, -1));
     } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -83,6 +83,20 @@ describe('TagInput', () => {
     await user.click(input);
     await user.keyboard('{Backspace}');
     expect(onChange).toHaveBeenLastCalledWith(['a']);
+  });
+
+  // UI-5: the key's repeats went on from the emptied box to the tags, about 30 a second.
+  it('Backspace held down to clear the text stops at the empty box; a fresh press then removes a tag', () => {
+    const { onChange, input } = setup({ initial: ['a', 'b', 'c'] });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'x' } });
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    fireEvent.change(input, { target: { value: '' } });
+    for (let i = 0; i < 5; i += 1) fireEvent.keyDown(input, { key: 'Backspace', repeat: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyUp(input, { key: 'Backspace' });
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(onChange).toHaveBeenLastCalledWith(['a', 'b']);
   });
 
   it('keeps the text and shows the message when validate rejects a tag', async () => {
