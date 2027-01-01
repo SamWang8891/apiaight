@@ -229,7 +229,7 @@ export function DataTable(props: DataTableProps) {
     body = props.emptyState ?? <EmptyState kind={kind} parent={parent} />;
   } else if (!props.loading && filtered.length === 0) {
     const waiting = searchingPlugins ? t('table.search.plugins') : undecided.loading ? t('table.search.waiting') : undefined;
-    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} unknownFields={query.unknownFields} fields={def.searchFields} />;
+    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} undecided={undecided.count > 0} unknownFields={query.unknownFields} fields={def.searchFields} />;
   } else {
     body = (
       <Grid

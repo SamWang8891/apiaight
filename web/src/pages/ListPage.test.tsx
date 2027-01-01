@@ -710,6 +710,16 @@ describe('the Usage filter', () => {
     expect(await main().findByRole('link', { name: 'spare' })).toBeInTheDocument();
     expect(main().queryByRole('link', { name: 'backend' })).not.toBeInTheDocument();
   });
+
+  it('names one that could not be read, and does not claim that nothing matches', async () => {
+    await open('#/upstreams?f.unused=unused', {
+      objects: { upstreams: [{ id: 'u1', name: 'backend' }, { id: 'u2', name: 'spare' }] },
+      replies: { routes: () => json(500, { error_msg: 'etcd down' }) },
+    });
+    expect(await main().findByText(t('table.search.undecided.failed', { count: 2, lists: t('kind.routes.plural') }))).toBeInTheDocument();
+    expect(main().getByRole('region', { name: t('table.empty.noKnownMatch', { plural: t('kind.upstreams.plural') }) })).toBeInTheDocument();
+    expect(main().queryByText(t('table.empty.noMatchBody'))).not.toBeInTheDocument();
+  });
 });
 
 describe('group by host', () => {

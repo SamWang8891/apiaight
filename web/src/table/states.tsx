@@ -44,14 +44,25 @@ export function SearchingState({ title }: { title: string }) {
   );
 }
 
+export interface NoMatchStateProps {
+  plural: string;
+  onClear: () => void;
+  /** Some could not be told (the note above the list says why): then it is not said that nothing matches. */
+  undecided?: boolean;
+  /** What the search reads like a condition on and the kind doesn't have. */
+  unknownFields?: string[];
+  /** The fields it has. */
+  fields?: SearchField[];
+}
+
 /** Items exist, but the search and filters hide them all. */
-export function NoMatchState({ plural, onClear, unknownFields = [], fields = [] }: { plural: string; onClear: () => void; /** What the search reads like a condition on and the kind doesn't have. */ unknownFields?: string[]; /** The fields it has. */ fields?: SearchField[] }) {
+export function NoMatchState({ plural, onClear, undecided = false, unknownFields = [], fields = [] }: NoMatchStateProps) {
   const id = useId();
   return (
     <section className="tbl-state" aria-labelledby={id}>
       <SearchX className="tbl-state__icon" size={28} strokeWidth={1.75} aria-hidden="true" />
-      <h2 id={id}>{t('table.empty.noMatch', { plural })}</h2>
-      <p className="tbl-state__body">{t('table.empty.noMatchBody')}</p>
+      <h2 id={id}>{t(undecided ? 'table.empty.noKnownMatch' : 'table.empty.noMatch', { plural })}</h2>
+      {!undecided && <p className="tbl-state__body">{t('table.empty.noMatchBody')}</p>}
       {unknownFields.length > 0 && (
         <p className="tbl-state__body">{t('table.search.unknownField', { field: unknownFields[0] ?? '', fields: fields.map((f) => f.id).join(', ') })}</p>
       )}

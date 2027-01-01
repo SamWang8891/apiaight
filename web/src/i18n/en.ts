@@ -360,6 +360,7 @@ export const en: Record<string, string> = {
   'table.empty.title': 'No {plural} yet',
   'table.empty.noMatch': 'No {plural} match',
   'table.empty.noMatchBody': 'Nothing matches the search and filters.',
+  'table.empty.noKnownMatch': 'No {plural} known to match',
   'table.clearFilters': 'Clear filters',
   'table.loading': 'Loading {plural}',
   'table.error': "Couldn't load {plural}",
