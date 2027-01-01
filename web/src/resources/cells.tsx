@@ -11,7 +11,7 @@ import { decryptsOnly } from '../plugins/auth';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
 import { formatAbsolute, formatRelative } from '../table/format';
-import { Badge, toast, Tooltip } from '../ui';
+import { Badge, copyText, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
 import { nameOfValue, type CtxKind, type Reference, type RefTarget, type UpstreamSummary } from './resolve';
@@ -405,8 +405,7 @@ export function TimeCell({ epoch }: { epoch: unknown }) {
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('cell.copied', { text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

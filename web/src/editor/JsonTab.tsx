@@ -8,7 +8,7 @@ import { scopeOfKind, subsystemOf } from '../plugins/scope';
 import type { Kind, Obj } from '../api/types';
 import { copiedWithout, copiedWithoutKey, newKeyNotes, redactObject, unveilKeys, veilKeys, veilTypedKeys, type KeyNotes } from '../plugins/secrets';
 import { registry, type TabProps } from '../resources/registry';
-import { Button, CodeEditor, toast, useEditingState, useLocked, usePending, useReveal } from '../ui';
+import { Button, CodeEditor, copyText, toast, useEditingState, useLocked, usePending, useReveal } from '../ui';
 import { parseLoss } from '../ui/jsonText';
 import { holdsKeyMaterial, mayHoldKeys, mayHoldNotes } from '../schema/keyNotes';
 import { deepEqual } from './draft';
@@ -133,8 +133,7 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
 
   async function copy() {
     try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(shown);
+      await copyText(shown);
       // The masked text says so: the clipboard has the mask characters, not the secrets.
       // The toast says what the clipboard lacks: secrets Show secrets would add, or a never-shown key.
       // While editing that is read from the text copied: notes for keys, and no key typed in.

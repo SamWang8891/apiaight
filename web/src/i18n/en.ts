@@ -614,6 +614,7 @@ export const en: Record<string, string> = {
   'ui.yes': 'Yes',
   'ui.no': 'No',
   'ui.close': 'Close',
+  'ui.copy.refused': "the browser doesn't allow it on this page",
   'ui.cancel': 'Cancel',
   'ui.secret.show': 'Show value',
   'ui.secret.hide': 'Hide value',

@@ -12,7 +12,7 @@ import { registry } from '../resources/registry';
 import { listNames, protoUse } from '../resources/protos/columns';
 import { referenceUse, type Reference, type ReferenceUse } from '../resources/resolve';
 import { pathFor } from '../router/paths';
-import { Button, CodeEditor, ConfirmDialog, Dialog, toast, useReveal } from '../ui';
+import { Button, CodeEditor, ConfirmDialog, copyText, Dialog, toast, useReveal } from '../ui';
 import './list.css';
 
 /**
@@ -29,8 +29,7 @@ export function ViewJsonDialog({ open, onClose, title, kind, id, value }: { open
 
   async function copy() {
     try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       // The masked text says so: the clipboard has the mask characters, not the secrets.
       // The toast says what the clipboard lacks: secrets Show secrets would add, or a never-shown key.
       const without = copiedWithout(hidden, revealed);
