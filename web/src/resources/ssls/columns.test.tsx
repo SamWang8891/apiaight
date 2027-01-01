@@ -128,11 +128,14 @@ describe('SSL columns', () => {
     expect(cell('not_before', SEED).el).toHaveTextContent(t('time.in.days', { n: 20 }));
   });
 
-  it('type: server unless stored as client; mtls: whether client verification is set', () => {
+  it('type: server unless stored as client; mtls: whether a server one has client verification set', () => {
     expect(value('type', EXACT)).toBe(t('ssl.type.server'));
     expect(value('type', CLIENT)).toBe(t('ssl.type.client'));
     expect(value('mtls', SEED)).toBe(t('ui.no'));
     expect(value('mtls', ssl('m', { client: { ca: SEED_CERT } }))).toBe(t('ui.yes'));
+    // APISIX verifies no one with a client certificate, whatever it stores beside it.
+    expect(value('mtls', CLIENT)).toBeUndefined();
+    expect(value('mtls', ssl('c', { type: 'client', client: { ca: SEED_CERT } }))).toBeUndefined();
   });
 
   it('used_by: the route hosts, own or a service’s, for which APISIX serves this certificate, each once', async () => {

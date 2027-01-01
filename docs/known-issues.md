@@ -93,8 +93,6 @@ known gaps:
 
 ### SSL certificates
 
-- The SSL list's mTLS column reads "Yes" for a client certificate with a `client` block, which
-  APISIX never applies to one.
 - Removing an additional certificate pair asks for no confirmation, although every other additional
   pair's private key must then be entered again.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
