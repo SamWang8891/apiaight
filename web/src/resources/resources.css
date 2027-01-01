@@ -554,3 +554,124 @@
   gap: var(--s2);
   margin: 0;
 }
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * A section says what it holds on a second line, whole; its body takes the whole width. Facts keep
+ * their two columns, the first a narrow one.
+ */
+
+:root[data-layout='phone'] .res-section__toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px var(--s2);
+  min-height: 48px;
+  padding: 10px var(--s2);
+}
+
+:root[data-layout='phone'] .res-section__title {
+  min-width: 0;
+}
+
+:root[data-layout='phone'] .res-section__summary {
+  grid-column: 2 / -1;
+  overflow: visible;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .res-section__body {
+  padding: var(--s1) 0 var(--s4);
+}
+
+:root[data-layout='phone'] .res-picker__open {
+  margin-top: calc(var(--lh-s) + 5px);
+}
+
+:root[data-layout='phone'] .res-picker--bare .res-picker__open {
+  margin-top: 0;
+}
+
+:root[data-layout='phone'] .res-overview__row {
+  grid-template-columns: minmax(84px, 28%) minmax(0, 1fr);
+  column-gap: var(--s3);
+  padding: 12px 0;
+}
+
+/* Each fact on a line of its own, without the dots; a list's commas stay with what they follow. */
+:root[data-layout='phone'] .res-overview__parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-layout='phone'] .res-overview__part + .res-overview__part::before {
+  content: none;
+}
+
+:root[data-layout='phone'] .res-overview .res-mono__value {
+  display: inline;
+}
+
+/* A link alone on its line: as high as a finger needs. */
+:root[data-layout='phone'] .res-overview__link,
+:root[data-layout='phone'] .res-picker__link {
+  position: relative;
+}
+
+:root[data-layout='phone'] .res-overview__link::after,
+:root[data-layout='phone'] .res-picker__link::after {
+  position: absolute;
+  inset: -13px -4px;
+  content: '';
+}
+
+:root[data-layout='phone'] .res-resolves__nodes {
+  min-width: 0;
+}
+
+:root[data-layout='phone'] .res-resolves__nodes > * {
+  height: auto;
+  min-height: 22px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .res-leftover {
+  padding: 0;
+}
+
+:root[data-layout='phone'] .res-taken {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+}
+
+:root[data-layout='phone'] .res-explain {
+  padding: var(--s1) var(--s3) var(--s3);
+}
+
+:root[data-layout='phone'] .res-explain__toggle {
+  min-height: 44px;
+}
+
+:root[data-layout='phone'] .res-explain__list {
+  gap: var(--s1);
+  margin-top: 0;
+  line-height: var(--lh-m);
+}
+
+:root[data-layout='phone'] .res-file {
+  flex-wrap: wrap;
+  padding: var(--s3);
+}
+
+:root[data-layout='phone'] .res-file__actions {
+  flex: 1 1 100%;
+}
+
+:root[data-layout='phone'] .res-ref {
+  padding: var(--s3);
+}

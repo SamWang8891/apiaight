@@ -6,6 +6,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { Dialog } from '../ui';
+import { usePhone } from '../ui/phone';
 import { CATEGORIES, catalog } from './catalog';
 import { pluginsAvailable, type Scope } from './scope';
 
@@ -53,6 +54,7 @@ function bestMatch(names: string[], query: string): string | undefined {
 
 export function PluginPicker({ open, onClose, onPick, all, scope, configured }: PluginPickerProps) {
   const ids = useId();
+  const phone = usePhone();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<string>();
 
@@ -105,8 +107,9 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
         <div className="pl-picker__search">
           <Search size={15} aria-hidden="true" className="pl-picker__icon" />
           <input
-            // Focus goes here when the dialog opens (Radix keeps an element that already has focus).
-            autoFocus
+            // Focus goes here when the dialog opens (Radix keeps an element that already has focus). Not on
+            // a phone: its keyboard would cover half of the list.
+            autoFocus={!phone}
             className="pl-picker__input"
             role="combobox"
             aria-label={t('pl.picker.search')}

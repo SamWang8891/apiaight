@@ -257,3 +257,31 @@
   flex-wrap: wrap;
   gap: var(--s2) var(--s4);
 }
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * Terms take a narrower column; what stood side by side stands one under the other.
+ */
+
+:root[data-layout='phone'] .ssl-dl {
+  gap: var(--s2);
+}
+
+:root[data-layout='phone'] .ssl-dl__row {
+  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
+}
+
+:root[data-layout='phone'] .ssl-dl__value {
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ssl-compare__pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-layout='phone'] .ssl-pair__cert {
+  flex: 1 1 100%;
+}
+
+:root[data-layout='phone'] .ssl-pair__tools {
+  margin-left: auto;
+}
