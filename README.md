@@ -490,9 +490,11 @@ the client's data.
   `localhost` and the names in `ALLOWED_HOSTS` (any name once Basic auth is on), so an attacker's
   domain that resolves to your apiaight (DNS rebinding) gets nothing.
 - **What reaches APISIX and the logs.** The browser's `Authorization` (Basic auth) and cookies are
-  never forwarded to APISIX, and the connection to APISIX never goes through `HTTP_PROXY`. The
-  server never logs or prints keys, credentials, query strings or request bodies, not even in an
-  error about a malformed setting.
+  never forwarded to APISIX. Nor are the headers in which a reverse proxy passes on the browser's
+  address (`X-Forwarded-For`, `X-Real-IP` and the like): `allow_admin` and APISIX's log see where the
+  connection comes from, which is apiaight or, with a tunnel, the SSH machine. That connection never
+  goes through `HTTP_PROXY`. The server never logs or prints keys, credentials, query strings or
+  request bodies, not even in an error about a malformed setting.
 - **The SSH tunnel's host key is required.** With `SSH_HOST`, apiaight refuses to start without
   `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
   no "accept any key" and no trust on first use. Without the check, anyone who could intercept the

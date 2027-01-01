@@ -226,6 +226,30 @@ func TestProxyNeverForwardsAuthorizationOrCookie(t *testing.T) {
 	}
 }
 
+// APISIX takes the client's address from the header its real_ip_header names (X-Real-IP by default) on
+// a connection from 127.0.0.1, as through an SSH tunnel, and checks allow_admin against it. A reverse
+// proxy in front of apiaight puts the browser's address there, and a client can put any.
+func TestProxyNeverForwardsTheBrowsersAddress(t *testing.T) {
+	up := newUpstream(t)
+	h, _ := server(t, testConfig(t, up.URL, nil))
+	r := appRequest("GET", "/apisix/admin/routes", nil)
+	r.Header.Set("X-API-KEY", "client-key")
+	names := []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded"}
+	for _, name := range names {
+		r.Header.Set(name, "203.0.113.9")
+	}
+	serve(h, r)
+	got := up.last(t).Header
+	for _, name := range names {
+		if got.Get(name) != "" {
+			t.Errorf("APISIX saw %s: %s", name, got.Get(name))
+		}
+	}
+	if got.Get("X-API-KEY") != "client-key" {
+		t.Errorf("APISIX saw X-API-KEY %q, want the client's", got.Get("X-API-KEY"))
+	}
+}
+
 func TestProxyOnlyAdminPathsAndCleanOnes(t *testing.T) {
 	up := newUpstream(t)
 	h, _ := server(t, testConfig(t, up.URL, nil))
