@@ -356,7 +356,7 @@ describe('when the read after a write fails, what was sent stands in: never a va
       return json(503, { error_msg: 'etcd busy' });
     };
   }
-  /** The saved item (or a failure), and the item's next save (force: the stand-in has no modifiedIndex). */
+  /** The item a save gave back; fails on any other outcome. */
   function saved(result: Awaited<ReturnType<typeof saveResource>>) {
     if (!result.ok || !('item' in result)) throw new Error('expected a saved item');
     return result.item;
@@ -463,5 +463,13 @@ describe('mergePatch', () => {
     expect(mergePatch({ o: {} }, { o: { x: 1 } })).toEqual({ o: { x: 1 } });
     expect(mergePatch({ o: { x: 1 } }, { o: {} })).toEqual({ o: {} });
     expect(mergePatch({ o: [1] }, { o: { x: 1 } })).toEqual({ o: { x: 1 } });
+  });
+
+  it.each(['__proto__', 'constructor'])('a key named %s is added, changed and removed as any other', (key) => {
+    // Compared as JSON: toEqual takes an object's prototype for a key of that name.
+    const patch = (before: string, after: string) => JSON.stringify(mergePatch(JSON.parse(before) as Obj, JSON.parse(after) as Obj));
+    expect(patch('{"o":{"a":1}}', `{"o":{"a":1,"${key}":{"x":1}}}`)).toBe(`{"o":{"${key}":{"x":1}}}`);
+    expect(patch(`{"o":{"a":1,"${key}":{"x":1,"y":1}}}`, `{"o":{"a":1,"${key}":{"x":2,"y":1}}}`)).toBe(`{"o":{"${key}":{"x":2}}}`);
+    expect(patch(`{"o":{"a":1,"${key}":"x"}}`, '{"o":{"a":1}}')).toBe(`{"o":{"${key}":null}}`);
   });
 });

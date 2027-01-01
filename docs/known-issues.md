@@ -209,9 +209,7 @@ Paths are relative to the repository root.
 
 **Kit, schema form, plugin forms**
 - A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/ui/KeyValueInput.tsx`, `web/src/schema-form/fields/MapField.tsx`,
-  `web/src/editor/draft.ts` `setPath` / `setPathRaw` / `removeAt`, `mergePatch` in
-  `web/src/editor/save.ts`, `web/src/api/sanitize.ts`.
+  object is built from it: `web/src/ui/KeyValueInput.tsx`, `web/src/schema-form/fields/MapField.tsx`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
   completion included, whenever the `jsonSchema` prop's identity changes. The Ajv compile is cached
   per schema object (`web/src/schema/ajv.ts`), so a caller that passes a new but equal schema still
@@ -370,13 +368,10 @@ Paths are relative to the repository root.
 - `web/src/ui/Menu.tsx` has no focused behaviour test of its own (keyboard activation, focus
   return, dismissal); other tests only use it.
 - No table-driven test that feeds mismatched value types into every schema-form node kind.
-- No live test that a PATCH with a nested `null` deletes that key, which the SSL save path relies
-  on.
 - `web/src/test/reactProps.ts` reads React DOM's internal `__reactProps$*` key.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.
-- `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case; the `saved()`
-  helper's doc comment is wrong.
+- `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case.
 - SSL: no test for "held edit of a stored CA, Discard and switch, the stored value is sent
   unchanged".
 - PEM box property tests: `web/src/resources/ssls/pemBoxes.page.property.test.tsx` asserts the
@@ -392,16 +387,9 @@ Paths are relative to the repository root.
   the supplied values.
 - `web/src/test/fakeAdmin.ts` accepts POST and PATCH where APISIX answers 405, and takes any secret
   id shape.
-- `web/src/resources/remaining.live.test.ts`: two probes that expect a refusal (a second global rule
-  holding the same plugin, a vault secret without a token) register no undo.
 - Command palette: no tests for the leave question while the editor holds unfinished input, a
   private-key block in `client.ca`, a stream route's inline `tls.client_key`, or "/" pressed inside
   the code editor.
-- `web/src/resources/emptyTables.live.test.ts`, `web/src/upstream/checks.live.test.ts` and
-  `web/src/plugins/neverShown.live.test.ts` write their objects under one id taken from the load time
-  in milliseconds (`apiaight-live-${Date.now().toString(36)}`), so two of them loaded in the same
-  millisecond by parallel workers write and delete each other's objects (seen once: two clean-ups
-  answered 404). Give each file an id of its own.
 - `web/src/ui/Button.test.tsx`: "a press on an inert button still closes an open popover" is tested
   only as "the press reaches a listener on the document", not with an open popover closing.
 - `server/proxy_test.go` depends on `apisix.invalid` not resolving, and nothing exercises the

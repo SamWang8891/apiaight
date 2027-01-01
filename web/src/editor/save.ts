@@ -41,14 +41,15 @@ const nonEmptyObj = (v: unknown): v is Obj => isObj(v) && Object.keys(v).length 
  * (arrays, scalars, an empty object on either side, which APISIX replaces) as the new value.
  */
 export function mergePatch(before: Obj, after: Obj): Obj {
-  const patch: Obj = {};
-  for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) patch[key] = null;
+  // Made from entries: assigned, a key named `__proto__` would be lost.
+  const patch: [string, unknown][] = [];
+  for (const key of Object.keys(before)) if (!Object.hasOwn(after, key)) patch.push([key, null]);
   for (const [key, value] of Object.entries(after)) {
-    const old = before[key];
+    const old = Object.hasOwn(before, key) ? before[key] : undefined;
     if (deepEqual(old, value)) continue;
-    patch[key] = nonEmptyObj(old) && nonEmptyObj(value) ? mergePatch(old, value) : value;
+    patch.push([key, nonEmptyObj(old) && nonEmptyObj(value) ? mergePatch(old, value) : value]);
   }
-  return patch;
+  return Object.fromEntries(patch);
 }
 
 /** An SSL's certificates, each with the field of the private keys that go with them. */
