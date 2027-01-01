@@ -260,6 +260,24 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { desc: 'kept key' } });
   });
 
+  it('the certificate changed in the JSON tab without its key: said there, at `key`, and Save still sends it', async () => {
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=json');
+    await user.keyboard('e');
+    const box = await jsonEditor(t('kind.ssls.singular'));
+    expect(main().queryByRole('note')).toBeNull();
+    const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+    await user.click(box);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(JSON.stringify({ ...shown, cert: EC_PAIR.cert }));
+    expect(main().getByRole('note')).toHaveTextContent(`key ${t('ssl.key.stale')}`);
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: EC_PAIR.cert } });
+    // Stored now: nothing tells any more which certificate the key came with.
+    await main().findByRole('button', { name: t('editor.edit') });
+    expect(main().queryByRole('note')).toBeNull();
+  });
+
   describe('two consecutive edits in the JSON tab after the extra pairs moved (F1)', () => {
     const KA = `-----BEGIN PRIVATE KEY-----\n${'KEYALPHA'.repeat(9)}\n-----END PRIVATE KEY-----\n`;
     const KB = `-----BEGIN PRIVATE KEY-----\n${'KEYBRAVO'.repeat(9)}\n-----END PRIVATE KEY-----\n`;

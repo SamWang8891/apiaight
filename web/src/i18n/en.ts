@@ -523,7 +523,7 @@ export const en: Record<string, string> = {
   'editor.conflict.keepsCerts':
     'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
   'editor.conflict.needKey':
-    'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours with Replace certificate on the Certificate tab, then save again.',
+    'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours on the Certificate tab, then save again.',
   'editor.conflict.needKeys':
     'The additional certificates changed both here and in APISIX, and yours came without their private keys: the keys stored now belong with theirs. Enter the key of each on the Certificate tab, then save again.',
   'editor.conflict.reload': 'Reload theirs',
@@ -1498,6 +1498,7 @@ export const en: Record<string, string> = {
   'ssl.key.label': 'Private key',
   'ssl.key.stored': 'Stored in APISIX, not shown',
   'ssl.key.replaced': 'Will be replaced on save, not shown',
+  'ssl.key.stale': 'The key stored in APISIX was saved for another certificate: enter this one’s, or TLS for these SNIs can fail once this is saved.',
   'ssl.key.entered': 'Private key entered, not shown',
   'ssl.key.stays': 'The private key entered before stays, not shown, until a whole key is entered here.',
   'ssl.key.refStays': 'The reference entered before stays until a whole key is entered here.',

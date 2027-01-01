@@ -8,7 +8,7 @@ import { t } from '../../i18n';
 import { EC_IPV6, FAR, RSA_LEAF, V1 } from '../../test/certs';
 import { ctxOf, itemOf } from '../../test/ctx';
 import { editableControls } from '../../test/schemaForm';
-import { BAG_KEY, EC_PAIR, EC_PARAMS_KEY, RSA_PAIR } from '../../test/pairs';
+import { BAG_KEY, EC_PAIR, EC_PARAMS_KEY, EC_RENEWED, RSA_PAIR } from '../../test/pairs';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
 import { renderTab } from '../../test/tab';
 import { MASK } from '../../schema/secrets';
@@ -53,7 +53,8 @@ describe('CertDetails on the Certificate tab', () => {
   });
 
   it('an unreadable certificate: the note, and the rest works (the key line)', () => {
-    renderSsl(CertificateTab, { ...STORED, cert: `-----BEGIN CERTIFICATE-----\n${'A'.repeat(200)}\n-----END CERTIFICATE-----` }, { locked: true });
+    const draft = { ...STORED, cert: `-----BEGIN CERTIFICATE-----\n${'A'.repeat(200)}\n-----END CERTIFICATE-----` };
+    renderSsl(CertificateTab, draft, { locked: true, original: itemOf('s1', draft) });
     expect(screen.getByRole('note')).toHaveTextContent(t('ssl.cert.unreadable'));
     expect(screen.getByRole('definition', { name: t('ssl.key.label') })).toHaveTextContent(t('ssl.key.stored'));
   });
@@ -64,6 +65,33 @@ describe('CertDetails on the Certificate tab', () => {
     expect(editableControls(container)).toEqual([]);
     expect(screen.queryByRole('button', { name: t('ssl.replace') })).toBeNull();
     expect(screen.getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent(t('ssl.extra.stored'));
+  });
+});
+
+describe('a certificate changed in the JSON tab without its key', () => {
+  const keyLine = () => screen.getByRole('definition', { name: t('ssl.key.label') });
+
+  it('says that the stored key was saved for another one, and takes this one’s', async () => {
+    const { user, value, held } = renderSsl(CertificateTab, { ...STORED, cert: EC_PAIR.cert });
+    expect(screen.getByRole('note')).toHaveTextContent(t('ssl.key.stale'));
+    expect(held()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: t('ssl.extra.enterKey') }));
+    const dialog = await screen.findByRole('dialog', { name: t('ssl.enterKey.title') });
+    expect(within(dialog).getByRole('definition', { name: t('ssl.cert.subject') })).toHaveTextContent('CN=rotated.apiaight.test');
+    await user.click(within(dialog).getByRole('textbox', { name: t('ssl.pem.key') }));
+    await user.paste(EC_PAIR.key);
+    await user.click(within(dialog).getByRole('button', { name: t('ssl.enterKey.apply') }));
+    expect(value()).toEqual({ ...STORED, cert: EC_PAIR.cert, key: EC_PAIR.key });
+    expect(keyLine()).toHaveTextContent(t('ssl.key.replaced'));
+    expect(screen.queryByText(t('ssl.key.stale'))).toBeNull();
+    expect(await screen.findByText(t('ssl.pair.matches'))).toBeInTheDocument();
+  });
+
+  it('a renewal for the same key keeps the stored one: nothing is said', () => {
+    const before = { ...STORED, cert: EC_PAIR.cert };
+    renderSsl(CertificateTab, { ...before, cert: EC_RENEWED }, { original: itemOf('s1', before) });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByRole('button', { name: t('ssl.extra.enterKey') })).toBeNull();
   });
 });
 
