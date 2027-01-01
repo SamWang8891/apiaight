@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApiError as ApiErrorType } from '../api/errors';
 import type { Item, Kind } from '../api/types';
 import { t } from '../i18n';
 import { registry, type ColumnDef, type Ctx } from '../resources/registry';
@@ -40,6 +41,18 @@ function renderTable(props: Partial<DataTableProps> & { items: Item[] }, path = 
   const kind: Kind = props.kind ?? 'upstreams';
   const ui = <DataTable kind={kind} columns={COLUMNS} ctx={ctx} rowActions={() => []} {...props} />;
   return { user, ...renderWithProviders(ui, { path, counts: {} }) };
+}
+
+/** A table whose items the test replaces, as a reload does. */
+function renderLive(items: Item[], props: Partial<DataTableProps> = {}) {
+  let setItems: (next: Item[]) => void = () => {};
+  function Live() {
+    const [list, set] = useState(items);
+    setItems = set;
+    return <DataTable kind="upstreams" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={list} {...props} />;
+  }
+  const user = userEvent.setup();
+  return { user, ...renderWithProviders(<Live />, { path: '/routes', counts: {} }), reload: (next: Item[]) => act(() => setItems(next)) };
 }
 
 const table = () => screen.getByRole('table');
@@ -133,6 +146,138 @@ describe('paging', () => {
     expect(screen.getByText(t('table.page.of', { page: 1, count: 2 }))).toBeInTheDocument();
     expect(names()).toHaveLength(100);
     expect(JSON.parse(localStorage.getItem(tableStorageKey('upstreams')) ?? '{}')).toMatchObject({ pageSize: 100 });
+  });
+});
+
+// Rows rebuilt with a list would drop the focus in one of them and close its open menu.
+describe('a list that reloads', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => itemOf(name, { name, team: name === 'c' ? 'web' : 'ops' })) as [Item, Item, Item];
+
+  it('keeps the rows that stay, and the focus in them, when another row comes first', () => {
+    const { reload } = renderLive([b, c]);
+    const link = screen.getByRole('link', { name: 'c' });
+    link.focus();
+    reload([a, b, c]);
+    expect(names()).toEqual(['a', 'b', 'c']);
+    expect(screen.getByRole('link', { name: 'c' })).toBe(link);
+    expect(link).toHaveFocus();
+  });
+
+  it('does so in a group too, when another group comes first', () => {
+    const { reload } = renderLive([c], { groupBy: (item) => [String(item.value.team)] });
+    const link = screen.getByRole('link', { name: 'c' });
+    link.focus();
+    reload([a, b, c]);
+    expect(names()).toEqual(['a', 'b', 'c']);
+    expect(link).toHaveFocus();
+  });
+});
+
+// Chromium takes the focus off a button that turns `disabled`, and off whatever leaves the page: a
+// keyboard user would start over from the top. (jsdom leaves it on a disabled button, so the tests ask for
+// aria-disabled.)
+describe('focus stays in the table', () => {
+  const many = Array.from({ length: 120 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}`, team: i < 2 ? 'web' : 'ops' }));
+  const button = (name: string) => screen.getByRole('button', { name });
+  const noop: BulkAction = { id: 'noop', label: 'Noop', run: async () => {} };
+  const selectAll = (count: number) => screen.getByRole('checkbox', { name: t('table.selectAll', { count }) });
+  const selectRow = (name: string) => screen.getByRole('checkbox', { name: t('table.selectRow', { name }) });
+
+  /** The button, where the key that pressed it left the focus, now doing nothing. */
+  function expectInert(name: string) {
+    expect(button(name)).toHaveFocus();
+    expect(button(name)).toHaveAttribute('aria-disabled', 'true');
+    expect(button(name)).not.toBeDisabled();
+  }
+
+  it('on the page buttons, at the last page and at the first', async () => {
+    const { user } = renderTable({ items: many });
+    button(t('table.page.next')).focus();
+    await user.keyboard('{Enter}{Enter}{Enter}');
+    expect(screen.getByText(t('table.page.of', { page: 3, count: 3 }))).toBeInTheDocument();
+    expectInert(t('table.page.next'));
+    expect(button(t('table.page.last'))).toHaveAttribute('aria-disabled', 'true');
+    button(t('table.page.prev')).focus();
+    await user.keyboard('{Enter}{Enter}{Enter}');
+    expect(screen.getByText(t('table.page.of', { page: 1, count: 3 }))).toBeInTheDocument();
+    expectInert(t('table.page.prev'));
+    for (const [name, page] of [[t('table.page.last'), 3], [t('table.page.first'), 1]] as const) {
+      button(name).focus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByText(t('table.page.of', { page, count: 3 }))).toBeInTheDocument();
+      expectInert(name);
+    }
+  });
+
+  it('on a filter’s Clear', async () => {
+    const { user } = renderTable({ items: many, filters: [TEAM] }, '/routes?f.team=web');
+    await user.click(button(t('table.filter.labelCount', { label: 'Team', count: 1 })));
+    button(t('table.filter.clear')).focus();
+    await user.keyboard('{Enter}');
+    expectInert(t('table.filter.clear'));
+  });
+
+  it('on a bulk action while it runs, which a second press does not start again', async () => {
+    let runs = 0;
+    let release: () => void = () => {};
+    const { user } = renderTable({ items: many.slice(0, 3), bulkActions: [{ ...noop, run: () => new Promise<void>((resolve) => { runs++; release = resolve; }) }] });
+    await user.click(selectRow('route-1'));
+    button('Noop').focus();
+    await user.keyboard('{Enter}{Enter}');
+    expectInert('Noop');
+    expect(runs).toBe(1);
+    release();
+    await waitFor(() => expect(button('Noop')).not.toHaveAttribute('aria-disabled'));
+    expect(button('Noop')).toHaveFocus();
+  });
+
+  it('goes to "Select all" when the selection’s bar goes with it', async () => {
+    const { user, reload } = renderLive(many.slice(0, 3), { bulkActions: [noop] });
+    await user.click(selectRow('route-1'));
+    button(t('table.clearSelection')).focus();
+    await user.keyboard('{Enter}');
+    expect(selectAll(3)).toHaveFocus();
+    // The selected rows deleted.
+    await user.click(selectRow('route-1'));
+    button('Noop').focus();
+    reload(many.slice(1, 3));
+    expect(selectAll(2)).toHaveFocus();
+  });
+
+  it('goes to the first row’s menu in a list without checkboxes', () => {
+    const { reload } = renderLive(many.slice(0, 3), { rowActions: () => [{ id: 'edit', label: 'Edit', onSelect: () => {} }] });
+    screen.getByRole('link', { name: 'route-3' }).focus();
+    reload(many.slice(0, 2));
+    expect(button(t('table.actionsFor', { name: 'route-1' }))).toHaveFocus();
+  });
+
+  it('goes with what brought the rows back: "Clear filters", a retry', async () => {
+    const filtered = renderTable({ items: many.slice(0, 3), bulkActions: [noop] }, '/routes?q=nothing');
+    button(t('table.clearFilters')).focus();
+    await filtered.user.keyboard('{Enter}');
+    expect(selectAll(3)).toHaveFocus();
+    filtered.unmount();
+
+    const { ApiError } = await import('../api/errors');
+    function Live() {
+      const [error, setError] = useState<ApiErrorType | undefined>(new ApiError('http', 'HTTP 500', { status: 500 }));
+      return <DataTable kind="upstreams" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} bulkActions={[noop]} items={error ? [] : many.slice(0, 3)} error={error} onRetry={() => setError(undefined)} />;
+    }
+    const user = userEvent.setup();
+    renderWithProviders(<Live />, { path: '/routes', counts: {} });
+    button(t('table.retry')).focus();
+    await user.keyboard('{Enter}');
+    expect(selectAll(3)).toHaveFocus();
+  });
+
+  it('is not taken back from where the user has put it', async () => {
+    const { user, reload } = renderLive(many.slice(0, 3), { bulkActions: [noop] });
+    await user.click(selectRow('route-1'));
+    // A press on the page itself: nothing has the focus.
+    await user.click(document.body);
+    expect(document.body).toHaveFocus();
+    reload(many.slice(1, 3));
+    expect(document.body).toHaveFocus();
   });
 });
 

@@ -49,15 +49,18 @@ export function terms(query: string): string[] {
   return query.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
+/** A word as JSON text writes it: with a backslash before a `"` or `\` (a regular expression in `vars`). */
+const inJson = (word: string): string => JSON.stringify(word).slice(1, -1);
+
 /**
- * True when every space-separated term of `query` appears, ignoring case, somewhere in the item:
- * its id or any key or value of the stored object (as JSON text). An empty query matches all.
+ * True when every space-separated term of `query` appears, ignoring case, somewhere in the item: its
+ * id or any key or value of the stored object, or its JSON text. An empty query matches all.
  */
 export function matchesQuery(item: Item, query: string, read: SearchValue = stored): boolean {
   const words = terms(query);
   if (words.length === 0) return true;
   const text = haystack(item, read);
-  return words.every((word) => text.includes(word));
+  return words.every((word) => text.includes(word) || text.includes(inJson(word)));
 }
 
 // The object as `read` shows it, built once per stored object: masking one is the slow part of a field's value.

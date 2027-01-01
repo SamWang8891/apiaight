@@ -14,7 +14,10 @@ export interface PagerProps {
   onPageSize: (size: PageSize) => void;
 }
 
-/** "1–50 of 340", rows per page, and first / previous / next / last. */
+/**
+ * "1–50 of 340", rows per page, and first / previous / next / last. Those with no page to go to are
+ * aria-disabled, not disabled: the key that reached the last page leaves the focus on "next".
+ */
 export function Pager({ model, pageSize, onPage, onPageSize }: PagerProps) {
   const { page, pageCount } = model;
   const first = page === 0;
@@ -40,16 +43,16 @@ export function Pager({ model, pageSize, onPage, onPageSize }: PagerProps) {
         </span>
       </span>
       <span className="tbl-pager__nav">
-        <Button size="sm" variant="ghost" icon={<ChevronsLeft size={15} />} aria-label={t('table.page.first')} disabled={first} onClick={() => onPage(0)} />
-        <Button size="sm" variant="ghost" icon={<ChevronLeft size={15} />} aria-label={t('table.page.prev')} disabled={first} onClick={() => onPage(page - 1)} />
+        <Button size="sm" variant="ghost" icon={<ChevronsLeft size={15} />} aria-label={t('table.page.first')} aria-disabled={first} onClick={() => onPage(0)} />
+        <Button size="sm" variant="ghost" icon={<ChevronLeft size={15} />} aria-label={t('table.page.prev')} aria-disabled={first} onClick={() => onPage(page - 1)} />
         <span className="tbl-pager__page">{t('table.page.of', { page: page + 1, count: pageCount })}</span>
-        <Button size="sm" variant="ghost" icon={<ChevronRight size={15} />} aria-label={t('table.page.next')} disabled={last} onClick={() => onPage(page + 1)} />
+        <Button size="sm" variant="ghost" icon={<ChevronRight size={15} />} aria-label={t('table.page.next')} aria-disabled={last} onClick={() => onPage(page + 1)} />
         <Button
           size="sm"
           variant="ghost"
           icon={<ChevronsRight size={15} />}
           aria-label={t('table.page.last')}
-          disabled={last}
+          aria-disabled={last}
           onClick={() => onPage(pageCount - 1)}
         />
       </span>

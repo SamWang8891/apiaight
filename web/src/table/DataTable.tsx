@@ -20,6 +20,7 @@ import { nextSort, sortItems } from './sort';
 import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
+import { useFocusKept } from './useFocusKept';
 import { useView } from './useView';
 import './table.css';
 import './toolbar.css';
@@ -103,6 +104,7 @@ export function DataTable(props: DataTableProps) {
   const allColumns = useMemo(() => withStatusColumn(kind, def.hasStatus, columns, statusEditable), [kind, def.hasStatus, columns, statusEditable]);
   const [state, patch, reset] = useTableState(props.stateKey ?? kind, allColumns);
   const [view, setView] = useView(!embedded);
+  const focusKept = useFocusKept();
 
   // A kind that holds secrets is searched as its locked views show it (masked), with the plugin list
   // when a page has loaded it (without it, every plugin value is masked: nothing is found by one).
@@ -264,7 +266,7 @@ export function DataTable(props: DataTableProps) {
 
   const showFooter = !props.loading && !props.error && filtered.length > 0;
   return (
-    <div className={`tbl tbl--${state.density}${embedded ? ' tbl--embedded' : ''}`}>
+    <div className={`tbl tbl--${state.density}${embedded ? ' tbl--embedded' : ''}`} {...focusKept}>
       {toolbar}
       {searchingPlugins && filtered.length > 0 && (
         <p className="tbl-searching" role="status">
@@ -293,7 +295,8 @@ export function DataTable(props: DataTableProps) {
                   key={action.id}
                   size="sm"
                   variant={action.danger ? 'danger' : 'secondary'}
-                  disabled={action.disabled || progress !== undefined}
+                  // Not `disabled`: the one pressed keeps the focus while it runs, and if the key turns out read-only.
+                  aria-disabled={action.disabled || progress !== undefined}
                   onClick={() => (action.confirm ? setConfirming(action.id) : void runBulk(action, selectedItems))}
                 >
                   {action.label}

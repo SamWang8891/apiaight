@@ -84,6 +84,37 @@ describe('ListPage', () => {
   });
 });
 
+// A route's hosts, plugins and upstream come from other lists: Refresh reloads what the rows show.
+describe('Refresh', () => {
+  const ROUTE: Obj = { id: 'r', name: 'r', uri: '/', service_id: 's' };
+  const refresh = (user: ReturnType<typeof userEvent.setup>) => user.click(main().getByRole('button', { name: t('table.refresh') }));
+
+  it('reloads the lists its rows read from too', async () => {
+    let hosts = ['old.test'];
+    const { user } = await open('#/routes', {
+      objects: { routes: [ROUTE] },
+      replies: { services: () => json(200, { total: 1, list: [{ key: '/apisix/services/s', value: { id: 's', name: 's', hosts } }] }) },
+    });
+    expect(await main().findByText('old.test')).toBeInTheDocument();
+    hosts = ['new.test'];
+    await refresh(user);
+    expect(await main().findByText('new.test')).toBeInTheDocument();
+    expect(main().queryByText('old.test')).not.toBeInTheDocument();
+  });
+
+  it('asks again for one of them that could not be read', async () => {
+    let fail = true;
+    const { user } = await open('#/routes', {
+      objects: { routes: [ROUTE], services: [{ id: 's', name: 's', hosts: ['svc.test'] }] },
+      replies: { services: () => (fail ? json(500, { error_msg: 'etcd down' }) : undefined) },
+    });
+    await main().findAllByText(t('cell.hostsUnknown'));
+    fail = false;
+    await refresh(user);
+    expect(await main().findByText('svc.test')).toBeInTheDocument();
+  });
+});
+
 describe('delete', () => {
   it('lists the objects that use an upstream before deleting it', async () => {
     const { user } = await open('#/upstreams');
@@ -381,6 +412,16 @@ describe('focus after a row action confirm', () => {
     await rowAction(user, 'alpha', t('action.delete'));
     await user.click(within(await deleteDialog()).getAllByRole('button').find((b) => b.textContent?.startsWith('Delete')) as HTMLElement);
     await waitFor(() => expect(main().getByRole('heading', { level: 1, name: t('kind.routes.plural') })).toHaveFocus());
+  });
+
+  // Not in a dialog: what had the focus goes when the filter no longer shows the rows it was about.
+  it("a bulk action that leaves no row the filter shows: the list's heading", async () => {
+    const { user } = await open('#/routes?f.status=enabled');
+    await user.click(await main().findByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }));
+    main().getByRole('button', { name: t('action.disable') }).focus();
+    await user.keyboard('{Enter}');
+    expect(await main().findByRole('button', { name: t('table.clearFilters') })).toBeInTheDocument();
+    expect(main().getByRole('heading', { level: 1, name: t('kind.routes.plural') })).toHaveFocus();
   });
 
   it("the editor's ⋯ → Delete → Cancel: back on the editor's ⋯", async () => {
