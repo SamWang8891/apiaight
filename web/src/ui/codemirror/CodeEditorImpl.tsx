@@ -5,14 +5,15 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, foldKeymap, indentOnInput } from '@codemirror/language';
 import { lintKeymap } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Annotation, Compartment, EditorState, Transaction, type Extension } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CodeEditorProps } from '../CodeEditor';
+import { changesTo } from './changes';
 import { loadLanguage } from './languages';
 import { kitTheme } from './theme';
 
-/** Marks a document replacement that came from the `value` prop, so it is not echoed to onChange. */
+/** Marks a document change that came from the `value` prop, so it is not echoed to onChange. */
 const FromProps = Annotation.define<boolean>();
 
 // Compartments are identity markers, safe to share between editor instances.
@@ -46,6 +47,12 @@ const base: Extension = [
   }),
   kitTheme,
 ];
+
+/** Empties the undo history: its field is taken out, then a fresh one put back. */
+function dropHistory(view: EditorView) {
+  view.dispatch({ effects: historySlot.reconfigure([]) });
+  view.dispatch({ effects: historySlot.reconfigure(history()) });
+}
 
 export default function CodeEditorImpl({
   value,
@@ -101,21 +108,19 @@ export default function CodeEditorImpl({
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view || view.state.doc.toString() === value) return;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: value },
-      annotations: [FromProps.of(true), Transaction.addToHistory.of(false)],
-    });
+    view.dispatch({ changes: changesTo(view.state.doc, view.state.toText(value)), annotations: FromProps.of(true) });
+    // What could be undone belongs to the text that was there: undone now, it would write pieces of that
+    // text into this one.
+    dropHistory(view);
   }, [value]);
 
-  // A new history epoch: the undo history is dropped (its field taken out, then a fresh one put back),
-  // so nothing typed before can be undone or redone back into the text.
+  // A new history epoch: nothing typed before can be undone or redone back into the text.
   const epochSeen = useRef(historyEpoch);
   useLayoutEffect(() => {
     const view = viewRef.current;
     if (!view || epochSeen.current === historyEpoch) return;
     epochSeen.current = historyEpoch;
-    view.dispatch({ effects: historySlot.reconfigure([]) });
-    view.dispatch({ effects: historySlot.reconfigure(history()) });
+    dropHistory(view);
   }, [historyEpoch]);
 
   // Language support arrives asynchronously (its own chunk); until then the text is plain.
