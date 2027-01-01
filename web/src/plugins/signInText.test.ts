@@ -22,14 +22,15 @@ describe('signInNote', () => {
   });
 
   it('jwe-decrypt: decrypts a token that names its key, "still used", never "signs in"', () => {
-    const on = signInNote('jwe-decrypt', signInOf('jwe-decrypt', { key: 'k', secret: 's' }));
+    const secret = 's'.repeat(32);
+    const on = signInNote('jwe-decrypt', signInOf('jwe-decrypt', { key: 'k', secret }));
     expect(on).toBe(t('pl.card.signIn.noteDecrypt', { field: 'key' }));
     expect(on).toContain('decrypts a token whose kid names its key');
-    const stored = signInOf('jwe-decrypt', { key: 'k', secret: 's', ...off });
+    const stored = signInOf('jwe-decrypt', { key: 'k', secret, ...off });
     expect(signInNote('jwe-decrypt', stored)).toBe(t('pl.card.signIn.offNoteDecrypt', { field: 'key' }));
     expect(signInBadge('jwe-decrypt', stored.state).label).toBe(t('pl.card.signIn.stillUsed'));
     expect(signInBadge('jwe-decrypt', 'signsNobodyIn').label).toBe(t('pl.card.signIn.decryptsNothing'));
-    for (const conf of [{ key: 'k', secret: 's' }, { key: 'k', secret: 's', ...off }, off]) {
+    for (const conf of [{ key: 'k', secret }, { key: 'k', secret, ...off }, { key: 'k', secret: 'short', ...off }, off]) {
       expect(signInNote('jwe-decrypt', signInOf('jwe-decrypt', conf))).not.toMatch(/signs? (?:in|nobody)/);
     }
   });
