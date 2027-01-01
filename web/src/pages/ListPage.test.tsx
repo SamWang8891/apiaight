@@ -587,7 +587,8 @@ describe('search when the plugin list cannot be loaded', () => {
     await main().findByRole('link', { name: 'login' });
     await user.type(main().getByRole('searchbox', { name: t('table.search.label', { plural: t('kind.routes.plural') }) }), 'rewritten-path');
     const note = await main().findByText(t('table.search.pluginsFailed', { error: 'HTTP 500: etcd down' }));
-    expect(main().getByText(t('table.empty.noMatch', { plural: t('kind.routes.plural') }))).toBeInTheDocument();
+    // The route holds it, in a plugin setting that could not be read as one that is no secret.
+    expect(main().getByRole('region', { name: t('table.empty.noKnownMatch', { plural: t('kind.routes.plural') }) })).toBeInTheDocument();
     await user.click(within(note.closest('[role="status"]') as HTMLElement).getByRole('button', { name: t('table.retry') }));
     expect(await main().findByRole('link', { name: 'login' })).toBeInTheDocument();
     expect(main().queryByText(t('table.search.pluginsFailed', { error: 'HTTP 500: etcd down' }))).not.toBeInTheDocument();
