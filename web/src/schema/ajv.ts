@@ -254,9 +254,10 @@ function touched(schema: Obj, branchPath: string, value: unknown): number {
  * The errors worth showing, from Ajv's `errors` for `value` against `schema`:
  * - an `if` summary ("must match then schema") goes when the failing branch has errors of its own;
  * - a failed `anyOf` / `oneOf` whose branches have errors of their own loses its summary and keeps
- *   one branch's errors: the branch the value went furthest down (most of its keys named by the
- *   branch's `required` / `properties`), then the one with the fewest errors other than missing
- *   properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
+ *   one branch's errors: one of the value's own type before one that wants another (a list of nodes with
+ *   a bad host is not told to be a map), then the branch the value went furthest down (most of its keys
+ *   named by the branch's `required` / `properties`), then the one with the fewest errors other than
+ *   missing properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
  *   `rules`), and `{rules: …}` reports what is wrong with `rules`.
  * - A summary with no branch errors (a value matching two sides of a oneOf) stays.
  */
@@ -278,12 +279,13 @@ export function specificErrors(schema: Obj, value: unknown, errors: ErrorObject[
     const data = valueAt(value, summary.instancePath);
     const rank = ([index, list]: [string, ErrorObject[]]) => ({
       index: Number(index),
+      otherType: list.some((e) => e.keyword === 'type' && e.instancePath === summary.instancePath) ? 1 : 0,
       depth: touched(schema, `${prefix}${index}`, data),
       wrong: list.filter((e) => e.keyword !== 'required').length,
     });
     const best = [...branches]
       .map(rank)
-      .sort((a, b) => b.depth - a.depth || a.wrong - b.wrong || a.index - b.index)[0];
+      .sort((a, b) => a.otherType - b.otherType || b.depth - a.depth || a.wrong - b.wrong || a.index - b.index)[0];
     const keep = `${prefix}${best?.index ?? 0}/`;
     kept = kept.filter((e) => e !== summary && (!e.schemaPath.startsWith(prefix) || e.schemaPath.startsWith(keep)));
   }
