@@ -103,6 +103,16 @@ describe('adding a plugin', () => {
     expect(value()).toEqual({ 'limit-count': {} });
   });
 
+  it('a row the mouse passed over, or the arrows reached, is not what Enter adds once more is typed', async () => {
+    const { user, value } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const row = within(dialog).getByRole('option', { name: /^ai-rate-limiting\b/ });
+    await user.hover(row);
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    await user.type(within(dialog).getByRole('combobox', { name: t('pl.picker.search') }), 'limit{Enter}');
+    expect(value()).toEqual({ 'limit-conn': {} });
+  });
+
   it('is not offered while locked', async () => {
     renderPluginsTab({ scope: 'route', value: { cors: {} }, locked: true });
     await card('cors');
