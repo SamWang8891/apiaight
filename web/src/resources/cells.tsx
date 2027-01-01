@@ -14,7 +14,8 @@ import { formatAbsolute, formatRelative } from '../table/format';
 import { Badge, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
-import { nameOfValue, type CtxKind, type Reference, type RefTarget, type UpstreamSummary } from './resolve';
+import type { Waiting } from './ctx';
+import { nameOfValue, type CtxKind, type Reference, type ReferenceUse, type RefTarget, type UpstreamSummary } from './resolve';
 import './cells.css';
 
 /** Chips shown before `+N`. */
@@ -281,24 +282,43 @@ export function LabelChips({ pairs }: { pairs: [string, string][] }) {
   return <ChipList chips={pairs.map(chip)} all={pairs.map(([key, value]) => <span key={key}>{`${key}:${value}`}</span>)} />;
 }
 
+/** In place of a value that can't be told, as the `kind` list it comes from is not there: "loading…", then "unknown", naming the list, once it could not be read. */
+export function NotKnown({ waiting, kind }: { waiting: Waiting; kind: CtxKind }) {
+  return <span className="cell-muted">{waiting === 'loading' ? t('picker.loading') : t('cell.unknown', { lists: t(`kind.${kind}.plural`) })}</span>;
+}
+
 /** A dangling reference: the id the field holds, as a danger badge. */
 export function MissingRef({ kind, id }: { kind: CtxKind; id: string }) {
   return <Badge tone="danger">{t(`cell.missing.${kind}`, { id })}</Badge>;
 }
 
 /**
- * A link to the referenced object by its name (else id), a danger badge when it is gone, — when unset.
- * While the list it is looked up in is `loading`, an id it doesn't hold yet shows as it is.
+ * A reference that can't be looked up, as its list is not there: the id as it is, which is all that is
+ * known while the list loads; once its read failed, also that the id could not be checked.
  */
-export function RefCell({ kind, target, loading }: { kind: CtxKind; target: RefTarget | undefined; loading?: boolean }) {
-  if (!target) return <Empty />;
-  if (!target.item && loading) {
-    return (
-      <span className="tbl-line mono" {...clipTitle(target.id)}>
-        {target.id}
+function UncheckedRef({ kind, id, waiting }: { kind: CtxKind; id: string; waiting: Waiting }) {
+  const why = t('cell.unchecked', { lists: t(`kind.${kind}.plural`) });
+  return (
+    <>
+      <span className="tbl-line mono" {...clipTitle(id)}>
+        {id}
       </span>
-    );
-  }
+      {waiting === 'failed' && (
+        <span className="cell-sub" {...clipTitle(why)}>
+          {why}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A link to the referenced object by its name (else id), a danger badge when it is gone, — when unset;
+ * the id alone while that can't be told (UncheckedRef).
+ */
+export function RefCell({ kind, target }: { kind: CtxKind; target: RefTarget | undefined }) {
+  if (!target) return <Empty />;
+  if (target.waiting) return <UncheckedRef kind={kind} id={target.id} waiting={target.waiting} />;
   if (!target.item) return <MissingRef kind={kind} id={target.id} />;
   const name = nameOfValue(target.item.value) ?? target.id;
   return (
@@ -317,12 +337,16 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
  * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
- * A name's nodes are in a tooltip.
+ * A name's nodes are in a tooltip. While it can't be told: the upstream's id (UncheckedRef), or for
+ * one that would come from a service, "loading…", then "unknown" when the services could not be read.
  */
 export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
+  if (source === 'loading' || source === 'failed') {
+    return refId !== undefined ? <UncheckedRef kind="upstreams" id={refId} waiting={source} /> : <NotKnown waiting={source} kind="services" />;
+  }
   const addresses = labelIsNodes(summary);
   if (source === 'inline') {
     return nodes.length > 0 ? <Lines lines={nodes} mono /> : <span className="tbl-line">{summary.label}</span>;
@@ -389,6 +413,12 @@ export function UsedByCell({ refs }: { refs: Reference[] }) {
       </button>
     </Tooltip>
   );
+}
+
+/** What uses an object (referenceUse): how many; "loading…" while that can't be told yet, "unknown" when a list that would tell could not be read. */
+export function UseCell({ use }: { use: ReferenceUse }) {
+  if ('refs' in use) return <UsedByCell refs={use.refs} />;
+  return <span className="cell-muted">{'failed' in use ? t('cell.usedBy.unknown') : t('picker.loading')}</span>;
 }
 
 /** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */

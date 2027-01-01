@@ -6,12 +6,12 @@ import { isObj } from '../../api/sanitize';
 import type { Kind, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
-import { HostsCell, IdCell, LabelChips, MethodChips, NameDescCell, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
-import type { Ctx } from '../ctx';
+import { HostsCell, IdCell, LabelChips, MethodChips, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
+import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import { listNames } from '../protos/columns';
 import type { ColumnDef } from '../registry';
-import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSummary, type EffectivePlugin } from '../resolve';
+import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSortText, upstreamSummary, type EffectivePlugin } from '../resolve';
 import { inheritLoading, inheritMissing } from './inherit';
 import { methodsOf } from './methods';
 
@@ -66,6 +66,14 @@ function soonestExpiry(route: Obj, ctx: Ctx): number | undefined {
     }
   }
   return soonest;
+}
+
+/** Why the soonest expiry can't be told, and the list that would tell: the service the route takes its hosts from, or the SSLs. */
+function expiryWaiting(route: Obj, ctx: Ctx): { waiting: Waiting; kind: 'services' | 'ssls' } | undefined {
+  if (routeHostsLoading(route, ctx)) return { waiting: 'loading', kind: 'services' };
+  if (routeHostsUnknown(route, ctx)) return { waiting: 'failed', kind: 'services' };
+  const waiting = routeHosts(route, ctx).hosts.length > 0 ? waitingFor(ctx, 'ssls') : undefined;
+  return waiting && { waiting, kind: 'ssls' };
 }
 
 /**
@@ -191,11 +199,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.upstream');
     },
-    accessor: (item, ctx) => {
-      const summary = upstreamSummary(item.value, ctx);
-      if (summary.source === 'none') return undefined;
-      return summary.source === 'missing' ? t('cell.missing.upstreams', { id: summary.refId ?? '' }) : summary.label;
-    },
+    accessor: (item, ctx) => upstreamSortText(upstreamSummary(item.value, ctx)),
     cell: (item, ctx) => <UpstreamCell summary={upstreamSummary(item.value, ctx)} />,
     defaultVisible: true,
     width: 122,
@@ -314,7 +318,10 @@ export const routeColumns: ColumnDef[] = [
       return t('column.ssl_expiry');
     },
     accessor: (item, ctx) => soonestExpiry(item.value, ctx),
-    cell: (item, ctx) => <ExpiryBadge notAfter={soonestExpiry(item.value, ctx)} />,
+    cell: (item, ctx) => {
+      const unknown = expiryWaiting(item.value, ctx);
+      return unknown ? <NotKnown {...unknown} /> : <ExpiryBadge notAfter={soonestExpiry(item.value, ctx)} />;
+    },
     defaultVisible: false,
     width: 160,
   },

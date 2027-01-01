@@ -3,8 +3,9 @@ import { t } from '../i18n';
 import { EC_IPV6, FAR } from '../test/certs';
 import { ctxOf, itemOf } from '../test/ctx';
 import * as resolve from './resolve';
-import type { Kind } from '../api/types';
-import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslExpiries, sslForHost, upstreamSummary } from './resolve';
+import type { Kind, Obj } from '../api/types';
+import type { Ctx } from './ctx';
+import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslExpiries, sslForHost, upstreamSortText, upstreamSummary } from './resolve';
 
 describe('nameOfValue', () => {
   it('takes name, then username, then desc, skipping empty strings', () => {
@@ -225,6 +226,47 @@ describe('upstreamSummary', () => {
     expect(upstreamSummary({ service_id: 'empty' }, ctx)).toEqual(none);
     expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(none);
     expect(upstreamSummary({ upstream: { nodes: [] } }, ctx)).toEqual({ ...none, source: 'inline' });
+  });
+});
+
+// Until a list has loaded, an id it does not hold is not a dangling reference (ctx.ts Ctx.loaded).
+describe('a reference whose list is not there', () => {
+  const loading = (list: 'services' | 'upstreams') => ctxOf({ services: ctxServices, loaded: { [list]: false }, ...(list === 'services' ? { services: [] } : {}) });
+  const failed = (list: 'services' | 'upstreams') => ctxOf({ services: list === 'services' ? [] : ctxServices, loaded: { [list]: false }, failed: { [list]: true } });
+  const ctxServices = [itemOf('web', { name: 'web', upstream_id: 'u1' }), itemOf('7', { upstream_id: 'u1' }), itemOf('own', { upstream: { nodes: { 'own.test:80': 1 } } })];
+
+  it('resolveRef says why there is no object: loading, failed, or (neither) no object has the id', () => {
+    expect(resolveRef('services', 'web', loading('services'))).toEqual({ id: 'web', waiting: 'loading' });
+    expect(resolveRef('services', 'web', failed('services'))).toEqual({ id: 'web', waiting: 'failed' });
+    expect(resolveRef('services', 'gone', ctxOf({ services: ctxServices }))).toEqual({ id: 'gone' });
+    expect(resolveRef('services', 'web', ctxOf({ services: ctxServices }))).toEqual({ id: 'web', item: ctxServices[0] });
+    expect(resolveRef('services', undefined, loading('services'))).toBeUndefined();
+  });
+
+  it("upstreamSummary: an object's own upstream_id is not missing, but loading or failed, naming the id", () => {
+    expect(upstreamSummary({ upstream_id: 'u1' }, loading('upstreams'))).toEqual({ label: 'u1', nodes: [], source: 'loading', refId: 'u1' });
+    expect(upstreamSummary({ upstream_id: 'u1' }, failed('upstreams'))).toEqual({ label: 'u1', nodes: [], source: 'failed', refId: 'u1' });
+  });
+
+  it('upstreamSummary: with only a service, what it proxies to is not known until the services are (never none)', () => {
+    expect(upstreamSummary({ service_id: 'web' }, loading('services'))).toEqual({ label: t('ui.empty'), nodes: [], source: 'loading' });
+    expect(upstreamSummary({ service_id: 'web' }, failed('services'), 'stream')).toEqual({ label: t('ui.empty'), nodes: [], source: 'failed' });
+  });
+
+  it('upstreamSummary: a loaded service is named though its upstream can not be told yet; its inline one needs no list', () => {
+    expect(upstreamSummary({ service_id: 'web' }, loading('upstreams'))).toEqual({ label: 'web', nodes: [], source: 'service', refId: 'web' });
+    expect(upstreamSummary({ service_id: 7 }, failed('upstreams'))).toEqual({ label: 'u1', nodes: [], source: 'service', refId: '7' });
+    expect(upstreamSummary({ service_id: 'own' }, loading('upstreams'))).toMatchObject({ nodes: ['own.test:80'], source: 'service' });
+  });
+
+  it('upstreamSortText: the id of one not known, in place of "missing …"', () => {
+    const sorted = (object: Obj, ctx: Ctx) => upstreamSortText(upstreamSummary(object, ctx));
+    expect(sorted({ upstream_id: 'u1' }, loading('upstreams'))).toBe('u1');
+    expect(sorted({ upstream_id: 'u1' }, failed('upstreams'))).toBe('u1');
+    expect(sorted({ service_id: 'web' }, loading('services'))).toBeUndefined();
+    expect(sorted({ upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.upstreams', { id: 'u1' }));
+    expect(sorted({}, ctxOf())).toBeUndefined();
+    expect(sorted({ service_id: 'web' }, ctxOf({ services: ctxServices, upstreams: [itemOf('u1', { name: 'pool' })] }))).toBe('web');
   });
 });
 
@@ -696,7 +738,7 @@ describe('every exported resolver, on odd shapes', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
       'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter',
-      'streamEffectivePlugins', 'upstreamSummary',
+      'streamEffectivePlugins', 'upstreamSortText', 'upstreamSummary',
     ]);
   });
 
@@ -717,6 +759,7 @@ describe('every exported resolver, on odd shapes', () => {
         resolve.ownUpstream(v, ctx, true);
         resolve.upstreamSummary(v, ctx);
         resolve.upstreamSummary(v, ctx, 'stream');
+        resolve.upstreamSortText(resolve.upstreamSummary(v, ctx));
         resolve.effectivePlugins(v, ctx);
         resolve.streamEffectivePlugins(v, ctx);
         resolve.asStreamRoute(v);

@@ -26,6 +26,15 @@ export interface Ctx {
   failed: Record<CtxList, boolean>;
 }
 
+/** Why what a list would tell is not known: it is still loading, or its read failed with nothing loaded before. */
+export type Waiting = 'loading' | 'failed';
+
+/** Why not all of `lists` are there: 'failed' as soon as one could not be read, else 'loading'; undefined once every one has loaded. */
+export function waitingFor(ctx: Pick<Ctx, 'loaded' | 'failed'>, ...lists: CtxList[]): Waiting | undefined {
+  if (lists.every((list) => ctx.loaded[list])) return undefined;
+  return lists.some((list) => ctx.failed[list]) ? 'failed' : 'loading';
+}
+
 /** One shared empty list, so a list that has not loaded keeps the same identity across renders. */
 const NONE: Item[] = [];
 

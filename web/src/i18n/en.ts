@@ -192,6 +192,8 @@ export const en: Record<string, string> = {
   'cell.viaService': 'via service',
   'cell.anyHost': 'any host',
   'cell.hostsUnknown': 'unknown (Services didn’t load)',
+  'cell.unknown': 'unknown ({lists} didn’t load)',
+  'cell.unchecked': 'couldn’t check ({lists} didn’t load)',
   'cell.more': '+{count}',
   'cell.missing.upstreams': 'missing upstream {id}',
   'cell.missing.services': 'missing service {id}',

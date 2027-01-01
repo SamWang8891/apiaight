@@ -6,7 +6,7 @@ import { Empty, Lines } from '../../table/cells';
 import { IdCell, LabelChips, NameDescCell, RefCell, TimeCell, UpstreamCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
-import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, upstreamSummary } from '../resolve';
+import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, upstreamSortText, upstreamSummary } from '../resolve';
 import { pluginChips, pluginsCell, refName, type KnownPlugins } from '../routes/columns';
 import { inheritMissing } from '../routes/inherit';
 import { readPair } from '../routes/pairs';
@@ -86,11 +86,7 @@ export const streamRouteColumns: ColumnDef[] = [
     get header() {
       return t('column.upstream');
     },
-    accessor: (item, ctx) => {
-      const summary = upstreamSummary(item.value, ctx, 'stream');
-      if (summary.source === 'none') return undefined;
-      return summary.source === 'missing' ? t('cell.missing.upstreams', { id: summary.refId ?? '' }) : summary.label;
-    },
+    accessor: (item, ctx) => upstreamSortText(upstreamSummary(item.value, ctx, 'stream')),
     cell: (item, ctx) => <UpstreamCell summary={upstreamSummary(item.value, ctx, 'stream')} />,
     defaultVisible: true,
     width: 120,

@@ -3,7 +3,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import type { Ctx } from './ctx';
+import type { Ctx, Waiting } from './ctx';
 import { ownUpstream, upstreamSummary, type Subsystem } from './resolve';
 
 export type UpstreamSource = 'service' | 'existing' | 'inline' | 'none';
@@ -52,17 +52,23 @@ export interface Target {
   none?: true;
 }
 
+/** A target that can't be told: the list it is in is still loading, or could not be read. No problem of the object's. */
+const unsettled = (waiting: Waiting, list: 'services' | 'upstreams'): Target => ({
+  label: waiting === 'loading' ? t('picker.loading') : t('cell.unknown', { lists: t(`kind.${list}.plural`) }),
+  nodes: [],
+  broken: false,
+});
+
 /**
  * Where the object's requests go, as APISIX resolves it in `subsystem` (upstreamSummary), naming an
  * inherited upstream rather than its service.
  */
 export function targetOf(draft: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): Target {
-  // A list that hasn't loaded yet can't tell a missing object from one not seen yet.
-  const own = hasId(draft.upstream_id) || isObj(draft.upstream);
-  const waiting = hasId(draft.upstream_id) ? !ctx.loaded.upstreams : !own && hasId(draft.service_id) && !(ctx.loaded.services && ctx.loaded.upstreams);
-  if (waiting) return { label: t('picker.loading'), nodes: [], broken: false };
   const summary = upstreamSummary(draft, ctx, subsystem);
   switch (summary.source) {
+    case 'loading':
+    case 'failed':
+      return unsettled(summary.source, summary.refId === undefined ? 'services' : 'upstreams');
     case 'none':
       return { label: t('rt.up.resolvesNone'), nodes: [], broken: true, none: true };
     case 'missing':
@@ -74,6 +80,7 @@ export function targetOf(draft: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): T
     case 'service': {
       const service = ctx.services.find((item) => String(item.id) === summary.refId);
       const own = service ? ownUpstream(service.value, ctx, subsystem === 'stream') : undefined;
+      if (own?.source === 'loading' || own?.source === 'failed') return { ...unsettled(own.source, 'upstreams'), viaService: summary.label };
       const label = own?.source === 'upstream' ? own.label : t('rt.up.serviceInline');
       return { label, viaService: summary.label, nodes: summary.nodes, broken: false };
     }

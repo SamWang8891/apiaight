@@ -448,6 +448,36 @@ describe('references', () => {
   });
 });
 
+// The list is there as soon as the routes are: the objects they name may still be on their way.
+describe('references while the list they are in loads, and after its read failed', () => {
+  const unchecked = (kind: 'services' | 'plugin_configs' | 'upstreams') => t('cell.unchecked', { lists: t(`kind.${kind}.plural`) });
+  const shown = (id: string, item: Item, ctx: Ctx) => {
+    const { el, unmount } = cell(id, item, ctx);
+    const text = [...el.children].map((line) => line.textContent);
+    unmount();
+    return text;
+  };
+
+  it.each([
+    ['upstream', { upstream_id: 'u1' }, 'u1', 'upstreams', 'upstreams'],
+    ['service', { service_id: 's1' }, 's1', 'services', 'services'],
+    ['plugin_config', { plugin_config_id: 'pc1' }, 'pc1', 'pluginConfigs', 'plugin_configs'],
+  ] as const)('%s: the id as it is; then also that it could not be checked; never "missing"', (column, object, id, list, kind) => {
+    const item = route(object);
+    expect(shown(column, item, ctxOf({ loaded: { [list]: false } }))).toEqual([id]);
+    expect(shown(column, item, ctxOf({ loaded: { [list]: false }, failed: { [list]: true } }))).toEqual([id, unchecked(kind)]);
+    expect(value(column, item, ctxOf({ loaded: { [list]: false } }))).toBe(id);
+  });
+
+  it('upstream, taken from a service: loading…, then unknown, never the empty mark; a service that is in is named', () => {
+    const item = route({ service_id: 's1' });
+    expect(shown('upstream', item, ctxOf({ loaded: { services: false } }))).toEqual([t('picker.loading')]);
+    expect(shown('upstream', item, ctxOf({ loaded: { services: false }, failed: { services: true } }))).toEqual([t('cell.unknown', { lists: t('kind.services.plural') })]);
+    const named = cell('upstream', item, ctxOf({ services: SERVICES, loaded: { upstreams: false } }));
+    expect(within(named.el).getByRole('link', { name: 'web' })).toHaveAttribute('href', '/services/s1');
+  });
+});
+
 describe('the other optional columns', () => {
   it('id: monospace with a copy button', async () => {
     const { el, user } = cell('id', route({}, 'route-42'));
@@ -543,6 +573,21 @@ describe('the other optional columns', () => {
     expect(value('ssl_expiry', route({ host: 'example.org' }), ctx)).toBe(leafEnd);
     expect(value('ssl_expiry', route({ host: 'none.example' }), ctx)).toBeUndefined();
     expect(value('ssl_expiry', route({}), ctx)).toBeUndefined();
+  });
+
+  it('ssl_expiry: loading…, then unknown naming the list, while the certificates or the service with the hosts are not there; "—" only for no hosts', () => {
+    const shown = (object: Obj, ctx: Ctx) => {
+      const { el, unmount } = cell('ssl_expiry', route(object), ctx);
+      const text = el.textContent;
+      unmount();
+      return text;
+    };
+    const unknown = (kind: 'services' | 'ssls') => t('cell.unknown', { lists: t(`kind.${kind}.plural`) });
+    expect(shown({ host: 'a.example' }, ctxOf({ loaded: { ssls: false } }))).toBe(t('picker.loading'));
+    expect(shown({ host: 'a.example' }, ctxOf({ loaded: { ssls: false }, failed: { ssls: true } }))).toBe(unknown('ssls'));
+    expect(shown({ service_id: 's1' }, ctxOf({ loaded: { services: false } }))).toBe(t('picker.loading'));
+    expect(shown({ service_id: 's1' }, ctxOf({ loaded: { services: false }, failed: { services: true } }))).toBe(unknown('services'));
+    expect(shown({ uri: '/' }, ctxOf({ loaded: { ssls: false } }))).toBe(t('ui.empty'));
   });
 
   it('ssl_expiry: with two certificates for one SNI, the sooner of the two (APISIX serves the one it loaded first)', () => {
