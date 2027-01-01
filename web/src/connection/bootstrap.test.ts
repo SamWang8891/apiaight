@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
 import { loadServerConfig, serverBaseUrl } from './bootstrap';
 
 function fetchReturning(make: () => Response) {
@@ -40,19 +41,27 @@ describe('loadServerConfig', () => {
     }
   });
 
-  it('is undefined when the request fails', async () => {
-    const fetchImpl: typeof fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-    await expect(loadServerConfig(fetchImpl)).resolves.toBeUndefined();
+  // Any of these may hide apiaight's own server, which always answers 200.
+  it('fails with the reason on a 5xx or a failed request', async () => {
+    const { fetchImpl } = fetchReturning(() => new Response('<html>502 Bad Gateway</html>', { status: 502 }));
+    await expect(loadServerConfig(fetchImpl)).rejects.toThrow('HTTP 502');
+    await expect(loadServerConfig(() => Promise.reject(new TypeError('Failed to fetch')))).rejects.toThrow('Failed to fetch');
   });
 
-  it('is undefined when no answer comes, after 5 seconds', async () => {
+  it('is undefined when the request fails on a page opened from disk, which can fetch nothing beside it', async () => {
+    vi.stubGlobal('location', new Proxy(window.location, { get: (target, name) => (name === 'protocol' ? 'file:' : (Reflect.get(target, name) as unknown)) }));
+    await expect(loadServerConfig(() => Promise.reject(new TypeError('Failed to fetch')))).resolves.toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('fails when no answer comes, after 5 seconds', async () => {
     const limit = new AbortController();
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
     const stalled: typeof fetch = (_, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('signal timed out', 'TimeoutError'))));
     const config = loadServerConfig(stalled);
     expect(timeout).toHaveBeenCalledExactlyOnceWith(5_000);
     limit.abort();
-    await expect(config).resolves.toBeUndefined();
+    await expect(config).rejects.toThrow(t('api.noAnswer', { seconds: 5 }));
     timeout.mockRestore();
   });
 });

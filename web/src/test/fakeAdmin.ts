@@ -1,4 +1,5 @@
 import type { Kind, Obj } from '../api/types';
+import type { ServerConfig } from '../connection/bootstrap';
 import { atEncryptPath } from '../schema/secrets';
 import { pluginFixture } from './pluginFixture';
 
@@ -26,8 +27,8 @@ export const SEED_COUNTS: Partial<Record<Kind, number>> = {
 type Reply = (req: FakeRequest) => Response | Promise<Response | undefined> | 'network' | undefined;
 
 export interface FakeAdminOptions {
-  /** The body of ./config.json; it answers 404 when this is undefined. */
-  config?: unknown;
+  /** The body of ./config.json, or a custom answer to it; it answers 404 when this is undefined. */
+  config?: ServerConfig | (() => Response | 'network');
   /** The only key the Admin API accepts (401 otherwise, like APISIX). Undefined: no key check. */
   key?: string;
   /** Number of objects per kind; kinds left out are empty. Default SEED_COUNTS. */
@@ -126,9 +127,9 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
     requests.push(req);
 
     if (url.pathname.endsWith('/config.json')) {
-      return Promise.resolve(
-        opts.config === undefined ? new Response('Not Found', { status: 404 }) : new Response(JSON.stringify(opts.config)),
-      );
+      const answer = typeof opts.config === 'function' ? opts.config() : undefined;
+      if (answer === 'network') return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(answer ?? (opts.config === undefined ? new Response('Not Found', { status: 404 }) : new Response(JSON.stringify(opts.config))));
     }
 
     const path = url.pathname.replace(/^.*?\/apisix\/admin\//, '');
