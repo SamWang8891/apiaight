@@ -41,8 +41,8 @@ export function takenFailure(kind: Kind, holder: Item, parent?: Parent, here = f
 
 /**
  * A save that failed: APISIX's refusal, shown verbatim; apiaight's server's, named as its; no answer,
- * named as that; or the client's own, never sent for an id the Admin API's path can't hold
- * (api/segments.ts), named as not sent.
+ * named as that; or our own, never sent for an id the Admin API's path can't hold (api/segments.ts)
+ * or for an SSL's certificate without its key (save.ts), named as not sent.
  */
 export function saveFailure(error: ApiError, path?: string): Failure {
   // Refused by apiaight's own server (Docker mode): not APISIX's refusal, and its sentence names the fix.
@@ -52,7 +52,7 @@ export function saveFailure(error: ApiError, path?: string): Failure {
     return error.refusal ? { title: t('api.server.upstream'), message: error.refusal.message } : { title: t('editor.unreachable'), message: error.message };
   }
   const message = error.errorMsg ?? error.message;
-  return error.kind === 'refused' ? { title: t('editor.notSent'), message } : { message, path };
+  return error.kind === 'refused' ? { title: t('editor.notSent'), message, path } : { message, path };
 }
 
 /** A create refused because whether the id is free could not be checked. */

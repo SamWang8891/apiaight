@@ -7,6 +7,7 @@
 // it loaded first. Another names the SNIs the certificate's DNS names don't cover as a client judges
 // them (sniCover.ts), when those names are known here: clients sent to them are shown a certificate
 // that doesn't name them. Both are notes; neither holds or refuses anything.
+import type { Obj } from '../../api/types';
 import { issuesUnder } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Button, TagInput, useLocked } from '../../ui';
@@ -31,9 +32,21 @@ function sansNoteOf(cert: unknown, dns: string[]): string | undefined {
   return dns.length > 0 ? t('ssl.snis.sansNote', { names: dns.join(', ') }) : t('ssl.snis.noSans');
 }
 
+/**
+ * Every SNI the draft holds. The JSON tab can set both keys: APISIX refuses that for a server
+ * certificate and stores it for a client one. The list comes first, as the router reads it
+ * (radixtree_sni.lua 56–64), then the single name too: an edit here writes one list, and would drop
+ * without a word any name not shown.
+ */
+function namesOf(draft: Obj): string[] {
+  const list = readPair({ snis: draft.snis }, 'sni', 'snis');
+  const single = readPair({ sni: draft.sni }, 'sni', 'snis');
+  return [...list, ...single.filter((sni) => !list.includes(sni))];
+}
+
 export function SnisTab({ draft, setDraft, issues, ctx, original }: TabProps) {
   const locked = useLocked();
-  const snis = readPair(draft, 'sni', 'snis');
+  const snis = namesOf(draft);
   const error = [...issuesUnder(issues, 'sni'), ...issuesUnder(issues, 'snis')][0]?.message;
   const info = certOf(draft);
   const dns = info?.dns ?? [];

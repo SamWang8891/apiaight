@@ -420,7 +420,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         if (result.read) toConnect(error);
         else markReadOnly();
       }
-      const path = pathOfError(error.errorMsg);
+      const path = result.path ?? pathOfError(error.errorMsg);
       setFailure(saveFailure(error, path));
       if (path !== undefined) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
     }
@@ -555,6 +555,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         ctx={ctx}
         name={name}
         original={original}
+        draft={draft}
         plugins={streamKind ? streamSet : plugins}
         guard={guard}
         tabState={tabState}

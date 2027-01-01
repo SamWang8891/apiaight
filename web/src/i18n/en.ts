@@ -233,6 +233,7 @@ export const en: Record<string, string> = {
   'expiry.days': '{days}d',
   'expiry.expired': 'expired {date}',
   'expiry.title': 'Certificate expires {date}',
+  'expiry.titleExtra': 'Additional certificate {n} expires {date}',
 
   // Quick filters and groupings of the lists (web/src/resources/routes)
   'filter.host': 'Host',
@@ -519,6 +520,12 @@ export const en: Record<string, string> = {
   'editor.conflict.skipped': '{count} unchanged lines',
   'editor.conflict.tooLarge': 'Too large to compare line by line ({lines} lines). These top-level fields differ: {fields}.',
   'editor.conflict.overwrite': 'Overwrite with mine',
+  'editor.conflict.keepsCerts':
+    'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
+  'editor.conflict.needKey':
+    'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours with Replace certificate on the Certificate tab, then save again.',
+  'editor.conflict.needKeys':
+    'The additional certificates changed both here and in APISIX, and yours came without their private keys: the keys stored now belong with theirs. Enter the key of each on the Certificate tab, then save again.',
   'editor.conflict.reload': 'Reload theirs',
   'editor.conflict.reloaded': 'Loaded the latest version of {name}',
   'editor.notFound.title': '{kind} "{id}" not found',

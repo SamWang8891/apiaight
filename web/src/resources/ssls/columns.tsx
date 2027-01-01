@@ -8,7 +8,7 @@ import { Empty } from '../../table/cells';
 import { IdCell, LabelChips, TimeCell } from '../cells';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
-import { labelPairs, sslNotAfter } from '../resolve';
+import { labelPairs, sslEnd, sslNotAfter } from '../resolve';
 import { NameText, SnisCell, UsageCell } from './cells';
 import { certOf, shortName, sniNames, typeOf, usageCount } from './usage';
 
@@ -37,7 +37,10 @@ export const sslColumns: ColumnDef[] = [
       return t('column.expires');
     },
     accessor: (item) => sslNotAfter(item.value),
-    cell: (item) => <ExpiryBadge notAfter={sslNotAfter(item.value)} />,
+    cell: (item) => {
+      const end = sslEnd(item.value);
+      return <ExpiryBadge notAfter={end?.notAfter} extra={end?.extra} />;
+    },
     defaultVisible: true,
     width: 150,
   },

@@ -902,6 +902,13 @@ describe('additional pairs of a client certificate', () => {
 });
 
 describe('the SNIs tab', () => {
+  /** The names shown, by their Remove buttons. */
+  const chips = () =>
+    screen.getAllByRole('button').flatMap((button) => {
+      const label = button.getAttribute('aria-label') ?? '';
+      return label.startsWith(t('ui.tags.remove', { tag: '' })) ? [label.slice(t('ui.tags.remove', { tag: '' }).length)] : [];
+    });
+
   it('"Use SANs from certificate" takes its DNS names only, wildcards kept; several go in snis, one in sni', async () => {
     const leaf = renderSsl(SnisTab, { cert: RSA_LEAF, sni: 'old.test' });
     await leaf.user.click(screen.getByRole('button', { name: t('ssl.snis.useSans') }));
@@ -921,6 +928,23 @@ describe('the SNIs tab', () => {
     await user.clear(box);
     await user.type(box, '*.foo.test{Enter}');
     expect(value()).toEqual({ cert: SEED_CERT, snis: ['a.test', '*.foo.test'] });
+  });
+
+  // Both keys at once: typed in the JSON tab, where APISIX refuses a server certificate (schema_def.lua
+  // 982–991) and stores a client one, which has nothing to say about SNIs (the `else`, 992).
+  it.each([
+    ['a server certificate, where it is a problem', {}],
+    ['a client certificate, where APISIX stores it', { type: 'client' }],
+  ])('sni and snis both set on %s: every name shows, and an edit keeps them all, in snis', async (_what, type) => {
+    const { user, value } = renderSsl(SnisTab, { ...type, cert: SEED_CERT, sni: 'one.test', snis: ['two.test', 'three.test'] });
+    expect(chips()).toEqual(['two.test', 'three.test', 'one.test']);
+    await user.type(screen.getByRole('textbox', { name: t('ssl.snis.label') }), 'four.test{Enter}');
+    expect(value()).toEqual({ ...type, cert: SEED_CERT, snis: ['two.test', 'three.test', 'one.test', 'four.test'] });
+  });
+
+  it('sni and snis with the same name: it shows once', () => {
+    renderSsl(SnisTab, { cert: SEED_CERT, sni: 'one.test', snis: ['one.test', 'two.test'] });
+    expect(chips()).toEqual(['one.test', 'two.test']);
   });
 
   it('names another enabled server certificate with one of the same SNIs; not while the list loads', () => {
