@@ -71,6 +71,21 @@ func TestConfigRejectsAdminURLsThatAreNotPlainHTTP(t *testing.T) {
 	}
 }
 
+func TestConfigAdminURLPortIsInRange(t *testing.T) {
+	for _, port := range []string{"0", "65536", "91800", "99999999999999999999"} {
+		msg := loadErr(t, map[string]string{"APISIX_ADMIN_URL": "http://apisix:" + port})
+		want := "APISIX_ADMIN_URL (http://apisix:" + port + "): the port must be from 1 to 65535; use an address such as http://apisix:9180"
+		if msg != want {
+			t.Errorf("port %s:\n got %q\nwant %q", port, msg, want)
+		}
+	}
+	for _, ok := range []string{"http://apisix", "http://apisix:1", "https://[fd00::5]:65535"} {
+		if got := mustLoad(t, map[string]string{"APISIX_ADMIN_URL": ok}).AdminURL.String(); got != ok {
+			t.Errorf("AdminURL = %q, want %q", got, ok)
+		}
+	}
+}
+
 func TestConfigAdminURLDropsTrailingSlashAndAdminPath(t *testing.T) {
 	cases := map[string]string{
 		"http://apisix:9180":                    "http://apisix:9180",
