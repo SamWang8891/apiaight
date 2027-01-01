@@ -34,7 +34,7 @@ export function EmptyState({ kind, parent }: { kind: Kind; parent?: Parent }) {
   );
 }
 
-/** Nothing matches yet, but the plugin settings are still being read (the plugin list loads): not "no match". */
+/** Nothing matches yet, but what would tell is still loading (the plugin list, another kind's list): not "no match". */
 export function SearchingState({ title }: { title: string }) {
   return (
     <section className="tbl-state" role="status">

@@ -308,7 +308,7 @@ export const en: Record<string, string> = {
   'table.search.plugins': 'Still looking through plugin settings…',
   'table.search.pluginsFailed': 'Plugin settings could not be searched: the plugin list did not load ({error}).',
   'table.search.pluginList': 'the plugin list',
-  'table.search.waiting': 'Still loading what the search needs…',
+  'table.search.waiting': 'Still loading what tells which ones match…',
   'table.search.undecided.loading': '{count} not shown yet: still loading what tells whether they match.',
   'table.search.undecided.failed': '{count} not shown: it can’t be told whether they match, because {lists} didn’t load.',
   'table.search.unknownField': '“{field}” is not a field here, so it was searched as text. Fields: {fields}.',

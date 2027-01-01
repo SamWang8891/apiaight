@@ -14,13 +14,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
   serving the static folder never answers that request, the app stays on its start screen until the
   browser gives up. A 404 answer is fine.
 
-### Lists and search
-
-- With the Usage filter on, the services, upstreams, plugin configs and SSL lists say that nothing
-  matches while the lists they are checked against are still loading. Wait for loading to finish.
-  If one of those lists failed to load, the services, plugin configs and SSL lists go on saying
-  that nothing matches (the upstreams list offers Unknown instead): reload the page.
-
 ### Editing in general
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts

@@ -17,7 +17,6 @@ import {
   nameOfValue,
   nodesOf,
   ownUpstream,
-  referenceLists,
   referenceUse,
   resolveRef,
   routeHosts,
@@ -190,10 +189,7 @@ const used = (kind: Kind): SearchField =>
 const sslUsed = field('used', 'field.used.ssl', (item, ctx) => {
   const usage = usageOf(item, ctx);
   if (!usage) return { values: [], missing: 'loading' };
-  if (usage.type === 'unknown') {
-    const lists: readonly CtxList[] = sslTypeOf(item.value) === 'server' ? ['routes', 'services'] : referenceLists('ssls');
-    return { values: [], missing: lists.filter((list) => ctx.failed[list]).map((list) => LIST_KINDS[list]) };
-  }
+  if (usage.type === 'unknown') return { values: [], missing: usage.failed };
   return { values: [(usage.type === 'server' ? usage.hosts : usage.refs).length > 0 ? 'yes' : 'no'] };
 });
 

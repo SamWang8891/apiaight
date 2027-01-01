@@ -6,7 +6,7 @@ import { t } from '../../i18n';
 import type { FilterDef } from '../../table/filter';
 import { expiryTone } from '../expiry';
 import { isEnabled, sslNotAfter } from '../resolve';
-import { statusApplies, typeOf, usageCount } from './usage';
+import { statusApplies, typeOf, usageOf } from './usage';
 
 const EXPIRY = ['expired', 'soon', 'ok', 'unknown'] as const;
 const BUCKET = { danger: 'expired', warn: 'soon', ok: 'ok', none: 'unknown' } as const;
@@ -51,14 +51,17 @@ export const sslFilters: FilterDef[] = [
     get label() {
       return t('filter.unused');
     },
-    options: () => [
+    options: (items, ctx) => [
       { value: 'unused', label: t('ssl.filter.none') },
       { value: 'used', label: t('ssl.filter.some') },
+      ...(items.some((item) => usageOf(item, ctx)?.type === 'unknown') ? [{ value: 'unknown', label: t('filter.unused.unknown') }] : []),
     ],
-    // Nothing while a list it depends on loads: neither answer would be known.
+    // Undecided until the lists it depends on are in, as the other lists' Usage chips (usageFilter.ts).
     matches: (item, selected, ctx) => {
-      const count = usageCount(item, ctx);
-      return count !== undefined && selected.includes(count === 0 ? 'unused' : 'used');
+      const usage = usageOf(item, ctx);
+      if (!usage) return 'loading';
+      if (usage.type === 'unknown') return selected.includes('unknown') || usage.failed;
+      return selected.includes((usage.type === 'server' ? usage.hosts : usage.refs).length === 0 ? 'unused' : 'used');
     },
   },
 ];

@@ -661,6 +661,22 @@ describe('read-only key', () => {
   }
 });
 
+describe('the Usage filter', () => {
+  it('says it is loading, not "no match", until the lists that tell are in', async () => {
+    let answer: () => void = () => {};
+    const held = new Promise<undefined>((resolve) => (answer = () => resolve(undefined)));
+    await open('#/upstreams?f.unused=unused', {
+      objects: { routes: ROUTES, upstreams: [{ id: 'u1', name: 'backend' }, { id: 'u2', name: 'spare' }] },
+      replies: { routes: () => held },
+    });
+    expect(await main().findByRole('heading', { name: t('table.search.waiting') })).toBeInTheDocument();
+    expect(main().getByText(t('table.search.undecided.loading', { count: 2 }))).toBeInTheDocument();
+    answer();
+    expect(await main().findByRole('link', { name: 'spare' })).toBeInTheDocument();
+    expect(main().queryByRole('link', { name: 'backend' })).not.toBeInTheDocument();
+  });
+});
+
 describe('group by host', () => {
   const DAY = 86_400_000;
   const objects = {
