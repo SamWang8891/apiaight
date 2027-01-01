@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { Dialog } from './Dialog';
 import { Pencil } from 'lucide-react';
@@ -14,6 +15,8 @@ import { dismissToast, getToasts, MAX_VISIBLE, setToastPage, toast, toastsRaised
 // ones wait collapsed, never dropped; only a visible toast's time runs; none covers a dialog's
 // buttons; only a page-bound refusal ends with its page.
 
+// jsdom has no pointer capture; Radix asks for it when a toast is pressed.
+beforeAll(() => void Object.assign(Element.prototype, { hasPointerCapture: () => false }));
 beforeEach(() => {
   for (const item of getToasts()) dismissToast(item.id);
 });
@@ -364,6 +367,31 @@ describe('toasts', () => {
         expect(getToasts()).toEqual([]);
       }
     });
+  });
+
+  // UI-7: Radix takes the pointer from what was there before a dialog, so a press on the toast's ✕ fell
+  // through to the page behind and closed the dialog, with what was typed in it.
+  it('a toast raised before a dialog opened can be dismissed over it, and the dialog stays', async () => {
+    const user = userEvent.setup();
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Toaster />
+          <Button onClick={() => setOpen(true)}>Open</Button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Replace certificate">
+            <input aria-label="pem" />
+          </Dialog>
+        </>
+      );
+    }
+    render(<Page />);
+    act(() => toast.error('PUT failed'));
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.type(screen.getByRole('textbox', { name: 'pem' }), 'typed');
+    await user.click(screen.getByRole('button', { name: t('ui.toast.dismiss'), hidden: true }));
+    expect(getToasts()).toEqual([]);
+    expect(screen.getByRole('textbox', { name: 'pem' })).toHaveValue('typed');
   });
 
   it('a page-bound refusal goes when the user moves to another page; every other toast stays, errors included', () => {

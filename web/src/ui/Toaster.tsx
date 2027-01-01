@@ -1,6 +1,6 @@
 import { ChevronUp, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { t } from '../i18n';
 import { useModalOpen } from './modal';
 import { dismissToast, getToasts, MAX_VISIBLE, subscribeToasts, type ToastItem, type ToastTone } from './toast';
@@ -70,7 +70,7 @@ function OneToast({ item, order }: { item: ToastItem; order: number }) {
     <Toast.Root
       className={`ui-toast ui-toast--${tone}`}
       data-toast-id={id}
-      style={{ order }}
+      style={shownAt(order)}
       type={tone === 'error' ? 'foreground' : 'background'}
       duration={DURATION[tone]}
       // Open while it is in the store: Radix asks to close it (time, swipe, the close button, Escape on it).
@@ -113,6 +113,12 @@ function OneToast({ item, order }: { item: ToastItem; order: number }) {
   );
 }
 
+/**
+ * Its place in the stack. And it takes the pointer: Radix has whatever was there before a dialog or menu opened
+ * let it through, so a press on such a toast's ✕ landed on the page behind, and closed the dialog.
+ */
+const shownAt = (order: number): CSSProperties => ({ order, pointerEvents: 'auto' });
+
 /** Whether a key event's target is in a toast (Escape there is meant for it). */
 const inToast = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.ui-toast') !== null;
 
@@ -133,7 +139,7 @@ function MoreRow({ count, errors, onShow }: { count: number; errors: number; onS
     <Toast.Root
       ref={row}
       className="ui-toast ui-toast--more"
-      style={{ order: -1 }}
+      style={shownAt(-1)}
       type="background"
       duration={Infinity}
       open
