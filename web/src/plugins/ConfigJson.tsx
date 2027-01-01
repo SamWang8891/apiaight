@@ -16,7 +16,7 @@ import { SchemaGapsNote } from '../schema-form/SchemaGapsNote';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../schema/keyNotes';
 import { hideNeverShown, redactSecrets } from '../schema/secrets';
 import { Button, CodeEditor, useEditingState, useLocked, usePending, useReveal } from '../ui';
-import { inexactNumberIn } from '../ui/decimal';
+import { parseLoss } from '../ui/jsonText';
 import { maskConfig } from './secrets';
 
 const pretty = (v: unknown): string => JSON.stringify(v, null, 2) ?? '';
@@ -105,10 +105,10 @@ export function ConfigJson({ name, conf, schema, encrypt, issues, onChange, onHe
       setState((s) => ({ ...s, text, notes, error: t('pl.card.notObject'), held: t('ui.pending.jsonType', { field: name, type: 'object' }) }));
       return;
     }
-    // A number JSON.parse would round is not taken: what the text shows is what would be sent.
-    const inexact = inexactNumberIn(text);
-    if (inexact !== undefined) {
-      setState((s) => ({ ...s, text, notes, error: t('json.inexact', { number: inexact }), held: t('ui.pending.inexact', { field: name, text: inexact }) }));
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(text, name);
+    if (loss) {
+      setState((s) => ({ ...s, text, notes, ...loss }));
       return;
     }
     // Each note back to the key it stands for; a note that stands for none (or twice) holds the text.
