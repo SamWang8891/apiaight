@@ -9,7 +9,7 @@ import { useReadOnlyKey, useWrite } from '../api/write';
 import { t } from '../i18n';
 import type { Ctx } from '../resources/ctx';
 import { registry } from '../resources/registry';
-import { newPathFor, pathFor } from '../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import type { BulkAction, MenuItemFor } from '../table/DataTable';
 import { toast } from '../ui';
 import { BulkReferences } from './BulkReferences';
@@ -38,7 +38,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
   const def = registry[kind];
 
   const rowActions: MenuItemFor = (item) => [
-    { id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id, parent)) },
+    { id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id, parent), FOCUS_MAIN) },
     // Not with a key that turned out read-only: the copy could not be saved (as New, table/Toolbar NewLink).
     ...(def.noDuplicate || readOnly
       ? []
@@ -48,7 +48,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
             label: t('action.duplicate'),
             icon: <Copy size={14} />,
             // The editor reads `from` and starts a new object from a copy of this one.
-            onSelect: () => void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(item.id)}`),
+            onSelect: () => void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(item.id)}`, FOCUS_MAIN),
           },
         ]),
     { id: 'json', label: t('action.viewJson'), icon: <Braces size={14} />, onSelect: () => setViewing(item) },

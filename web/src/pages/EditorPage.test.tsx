@@ -328,6 +328,15 @@ describe('the ⋯ menu', () => {
     expect(await main().findByRole('heading', { level: 1, name: t('page.new', { kind: 'Route' }) })).toBeInTheDocument();
   });
 
+  // EXPLORE-32: the menu's trigger went with the page, and focus fell to body.
+  it('Duplicate puts focus on the new page, never body', async () => {
+    const { user } = await openMenu();
+    (await screen.findByRole('menuitem', { name: t('action.duplicate') })).focus();
+    await user.keyboard('{Enter}');
+    expect(await main().findByRole('heading', { level: 1, name: t('page.new', { kind: 'Route' }) })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
   it('View JSON shows the stored object', async () => {
     const { user } = await openMenu();
     await user.click(await screen.findByRole('menuitem', { name: t('action.viewJson') }));

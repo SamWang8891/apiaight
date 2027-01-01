@@ -9,7 +9,7 @@ import { useNavigate } from 'react-router';
 import { useSupports } from '../../api/hooks';
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
-import { newPathFor, pathFor } from '../../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../../router/paths';
 import { DataTable } from '../../table/DataTable';
 import { NewLink } from '../../table/Toolbar';
 import { LockProvider } from '../../ui';
@@ -29,7 +29,7 @@ function Users({ kind, items, columns, serviceId, ctx }: { kind: UserKind; items
   const navigate = useNavigate();
   const list = useEmbeddedList(kind, waitingFor(ctx, kind === 'routes' ? 'routes' : 'streamRoutes'));
   const rowActions = useCallback(
-    (item: Item) => [{ id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id)) }],
+    (item: Item) => [{ id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id), FOCUS_MAIN) }],
     [kind, navigate],
   );
   const newLink = {

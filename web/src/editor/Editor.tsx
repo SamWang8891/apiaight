@@ -14,7 +14,7 @@ import { t } from '../i18n';
 import { scopeOfKind } from '../plugins/scope';
 import { registry, useCtx, type TabProps } from '../resources/registry';
 import { findInCtx } from '../resources/resolve';
-import { newPathFor, pathFor } from '../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import { heldField, LockProvider, PendingProvider, Tabs, toast, ViewMemory, ViewScope } from '../ui';
 import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
@@ -256,7 +256,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     else if (target === 'field') bodyRef.current?.querySelector<HTMLElement>('input, textarea, select, button[role="switch"], .cm-content')?.focus();
   }, [locked]);
 
-  // After a create moved the page here (F6): focus goes where a navigation puts it, the main region, as
+  // After a create, or a menu, moved the page here (F6, FOCUS_MAIN): focus goes where a navigation puts it, the main region, as
   // the command palette's navigation does; never body. Unless the user is on something already.
   const location = useLocation();
   useEffect(() => {
@@ -388,7 +388,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           guard.leaveFreely();
           onStored?.(saved);
           // The page moves to the stored object: focus goes where a navigation puts it (F6).
-          void navigate(pathFor(kind, saved.id, parent), { replace: true, state: { focusMain: true } });
+          void navigate(pathFor(kind, saved.id, parent), { replace: true, ...FOCUS_MAIN });
         }
       } else {
         toast.success(t('editor.saved', { name: savedName }));
@@ -518,7 +518,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         onEdit={unlock}
         onSave={() => requestSave()}
         onDiscard={discard}
-        onDuplicate={def.noDuplicate || readOnly ? undefined : () => id !== undefined && void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(id)}`)}
+        onDuplicate={def.noDuplicate || readOnly ? undefined : () => id !== undefined && void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(id)}`, FOCUS_MAIN)}
         deleteLabel={def.resets ? t('action.reset') : undefined}
         onViewJson={() => setDialog('json')}
         onDelete={() => setDialog('delete')}

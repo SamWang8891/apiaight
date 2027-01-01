@@ -11,7 +11,7 @@ import type { Item, Kind } from '../../api/types';
 import { useReadOnlyKey } from '../../api/write';
 import { t } from '../../i18n';
 import { DeleteResourceDialog } from '../../pages/RowActions';
-import { pathFor } from '../../router/paths';
+import { FOCUS_MAIN, pathFor } from '../../router/paths';
 import { pageTitle, useDocumentTitle } from '../../shell/documentTitle';
 import { DataTable } from '../../table/DataTable';
 import { NewLink } from '../../table/Toolbar';
@@ -39,7 +39,7 @@ export function MetadataListPage({ kind }: { kind: Kind }) {
     (item: Item) => {
       const { stored } = item as MetadataRow;
       return [
-        { id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id)) },
+        { id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id), FOCUS_MAIN) },
         ...(stored
           ? [{ separator: true as const }, { id: 'reset', label: t('action.reset'), icon: <RotateCcw size={14} />, danger: true, disabled: readOnly, onSelect: () => setResetting(stored) }]
           : []),
