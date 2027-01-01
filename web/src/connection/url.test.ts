@@ -12,6 +12,9 @@ describe('normalizeAdminUrl', () => {
     ['https://gw.example.com/proxy/apisix/admin/', 'https://gw.example.com/proxy'],
     ['HTTP://h:9180', 'HTTP://h:9180'],
     ['http://[::1]:9180/', 'http://[::1]:9180'],
+    // APISIX's own dashboard, as copied from its address bar; only as the whole end, so a path that is a proxy's stays.
+    ['http://h:9180/ui/', 'http://h:9180'],
+    ['https://gw.example.com/ui/apisix/admin', 'https://gw.example.com/ui'],
   ])('%j becomes %j', (input, url) => {
     expect(normalizeAdminUrl(input)).toEqual({ url });
   });
@@ -33,6 +36,17 @@ it('openedFromDisk is true only for a file: page', () => {
   expect(openedFromDisk('file:')).toBe(true);
   expect(openedFromDisk('http:')).toBe(false);
   expect(openedFromDisk('https:')).toBe(false);
+});
+
+it.each([
+  ['http://h:9180/?x=1', 'query'],
+  ['http://h:9180#top', 'query'],
+  ['http://h:9180/#', 'query'],
+  ['http://h:9180/ui/#/routes', 'query'],
+  ['http://user:pass@h:9180', 'credentials'],
+  ['https://user@h:9180/apisix/admin', 'credentials'],
+])('refuses %j, which no request could be built on (%s)', (input, error) => {
+  expect(normalizeAdminUrl(input)).toEqual({ error });
 });
 
 describe('isMixedContent', () => {
