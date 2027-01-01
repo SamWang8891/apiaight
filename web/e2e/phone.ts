@@ -1,0 +1,76 @@
+// What the phone specs share: a phone's screen and touch, and the measures every page on it has to pass.
+import type { Page } from '@playwright/test';
+import { afterFrames, expect } from './fixtures';
+
+/** An upright phone: `test.use(PHONE)`. */
+export const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } as const;
+/** The narrowest screen the layout is made for, for `page.setViewportSize`. */
+export const NARROWEST = { width: 320, height: 568 } as const;
+/** The phone on its side. */
+export const ON_ITS_SIDE = { width: 844, height: 390 } as const;
+
+/** What the measures below find, as lines naming the element. Runs in the page. */
+function measure(): { wide: string[]; cut: string[]; small: string[] } {
+  const width = document.documentElement.clientWidth;
+  const name = (el: Element) => {
+    const text = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    return `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}"> ${JSON.stringify(text)}`;
+  };
+  // Drawn: has a box, is not for screen readers only (1px, clipped), and no ancestor hides it.
+  const drawn = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && (el as HTMLElement).checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest('[inert], [hidden]');
+  };
+  // Inside something that scrolls sideways on purpose (the tabs, the filters, a code editor, a comparison).
+  const scrollsSideways = (el: Element) => {
+    for (let at: Element | null = el; at; at = at.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(at).overflowX) && at !== document.scrollingElement && at.scrollWidth > at.clientWidth) return true;
+    return false;
+  };
+
+  const wide: string[] = [];
+  if (document.documentElement.scrollWidth > width) wide.push(`the page: ${document.documentElement.scrollWidth}px on a ${width}px screen`);
+  const cut: string[] = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+    if (!(ownText || el.matches('button, a, input, select, textarea, img, svg')) || !drawn(el) || scrollsSideways(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.right > width + 1 || r.left < -1) wide.push(`${name(el)} reaches from ${Math.round(r.left)} to ${Math.round(r.right)}px`);
+    if (ownText && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') cut.push(name(el));
+  }
+
+  // A control's target: its box, or as far as a finger beside it still lands on it (its padding, a label, ::before).
+  const small: string[] = [];
+  const controls = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="switch"], [role="checkbox"], [role="tab"], [role="menuitem"], [role="option"], [role="combobox"]';
+  for (const el of document.body.querySelectorAll<HTMLElement>(controls)) {
+    if (!drawn(el) || scrollsSideways(el) || el.matches(':disabled')) continue;
+    // In running text and among a card's values a link or a small button keeps to its line.
+    const least = el.closest('p, dd, li li, .ui-tooltip') ? 24 : 44;
+    const r = el.getBoundingClientRect();
+    if (r.width >= least && r.height >= least) continue;
+    el.scrollIntoView({ block: 'center' });
+    const at = el.getBoundingClientRect();
+    const [x, y, reach] = [at.left + at.width / 2, at.top + at.height / 2, least / 2 - 1];
+    const lands = (dx: number, dy: number) => {
+      const [px, py] = [x + dx, y + dy];
+      if (px < 0 || px >= width || py < 0 || py >= window.innerHeight) return true;
+      const hit = document.elementFromPoint(px, py);
+      return hit !== null && (el.contains(hit) || hit.closest('label')?.control === el || hit.closest('label')?.contains(el) === true);
+    };
+    const [wideEnough, highEnough] = [r.width >= least || (lands(-reach, 0) && lands(reach, 0)), r.height >= least || (lands(0, -reach) && lands(0, reach))];
+    if (!wideEnough || !highEnough) small.push(`${name(el)} is ${Math.round(r.width)} × ${Math.round(r.height)}px, wants ${least}`);
+  }
+  return { wide, cut, small };
+}
+
+/**
+ * The page as it stands passes a phone's measures: nothing is wider than the screen, no text is cut off,
+ * and every control is big enough for a finger (44px; 24px for links and small buttons among text).
+ * `cutOff` names texts that may end in an ellipsis because the whole of them is on the page as well.
+ */
+export async function expectFits(page: Page, what: string, { cutOff }: { cutOff?: RegExp } = {}): Promise<void> {
+  await afterFrames(page);
+  const found = await page.evaluate(measure);
+  expect.soft(found.wide, `${what}: wider than the screen`).toEqual([]);
+  expect.soft(found.cut.filter((line) => !cutOff?.test(line)), `${what}: cut off`).toEqual([]);
+  expect.soft(found.small, `${what}: too small for a finger`).toEqual([]);
+}
