@@ -42,6 +42,18 @@ function renderTable(props: Partial<DataTableProps> & { items: Item[] }, path = 
   return { user, ...renderWithProviders(ui, { path, counts: {} }) };
 }
 
+/** A table whose items the test replaces, as a reload does. */
+function renderLive(items: Item[], props: Partial<DataTableProps> = {}) {
+  let setItems: (next: Item[]) => void = () => {};
+  function Live() {
+    const [list, set] = useState(items);
+    setItems = set;
+    return <DataTable kind="upstreams" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={list} {...props} />;
+  }
+  const user = userEvent.setup();
+  return { user, ...renderWithProviders(<Live />, { path: '/routes', counts: {} }), reload: (next: Item[]) => act(() => setItems(next)) };
+}
+
 const table = () => screen.getByRole('table');
 /** Names in the order the rows show them (the name column links to each object). */
 const names = () => within(table()).queryAllByRole('link').map((a) => a.textContent);
@@ -133,6 +145,30 @@ describe('paging', () => {
     expect(screen.getByText(t('table.page.of', { page: 1, count: 2 }))).toBeInTheDocument();
     expect(names()).toHaveLength(100);
     expect(JSON.parse(localStorage.getItem(tableStorageKey('upstreams')) ?? '{}')).toMatchObject({ pageSize: 100 });
+  });
+});
+
+// Rows rebuilt with a list would drop the focus in one of them and close its open menu.
+describe('a list that reloads', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => itemOf(name, { name, team: name === 'c' ? 'web' : 'ops' })) as [Item, Item, Item];
+
+  it('keeps the rows that stay, and the focus in them, when another row comes first', () => {
+    const { reload } = renderLive([b, c]);
+    const link = screen.getByRole('link', { name: 'c' });
+    link.focus();
+    reload([a, b, c]);
+    expect(names()).toEqual(['a', 'b', 'c']);
+    expect(screen.getByRole('link', { name: 'c' })).toBe(link);
+    expect(link).toHaveFocus();
+  });
+
+  it('does so in a group too, when another group comes first', () => {
+    const { reload } = renderLive([c], { groupBy: (item) => [String(item.value.team)] });
+    const link = screen.getByRole('link', { name: 'c' });
+    link.focus();
+    reload([a, b, c]);
+    expect(names()).toEqual(['a', 'b', 'c']);
+    expect(link).toHaveFocus();
   });
 });
 
