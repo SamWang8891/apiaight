@@ -1,6 +1,6 @@
 import { ChevronUp, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { t } from '../i18n';
 import { useModalOpen } from './modal';
 import { dismissToast, getToasts, MAX_VISIBLE, subscribeToasts, type ToastItem, type ToastTone } from './toast';
@@ -28,6 +28,8 @@ const DURATION: Record<ToastTone, number> = { success: 4000, info: 5000, error: 
  * dismisses a toast only while focus is in it. One pressed elsewhere (a field, the code editor's
  * completion, an overlay opened before the toast) is neither a dismissal nor marked handled: it does
  * what it does with no toast on screen (an overlay below closes through ui/escape.ts).
+ *
+ * When the last toast is dismissed with focus on it, focus goes back to where it came from.
  */
 export function Toaster() {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
@@ -35,6 +37,10 @@ export function Toaster() {
   const [expanded, setExpanded] = useState(false);
   // Expanded lasts while there is something to expand.
   if (expanded && items.length <= MAX_VISIBLE) setExpanded(false);
+  // Each time the last toast has gone, a fresh provider. Radix stops the clock while the pointer or focus is
+  // on a toast, and when that toast was the last it never hears them leave: it would stay stopped for all to come.
+  const [round, setRound] = useState({ id: 0, over: true });
+  if (round.over !== (items.length === 0)) setRound({ id: round.over ? round.id : round.id + 1, over: !round.over });
   const visible = modal ? items.slice(-1) : expanded ? items : items.slice(-MAX_VISIBLE);
   const waiting = modal ? [] : items.slice(0, items.length - visible.length);
   const order = new Map(items.map((item, i) => [item.id, i]));
@@ -50,18 +56,35 @@ export function Toaster() {
     focusNext.current = undefined;
     document.querySelector<HTMLElement>(`.ui-toast[data-toast-id="${id}"]`)?.focus();
   });
+  const viewport = useRef<HTMLOListElement>(null);
+  /** What had focus when it moved into the toasts (Radix's region around the viewport). */
+  const cameFrom = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const moved = ({ target, relatedTarget: from }: FocusEvent) => {
+      const region = viewport.current?.parentElement;
+      if (region?.contains(target as Node) && from instanceof HTMLElement && !region.contains(from)) cameFrom.current = from;
+    };
+    document.addEventListener('focusin', moved);
+    return () => document.removeEventListener('focusin', moved);
+  }, []);
+  const dismiss = (id: number) => {
+    dismissToast(id);
+    if (getToasts().length > 0) return;
+    if (viewport.current?.parentElement?.contains(document.activeElement)) cameFrom.current?.focus({ preventScroll: true });
+    cameFrom.current = null;
+  };
   return (
-    <Toast.Provider label={t('ui.toast.label')} swipeDirection="right">
+    <Toast.Provider key={round.id} label={t('ui.toast.label')} swipeDirection="right">
       {waiting.length > 0 && <MoreRow count={waiting.length} errors={waiting.filter((item) => item.tone === 'error').length} onShow={show} />}
       {visible.map((item) => (
-        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} />
+        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} onDismiss={dismiss} />
       ))}
-      <Toast.Viewport className={modal ? 'ui-toast-viewport ui-toast-viewport--modal' : 'ui-toast-viewport'} label={t('ui.toast.region')} />
+      <Toast.Viewport ref={viewport} className={modal ? 'ui-toast-viewport ui-toast-viewport--modal' : 'ui-toast-viewport'} label={t('ui.toast.region')} />
     </Toast.Provider>
   );
 }
 
-function OneToast({ item, order }: { item: ToastItem; order: number }) {
+function OneToast({ item, order, onDismiss }: { item: ToastItem; order: number; onDismiss: (id: number) => void }) {
   const { id, tone, message, action, count } = item;
   const Icon = ICONS[tone];
   /** Set while Radix closes this toast for an Escape that was not about it: that close is ignored. */
@@ -78,7 +101,7 @@ function OneToast({ item, order }: { item: ToastItem; order: number }) {
       onOpenChange={(open) => {
         if (open) return;
         if (declined.current) declined.current = false;
-        else dismissToast(id);
+        else onDismiss(id);
       }}
       // An Escape pressed elsewhere is not marked handled (CodeMirror, a field, an overlay below take it:
       // ui/escape.ts); Radix then closes this toast, which is declined.
