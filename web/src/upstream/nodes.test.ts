@@ -178,9 +178,38 @@ describe('pasted text', () => {
 });
 
 describe('sharesOf', () => {
+  const a = { host: 'a', port: 80 };
+  const b = { host: 'b', port: 80 };
+  const c = { host: 'c', port: 80 };
+
   it('splits the top priority by weight; lower priorities stand by', () => {
-    expect(sharesOf([{ weight: 2 }, { weight: 1, priority: 0 }, { weight: 5, priority: -1 }], 'roundrobin')).toEqual([2 / 3, 1 / 3, 'standby']);
-    expect(sharesOf([{ weight: 0 }, { weight: 0 }], undefined)).toEqual([0, 0]);
+    expect(sharesOf([{ ...a, weight: 2 }, { ...b, weight: 1, priority: 0 }, { ...c, weight: 5, priority: -1 }], 'roundrobin')).toEqual([2 / 3, 1 / 3, 'standby']);
+    expect(sharesOf([{ ...a, weight: 0 }, { ...b, weight: 2 }], undefined)).toEqual([0, 1]);
+  });
+
+  // Each of these counted live at the nodes (UPSTREAM-5).
+  it('a single node gets every request, whatever its weight (balancer.lua 289)', () => {
+    for (const type of [undefined, 'roundrobin', 'chash']) expect(sharesOf([{ ...a, weight: 0 }], type), type).toEqual([1]);
+    expect(sharesOf([a], 'roundrobin')).toEqual([undefined]);
+  });
+
+  it('with every weight 0, round robin takes the nodes in turn; a consistent hash finds none, and goes on to the next priority', () => {
+    const zeros = [{ ...a, weight: 0 }, { ...b, weight: 0 }];
+    expect(sharesOf(zeros, 'roundrobin')).toEqual([0.5, 0.5]);
+    expect(sharesOf(zeros, 'chash')).toEqual([0, 0]);
+    expect(sharesOf([...zeros, { ...c, weight: 1, priority: -1 }], 'roundrobin')).toEqual([0.5, 0.5, 'standby']);
+    expect(sharesOf([...zeros, { ...c, weight: 1, priority: -1 }], 'chash')).toEqual([0, 0, 1]);
+  });
+
+  it('an address listed again counts once per priority, with the weight of its last entry (transform_node, balancer.lua 54–66)', () => {
+    expect(sharesOf([{ ...a, weight: 9 }, { ...a, weight: 1 }, { ...b, weight: 1 }], 'roundrobin')).toEqual(['repeated', 0.5, 0.5]);
+    expect(sharesOf([{ ...a, weight: 9 }, { ...b, weight: 1 }, { ...a, weight: 0 }], 'chash')).toEqual(['repeated', 1, 0]);
+    expect(sharesOf([{ ...a, weight: 1, priority: 1 }, { ...a, weight: 1 }], 'roundrobin')).toEqual([1, 'standby']);
+    // An empty port is the one it stands for, where there is one.
+    expect(sharesOf([{ host: 'a', weight: 9 }, { ...a, weight: 1 }], 'roundrobin', 80)).toEqual(['repeated', 1]);
+    expect(sharesOf([{ host: 'a', weight: 3 }, { ...a, weight: 1 }], 'roundrobin')).toEqual([0.75, 0.25]);
+    // Rows still waiting for their host are no address.
+    expect(sharesOf([{ host: '', port: 80, weight: 1 }, { port: 80, weight: 1 }], 'roundrobin')).toEqual([0.5, 0.5]);
   });
 
   it('is undefined for algorithms that do not split by weight', () => {

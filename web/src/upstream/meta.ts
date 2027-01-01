@@ -83,9 +83,12 @@ export const DEFAULT_STREAM_SCHEME = 'tcp';
 /** Whether only stream routes use the upstream: a stream route's own, or one with an L4 scheme, which no HTTP route can proxy to. */
 export const servesStream = (scheme: unknown, subsystem?: Subsystem): boolean => subsystem === 'stream' || (typeof scheme === 'string' && STREAM_SCHEMES.includes(scheme));
 
+/** scheme_to_port (apisix/upstream.lua 188–195): none for tcp, tls, udp or kafka. */
+const SCHEME_PORTS = new Map([['http', 80], ['https', 443], ['grpc', 80], ['grpcs', 443], ['ws', 80], ['wss', 443]]);
+
 /**
- * Whether every node needs a port of its own: APISIX fills one in by the scheme only where scheme_to_port
- * has it (apisix/upstream.lua 188–195: not for tcp, tls, udp or kafka), and never for a stream route
- * (fill_node_info, 232).
+ * The port a node without one gets, by the scheme (fill_node_info, apisix/upstream.lua 232–252); undefined
+ * where every node needs its own: for a scheme that has none, and on a stream route, where APISIX fills none in.
  */
-export const needsPorts = (scheme: unknown, subsystem?: Subsystem): boolean => servesStream(scheme, subsystem) || scheme === 'kafka';
+export const portByScheme = (scheme: unknown, subsystem?: Subsystem): number | undefined =>
+  subsystem === 'stream' ? undefined : SCHEME_PORTS.get(typeof scheme === 'string' ? scheme : DEFAULT_SCHEME);

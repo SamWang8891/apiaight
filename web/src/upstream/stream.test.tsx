@@ -106,6 +106,17 @@ describe('Nodes without a port, where APISIX fills none in', () => {
     expect(warning()).not.toBeInTheDocument();
   });
 
+  it('a new node is marked once its host is left, not while it is typed: its port may come with it', async () => {
+    const h = renderUpstream({ nodes: [] }, { section: 'nodes', subsystem: 'stream' });
+    await h.user.type(screen.getByRole('textbox', { name: t('up.nodes.new') }), '10.0.0.1');
+    expect(port(1)).not.toHaveAccessibleDescription();
+    expect(warning()).not.toBeInTheDocument();
+    await h.user.tab();
+    expect(port(1)).toHaveFocus();
+    expect(port(1)).toHaveAccessibleDescription(t('up.nodes.needsPort'));
+    expect(warning()).toBeInTheDocument();
+  });
+
   it.each([undefined, 'http', 'https', 'grpc', 'grpcs', 'ws', 'wss'])('scheme %s: the help says what an empty one means; no mark, no warning', (scheme) => {
     renderUpstream({ ...NO_PORT, scheme }, { section: 'nodes' });
     expect(screen.getByText(t('up.nodes.portByScheme'), { exact: false })).toBeInTheDocument();
