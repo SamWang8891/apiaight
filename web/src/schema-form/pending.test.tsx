@@ -90,7 +90,7 @@ describe('schema-form fields hold what they do not emit', () => {
     expect(form.held()).toEqual([]);
     const key2 = group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n: 2 }) });
     await form.user.type(key2, 'a');
-    // Task 16b item 51: Save is refused and nothing is kept, so the refusal does not say "only the first is kept".
+    // Task 16b item 51: the refusal of Save names the field; the row's own line says what to do about it.
     expect(form.held()).toEqual([t('ui.pending.duplicateKey', { field: 'limits', key: 'a' })]);
     expect(form.held().join()).not.toContain(t('sf.map.duplicate', { key: 'a' }));
     expect(key2).toHaveAccessibleDescription(t('sf.map.duplicate', { key: 'a' }));
