@@ -111,6 +111,17 @@ describe('Matching: hosts and URIs (one value → host/uri, several → hosts/ur
     expect(h.value()).not.toHaveProperty('host');
   });
 
+  it.each([
+    [{ uri: '/x', host: '$env://HOST' }, 'hosts', () => t('rt.issue.host', { host: '$env://HOST' })],
+    [{ uris: ['/x', '/x'] }, 'uris', () => t('rt.issue.twice', { value: '/x' })],
+    [{}, 'uris', () => t('rt.issue.noUri')],
+    [{ uri: '/x', remote_addr: '10.0.0.256' }, 'addrs', () => t('rt.issue.addr', { addr: '10.0.0.256' })],
+    [{ uri: '/x', remote_addrs: [] }, 'addrs', () => t('rt.issue.listEmpty')],
+  ] as const)('locked, says at the list what is wrong with it, as the badge of the tab counts it: %j', (draft, field, message) => {
+    renderRouteTab(MatchingTab, { ...draft, upstream_id: 'u1' }, { locked: true, ctx: CTX });
+    expect(screen.getByRole('group', { name: t(`rt.match.${field}`) })).toHaveTextContent(message());
+  });
+
   it('says what an empty host list means when locked, and shows the service hosts it inherits', () => {
     renderRouteTab(MatchingTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: CTX });
     const hosts = screen.getByRole('group', { name: t('rt.match.hosts') });
