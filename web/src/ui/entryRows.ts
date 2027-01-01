@@ -73,16 +73,17 @@ export function entriesOf<V>(rows: EntryRow<V>[], rules: EntryRules<V>): Record<
   const refused = entryRefusals(rows, rules);
   const shown = new Set(rows.filter((_, i) => refused[i] === undefined).map((row) => row.key));
   const kept = new Set<string>();
-  const map: Record<string, V> = {};
+  const entries: [string, V][] = [];
   rows.forEach((row, i) => {
     const refusal = refused[i];
-    if (refusal === undefined) map[row.key] = row.value;
+    if (refusal === undefined) entries.push([row.key, row.value]);
     else if (entryHeld(row, refusal, rules) && row.last && !shown.has(row.last.key) && !kept.has(row.last.key)) {
       kept.add(row.last.key);
-      map[row.last.key] = row.last.value;
+      entries.push([row.last.key, row.last.value]);
     }
   });
-  return map;
+  // Not assigned one by one: `map.__proto__ = …` sets no entry.
+  return Object.fromEntries(entries);
 }
 
 /** The rows with row `id` committed: its entry recorded as its `last` when it is good (left while good). */

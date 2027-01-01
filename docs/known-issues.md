@@ -259,7 +259,7 @@ Paths are relative to the repository root.
 
 **Kit, schema form, plugin forms**
 - A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/ui/KeyValueInput.tsx`, `web/src/schema-form/fields/MapField.tsx`,
+  object is built from it: `web/src/schema-form/fields/MapField.tsx`,
   `web/src/editor/draft.ts` `setPath` / `setPathRaw` / `removeAt`, `mergePatch` in
   `web/src/editor/save.ts`, `web/src/api/sanitize.ts`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and

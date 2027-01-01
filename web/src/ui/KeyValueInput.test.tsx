@@ -137,4 +137,19 @@ describe('KeyValueInput', () => {
     expect(onChange).toHaveBeenLastCalledWith({ env: 'prod' });
     expect(screen.getByText(t('ui.kv.duplicate'))).toBeInTheDocument();
   });
+
+  // An object's own `__proto__` is set by defining it, never by assigning it.
+  it('a key __proto__ is an entry like any other: typed, and stored while another row is edited', async () => {
+    const stored = JSON.parse('{"__proto__": "stored", "env": "prod"}') as Map;
+    const { onChange, user } = setup(stored);
+    const sent = () => JSON.stringify(onChange.mock.lastCall?.[0]);
+    await user.type(valueInput(2), '!');
+    expect(sent()).toBe('{"__proto__":"stored","env":"prod!"}');
+    await user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    expect(sent()).toBe('{"env":"prod!"}');
+    await user.click(screen.getByRole('button', { name: t('ui.kv.add') }));
+    await user.keyboard('__proto__');
+    await user.type(valueInput(2), 'x');
+    expect(sent()).toBe('{"env":"prod!","__proto__":"x"}');
+  });
 });
