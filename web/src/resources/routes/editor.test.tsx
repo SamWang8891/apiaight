@@ -132,6 +132,9 @@ describe('the route editor', () => {
     expect(getToasts().at(-1)?.message).toBe(t('editor.fixAnyway', { fix: t('editor.fixOne') }));
     expect(tab(t('rt.tab.upstream'))).toHaveAccessibleName(`${t('rt.tab.upstream')} ${t('ui.tabs.errors', { count: 1 })}`);
     expect(main().getByRole('radiogroup', { name: t('rt.up.source') })).toHaveAccessibleDescription(t('rt.issue.nothing'));
+    // This page's button is Create: nothing sends the user looking for a Save (EXPLORE-36).
+    expect(main().queryByRole('button', { name: t('editor.save') })).not.toBeInTheDocument();
+    for (const said of [getToasts().at(-1)?.message, main().getByRole('region', { name: t('editor.anyway.title') }).textContent]) expect(said).not.toMatch(/Save(?! anyway)/);
 
     // A node typed in makes it a route APISIX takes.
     await user.click(main().getByRole('textbox', { name: t('up.nodes.new') }));

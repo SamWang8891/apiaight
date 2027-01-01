@@ -55,6 +55,16 @@ describe('a field picked from all of them', () => {
   });
 });
 
+describe('a quoted phrase', () => {
+  it('has no field in it: one goes after it, its quote closed first', () => {
+    for (const text of ['"my ho|', '"my ho| x"', '"ho|  x"', '"my route"|']) expect(at(text), text).toBeUndefined();
+    expect(at('"my ho|', true)?.first).toBe('"my ho" host=');
+    expect(at('"my ho| x" y', true)?.first).toBe('"my ho x" host= y');
+    expect(at('|"my ho" y', true)?.first).toBe('"my ho" host= y');
+    expect(at('"my route" ho|')?.first).toBe('"my route" host=');
+  });
+});
+
 describe('a word the caret is not at the end of', () => {
   it('is kept: at its start the fields go after it, inside it only a field’s own name is replaced', () => {
     expect(at('|orders', true)?.first).toBe('orders host=');
