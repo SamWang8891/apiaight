@@ -6,6 +6,7 @@
 // entries are listed, unflagged: what they are is not known.
 import type { Item, PluginInfo } from '../../api/types';
 import { t } from '../../i18n';
+import { metadataSchemaOf } from '../../plugins/scope';
 
 export interface MetadataRow extends Item {
   /** Something is stored for the plugin. */
@@ -24,13 +25,13 @@ export function metadataRows(plugins: Record<string, PluginInfo> | undefined, st
   const rows: MetadataRow[] = [];
   if (plugins) {
     for (const [name, info] of Object.entries(plugins)) {
-      if (!info.metadata_schema) continue;
+      if (!metadataSchemaOf(info)) continue;
       const entry = byId.get(name);
       rows.push(entry ? { ...entry, configured: true, stored: entry } : { id: name, value: {}, configured: false });
     }
   }
   for (const entry of stored) {
-    if (plugins?.[entry.id]?.metadata_schema) continue;
+    if (metadataSchemaOf(plugins?.[entry.id])) continue;
     const flag = plugins === undefined ? undefined : plugins[entry.id] ? 'noSchema' : 'unknown';
     rows.push({ ...entry, configured: true, stored: entry, ...(flag ? { flag } : {}) });
   }

@@ -15,23 +15,15 @@ import type { InheritedPlugin } from './PluginsTab';
  * The plugins a route also runs from its service and its plugin config (APISIX lays the plugin
  * config's over the service's, so a name in both comes from the plugin config), sorted by name.
  */
-export function inheritedPlugins(route: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): InheritedPlugin[] {
-  return effectivePlugins({ ...route, plugins: undefined }, ctx).flatMap(({ name, from, disabled }) =>
-    from === 'service' || from === 'plugin_config' ? [withEffect({ name, from, disabled }, all?.[name])] : [],
+export function inheritedPlugins(route: Obj, ctx: Ctx): InheritedPlugin[] {
+  return effectivePlugins({ ...route, plugins: undefined }, ctx).flatMap(({ name, from, disabled, noEffect }) =>
+    from === 'service' || from === 'plugin_config' ? [noEffect ? { name, from, disabled, noEffect } : { name, from, disabled }] : [],
   );
 }
 
-/**
- * A plugin run for the whole instance does nothing as an entry, on or off (entryEffect): never "off",
- * marked as such. `info`, once the plugin list has loaded, recognises a custom one it reports as global.
- */
-export function withEffect(row: InheritedPlugin, info?: PluginInfo): InheritedPlugin {
-  return entryEffect(row.name, undefined, info) === 'noEffect' ? { ...row, disabled: false, noEffect: true } : row;
-}
-
 /** A stream route's: only from a service it merges with, and only what the stream subsystem runs (asStreamRoute, runsOnStream). */
-export function streamInheritedPlugins(route: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): InheritedPlugin[] {
-  return inheritedPlugins(asStreamRoute(route), ctx, all).filter((p) => runsOnStream(p.name));
+export function streamInheritedPlugins(route: Obj, ctx: Ctx): InheritedPlugin[] {
+  return inheritedPlugins(asStreamRoute(route), ctx).filter((p) => runsOnStream(p.name));
 }
 
 const REWRITE = new Set(REWRITE_PLUGINS);
@@ -65,8 +57,10 @@ export function consumerInheritedPlugins(consumer: Obj, ctx: Ctx, all?: Record<s
   if (!isObj(plugins)) return [];
   return Object.entries(plugins)
     .map(([name, conf]): InheritedPlugin => {
-      const plugin = withEffect({ name, from: 'consumer_group', disabled: entryEffect(name, conf, all?.[name]) === 'off' }, all?.[name]);
-      return isAuthPlugin(name, all) ? { ...plugin, notApplied: true } : plugin;
+      const effect = entryEffect(name, conf);
+      const row = { name, from: 'consumer_group', disabled: effect === 'off' } as const;
+      if (effect === 'noEffect') return { ...row, noEffect: true };
+      return isAuthPlugin(name, all) ? { ...row, notApplied: true } : row;
     })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }

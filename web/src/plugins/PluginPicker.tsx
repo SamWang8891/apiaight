@@ -69,9 +69,9 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
   }, [all, scope, configured, query]);
 
   const selectable = groups.flatMap((g) => g.rows.filter((r) => !r.added).map((r) => r.name));
-  // The active option (what Enter adds): the one moved to with the arrows while it is still shown,
-  // else the best match for the query by name, so "limit" picks limit-conn rather than the
-  // ai-rate-limiting row the AI category lists first.
+  // The active option (what Enter adds): the one moved to since the query was last typed in, with the
+  // arrows or the mouse; else the best match for the query by name, so "limit" picks limit-conn rather
+  // than the ai-rate-limiting row the AI category lists first.
   const current = active !== undefined && selectable.includes(active) ? active : bestMatch(selectable, query);
   const optionId = (name: string) => `${ids}-opt-${name}`;
 
@@ -118,7 +118,10 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
             autoComplete="off"
             spellCheck={false}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(undefined);
+            }}
             onKeyDown={keys}
           />
         </div>

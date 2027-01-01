@@ -103,6 +103,16 @@ describe('adding a plugin', () => {
     expect(value()).toEqual({ 'limit-count': {} });
   });
 
+  it('a row the mouse passed over, or the arrows reached, is not what Enter adds once more is typed', async () => {
+    const { user, value } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const row = within(dialog).getByRole('option', { name: /^ai-rate-limiting\b/ });
+    await user.hover(row);
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    await user.type(within(dialog).getByRole('combobox', { name: t('pl.picker.search') }), 'limit{Enter}');
+    expect(value()).toEqual({ 'limit-conn': {} });
+  });
+
   it('is not offered while locked', async () => {
     renderPluginsTab({ scope: 'route', value: { cors: {} }, locked: true });
     await card('cors');
@@ -520,6 +530,11 @@ describe('the card header', () => {
     const el = await screen.findByRole('group', { name: 'key-auth' });
     expect(screen.getByText(t('pl.loading'))).toBeInTheDocument();
     expect(el.textContent).not.toContain('super-secret-key');
+  });
+
+  it('the summary shows a flag and a number that only sound like a secret, as the form and the JSON do', async () => {
+    renderPluginsTab({ scope: 'route', value: { 'openid-connect': { access_token_expires_leeway: 30, revoke_tokens_on_logout: true } }, validate: false, locked: true });
+    expect((await card('openid-connect')).querySelector('.pl-card__summary')).toHaveTextContent('access_token_expires_leeway=30, revoke_tokens_on_logout=true');
   });
 
   it('a secret never shows in the summary', async () => {
