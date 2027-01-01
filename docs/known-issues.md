@@ -139,12 +139,8 @@ known gaps:
     reference does not resolve;
   - before the plugin list has loaded, or if it failed, a built-in auth plugin is taken to sign in,
     even one this APISIX has turned off in its configuration.
-- "APISIX signs in a request that matches its …" leaves out that basic-auth, jwt-auth and hmac-auth
-  also check the password or signature.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
-- After Duplicate, the notice calls APISIX's duplicate check best effort; for wolf-rbac's `appid`
-  there is no check at all. Change the copied `appid` before Create.
 
 ### Other resources
 

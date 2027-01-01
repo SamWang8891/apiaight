@@ -80,14 +80,14 @@ describe('sign-in plugins of consumers and credentials', () => {
     const off = { _meta: { disable: true } };
     expect(signInOf('key-auth', { key: 'k', ...off })).toEqual({ state: 'stillSignsIn', field: 'key' });
     expect(signInOf('key-auth', off)).toEqual({ state: 'signsNobodyIn', field: 'key', missing: 'key' });
-    expect(signInOf('basic-auth', { username: 'u', password: 'p' })).toEqual({ state: 'on', field: 'username' });
+    expect(signInOf('basic-auth', { username: 'u', password: 'p' })).toEqual({ state: 'on', field: 'username', checked: 'password' });
     // Found by its lookup field, then checked against its secret: without the secret nobody passes.
     expect(signInOf('basic-auth', { username: 'u', ...off })).toEqual({ state: 'signsNobodyIn', field: 'username', missing: 'password' });
-    expect(signInOf('hmac-auth', { key_id: 'i', secret_key: 's', ...off })).toEqual({ state: 'stillSignsIn', field: 'key_id' });
+    expect(signInOf('hmac-auth', { key_id: 'i', secret_key: 's', ...off })).toEqual({ state: 'stillSignsIn', field: 'key_id', checked: 'secret_key' });
     expect(signInOf('hmac-auth', { key_id: 'i', ...off })).toEqual({ state: 'signsNobodyIn', field: 'key_id', missing: 'secret_key' });
     // jwt-auth checks an HS token against its secret (the default), any other against its public_key (get_auth_secret).
-    expect(signInOf('jwt-auth', { key: 'k', secret: 's', ...off })).toEqual({ state: 'stillSignsIn', field: 'key' });
-    expect(signInOf('jwt-auth', { key: 'k', algorithm: 'RS256', public_key: 'P', ...off })).toEqual({ state: 'stillSignsIn', field: 'key' });
+    expect(signInOf('jwt-auth', { key: 'k', secret: 's', ...off })).toEqual({ state: 'stillSignsIn', field: 'key', checked: 'secret' });
+    expect(signInOf('jwt-auth', { key: 'k', algorithm: 'RS256', public_key: 'P', ...off })).toEqual({ state: 'stillSignsIn', field: 'key', checked: 'public_key' });
     expect(signInOf('jwt-auth', { key: 'k', algorithm: 'RS256', secret: 's', ...off })).toEqual({ state: 'signsNobodyIn', field: 'key', missing: 'public_key' });
     expect(signInOf('jwe-decrypt', { key: 'k', ...off })).toEqual({ state: 'signsNobodyIn', field: 'key', missing: 'secret' });
     // Checked by their servers: the lookup field is all.
@@ -180,6 +180,14 @@ describe('sign-in plugins of consumers and credentials', () => {
     for (const field of (http[name]?.consumer_schema?.encrypt_fields as string[] | undefined) ?? []) expect(kept, field).not.toContain(conf[field as keyof typeof conf]);
     expect(kept).not.toMatch(/S1|P1|SK1/);
     expect(out.removed.length).toBe(1);
+  });
+
+  it.each(['wolf-rbac', 'ldap-auth', 'ldap-auth-advanced'])('%s, whose schema names no secret field, is left out whole: its lookup field is not shared with the original', (name) => {
+    for (const all of [pluginFixture().http, null]) {
+      const out = withoutSignInSecrets({ [name]: { [SIGN_IN_FIELD[name] ?? '']: 'same' } }, all);
+      expect(out).toEqual({ plugins: { [name]: {} }, removed: [{ plugin: name, why: 'noSecretFields' }] });
+      expect(sharedSignInFields(out.plugins)).toEqual([]);
+    }
   });
 
   it("an auth plugin whose secret fields aren't known (a custom one without encrypt_fields): its whole config is left out", () => {
