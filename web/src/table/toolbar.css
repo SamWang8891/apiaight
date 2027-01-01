@@ -414,11 +414,6 @@
   min-width: 0;
 }
 
-/* Brought up under the top bar when what opens below needs the room (useRoomBelow.ts). */
-:root[data-layout='phone'] .tbl-toolbar :is(.tbl-search__input, button) {
-  scroll-margin-top: 56px;
-}
-
 :root[data-layout='phone'] .tbl-toolbar__chips {
   flex: 1 1 280px;
 }

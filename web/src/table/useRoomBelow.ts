@@ -7,7 +7,7 @@ const ENOUGH = 240;
 /**
  * Makes room for what is `open` under a control, on a phone: with less than that left below it (the phone
  * on its side, or once the on-screen keyboard is up), the page scrolls until the control is under the top
- * bar (its scroll-margin-top, toolbar.css).
+ * bar (its scroll-margin-top, shell.css).
  */
 export function useRoomBelow(control: RefObject<HTMLElement | null>, open: boolean): void {
   const phone = usePhone();

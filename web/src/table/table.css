@@ -517,12 +517,11 @@
   border-radius: 0;
   background: transparent;
   outline: none;
-  scroll-margin-top: 60px;
 }
 
 /* The selection's bar covers the end of the page: the last card and the pager can be scrolled clear of it. */
 :root[data-layout='phone'] .tbl:has(.tbl-dock) {
-  padding-bottom: 112px;
+  padding-bottom: var(--dock-h, 112px);
 }
 
 /* Values are shown whole: text wraps where a column would cut it off. */
