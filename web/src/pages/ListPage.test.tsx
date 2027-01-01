@@ -113,6 +113,19 @@ describe('Refresh', () => {
     await refresh(user);
     expect(await main().findByText('svc.test')).toBeInTheDocument();
   });
+
+  it('so does Retry, once the list itself could not be read: what failed with it is asked again', async () => {
+    let down = true;
+    const reply = () => (down ? json(500, { error_msg: 'etcd down' }) : undefined);
+    const { user } = await open('#/routes', {
+      objects: { routes: [ROUTE], services: [{ id: 's', name: 's', hosts: ['svc.test'] }] },
+      replies: { routes: reply, services: reply },
+    });
+    const retry = await main().findByRole('button', { name: t('table.retry') });
+    down = false;
+    await user.click(retry);
+    expect(await main().findByText('svc.test')).toBeInTheDocument();
+  });
 });
 
 describe('delete', () => {
