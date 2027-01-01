@@ -135,6 +135,25 @@ function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
   }
 }
 
+/** Why an Admin API URL is refused, by normalizeAdminUrl's error. */
+const URL_ERRORS = {
+  required: 'connect.urlRequired',
+  invalid: 'connect.urlInvalid',
+  query: 'connect.urlQuery',
+  credentials: 'connect.urlCredentials',
+};
+
+/**
+ * The first character of a key that can't reach APISIX as it is, by position and code point: a header
+ * carries ASCII. A browser refuses to send some (a smart quote, a zero-width space) without naming
+ * them, and sends others as another byte; many of them can't be seen in the field.
+ */
+function oddCharacter(key: string): { position: number; code: string } | undefined {
+  const at = key.search(/[^\x20-\x7e]/);
+  if (at < 0) return undefined;
+  return { position: at + 1, code: `U+${(key.codePointAt(at) ?? 0).toString(16).toUpperCase().padStart(4, '0')}` };
+}
+
 /** The form. With a `target`, only the key is asked for, and success replaces that saved connection. */
 function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: () => void }) {
   const { add, serverManaged, keyRequired, serverBaseUrl } = useConnections();
@@ -168,7 +187,7 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
     let conn: Omit<Connection, 'id'>;
     if (askUrl) {
       if ('error' in normalized) {
-        setUrlError(normalized.error === 'required' ? t('connect.urlRequired') : t('connect.urlInvalid'));
+        setUrlError(t(URL_ERRORS[normalized.error]));
         return;
       }
       conn = { name: name.trim() || hostOf(normalized.url), baseUrl: normalized.url };
@@ -178,6 +197,11 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
     const trimmedKey = key.trim();
     if (!askUrl && trimmedKey === '') {
       setKeyError(t('connect.keyRequired'));
+      return;
+    }
+    const odd = oddCharacter(trimmedKey);
+    if (odd) {
+      setKeyError(t('connect.keyCharacter', odd));
       return;
     }
     if (trimmedKey !== '') conn.key = trimmedKey;

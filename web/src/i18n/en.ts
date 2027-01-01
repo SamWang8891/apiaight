@@ -418,8 +418,12 @@ export const en: Record<string, string> = {
   'bulk.delete.confirm': 'Delete {count}',
   'bulk.done': '{action}: {done} done',
   'bulk.someFailed': '{action}: {done} done, {failed} failed ({names}). {error}',
-  'bulk.stopped': '{action}: {done} of {total} done, then stopped: the admin key was refused. {error}',
-  'bulk.stoppedAfterFailures': '{action}: {done} of {total} done, {failed} failed ({names}: {reason}), then stopped: the admin key was refused. {error}',
+  'bulk.names': '{names} and {count} more',
+  // {why}: bulk.stopped.key or bulk.stopped.noAnswer
+  'bulk.stopped': '{action}: {done} of {total} done, then stopped: {why}. {error}',
+  'bulk.stoppedAfterFailures': '{action}: {done} of {total} done, {failed} failed ({names}. {reason}), then stopped: {why}. {error}',
+  'bulk.stopped.key': 'the admin key was refused',
+  'bulk.stopped.noAnswer': 'APISIX stopped answering',
   'bulk.statusIgnored': '{action}: skipped {names}. {reason}',
 
   // Editor frame (web/src/editor, web/src/pages/EditorPage.tsx)
@@ -600,10 +604,13 @@ export const en: Record<string, string> = {
   'connect.request': 'GET {url}',
   'connect.urlRequired': 'Enter the Admin API URL.',
   'connect.urlInvalid': 'Enter an http:// or https:// URL, such as http://127.0.0.1:9180.',
+  'connect.urlQuery': "Leave out what starts with ? or #: the Admin API's paths are added to the end of this address.",
+  'connect.urlCredentials': "Leave out the user name and password: browsers don't send a request to an address that holds them.",
   'connect.mixedContent': 'This page is served over HTTPS, so the browser will block requests to an http:// Admin API.',
   'connect.key': 'Admin key',
   'connect.keyHelp': 'Sent as the X-API-KEY header.',
   'connect.keyRequired': 'Enter the admin key.',
+  'connect.keyCharacter': "Character {position} of this key ({code}) can't be sent to APISIX. Copy the key again, without quotes or hidden characters.",
   'connect.remember': 'Remember the key on this device',
   'connect.rememberHelp': 'Unchecked, the key is kept for this tab only and forgotten when it closes.',
   'connect.rememberFromDisk': 'This page was opened from disk, so another HTML file opened in this browser could read a remembered key.',

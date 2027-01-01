@@ -139,6 +139,35 @@ describe('Connect page', () => {
     });
   }
 
+  it.each([
+    ['http://127.0.0.1:9180/ui/?page=1', 'connect.urlQuery'],
+    ['http://127.0.0.1:9180/#/routes', 'connect.urlQuery'],
+    ['http://admin:secret@127.0.0.1:9180', 'connect.urlCredentials'],
+  ])('refuses %j inline and says why, without calling the API', async (url, reason) => {
+    const { user, admin } = await openConnect();
+    await fillAndSubmit(user, url, KEY);
+    expect(await screen.findByText(t(reason))).toBeInTheDocument();
+    expect(screen.getByLabelText(t('connect.url'))).toHaveAttribute('aria-invalid', 'true');
+    expect(adminRequests(admin.requests)).toEqual([]);
+  });
+
+  it.each([
+    ['a zero-width space from a chat or a document', `${KEY}\u200b`, 33, 'U+200B'],
+    ['a smart quote', `\u201c${KEY}`, 1, 'U+201C'],
+    ['a soft hyphen, which the browser would send as another byte', `${KEY.slice(0, 4)}\u00ad${KEY.slice(4)}`, 5, 'U+00AD'],
+  ])('refuses a key with %s inline, naming the character, without calling the API', async (_, key, position, code) => {
+    const { user, admin } = await openConnect();
+    await user.type(screen.getByLabelText(t('connect.url')), 'http://127.0.0.1:9180');
+    const field = screen.getByLabelText(t('connect.key'), { exact: false });
+    await user.click(field);
+    await user.paste(key);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    expect(await screen.findByText(t('connect.keyCharacter', { position, code }))).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(adminRequests(admin.requests)).toEqual([]);
+  });
+
   it('asks for a URL before calling the API', async () => {
     const { user, admin } = await openConnect();
     await user.click(screen.getByRole('button', { name: t('connect.submit') }));
