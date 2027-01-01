@@ -6,9 +6,10 @@ const DAY = 24 * HOUR;
 
 /**
  * How long ago an APISIX timestamp (`create_time` / `update_time`, epoch seconds) was:
- * just now, 5m ago, 3h ago, 2d ago, 4mo ago (30-day months), 2y ago (365-day years).
+ * just now, 5m ago, 3h ago, 2d ago, 4mo ago (30-day months), 2y ago (365-day years). On the screen
+ * `nowMs` comes from useNow, which keeps it current.
  */
-export function formatRelative(epochSeconds: number | undefined, nowMs = Date.now()): string {
+export function formatRelative(epochSeconds: number | undefined, nowMs: number): string {
   if (epochSeconds === undefined || !Number.isFinite(epochSeconds)) return t('ui.empty');
   const seconds = Math.floor(nowMs / 1000 - epochSeconds);
   if (seconds < MINUTE) return t('time.justNow');

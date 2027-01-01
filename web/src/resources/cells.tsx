@@ -11,6 +11,7 @@ import { decryptsOnly } from '../plugins/auth';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
 import { formatAbsolute, formatRelative } from '../table/format';
+import { useNow } from '../table/useNow';
 import { Badge, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
@@ -423,11 +424,13 @@ export function UseCell({ use }: { use: ReferenceUse }) {
 
 /** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
 export function TimeCell({ epoch }: { epoch: unknown }) {
-  if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return <Empty />;
+  const at = typeof epoch === 'number' && Number.isFinite(epoch) ? epoch : undefined;
+  const age = useNow((now) => formatRelative(at, now));
+  if (at === undefined) return <Empty />;
   return (
-    <Tooltip content={formatAbsolute(epoch)}>
-      <time className="cell-time" dateTime={new Date(epoch * 1000).toISOString()}>
-        {formatRelative(epoch)}
+    <Tooltip content={formatAbsolute(at)}>
+      <time className="cell-time" dateTime={new Date(at * 1000).toISOString()}>
+        {age}
       </time>
     </Tooltip>
   );

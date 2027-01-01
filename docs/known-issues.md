@@ -294,8 +294,6 @@ Paths are relative to the repository root.
   value", and Replace with the box left empty removes the property instead of restoring `""`.
 
 **Lists and tables**
-- `expiryTone` and `daysLeft` (`web/src/resources/expiry.tsx`) each call `Date.now()` when no `now`
-  is passed; pass one `now`.
 - `useTableState` (`web/src/table/tableState.ts`) writes `localStorage` inside a state updater.
 - `web/src/table/Toolbar.tsx`: the `data-view-control` marker covers the whole toolbar, including
   the `toolbarExtra` slot, so the locked-controls test helper would skip a write control added

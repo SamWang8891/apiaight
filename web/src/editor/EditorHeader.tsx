@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { IdCell } from '../resources/cells';
 import { formatAbsolute, formatRelative } from '../table/format';
 import { StatusIgnored } from '../table/StatusCell';
+import { useNow } from '../table/useNow';
 import { Badge, BusySwitch, Button, Menu, Tooltip } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
 
@@ -57,11 +58,12 @@ const epoch = (v: unknown): number | undefined => (typeof v === 'number' && Numb
 function Times({ item }: { item: Item }) {
   const updated = epoch(item.value.update_time);
   const created = epoch(item.value.create_time);
+  const age = useNow((now) => formatRelative(updated, now));
   return (
     <>
       {updated !== undefined && (
         <time className="ed-meta__item" dateTime={new Date(updated * 1000).toISOString()} title={formatAbsolute(updated)}>
-          {t('editor.updated', { time: formatRelative(updated) })}
+          {t('editor.updated', { time: age })}
         </time>
       )}
       {created !== undefined && (

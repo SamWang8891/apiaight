@@ -1,5 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { itemOf } from '../test/ctx';
 import { renderWithProviders } from '../test/providers';
@@ -36,7 +36,17 @@ function header(p: Partial<EditorHeaderProps>) {
 const items = () =>
   [...document.querySelectorAll<HTMLElement>('.ed-meta > .ed-meta__item')].map((el) => [el.textContent, el.classList.contains('ed-meta__item--shrink')]);
 
+afterEach(() => vi.useRealTimers());
+
 describe('the editor meta line', () => {
+  it('"Updated" goes on counting while the editor stays open', () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 });
+    header({ dirty: false, original: itemOf('r1', { update_time: 1_700_000_000 }) });
+    expect(items()).toEqual([[t('editor.updated', { time: t('time.justNow') }), false]]);
+    act(() => void vi.advanceTimersByTime(3_600_000));
+    expect(items()).toEqual([[t('editor.updated', { time: t('time.hours', { n: 1 }) }), false]]);
+  });
+
   it('a credential: the owner shrinks, "Unsaved changes" comes last and never shrinks', () => {
     header({ owner: { kind: 'Consumer', name: LONG, to: '/consumers/x' }, original: itemOf('k1', { create_time: 1700000000, update_time: 1700000100 }) });
     const line = items();

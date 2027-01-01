@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import { t } from '../i18n';
 import { Empty } from '../table/cells';
 import { formatAbsolute } from '../table/format';
+import { useNow } from '../table/useNow';
 import { Badge } from '../ui';
 import './cells.css';
 
@@ -12,17 +13,17 @@ const DAY_MS = 86_400_000;
 /** With fewer days than this left, an expiry warns. */
 const WARN_DAYS = 14;
 
+/** Whole days from `nowMs` until `notAfterMs`; below 0 once it is reached. */
+function daysLeft(notAfterMs: number, nowMs: number): number {
+  return notAfterMs <= nowMs ? -1 : Math.floor((notAfterMs - nowMs) / DAY_MS);
+}
+
+const toneOf = (days: number): Exclude<ExpiryTone, 'none'> => (days < 0 ? 'danger' : days < WARN_DAYS ? 'warn' : 'ok');
+
 /** `danger` once `notAfterMs` is reached, `warn` with less than 14 days left, else `ok`. */
 // eslint-disable-next-line react-refresh/only-export-components -- the pinned API keeps the tone beside the badge that shows it
 export function expiryTone(notAfterMs: number | undefined, nowMs = Date.now()): ExpiryTone {
-  if (notAfterMs === undefined) return 'none';
-  if (notAfterMs <= nowMs) return 'danger';
-  return notAfterMs - nowMs < WARN_DAYS * DAY_MS ? 'warn' : 'ok';
-}
-
-/** Whole days from `nowMs` until `notAfterMs`. */
-function daysLeft(notAfterMs: number, nowMs = Date.now()): number {
-  return Math.floor((notAfterMs - nowMs) / DAY_MS);
+  return notAfterMs === undefined ? 'none' : toneOf(daysLeft(notAfterMs, nowMs));
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -38,8 +39,10 @@ function dateOf(ms: number): string {
  * a plain — when it is unknown. The exact time is in the title.
  */
 export const ExpiryBadge: FC<{ notAfter: number | undefined; now?: number }> = ({ notAfter, now }) => {
-  const tone = expiryTone(notAfter, now);
-  if (notAfter === undefined || tone === 'none') return <Empty />;
+  // The tone comes from the same days: read apart, the clock could pass the expiry between the two.
+  const days = useNow((clock) => (notAfter === undefined ? undefined : daysLeft(notAfter, now ?? clock)));
+  if (notAfter === undefined || days === undefined) return <Empty />;
+  const tone = toneOf(days);
   const date = dateOf(notAfter);
   return (
     <Badge tone={tone} className={`expiry--${tone}`} title={t('expiry.title', { date: formatAbsolute(notAfter / 1000) })}>
@@ -47,7 +50,7 @@ export const ExpiryBadge: FC<{ notAfter: number | undefined; now?: number }> = (
         t('expiry.expired', { date })
       ) : (
         <>
-          {t('expiry.days', { days: daysLeft(notAfter, now) })} <span className="cell-expiry__date">{date}</span>
+          {t('expiry.days', { days })} <span className="cell-expiry__date">{date}</span>
         </>
       )}
     </Badge>
