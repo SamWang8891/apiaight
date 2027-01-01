@@ -1,6 +1,6 @@
 // The editor's sticky header: what the object is, whether it is locked, and the actions.
 import { ArrowLeft, Braces, Copy, Ellipsis, Lock, Pencil, Trash2 } from 'lucide-react';
-import type { Ref } from 'react';
+import type { MouseEvent, Ref } from 'react';
 import { Link } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
@@ -76,6 +76,14 @@ function Times({ item }: { item: Item }) {
 }
 
 /**
+ * A press of Edit or Save, which take each other's place: the second click of a double click lands on
+ * the one that came, and would undo the first. Only a click of its own counts (a key's has no count).
+ */
+const pressed = (act: () => void) => (e: MouseEvent) => {
+  if (e.detail <= 1) act();
+};
+
+/**
  * Left: back to the list, the name, the id (copyable), Locked / Editing, and the status. Under them,
  * the times and "Unsaved changes". Right: Edit while locked; Discard and Save while editing (with
  * Save anyway between them while it is offered, so it stays in view however far down the refused
@@ -89,7 +97,7 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
       icon={<Pencil size={14} />}
       disabled={p.readOnly}
       aria-keyshortcuts="E"
-      onClick={p.onEdit}
+      onClick={pressed(p.onEdit)}
     >
       <>
         {t('editor.edit')}
@@ -213,7 +221,7 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
               aria-disabled={p.readOnly || undefined}
               aria-describedby={p.readOnly ? 'ed-readonly-why' : undefined}
               aria-keyshortcuts="Meta+S Control+S"
-              onClick={p.onSave}
+              onClick={pressed(p.onSave)}
             >
               <>
                 {p.isNew ? t('editor.create') : t('editor.save')}
