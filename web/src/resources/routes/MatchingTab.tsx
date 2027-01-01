@@ -9,7 +9,7 @@ import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Badge, Button, Checkbox, CodeEditor, Field, TagInput, useLocked } from '../../ui';
 import type { TabProps } from '../registry';
-import { resolveRef, routeHosts } from '../resolve';
+import { nameOfValue, resolveRef, routeHosts } from '../resolve';
 import { Section } from '../Section';
 import { readPair, writePair } from './pairs';
 import { addrProblem, hostProblem, METHODS, uriProblem } from './validate';
@@ -137,7 +137,7 @@ export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
   const inherited = routeHosts({ service_id: draft.service_id }, ctx);
   const waiting = resolveRef('services', draft.service_id, ctx)?.waiting;
   const service = ctx.services.find((s) => String(s.id) === String(draft.service_id));
-  const serviceName = service ? (typeof service.value.name === 'string' ? service.value.name : service.id) : '';
+  const serviceName = service ? (nameOfValue(service.value) ?? service.id) : '';
   const filter = typeof draft.filter_func === 'string' ? draft.filter_func : '';
   const filterIssues = issuesUnder(issues, 'filter_func');
   return (
