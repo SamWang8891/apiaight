@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
 import { renderPluginsTab } from '../test/plugins';
@@ -173,6 +174,41 @@ describe('the on/off switch', () => {
     const el = await card('cors');
     expect(within(el).queryByRole('switch')).not.toBeInTheDocument();
     expect(within(el).getByText(t('ui.off'))).toBeInTheDocument();
+  });
+});
+
+describe('a config stored as an empty list (APISIX takes and returns one for an empty config)', () => {
+  const stored = () => renderPluginsTab({ scope: 'route', value: { cors: [] as unknown as Obj } });
+
+  it('has no problem, its switch and its form; it is written as an object only once edited', async () => {
+    const { user, value, changes } = stored();
+    const el = await card('cors');
+    expect(el).not.toHaveClass('pl-card--error');
+    expect(within(el).getByText(t('pl.summary.defaults'))).toBeInTheDocument();
+    await user.click(toggle(el, 'cors'));
+    const maxAge = within(el).getByRole('spinbutton', { name: 'max_age' });
+    expect(changes).not.toHaveBeenCalled();
+    expect(value()).toEqual({ cors: [] });
+    await user.type(maxAge, '9');
+    expect(value()).toEqual({ cors: { max_age: 9 } });
+  });
+
+  it('can be switched off', async () => {
+    const { user, value } = stored();
+    await user.click(within(await card('cors')).getByRole('switch', { name: t('pl.card.enable', { name: 'cors' }) }));
+    expect(value()).toEqual({ cors: { _meta: { disable: true } } });
+  });
+
+  it('its JSON view shows the list, and takes it', async () => {
+    const { user, value } = stored();
+    const el = await card('cors');
+    await user.click(toggle(el, 'cors'));
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const box = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'cors' }) });
+    expect(box.textContent).toBe('[]');
+    await replaceCode(user, box, '[ ]');
+    expect(within(el).queryByText(t('pl.card.notObject'))).not.toBeInTheDocument();
+    expect(value()).toEqual({ cors: [] });
   });
 });
 
@@ -466,6 +502,33 @@ describe('locked', () => {
     await user.click(within(lc).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
     expect(within(lc).getByText('3')).toBeInTheDocument();
     expect(editableControls(container).filter((el) => !el.closest('.cm-editor'))).toEqual([]);
+  });
+});
+
+describe("a credential APISIX's schema does not list as secret (ai-request-rewrite's provider key)", () => {
+  const value = { 'ai-request-rewrite': { provider: 'openai', prompt: 'p', auth: { header: { Authorization: 'Bearer sk-live-1' } } } };
+  /** On screen: as text, or in a box that does not hide what it holds. */
+  const readable = (el: HTMLElement) => (el.textContent ?? '').includes('sk-live-1') || [...el.querySelectorAll<HTMLInputElement>('input, textarea')].some((box) => box.type !== 'password' && box.value.includes('sk-live-1'));
+
+  it('locked: masked in the form and in the JSON, until Show secrets', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value, locked: true });
+    const el = await card('ai-request-rewrite');
+    await user.click(toggle(el, 'ai-request-rewrite'));
+    expect(readable(el)).toBe(false);
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    expect(readable(el)).toBe(false);
+    await user.click(within(el).getByRole('button', { name: t('pl.card.secrets.show') }));
+    expect(el.textContent).toContain('sk-live-1');
+  });
+
+  it('editing: the form holds it as the secret it is, like the other plugins that sign in to a provider', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value: { ...value, 'ai-proxy': { provider: 'openai', auth: { header: { Authorization: 'Bearer sk-live-1' } } } }, validate: false });
+    const shown = async (name: string) => {
+      const el = await card(name);
+      await user.click(toggle(el, name));
+      return readable(el);
+    };
+    expect({ proxy: await shown('ai-proxy'), rewrite: await shown('ai-request-rewrite') }).toEqual({ proxy: false, rewrite: false });
   });
 });
 

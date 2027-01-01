@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { pluginFixture } from '../test/pluginFixture';
 import { runsOnStream } from './stream';
-import { HTTP_PLUGINS, STREAM_PLUGINS } from './subsystems';
+import { AUTH_PLUGINS, HTTP_PLUGINS, REWRITE_PLUGINS, STREAM_PLUGINS } from './subsystems';
 
 describe('runsOnStream', () => {
   it('a stream plugin runs there, also one that is http too; an http-only one does not; an unknown one is kept', () => {
@@ -17,5 +17,11 @@ describe('runsOnStream', () => {
     const { http, stream } = pluginFixture();
     expect(Object.keys(stream).filter((name) => !STREAM_PLUGINS.includes(name))).toEqual([]);
     expect(Object.keys(http).filter((name) => !HTTP_PLUGINS.includes(name))).toEqual([]);
+  });
+
+  it('the generated list of plugins with a rewrite phase: those that declare one, and the serverless ones, whose module is built elsewhere', () => {
+    for (const name of ['proxy-rewrite', 'redirect', 'cors', 'serverless-pre-function', ...AUTH_PLUGINS]) expect(REWRITE_PLUGINS, name).toContain(name);
+    for (const name of ['response-rewrite', 'limit-count', 'ip-restriction', 'gzip']) expect(REWRITE_PLUGINS, name).not.toContain(name);
+    expect(REWRITE_PLUGINS.filter((name) => !HTTP_PLUGINS.includes(name))).toEqual([]);
   });
 });

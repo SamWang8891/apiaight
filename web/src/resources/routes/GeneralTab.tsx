@@ -15,7 +15,7 @@ import type { TabProps } from '../registry';
 import { TabLink } from '../Overview';
 import { listNames } from '../protos/columns';
 import { pluginName } from '../pluginName';
-import { effectivePlugins, routeHosts, routeScript } from '../resolve';
+import { effectivePlugins, resolveRef, routeHosts, routeScript } from '../resolve';
 import { inheritLoading } from './inherit';
 import { readPair } from './pairs';
 import { targetOf } from '../upstreamSource';
@@ -45,15 +45,17 @@ function Parts({ parts }: { parts: ReactNode[] }) {
 function matching(draft: Obj, ctx: Ctx): ReactNode {
   const { hosts, viaService } = routeHosts(draft, ctx);
   const own = readPair(draft, 'host', 'hosts').length > 0;
-  const waiting = !own && inheritLoading(draft, ctx).service;
+  const waiting = own ? undefined : resolveRef('services', draft.service_id, ctx)?.waiting;
   const uris = readPair(draft, 'uri', 'uris');
   const methods = Array.isArray(draft.methods) ? draft.methods.filter((m): m is string => typeof m === 'string') : [];
   const conditions = Array.isArray(draft.vars) ? draft.vars.length : 0;
   return (
     <Parts
       parts={[
-        waiting ? (
+        waiting === 'loading' ? (
           t('rt.overview.hostsLoading')
+        ) : waiting === 'failed' ? (
+          t('rt.overview.hostsUnknown', { lists: t('kind.services.plural') })
         ) : hosts.length > 0 ? (
           <>
             <Mono values={hosts} />

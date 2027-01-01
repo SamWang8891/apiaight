@@ -3,11 +3,11 @@
 import { isObj } from '../../api/sanitize';
 import type { Item, Obj, PluginInfo } from '../../api/types';
 import { t } from '../../i18n';
-import { HostsCell, IdCell, LabelChips, NameDescCell, PluginChips, TimeCell, UpstreamCell, UsedByCell, type PluginChip } from '../cells';
+import { HostsCell, IdCell, LabelChips, NameDescCell, PluginChips, TimeCell, UpstreamCell, UseCell, type PluginChip } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { entryEffect } from '../../plugins/entryEffect';
-import { labelPairs, nameOfValue, referenceUse, upstreamSummary } from '../resolve';
+import { labelPairs, nameOfValue, referenceUse, upstreamSortText, upstreamSummary } from '../resolve';
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
@@ -69,11 +69,7 @@ export const serviceColumns: ColumnDef[] = [
     get header() {
       return t('column.upstream');
     },
-    accessor: (item, ctx) => {
-      const summary = upstreamSummary(item.value, ctx);
-      if (summary.source === 'none') return undefined;
-      return summary.source === 'missing' ? t('cell.missing.upstreams', { id: summary.refId ?? '' }) : summary.label;
-    },
+    accessor: (item, ctx) => upstreamSortText(upstreamSummary(item.value, ctx)),
     cell: (item, ctx) => <UpstreamCell summary={upstreamSummary(item.value, ctx)} />,
     defaultVisible: true,
     width: 170,
@@ -94,10 +90,7 @@ export const serviceColumns: ColumnDef[] = [
       return t('column.routes');
     },
     accessor: (item, ctx) => usersOf(item, ctx)?.length,
-    cell: (item, ctx) => {
-      const users = usersOf(item, ctx);
-      return users ? <UsedByCell refs={users} /> : <span className="cell-muted">{t('picker.loading')}</span>;
-    },
+    cell: (item, ctx) => <UseCell use={referenceUse('services', item.id, ctx)} />,
     defaultVisible: true,
     width: 80,
   },

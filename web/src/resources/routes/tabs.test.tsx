@@ -350,6 +350,21 @@ describe('Upstream: where requests go', () => {
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).not.toHaveTextContent(t('rt.issue.missing.upstream', { id: 'u9' }));
   });
 
+  it('once the upstreams could not be read: the id could not be checked and where it goes is unknown, not "loading" for ever', () => {
+    renderRouteTab(UpstreamTab, { uri: '/x', upstream_id: 'u9' }, { locked: true, ctx: ctxOf({ loaded: { upstreams: false }, failed: { upstreams: true } }) });
+    const lists = t('kind.upstreams.plural');
+    expect(screen.getByText(t('cell.unchecked', { lists }))).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent(`${t('rt.up.resolves')}${t('cell.unknown', { lists })}`);
+  });
+
+  it('"Resolves to" names the service while the upstream it takes from it loads, and once that could not be read', () => {
+    for (const [failed, label] of [[false, t('picker.loading')], [true, t('cell.unknown', { lists: t('kind.upstreams.plural') })]] as const) {
+      const view = renderRouteTab(UpstreamTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: { ...CTX, upstreams: [], loaded: { ...CTX.loaded, upstreams: false }, failed: { ...CTX.failed, upstreams: failed } } });
+      expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent(`${label}${t('rt.up.viaService', { name: 'web' })}`);
+      view.unmount();
+    }
+  });
+
   it('a service route resolves to the upstream it inherits, named, not to the service', () => {
     renderRouteTab(UpstreamTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: CTX });
     const line = screen.getByRole('group', { name: t('rt.up.resolves') });
@@ -398,6 +413,24 @@ describe('Plugins', () => {
     // Fix round 2, item 6: the inherited plugins are unknown too, naming the list, never "loading…" for ever.
     expect(screen.getByText(t('rt.pl.inheritedUnknown', { lists: t('kind.services.plural') }))).toBeInTheDocument();
     expect(screen.queryByText(t('rt.pl.inheritedLoading'))).not.toBeInTheDocument();
+  });
+
+  it("the hosts it takes from a service: loading, then unknown once the services' read failed, on General and Matching; never any host", () => {
+    const route = { uri: '/x', service_id: 's1' };
+    const states = [
+      [ctxOf({ loaded: { services: false } }), t('rt.overview.hostsLoading'), t('picker.loading')],
+      [ctxOf({ loaded: { services: false }, failed: { services: true } }), t('rt.overview.hostsUnknown', { lists: t('kind.services.plural') }), t('cell.hostsUnknown')],
+    ] as const;
+    for (const [ctx, overview, field] of states) {
+      const general = renderRouteTab(GeneralTab, route, { locked: true, ctx });
+      const row = within(screen.getByRole('region', { name: t('rt.overview') })).getByRole('link', { name: t('rt.tab.matching') }).closest('div');
+      expect(row).toHaveTextContent(overview);
+      expect(row).not.toHaveTextContent(t('rt.match.anyHost'));
+      general.unmount();
+      const matching = renderRouteTab(MatchingTab, route, { locked: true, ctx });
+      expect(screen.getByText(t('rt.match.hosts')).closest('.ui-field')).toHaveTextContent(field);
+      matching.unmount();
+    }
   });
 
   it('the overview says the plugin config\'s plugins are unknown, naming the list, once its read failed', () => {

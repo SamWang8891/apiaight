@@ -94,7 +94,8 @@ export function ConflictDialog({ kind, name, resource, plugins, id, loaded, thei
     return { lines, tooLarge };
   }, [mine, others]);
   const { lines, tooLarge } = diff;
-  const changed = lines.some((line) => line.op === 'add' || line.op === 'del');
+  // From the stored values, not from the lines: masked ones must never say that the content is the same.
+  const changed = useMemo(() => !deepEqual(stripTimestamps(loaded), stripTimestamps(theirs)), [loaded, theirs]);
   return (
     <Dialog
       open

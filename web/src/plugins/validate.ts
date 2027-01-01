@@ -7,7 +7,7 @@ import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
 import type { ValidateEnv } from '../resources/registry';
 import { fieldErrors } from '../schema/ajv';
-import { isDisabled, META, metaOf, withoutMeta } from './meta';
+import { configOf, isDisabled, META, metaOf, withoutMeta } from './meta';
 import { schemaFor, type Scope } from './scope';
 
 export interface PluginIssue {
@@ -24,7 +24,7 @@ const declaresMeta = (schema: Obj): boolean => isObj(schema.properties) && Objec
  * What is wrong with each plugin's config in `scope`, against `all` (the scope's plugin set):
  * - a plugin this APISIX has not loaded: one issue at the config's root;
  * - in a credential, a plugin that is not an auth plugin (APISIX refuses those there);
- * - a config that is not an object: one issue at its root;
+ * - a config that is not an object (nor an empty list: configOf): one issue at its root;
  * - otherwise the schema's complaints (configErrors), unless the plugin is switched off
  *   (`_meta.disable: true`): APISIX accepts a switched-off plugin whose config fails its schema
  *   (check_single_plugin_schema, apisix/plugin.lua 1033–1046, "accepting it anyway"). The card
@@ -48,15 +48,16 @@ export function validatePlugins(plugins: Record<string, Obj>, all: Record<string
       out.push({ plugin, path: '', message: t('pl.issue.credentialAuth') });
       continue;
     }
-    if (!isObj(conf)) {
+    const config = configOf(conf);
+    if (!config) {
       out.push({ plugin, path: '', message: t('pl.issue.notObject') });
       continue;
     }
-    if (isDisabled(conf)) {
-      if (scope !== 'stream_route') for (const error of offMetaErrors(conf)) out.push({ plugin, ...error });
+    if (isDisabled(config)) {
+      if (scope !== 'stream_route') for (const error of offMetaErrors(config)) out.push({ plugin, ...error });
       continue;
     }
-    for (const error of configErrors(conf, info, scope)) out.push({ plugin, ...error });
+    for (const error of configErrors(config, info, scope)) out.push({ plugin, ...error });
   }
   return out;
 }

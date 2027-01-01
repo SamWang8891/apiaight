@@ -7,7 +7,6 @@
 // can't compile) refuses nothing (schema/prepare.ts): a quiet note says what APISIX checks on save.
 import { Eye, EyeOff } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import type { Issue } from '../editor/issues';
@@ -17,6 +16,7 @@ import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText
 import { hideNeverShown, redactSecrets } from '../schema/secrets';
 import { Button, CodeEditor, useEditingState, useLocked, usePending, useReveal } from '../ui';
 import { inexactNumberIn } from '../ui/decimal';
+import { configOf } from './meta';
 import { maskConfig } from './secrets';
 
 const pretty = (v: unknown): string => JSON.stringify(v, null, 2) ?? '';
@@ -101,7 +101,7 @@ export function ConfigJson({ name, conf, schema, encrypt, issues, onChange, onHe
       setState((s) => ({ ...s, text, notes, error, held: t('ui.pending.json', { field: name }) }));
       return;
     }
-    if (!isObj(parsed)) {
+    if (!configOf(parsed)) {
       setState((s) => ({ ...s, text, notes, error: t('pl.card.notObject'), held: t('ui.pending.jsonType', { field: name, type: 'object' }) }));
       return;
     }

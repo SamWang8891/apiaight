@@ -16,15 +16,16 @@ import { catalog } from './catalog';
 import { ConfigJson } from './ConfigJson';
 import { MetaForm } from './MetaForm';
 import { signInOf, signInRole } from './auth';
-import { formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
+import { configOf, formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
 import { runsForInstance, schemaFor, subsystemOf, type Scope } from './scope';
+import { encryptOf } from './secrets';
 import { runOptionsNote, signInBadge, signInNote } from './signInText';
 import { pluginSummary } from './summary';
 import { configErrors } from './validate';
 
 export interface PluginCardProps {
   name: string;
-  /** The plugin's config as stored (normally an object; anything else is shown and kept as JSON). */
+  /** The plugin's config as stored (normally an object, an empty list read as an empty one; anything else is shown and kept as JSON). */
   conf: unknown;
   /** Its config in the object as the editor last loaded it from APISIX (undefined: new here): what "the stored value" of a secret field is. */
   stored?: unknown;
@@ -50,12 +51,6 @@ const categoryLabel = (name: string): string => t(`pl.category.${catalog[name]?.
 
 const isMetaPath = (path: string): boolean => path === META || path.startsWith(`${META}.`);
 
-/** The schema's own top-level encrypt_fields (secrets to mask outside the form). */
-function encryptOf(schema: Obj | undefined): string[] {
-  const list: unknown = schema?.encrypt_fields;
-  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
-}
-
 /** Props equal, `issues` by content: the tab rebuilds every card's list on each change. */
 const sameCard = (a: PluginCardProps, b: PluginCardProps): boolean =>
   (Object.keys(a) as (keyof PluginCardProps)[]).every((key) => key === 'issues' || Object.is(a[key], b[key])) &&
@@ -77,8 +72,8 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   const nameId = `${ids}-name`;
   const bodyId = `${ids}-body`;
   const schema = info ? schemaFor(info, scope) : undefined;
-  const encrypt = useMemo(() => encryptOf(schema), [schema]);
-  const config = isObj(conf) ? conf : undefined;
+  const encrypt = useMemo(() => encryptOf(schema, name), [schema, name]);
+  const config = configOf(conf);
   const off = isDisabled(conf);
   // A consumer's or credential's auth plugin: APISIX ignores its `_meta.disable` (plugins/auth.ts), so
   // it has no switch, and a stored "off" is shown as what it is (signInOf). One the loaded list
@@ -249,7 +244,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
   );
   const jsonWaits = metaHolds && !jsonHeld;
   const metaWaits = jsonHeld && !metaHolds;
-  const config = isObj(conf) ? conf : undefined;
+  const config = configOf(conf);
   const meta = metaOf(conf);
   const hasForm = schema !== undefined;
   // Without a form (the plugin list still loading) the card edits in JSON. Text held there makes JSON
@@ -313,6 +308,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
               schema={formSchema}
               value={formValue}
               onChange={(v) => onChange(isObj(v) ? withMeta(v, metaOf(conf)) : v)}
+              encryptFields={encrypt}
               errors={fieldIssues}
               idPrefix={`pl-${name}`}
               name={name}

@@ -1,5 +1,5 @@
 // The consumer editor's tabs, each rendered as the frame renders it (controlled by the draft).
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
@@ -20,6 +20,7 @@ beforeAll(async () => {
 
 const PARTNERS = itemOf('partners', { name: 'Partners', plugins: { 'limit-count': { count: 1000, time_window: 3600 }, cors: { _meta: { disable: true } } } });
 const CTX = ctxOf({ consumerGroups: [PARTNERS, itemOf('staff', { name: 'staff', plugins: {} })] });
+const GROUPS_FAILED = ctxOf({ loaded: { consumerGroups: false }, failed: { consumerGroups: true } });
 const JO: Obj = { username: 'jo', desc: 'Jo', labels: { team: 'a' }, group_id: 'partners', plugins: { 'key-auth': { key: 'jo-key' }, 'limit-count': { count: 5, time_window: 60 } } };
 const CREDS = { jo: [{ id: 'c1', name: 'first', plugins: { 'key-auth': { key: 'c1-key' } } }, { id: 'c2', plugins: { 'basic-auth': { username: 'u', password: 'pw' } } }] };
 
@@ -131,6 +132,14 @@ describe('General', () => {
     expect(overview).toHaveTextContent(t('picker.loading'));
     expect(overview).not.toHaveTextContent(t('cs.overview.fromGroup', { names: '' }).trim());
   });
+
+  it("at a glance says the group's plugins are unknown, naming the list, once the groups could not be read: neither loading nor none", () => {
+    tab(GeneralTab, { username: 'jo', group_id: 'partners' }, { locked: true, ctx: GROUPS_FAILED });
+    const overview = screen.getByRole('region', { name: t('cs.overview') });
+    const row = within(overview).getByRole('link', { name: t('pl.tab') }).closest('div');
+    expect(row).toHaveTextContent(`${t('pl.tab')}${t('cs.overview.groupUnknown', { lists: t('kind.consumer_groups.plural') })}`);
+    expect(row).not.toHaveTextContent(t('picker.loading'));
+  });
 });
 
 describe('Plugins', () => {
@@ -152,10 +161,41 @@ describe('Plugins', () => {
     ]);
   });
 
+  // merge_consumer_route marks only the first to bring a name (the group), and the rewrite phase run for a
+  // consumer skips what has no mark (apisix/plugin.lua 612–614, 818–867): seen live, neither redirect ran.
+  it('a plugin that works in the rewrite phase, set here and in the group: may not run, with what to do; not "overridden here"', async () => {
+    const both = { 'proxy-rewrite': { uri: '/a' }, 'response-rewrite': { body: 'a' }, 'my-plugin': {}, redirect: { uri: '/b' } };
+    const ctx = ctxOf({ consumerGroups: [itemOf('both', { plugins: both })] });
+    tab(Plugins, { username: 'jo', group_id: 'both', plugins: { ...both, redirect: { uri: '/b', _meta: { disable: true } } } }, { locked: true, ctx });
+    const inherited = await screen.findByRole('list', { name: t('pl.inherited.title') });
+    const rows = within(inherited).getAllByRole('listitem').map((li) => li.textContent);
+    const from = t('pl.inherited.fromConsumerGroup');
+    const may = `${t('pl.inherited.mayNotRun')}${t('pl.inherited.mayNotRunWhy')}`;
+    expect(rows).toEqual([
+      // Not built in: APISIX does not say in which phases it works.
+      `my-plugin${from}${may}`,
+      `proxy-rewrite${from}${may}`,
+      // Switched off here: that is what the consumer's own entry does.
+      `redirect${from}${t('pl.inherited.overridden')}`,
+      `response-rewrite${from}${t('pl.inherited.overridden')}`,
+    ]);
+    cleanup();
+    tab(GeneralTab, { username: 'jo', group_id: 'both', plugins: { 'proxy-rewrite': {}, 'response-rewrite': {} } }, { locked: true, ctx });
+    expect(screen.getByRole('region', { name: t('cs.overview') })).toHaveTextContent(
+      t('cs.overview.fromGroup', { names: `my-plugin, ${t('cs.overview.mayNotRun', { name: 'proxy-rewrite' })}, redirect, ${t('cs.overview.overridden', { name: 'response-rewrite' })}` }),
+    );
+  });
+
   it('says "loading…" while the groups load, and lists nothing as inherited meanwhile', async () => {
     tab(Plugins, JO, { locked: true, ctx: ctxOf({ loaded: { consumerGroups: false } }) });
     expect(await screen.findByText(t('pl.inherited.groupLoading'))).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: t('pl.inherited.title') })).not.toBeInTheDocument();
+  });
+
+  it('once the groups could not be read, says the inherited plugins are unknown, naming the list', async () => {
+    tab(Plugins, JO, { locked: true, ctx: GROUPS_FAILED });
+    expect(await screen.findByText(t('pl.inherited.groupUnknown', { lists: t('kind.consumer_groups.plural') }))).toBeInTheDocument();
+    expect(screen.queryByText(t('pl.inherited.groupLoading'))).not.toBeInTheDocument();
   });
 
   it('without a group, nothing is inherited and nothing loads', async () => {
