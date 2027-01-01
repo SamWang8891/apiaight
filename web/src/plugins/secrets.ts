@@ -200,7 +200,8 @@ export function redactPair(
   const l = redactObject(loaded, kind, all, id);
   const r = redactObject(theirs, kind, all, id);
   const marked = (shown: unknown, real: unknown, other: unknown): unknown => {
-    if (shown === MASK && (typeof real === 'string' || typeof real === 'number')) return real === other ? MASK : MASK_CHANGED;
+    // Whatever its type: where a plugin's secrets are not known, its flags are masked too (maskConfig).
+    if (shown === MASK && !Array.isArray(real) && !isObj(real)) return real === other ? MASK : MASK_CHANGED;
     // A text masked in place (a private-key block in it): changed when the real texts differ.
     if (typeof shown === 'string' && typeof real === 'string' && shown !== real && real !== other) return `${shown} ${MASK_CHANGED.slice(MASK.length + 1)}`;
     if (Array.isArray(shown) && Array.isArray(real)) return shown.map((s, i) => marked(s, real[i], Array.isArray(other) ? other[i] : undefined));

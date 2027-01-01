@@ -227,6 +227,14 @@ describe('redactPair: the two sides of a conflict', () => {
     expect(redactPair(mine, { ...mine, name: 'b' }, 'credentials', all()).masked[1]).toEqual({ id: 'c1', name: 'b', plugins: { 'key-auth': { key: MASK } } });
   });
 
+  it('a flag or a number of a plugin whose secrets are not known (every value masked) reads as changed too', () => {
+    const at = (disable: boolean, level: number) => ({ id: 'r1', plugins: { mine: { level, on: true, _meta: { disable } } } });
+    for (const list of [all(), undefined]) {
+      const pair = redactPair(at(false, 1), at(true, 2), 'routes', list);
+      expect(pair.masked[1]).toEqual({ id: 'r1', plugins: { mine: { level: MASK_CHANGED, on: MASK, _meta: { disable: MASK_CHANGED } } } });
+    }
+  });
+
   it('a never-shown key that differs reads as changed in the revealed view too', () => {
     const a = { tls: { client_cert: 'C', client_key: 'AES-1' } };
     const b = { tls: { client_cert: 'C', client_key: 'AES-2' } };
