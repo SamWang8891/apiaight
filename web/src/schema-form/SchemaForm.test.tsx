@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
@@ -599,6 +600,69 @@ describe('SchemaForm: secrets and stored entries (review fix round 1)', () => {
     const form = renderSchemaForm(schema, { ids: [1, '1'] });
     await form.user.type(screen.getByRole('textbox', { name: 'ids' }), 'x{Enter}');
     expect(form.value()).toEqual({ ids: [1, '1', 'x'] });
+  });
+});
+
+// An edit that takes the focused control off the page, or disables it, hands the keyboard on: otherwise
+// the next Tab starts at the top of the page.
+describe('SchemaForm: focus after an edit', () => {
+  const filters = [{ regex: 'a', replace: 'b' }, { regex: 'c', replace: 'd' }, { regex: 'e', replace: 'f' }];
+  const button = (name: string) => screen.getByRole('button', { name });
+  const press = async (user: UserEvent, name: string) => {
+    button(name).focus();
+    await user.keyboard('{Enter}');
+  };
+
+  it('a boolean turned on: on its switch; reset: on its select', async () => {
+    const form = renderSchemaForm({ type: 'object', properties: { flag: { type: 'boolean', default: false } } }, {});
+    screen.getByRole('combobox', { name: 'flag' }).focus();
+    await form.user.keyboard('{Enter}{ArrowDown}{Enter}');
+    expect(form.value()).toEqual({ flag: true });
+    expect(screen.getByRole('switch', { name: 'flag' })).toHaveFocus();
+    await press(form.user, t('sf.bool.unset'));
+    expect(form.value()).toEqual({});
+    expect(screen.getByRole('combobox', { name: 'flag' })).toHaveFocus();
+  });
+
+  it('a list item removed: on Remove of the one after it, else on Add', async () => {
+    const form = renderSchemaForm(schemaOf('response-rewrite'), { filters });
+    await press(form.user, t('sf.list.remove', { n: 2 }));
+    expect(form.value()).toEqual({ filters: [filters[0], filters[2]] });
+    expect(button(t('sf.list.remove', { n: 2 }))).toHaveFocus();
+    await form.user.keyboard('{Enter}');
+    expect(button(t('sf.list.addTo', { key: 'filters' }))).toHaveFocus();
+  });
+
+  it('a list item moved: on the same arrow of that item, or on the other one at an end', async () => {
+    const form = renderSchemaForm(schemaOf('response-rewrite'), { filters });
+    await press(form.user, t('sf.list.down', { n: 1 }));
+    expect(button(t('sf.list.down', { n: 2 }))).toHaveFocus();
+    await form.user.keyboard('{Enter}');
+    expect(form.value()).toEqual({ filters: [filters[1], filters[2], filters[0]] });
+    expect(button(t('sf.list.up', { n: 3 }))).toHaveFocus();
+    await form.user.keyboard('{Enter}{Enter}');
+    expect(form.value()).toEqual({ filters });
+    expect(button(t('sf.list.down', { n: 1 }))).toHaveFocus();
+  });
+
+  it('a map row removed: on Remove of the one after it, else on Add', async () => {
+    const limits: Obj = { type: 'object', properties: { limits: { type: 'object', additionalProperties: { type: 'integer' } } } };
+    const form = renderSchemaForm(limits, { limits: { a: 1, b: 2 } });
+    await press(form.user, t('sf.map.remove', { key: 'a' }));
+    expect(button(t('sf.map.remove', { key: 'b' }))).toHaveFocus();
+    await form.user.keyboard('{Enter}');
+    expect(form.value()).toEqual({});
+    expect(button(t('sf.map.add'))).toHaveFocus();
+  });
+
+  it('a list in a list item: only its own buttons', async () => {
+    const nested: Obj = { type: 'object', properties: { outer: { type: 'array', items: { type: 'object', properties: { inner: { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } } } } } } };
+    const form = renderSchemaForm(nested, { outer: [{ inner: [{ a: '1' }, { a: '2' }] }, {}] });
+    const removes = () => screen.getAllByRole('button', { name: t('sf.list.remove', { n: 1 }) });
+    removes()[0]!.focus();
+    await form.user.keyboard('{Enter}');
+    expect(form.value()).toEqual({ outer: [{}] });
+    expect(removes()[0]).toHaveFocus();
   });
 });
 
