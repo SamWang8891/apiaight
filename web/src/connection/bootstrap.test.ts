@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadServerConfig, serverBaseUrl } from './bootstrap';
 
 function fetchReturning(make: () => Response) {
@@ -43,6 +43,17 @@ describe('loadServerConfig', () => {
   it('is undefined when the request fails', async () => {
     const fetchImpl: typeof fetch = () => Promise.reject(new TypeError('Failed to fetch'));
     await expect(loadServerConfig(fetchImpl)).resolves.toBeUndefined();
+  });
+
+  it('is undefined when no answer comes, after 5 seconds', async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    const stalled: typeof fetch = (_, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('signal timed out', 'TimeoutError'))));
+    const config = loadServerConfig(stalled);
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(5_000);
+    limit.abort();
+    await expect(config).resolves.toBeUndefined();
+    timeout.mockRestore();
   });
 });
 

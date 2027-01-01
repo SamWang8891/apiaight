@@ -8,12 +8,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ## Things you may notice
 
-### Connecting
-
-- At start the app asks for `config.json` next to the page, with no time limit. If the web server
-  serving the static folder never answers that request, the app stays on its start screen until the
-  browser gives up. A 404 answer is fine.
-
 ### Lists and search
 
 - With the Usage filter on, the services, upstreams, plugin configs and SSL lists say that nothing
