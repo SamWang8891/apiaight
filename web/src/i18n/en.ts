@@ -599,7 +599,8 @@ export const en: Record<string, string> = {
   'connect.remove': 'Remove',
   'connect.removeNamed': 'Remove {name}',
   'connect.removeTitle': 'Remove {name}?',
-  'connect.removeBody': 'Its saved key is deleted from this browser. Nothing changes in APISIX.',
+  'connect.removeBody':
+    'Its saved key is deleted from this browser. Another tab connected to it stays connected until you close or reload that tab. Nothing changes in APISIX.',
   'connect.active': 'Active',
   'connect.keyNeeded': 'Key needed',
   'connect.thisTab': 'Key for this tab only',

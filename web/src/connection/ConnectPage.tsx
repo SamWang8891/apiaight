@@ -41,7 +41,8 @@ function ConnectScreen({ reason, reasonConnId }: { reason?: string; reasonConnId
   // Whose key this page asks for: first the rejected connection's, or the active one's when this tab has
   // no key for it; nobody's after "Use another connection"; then that of the one chosen from the list.
   const [asking, setAsking] = useState<'first' | 'nobody' | 'chosen'>('first');
-  const rejected = asking === 'first' && reasonConnId !== undefined ? list.find((c) => c.id === reasonConnId) : undefined;
+  // The rejected one may be this tab's alone by now: another tab removed it from the list.
+  const rejected = asking === 'first' && reasonConnId !== undefined ? [...list, active].find((c) => c?.id === reasonConnId) : undefined;
   const target = serverManaged || asking === 'nobody' ? undefined : (rejected ?? (active && needsKey(active) ? active : undefined));
   const backTo = !serverManaged && !target && active && !needsKey(active) ? active : undefined;
 
@@ -123,7 +124,7 @@ function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
 
 /** The form. With a `target`, only the key is asked for, and success replaces that saved connection. */
 function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: () => void }) {
-  const { add, remove, serverManaged, keyRequired, serverBaseUrl } = useConnections();
+  const { add, serverManaged, keyRequired, serverBaseUrl } = useConnections();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -168,9 +169,7 @@ function ConnectForm({ target, onOther }: { target?: SavedConnection; onOther: (
     if (trimmedKey !== '') conn.key = trimmedKey;
     check.mutate(conn, {
       onSuccess: () => {
-        // A changed key is a new connection (new id), so no cached answer of the old one is reused.
-        if (target) remove(target.id);
-        add(conn, rememberNow.current);
+        add(conn, rememberNow.current, target);
         void navigate('/routes');
       },
     });

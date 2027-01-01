@@ -242,11 +242,7 @@ Paths are relative to the repository root.
   `total` and the page is full; it should page until a page comes back short.
 - `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
   the credentials path.
-- `web/src/connection/store.ts` reads session-only keys from a plain object by id; an id such as
-  `constructor` finds an inherited property. Use `Object.hasOwn`.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
-- The shell (`web/src/shell/Shell.tsx`) memoises `AdminClient` on the connection object's identity,
-  so a storage event rebuilds it and drops its plugin cache; memoise on `id`, `baseUrl`, `key`.
 - `web/index.html` has a hard-coded `<title>`, not one from `t()`.
 - `web/src/shell/CommandPalette.tsx` fetches plugin metadata, protos and secrets even for kinds this
   APISIX does not support.
