@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankRow, conditionOf, edited, representable, rowsFor, rowsOf, valueOfRows } from './vars';
+import { blankRow, conditionCount, conditionOf, edited, representable, rowsFor, rowsOf, valueOfRows } from './vars';
 
 describe('which conditions the rows can show', () => {
   it.each([
@@ -92,5 +92,24 @@ describe('rows for a value from outside (fix round 2)', () => {
     expect(valueOfRows(rows)).toEqual([['a', '>', 1], ['a', '>', 1]]);
     const next = rowsFor([['a', '>', 1]], rows);
     expect(valueOfRows(next)).toEqual([['a', '>', 1]]);
+  });
+});
+
+describe('conditionCount', () => {
+  const A = ['arg_a', '==', '1'];
+  const B = ['arg_b', '!', '==', '2'];
+
+  it.each([
+    ['none', undefined, 0],
+    ['an empty list', [], 0],
+    ['an empty object, which APISIX takes as an empty list', {}, 0],
+    ['a flat list', [A, B], 2],
+    ['the whole list as one group', ['OR', A, B], 2],
+    ['a group in the list', [A, ['OR', A, B]], 3],
+    ['groups in groups', ['!AND', A, ['OR', B, ['AND', A, B]]], 4],
+    // lua-resty-expr upper-cases a group's word (v1.lua 260).
+    ['a lower-case group word', [['or', A, B]], 2],
+  ])('%s', (_, vars, count) => {
+    expect(conditionCount(vars)).toBe(count);
   });
 });

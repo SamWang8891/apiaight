@@ -18,6 +18,7 @@ import { pluginName } from '../pluginName';
 import { effectivePlugins, routeHosts, routeScript } from '../resolve';
 import { inheritLoading } from './inherit';
 import { readPair } from './pairs';
+import { conditionCount } from './vars';
 import { targetOf } from '../upstreamSource';
 import '../resources.css';
 import './routes.css';
@@ -48,7 +49,7 @@ function matching(draft: Obj, ctx: Ctx): ReactNode {
   const waiting = !own && inheritLoading(draft, ctx).service;
   const uris = readPair(draft, 'uri', 'uris');
   const methods = Array.isArray(draft.methods) ? draft.methods.filter((m): m is string => typeof m === 'string') : [];
-  const conditions = Array.isArray(draft.vars) ? draft.vars.length : 0;
+  const conditions = conditionCount(draft.vars);
   return (
     <Parts
       parts={[

@@ -14,7 +14,7 @@ export type Operator = (typeof OPERATORS)[number];
 export const NUMERIC: ReadonlySet<string> = new Set(['>', '>=', '<', '<=']);
 /** Operators whose value is a list: `in` (one of), `ipmatch` (addresses or CIDR ranges; one may be a string). */
 export const LISTS: ReadonlySet<string> = new Set(['in', 'ipmatch']);
-/** logic_ops: a list starting with one of these is a group, not a condition. */
+/** logic_ops: a list starting with one of these, in any case, is a group, not a condition. */
 const LOGIC = new Set(['AND', 'OR', '!AND', '!OR']);
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
@@ -50,6 +50,14 @@ export function conditionOf(raw: unknown): Condition | undefined {
     return undefined;
   }
   return isScalar(value) ? { variable, not: raw.length === 4, op: lower, value } : undefined;
+}
+
+/** How many conditions `vars` holds, those inside AND/OR groups included. */
+export function conditionCount(vars: unknown): number {
+  if (!Array.isArray(vars) || vars.length === 0) return 0;
+  const [head, ...rest] = vars as unknown[];
+  if (typeof head === 'string' && LOGIC.has(head.toUpperCase())) return conditionCount(rest);
+  return vars.every(Array.isArray) ? vars.reduce<number>((sum, sub) => sum + conditionCount(sub), 0) : 1;
 }
 
 /**

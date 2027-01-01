@@ -13,6 +13,7 @@ import type { ColumnDef } from '../registry';
 import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSortText, upstreamSummary, type EffectivePlugin } from '../resolve';
 import { inheritWaiting } from './inherit';
 import { methodsOf } from './methods';
+import { conditionCount } from './vars';
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
@@ -23,21 +24,6 @@ export function oneOrMany(value: Obj, many: string, one: string): string[] {
   const list = strings(value[many]);
   if (list.length > 0) return list;
   return typeof value[one] === 'string' && value[one] !== '' ? [value[one]] : [];
-}
-
-const LOGICAL = new Set(['AND', 'OR', '!AND', '!OR']);
-
-/** Conditions in a `vars` expression: leaves, counting through nested AND / OR (lua-resty-expr). */
-function countConditions(expr: unknown[]): number {
-  const [head, ...rest] = expr;
-  if (typeof head === 'string' && LOGICAL.has(head)) return countConditions(rest);
-  if (expr.every(Array.isArray)) return expr.reduce<number>((sum, sub) => sum + countConditions(sub as unknown[]), 0);
-  return 1;
-}
-
-function varsCount(vars: unknown): number | undefined {
-  if (!Array.isArray(vars) || vars.length === 0) return undefined;
-  return countConditions(vars);
 }
 
 /** The connect, send and read timeouts in seconds (`?` for one not set). */
@@ -291,7 +277,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.vars');
     },
-    accessor: (item) => varsCount(item.value.vars),
+    accessor: (item) => conditionCount(item.value.vars) || undefined,
     defaultVisible: false,
     width: 70,
   },

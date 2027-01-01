@@ -510,6 +510,12 @@ describe('General', () => {
     expect(overview).toHaveTextContent('web-pool');
   });
 
+  it('the overview counts the conditions, those of a group too, as the list does', () => {
+    const vars = ['OR', ['arg_a', '==', '1'], ['arg_b', '==', '2']];
+    renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', vars }, { locked: true, ctx: CTX });
+    expect(screen.getByRole('region', { name: t('rt.overview') })).toHaveTextContent(t('rt.overview.conditions', { count: 2 }));
+  });
+
   it('a partial timeout reads as what is set, and what is not', () => {
     renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', timeout: { connect: 3 } }, { locked: true, ctx: CTX });
     const overview = screen.getByRole('region', { name: t('rt.overview') });
