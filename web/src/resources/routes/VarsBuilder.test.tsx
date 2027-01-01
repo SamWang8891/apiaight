@@ -313,6 +313,22 @@ describe('VarsBuilder JSON', () => {
     expect(h.value()).toBeUndefined();
   });
 
+  it('holds JSON that JSON.parse would change without a word: a number rounded, a key written twice', async () => {
+    const h = renderVars([['a', '==', '1']]);
+    await h.user.click(screen.getByRole('button', { name: t('rt.vars.asJson') }));
+    const editor = await screen.findByRole('textbox', { name: t('rt.vars.json') });
+    const replace = async (text: string) => {
+      await h.user.click(editor);
+      await h.user.keyboard('{Control>}a{/Control}');
+      await h.user.paste(text);
+    };
+    await replace('[["arg_id", "==", 9007199254740993]]');
+    expect(h.held()).toEqual([t('ui.pending.inexact', { field: t('rt.vars.label'), text: '9007199254740993' })]);
+    await replace('[["arg_id", "==", {"a": 1, "a": 2}]]');
+    expect(h.held()).toEqual([t('ui.pending.duplicateKey', { field: t('rt.vars.label'), key: 'a' })]);
+    expect(h.value()).toEqual([['a', '==', '1']]);
+  });
+
   it('refuses to switch to JSON while a row holds input', async () => {
     const h = renderVars([['a', '>', 1]]);
     await h.user.clear(valueBox(1));

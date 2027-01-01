@@ -1,6 +1,8 @@
 // Protos at page level, on a fake Admin API: the Content tab (an upload of .proto source fills the
 // content; a compiled descriptor set is stored as base64 and shown as one; a refused file changes
 // nothing), what Save sends, APISIX's delete refusal, and the list's size and used-by columns.
+import { undo } from '@codemirror/commands';
+import { EditorView } from '@codemirror/view';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -51,6 +53,23 @@ describe('the Content tab', () => {
     await waitFor(async () => expect((await editor()).textContent).toContain('package hello;'));
     await save(user);
     await waitFor(() => expect(writesOf(admin)).toEqual([{ method: 'POST', path: 'protos', body: { content: SOURCE } }]));
+  });
+
+  it('undo after an upload keeps the uploaded text: nothing deleted before it comes back into what Save sends', async () => {
+    const { user, admin } = await open('#/protos/hello?tab=content');
+    await settled();
+    await main().findByRole('heading', { level: 1, name: 'hello' });
+    await user.keyboard('e');
+    const view = EditorView.findFromDOM(await editor());
+    if (!view) throw new Error('no view');
+    act(() => view.dispatch({ changes: { from: SOURCE.indexOf('message Res'), to: SOURCE.length }, userEvent: 'delete' }));
+    const NEW = 'syntax = "proto3";\npackage uploaded;\nmessage B {}\n';
+    await user.upload(fileInput(), new File([NEW], 'b.proto', { type: 'text/plain' }));
+    await waitFor(() => expect(view.state.doc.toString()).toBe(NEW));
+    act(() => void undo(view));
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect((writesOf(admin)[0]?.body as Obj).content).toBe(NEW);
   });
 
   it('an uploaded compiled descriptor set is stored as base64 and shown as one, with Download; back to source on request', async () => {

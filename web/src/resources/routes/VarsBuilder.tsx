@@ -10,6 +10,7 @@ import { isLuaArray } from '../../api/lua';
 import { deepEqual } from '../../editor/draft';
 import { t } from '../../i18n';
 import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, useEditingState, useHeld, useLocked, usePending } from '../../ui';
+import { parseLoss } from '../../ui/jsonText';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { addrProblem } from './validate';
 import {
@@ -46,6 +47,9 @@ function parse(text: string): Parsed {
   } catch {
     return { ok: false, message: t('rt.vars.held.json') };
   }
+  // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+  const loss = parseLoss(text, t('rt.vars.label'));
+  if (loss) return { ok: false, message: loss.held };
   // An empty object is an empty Lua table, which APISIX takes as an empty list (isLuaArray).
   if (!isLuaArray(value)) return { ok: false, message: t('rt.vars.held.jsonList') };
   return { ok: true, value: Array.isArray(value) && value.length > 0 ? value : undefined };

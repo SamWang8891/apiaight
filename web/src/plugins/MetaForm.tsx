@@ -10,6 +10,7 @@ import { issueAt, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { FieldLabel } from '../schema-form/fields/chrome';
 import { CodeEditor, Field, NumberInput, PendingScope, Select, Switch, Textarea, useHeld, useLocked, usePending } from '../ui';
+import { parseLoss } from '../ui/jsonText';
 
 export interface MetaFormProps {
   /** The config's `_meta`. */
@@ -93,6 +94,12 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
     } catch (e) {
       const invalid = t('pl.card.jsonInvalid', { error: e instanceof Error ? e.message : String(e) });
       setState((s) => ({ ...s, text, invalid, held: t('ui.pending.json', { field: fieldName }) }));
+      return;
+    }
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(text, fieldName);
+    if (loss) {
+      setState((s) => ({ ...s, text, invalid: loss.error, held: loss.held }));
       return;
     }
     const refused = check(parsed);
