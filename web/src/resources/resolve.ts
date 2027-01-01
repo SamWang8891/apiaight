@@ -433,12 +433,13 @@ function buildReferencesByTarget(kind: Kind, ctx: Ctx): Map<string, Reference[]>
   switch (kind) {
     case 'upstreams': {
       // APISIX also refuses to delete an upstream a traffic-split rule points at, in a global rule too
-      // (apisix/admin/upstreams.lua delete_checker, 90–129; global rules 123–126).
+      // (apisix/admin/upstreams.lua delete_checker, 90–129; global rules 123–126), but never looks at a
+      // stream route, whose traffic-split refuses connections once an upstream it names is gone.
       const inSplit = (v: Obj): unknown[] => splitUpstreamIds(v.plugins);
       const direct = (v: Obj): unknown[] => [v.upstream_id, ...inSplit(v)];
       collect('routes', ctx.routes, direct);
       collect('services', ctx.services, direct);
-      collect('stream_routes', ctx.streamRoutes, (v) => [v.upstream_id]);
+      collect('stream_routes', ctx.streamRoutes, direct);
       collect('plugin_configs', ctx.pluginConfigs, inSplit);
       collect('consumers', ctx.consumers, inSplit);
       collect('consumer_groups', ctx.consumerGroups, inSplit);

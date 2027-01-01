@@ -532,6 +532,19 @@ describe('referencesTo', () => {
     expect(referencesTo('upstreams', 'u9', withRule)).toEqual([{ kind: 'global_rules', id: 'g-split', name: 'g-split' }]);
   });
 
+  // APISIX does not look at stream routes before it deletes an upstream (apisix/admin/upstreams.lua 90–129), so nothing but
+  // this answer warns; without the upstream the plugin refuses the connection (apisix/plugins/traffic-split.lua 252–263).
+  it('finds a stream route whose traffic-split names an upstream, once when it also proxies to it', () => {
+    const split = (id: string) => ({ 'traffic-split': { rules: [{ weighted_upstreams: [{ upstream_id: id, weight: 1 }] }] } });
+    const streams = ctxOf({
+      streamRoutes: [itemOf('sr-split', { server_port: 9100, plugins: split('u9') }), itemOf('sr-both', { upstream_id: 'u9', plugins: split('u9') }), itemOf('sr-other', { plugins: split('u8') })],
+    });
+    expect(referencesTo('upstreams', 'u9', streams)).toEqual([
+      { kind: 'stream_routes', id: 'sr-both', name: 'sr-both' },
+      { kind: 'stream_routes', id: 'sr-split', name: 'sr-split' },
+    ]);
+  });
+
   // Final wave F5: APISIX refuses to delete a stream route another names as protocol.superior_id (apisix/admin/stream_routes.lua 150–152).
   it("finds the stream routes naming one as their protocol's superior, a numeric id compared as a string", () => {
     const xrpc = ctxOf({
