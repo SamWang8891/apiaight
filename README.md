@@ -21,7 +21,7 @@ the same Admin API, built to fix those things.
 
 ## What it does
 
-- **Every Admin API resource:** routes, stream routes, services, upstreams, consumers and their
+- **The Admin API's resources:** routes, stream routes, services, upstreams, consumers and their
   credentials, consumer groups, SSL certificates, secrets, global rules, plugin configs, plugin
   metadata and protos. Each can be listed, created, edited and deleted.
 - **A routes list you can work with:** sort by any column, choose and reorder the columns
@@ -553,11 +553,16 @@ curl -si -H 'X-API-KEY: <admin key>' http://127.0.0.1:9180/apisix/admin/routes |
 
 ## Status
 
-What is covered: every resource type of the 3.20 Admin API, with lists, tabbed editors, plugin
-forms, a JSON tab and the command palette, and the three ways to run it described above.
+What is covered: every resource type of the 3.20 Admin API but one (the first limitation below), with
+lists, tabbed editors, plugin forms, a JSON tab and the command palette, and the three ways to run it
+described above.
 
 Known limitations:
 
+- A service's GraphQL cost decorations, the weights that the `graphql-limit-count` plugin counts
+  with, are not shown. Manage them with the Admin API itself
+  (`/apisix/admin/services/<id>/graphql_cost_decorations`). APISIX deletes them with their service,
+  and apiaight does not say so when you delete one.
 - Only what the Admin API offers: no metrics, logs or traffic data, no editing of APISIX's own
   `config.yaml`, no user accounts (access is whatever the admin key allows).
 - Everything is loaded into the browser, which suits up to a few thousand objects per type.
