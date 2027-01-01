@@ -395,15 +395,43 @@ const ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$|:/;
 /** A wildcard route host stands for a name under it that no exact SNI has: `*` becomes a character no SNI may hold. */
 const ANY_LABEL = '\u0000';
 
-/**
- * APISIX before 3.7 stored the certificate's expiry as `validity_end`, in seconds; 3.7 removed the
- * field, so read it from the certificate itself (parseCert is memoised per PEM).
- */
-export function sslNotAfter(ssl: Obj): number | undefined {
-  const end = ssl.validity_end;
-  if (typeof end === 'number' && Number.isFinite(end)) return end * 1000;
-  return typeof ssl.cert === 'string' ? parseCert(ssl.cert)?.notAfter : undefined;
+/** When the first of an SSL's certificates ends. */
+export interface SslEnd {
+  /** Milliseconds since the epoch. */
+  notAfter: number;
+  /** Which additional certificate that is, from 1; none: the main one. */
+  extra?: number;
 }
+
+const endOfCert = (cert: unknown): number | undefined => (typeof cert === 'string' ? parseCert(cert)?.notAfter : undefined);
+
+/** Worked out once per stored object, as every sort and filter by expiry asks for each (parseCert remembers only the last few). */
+const sslEnds = new WeakMap<Obj, SslEnd | undefined>();
+
+/**
+ * The end of an SSL's certificate, or of the additional one that ends before it: APISIX presents
+ * each of a server certificate's pairs to the clients that can use it (radixtree_sni.lua 126–147), so
+ * one that has ended breaks TLS for some, whatever the main one says. A client certificate's additional ones
+ * are presented to no one. One our reader can't read, or a reference, is left out; undefined when
+ * none can be told. APISIX before 3.7 stored the main one's end as `validity_end`, in seconds; 3.7
+ * removed the field, so it is read from the certificate itself.
+ */
+export function sslEnd(ssl: Obj): SslEnd | undefined {
+  if (sslEnds.has(ssl)) return sslEnds.get(ssl);
+  const stored = ssl.validity_end;
+  const main = typeof stored === 'number' && Number.isFinite(stored) ? stored * 1000 : endOfCert(ssl.cert);
+  let end: SslEnd | undefined = main === undefined ? undefined : { notAfter: main };
+  const extras: unknown[] = ssl.type !== 'client' && Array.isArray(ssl.certs) ? ssl.certs : [];
+  for (const [i, cert] of extras.entries()) {
+    const notAfter = endOfCert(cert);
+    if (notAfter !== undefined && (end === undefined || notAfter < end.notAfter)) end = { notAfter, extra: i + 1 };
+  }
+  sslEnds.set(ssl, end);
+  return end;
+}
+
+/** The time of it alone (sslEnd), in milliseconds. */
+export const sslNotAfter = (ssl: Obj): number | undefined => sslEnd(ssl)?.notAfter;
 
 /**
  * The certificates APISIX may present for `host` (as a route writes it; a wildcard host stands for a

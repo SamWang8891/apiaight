@@ -3,8 +3,8 @@ import { t } from '../i18n';
 import { EC_IPV6, FAR } from '../test/certs';
 import { ctxOf, itemOf } from '../test/ctx';
 import * as resolve from './resolve';
-import type { Item, Kind } from '../api/types';
-import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslExpiries, sslForHost, upstreamSummary } from './resolve';
+import type { Item, Kind, Obj } from '../api/types';
+import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslEnd, sslExpiries, sslForHost, sslNotAfter, upstreamSummary } from './resolve';
 
 describe('nameOfValue', () => {
   it('takes name, then username, then desc, skipping empty strings', () => {
@@ -469,6 +469,45 @@ describe('sslForHost', () => {
   });
 });
 
+// APISIX presents a server certificate's additional pairs too, whichever a client can use (an ECDSA one
+// beside an RSA one): one that has ended breaks TLS for those clients, whatever the main one says.
+describe('sslEnd: the first of an SSL\'s certificates to end', () => {
+  const SOON = Date.UTC(2027, 10, 14, 13, 47, 19);
+  const LATE = Date.UTC(2051, 5, 30, 23, 59, 59);
+
+  it.each<[string, Obj, { notAfter: number; extra?: number } | undefined]>([
+    ['the main one alone', { cert: EC_IPV6 }, { notAfter: SOON }],
+    ['the main one, ending first', { cert: EC_IPV6, certs: [FAR] }, { notAfter: SOON }],
+    ['an additional one, by its place', { cert: FAR, certs: [FAR, EC_IPV6] }, { notAfter: SOON, extra: 2 }],
+    ['both the same: the main one', { cert: EC_IPV6, certs: [EC_IPV6] }, { notAfter: SOON }],
+    ['an additional one before validity_end', { cert: FAR, validity_end: 1_900_000_000, certs: [EC_IPV6] }, { notAfter: SOON, extra: 1 }],
+    ['one that cannot be read is left out', { cert: FAR, certs: ['$secret://vault/1/cert', 7] }, { notAfter: LATE }],
+    ['only an additional one can be read', { cert: '$secret://vault/1/cert', certs: [EC_IPV6] }, { notAfter: SOON, extra: 1 }],
+    ['none can be read', { cert: 'not a PEM', certs: ['neither'] }, undefined],
+    ['a client certificate: APISIX presents no additional one of it', { type: 'client', cert: FAR, certs: [EC_IPV6] }, { notAfter: LATE }],
+  ])('%s', (_what, value, end) => {
+    expect(sslEnd({ type: 'server', ...value })).toEqual(end);
+    expect(sslNotAfter({ type: 'server', ...value })).toBe(end?.notAfter);
+  });
+
+  it('counts where the routes show it: for each certificate a host may get', () => {
+    const ctx = ctxOf({ ssls: [itemOf('pair', { snis: ['a.test'], cert: FAR, certs: [EC_IPV6] }), itemOf('far', { snis: ['a.test'], cert: FAR })] });
+    expect(sslExpiries(sslForHost('a.test', ctx))).toEqual([SOON, LATE]);
+  });
+
+  it('is worked out once per stored object: every sort and filter by expiry asks for each', () => {
+    let reads = 0;
+    const ssl: Obj = {
+      get cert() {
+        reads += 1;
+        return EC_IPV6;
+      },
+    };
+    expect([sslNotAfter(ssl), sslNotAfter(ssl), sslEnd(ssl)?.notAfter]).toEqual([SOON, SOON, SOON]);
+    expect(reads).toBe(1);
+  });
+});
+
 describe('sniList', () => {
   it('is what the router reads: snis when non-empty, else sni; lower-cased, a trailing dot dropped', () => {
     expect(sniList({ snis: ['A.test.', '*.B.test'] })).toEqual(['a.test', '*.b.test']);
@@ -707,7 +746,7 @@ describe('every exported resolver, on odd shapes', () => {
   it('lists every exported function once, so a new one is added here', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
-      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
+      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslEnd', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
       'streamEffectivePlugins', 'upstreamSummary',
     ]);
   });
@@ -737,6 +776,7 @@ describe('every exported resolver, on odd shapes', () => {
         resolve.sniList(v);
         resolve.servedToClients(v);
         resolve.sslNotAfter(v);
+        resolve.sslEnd(v);
         for (const kind of ['services', 'upstreams', 'plugin_configs', 'consumer_groups', 'consumers', 'routes', 'stream_routes', 'ssls'] as const) {
           resolve.resolveRef(kind, v.id, ctx);
           resolve.findInCtx(kind, String(v.id), ctx);

@@ -233,6 +233,7 @@ export const en: Record<string, string> = {
   'expiry.days': '{days}d',
   'expiry.expired': 'expired {date}',
   'expiry.title': 'Certificate expires {date}',
+  'expiry.titleExtra': 'Additional certificate {n} expires {date}',
 
   // Quick filters and groupings of the lists (web/src/resources/routes)
   'filter.host': 'Host',
