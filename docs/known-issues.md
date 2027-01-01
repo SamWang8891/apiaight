@@ -124,11 +124,6 @@ known gaps:
 
 ### Other resources
 
-- Protos: for a compiled descriptor, the list's size column counts the stored base64 text and the
-  Content tab counts the decoded bytes.
-- Protos: a `.proto` source file with a control character (for example in a comment) is refused as
-  "Not proto source"; if it starts with a line feed, it is stored as a compiled descriptor instead.
-  Remove the control character before uploading the file.
 - Secrets: after Duplicate, the notice listing masked credentials stays after you switch the
   manager, although switching clears them.
 - Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
