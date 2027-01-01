@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { withoutPrivateKeys } from '../ui/privateKeys';
 import { ApiError, isAbsent, refusalTitle } from './errors';
 import { isPageOrigin } from './origin';
 import { isObj } from './sanitize';
@@ -358,14 +359,15 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** APISIX's error_msg (with its description, e.g. "invalid method for role viewer"), or etcd's message. */
+/**
+ * APISIX's error_msg (with its description, e.g. "invalid method for role viewer"), or etcd's message.
+ * It can quote the value it is about, whole; a private key in it is left out, as every message is shown.
+ */
 function apisixMessage(body: unknown): string | undefined {
   if (!isObj(body)) return undefined;
   const { error_msg: errorMsg, description, message } = body;
-  if (typeof errorMsg === 'string') {
-    return typeof description === 'string' && description ? `${errorMsg}: ${description}` : errorMsg;
-  }
-  return typeof message === 'string' ? message : undefined;
+  const said = typeof errorMsg !== 'string' ? message : typeof description === 'string' && description ? `${errorMsg}: ${description}` : errorMsg;
+  return typeof said === 'string' ? withoutPrivateKeys(said, t('api.quotedKey')) : undefined;
 }
 
 function httpMessage(status: number, errorMsg?: string): string {

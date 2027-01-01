@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
+import { EC_PAIR } from '../test/pairs';
 import { AdminClient } from './client';
 import { ApiError } from './errors';
 import { resetReachability, unreachableError } from './reachability';
@@ -275,6 +276,20 @@ describe('errors', () => {
     expect(err.status).toBe(400);
     expect(err.errorMsg).toBe('x');
     expect(err.message).toBe('HTTP 400: x');
+  });
+
+  // APISIX quotes the value it refuses, whole (its messages, recorded live): a private key pasted where
+  // an SNI, a host, a label, a username or a plugin's name belongs came back with it, to be shown.
+  it.each<[string, (key: string) => string]>([
+    ['as a value, its line ends escaped', (key) => `invalid configuration: property "snis" validation failed: failed to validate item 1: failed to match pattern "^\\S+$" with "${key.replace(/\n/g, '\\\n')}"`],
+    ['as a property', (key) => `invalid configuration: additional properties forbidden, found ${key}`],
+    ['as a name', (key) => `unknown plugin [${key}]`],
+  ])('takes a private key APISIX quotes back out of its message: %s', async (_what, refusal) => {
+    const { api } = setup(() => json({ error_msg: refusal(EC_PAIR.key) }, 400));
+    const err = await apiError(api.replace('ssls', 's1', {}));
+    const masked = refusal(`${t('api.quotedKey')}\n`);
+    expect(err.errorMsg).toBe(masked);
+    expect(err.message).toBe(`HTTP 400: ${masked}`);
   });
 
   it('maps 502 with an HTML body to kind parse with status 502', async () => {
