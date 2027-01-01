@@ -27,6 +27,9 @@ export function signInBadge(name: string, state: SignIn['state'] | 'unused', cus
   }
 }
 
+/** Why an entry does nothing here, on or off: a plugin run for the whole instance (scope.ts runsForInstance), or a consumer's or credential's multi-auth (signInRole). */
+export const noEffectNote = (name: string): string => t(name === 'multi-auth' ? 'pl.card.signIn.multiAuthNote' : 'pl.card.instanceNote', { name });
+
 /** The card's note: what the entry is used for, and what revokes it. `custom` as for signInBadge. */
 export function signInNote(name: string, { state, field, missing }: SignIn, custom = false): string {
   const decrypts = decryptsOnly(name);
@@ -37,8 +40,9 @@ export function signInNote(name: string, { state, field, missing }: SignIn, cust
   return t(decrypts ? 'pl.card.signIn.offNoteDecrypt' : 'pl.card.signIn.offNote', { field });
 }
 
-/** What the run options of an auth plugin of a consumer or credential do (onlyLookedUp). */
+/** What the run options of an auth plugin of a consumer or credential do (onlyLookedUp; multi-auth is not even looked up). */
 export function runOptionsNote(scope: Scope, name: string): string {
+  if (name === 'multi-auth') return t('pl.meta.multiAuth', { name });
   if (scope === 'credential') return t('pl.meta.signInCredential', { name });
   return t(onlyLookedUp(scope, name) ? 'pl.meta.signInConsumer' : 'pl.meta.signInCustom', { name });
 }

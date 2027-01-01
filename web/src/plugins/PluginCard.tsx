@@ -19,7 +19,7 @@ import { onlyLookedUp, signInOf, signInRole } from './auth';
 import { configOf, formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
 import { runsForInstance, schemaFor, subsystemOf, type Scope } from './scope';
 import { encryptOf } from './secrets';
-import { runOptionsNote, signInBadge, signInNote } from './signInText';
+import { noEffectNote, runOptionsNote, signInBadge, signInNote } from './signInText';
 import { pluginSummary } from './summary';
 import { configErrors } from './validate';
 
@@ -83,19 +83,20 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   // A consumer's custom auth plugin: its phases other than the sign-in run, and its run options are theirs.
   const custom = role === 'signIn' && !onlyLookedUp(scope, name);
   // A plugin APISIX runs for the whole instance (scope.ts): this entry does nothing, on or off, so it has
-  // no switch and says so (final wave D5).
+  // no switch and says so (final wave D5). So does a consumer's or credential's multi-auth.
   const instance = runsForInstance(name);
-  const badge = instance
+  const noEffect = instance || role === 'noEffect';
+  const badge = noEffect
     ? { label: t('pl.card.instance'), className: 'pl-card__signin' }
     : signIn
       ? signInBadge(name, signIn.state, custom)
       : role === 'unused'
         ? signInBadge(name, 'unused')
         : undefined;
-  const note = instance ? t('pl.card.instanceNote', { name }) : signIn ? signInNote(name, signIn, custom) : role === 'unused' ? t('pl.card.signIn.unusedNote', { name }) : undefined;
+  const note = noEffect ? noEffectNote(name) : signIn ? signInNote(name, signIn, custom) : role === 'unused' ? t('pl.card.signIn.unusedNote', { name }) : undefined;
   const runNote = instance
     ? t('pl.meta.instance', { name })
-    : role === 'signIn'
+    : role === 'signIn' || role === 'noEffect'
       ? runOptionsNote(scope, name)
       : undefined;
   const switchless = role !== undefined || instance;

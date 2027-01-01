@@ -103,10 +103,10 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent(t('rt.overview.pluginOff', { name: 'key-auth' }));
   });
 
-  it('at a glance, an auth plugin stored as off says only what is true: without its key it signs nobody in ("(off)"); multi-auth (no match field) "off ignored"', () => {
+  it('at a glance, an auth plugin stored as off says only what is true: without its key it signs nobody in ("(off)"); multi-auth does nothing there', () => {
     tab(GeneralTab, { username: 'jo', plugins: { 'key-auth': { _meta: { disable: true } }, 'multi-auth': { _meta: { disable: true } } } }, { locked: true });
     const overview = screen.getByRole('region', { name: t('cs.overview') });
-    expect(overview).toHaveTextContent(`${t('rt.overview.pluginOff', { name: 'key-auth' })}, ${t('cs.overview.offIgnored', { name: 'multi-auth' })}`);
+    expect(overview).toHaveTextContent(`${t('rt.overview.pluginOff', { name: 'key-auth' })}, ${t('rt.overview.pluginNoEffect', { name: 'multi-auth' })}`);
     expect(overview).not.toHaveTextContent(t('cs.overview.stillSignsIn'));
   });
 

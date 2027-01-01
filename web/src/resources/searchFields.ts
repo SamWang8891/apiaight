@@ -4,6 +4,7 @@
 // has not loaded, the field says so (FieldValues.missing) instead of guessing.
 import type { Item, Kind, Obj, PluginInfo } from '../api/types';
 import { t } from '../i18n';
+import { runsForInstance } from '../plugins/scope';
 import type { FieldValues, Missing, SearchField } from '../table/query';
 import type { PluginChip } from './cells';
 import type { Ctx, CtxList } from './ctx';
@@ -134,9 +135,10 @@ type PluginsOf = (item: Item, ctx: Ctx, all?: Record<string, PluginInfo>) => Plu
 
 /**
  * Whether a chip says the plugin runs for its object: "still signs in" does, "off", "not run" and
- * "not used" don't. "No effect" does: APISIX runs that plugin for the whole instance, whatever the entry says.
+ * "not used" don't. "No effect" does where APISIX runs that plugin for the whole instance, whatever the
+ * entry says, and doesn't on a consumer's multi-auth.
  */
-const runs = (chip: PluginChip): boolean => !(chip.disabled || chip.notRun || chip.notApplied || chip.notUsed);
+const runs = (chip: PluginChip): boolean => !(chip.disabled || chip.notRun || chip.notApplied || chip.notUsed || (chip.noEffect && !runsForInstance(chip.name)));
 
 /** `plugin` (it runs) and `plugin-off` (it is set and doesn't), as the list's plugin chips tell them apart. */
 function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPluginList = false): SearchField[] {

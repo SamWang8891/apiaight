@@ -123,9 +123,7 @@ known gaps:
   - an entry with a `$secret://` or `$env://` reference does not say that APISIX skips it when a
     reference does not resolve;
   - before the plugin list has loaded, or if it failed, a built-in auth plugin is taken to sign in,
-    even one this APISIX has turned off in its configuration;
-  - a `multi-auth` entry on a consumer or credential shows "Always on" and revoke advice, but APISIX
-    never looks it up there (it uses the route's `multi-auth` config).
+    even one this APISIX has turned off in its configuration.
 - "APISIX signs in a request that matches its …" leaves out that basic-auth, jwt-auth and hmac-auth
   also check the password or signature.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs

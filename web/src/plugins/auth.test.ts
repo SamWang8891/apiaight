@@ -51,6 +51,17 @@ describe('sign-in plugins of consumers and credentials', () => {
     expect(signInRole('credential', 'limit-count', http['limit-count'], true)).toBeUndefined();
   });
 
+  // No plugin asks for multi-auth's consumers (each plugin it lists looks up its own), and from a consumer its one phase, rewrite, is skipped (plugin.lua 612–614).
+  it('signInRole: multi-auth does nothing on a consumer or credential; on a route it is an ordinary plugin', () => {
+    const { http } = pluginFixture();
+    for (const scope of ['consumer', 'credential'] as const) {
+      expect(signInRole(scope, 'multi-auth', http['multi-auth'], true)).toBe('noEffect');
+      expect(signInRole(scope, 'multi-auth', undefined, false)).toBe('noEffect');
+      expect(signInRole(scope, 'multi-auth', undefined, true)).toBe('unused');
+    }
+    expect(signInRole('route', 'multi-auth', http['multi-auth'], true)).toBeUndefined();
+  });
+
   it("SIGN_IN_FIELD: each is a required property of the plugin's consumer schema in the fixture; every auth plugin but multi-auth (no consumer schema) has one", () => {
     const { http } = pluginFixture();
     for (const [name, field] of Object.entries(SIGN_IN_FIELD)) {

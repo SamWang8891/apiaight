@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
+import { noEffectNote } from '../plugins/signInText';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
 import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
@@ -169,7 +170,7 @@ export interface PluginChip {
   unclassified?: boolean;
   /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
   notRun?: 'route' | 'service';
-  /** A plugin APISIX runs for the whole instance (plugins/entryEffect.ts): this entry does nothing here, on or off. */
+  /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
 
@@ -180,7 +181,7 @@ export interface PluginChip {
  */
 const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
-    ? t('pl.card.instanceNote', { name: plugin.name })
+    ? noEffectNote(plugin.name)
     : plugin.notRun
     ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
     : plugin.notApplied

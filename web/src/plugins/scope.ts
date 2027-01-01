@@ -66,11 +66,12 @@ export const runsForInstance = (name: string): boolean => INSTANCE_ONLY.has(name
  * The plugins the picker offers in `scope`, sorted; `all` is the scope's plugin set (the stream set
  * for a stream route). A credential holds only auth plugins with a consumer schema
  * (admin/credentials.lua: "only supports auth type plugins in consumer credential"). A plugin run for
- * the whole instance (runsForInstance) is offered nowhere: an entry of it would do nothing.
+ * the whole instance (runsForInstance) is offered nowhere, and multi-auth not on a consumer
+ * (plugins/auth.ts signInRole): an entry of it would do nothing.
  */
 export function pluginsAvailable(all: Record<string, PluginInfo>, scope: Scope): string[] {
   const names = Object.keys(all)
-    .filter((name) => !runsForInstance(name))
+    .filter((name) => !runsForInstance(name) && !(scope === 'consumer' && name === 'multi-auth'))
     .sort();
   if (scope !== 'credential') return names;
   return names.filter((name) => all[name]?.type === 'auth' && all[name].consumer_schema !== undefined);

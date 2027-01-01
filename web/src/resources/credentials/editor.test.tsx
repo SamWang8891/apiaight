@@ -205,7 +205,9 @@ describe('a save from the Plugins tab sends every other field as loaded', () => 
 });
 
 describe('an auth plugin of a credential signs in whatever "off" says (consumer.lua plugin_consumer)', () => {
-  it.each(['key-auth', 'basic-auth', 'jwt-auth', 'hmac-auth', 'jwe-decrypt', 'ldap-auth', 'ldap-auth-advanced', 'multi-auth', 'wolf-rbac'])(
+  const MY_AUTH = { schema: { type: 'object' }, type: 'auth', consumer_schema: { type: 'object' } };
+
+  it.each(['key-auth', 'basic-auth', 'jwt-auth', 'hmac-auth', 'jwe-decrypt', 'ldap-auth', 'ldap-auth-advanced', 'wolf-rbac'])(
     '%s: no on/off switch, locked or editing (header and run options); the card says how to revoke it',
     async (plugin) => {
       const { user } = await openEditor('#/consumers/jo/credentials/c9?tab=plugins', {
@@ -222,9 +224,9 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
         expect(within(card).getByText(t('pl.card.signIn.always'))).toBeInTheDocument();
       }
       if (within(card).getByRole('button', { name: plugin }).getAttribute('aria-expanded') !== 'true') await user.click(within(card).getByRole('button', { name: plugin }));
-      // The note names the field this plugin is looked up by, as what to change; multi-auth has none.
-      const field = SIGN_IN_FIELD[plugin];
-      const note = !field ? t('pl.card.signIn.noteNeutral') : t(plugin === 'jwe-decrypt' ? 'pl.card.signIn.noteDecrypt' : 'pl.card.signIn.note', { field });
+      // The note names the field this plugin is looked up by, as what to change.
+      const field = SIGN_IN_FIELD[plugin] ?? '';
+      const note = t(plugin === 'jwe-decrypt' ? 'pl.card.signIn.noteDecrypt' : 'pl.card.signIn.note', { field });
       expect(within(card).getAllByRole('note')[0]).toHaveTextContent(note);
       expect(signInNote(plugin, signInOf(plugin, {}))).toBe(note);
       await user.click(within(card).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
@@ -238,12 +240,29 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
     },
   );
 
+  it.each([['on', {}], ['stored off', { _meta: { disable: true } }]])('multi-auth %s, which APISIX never looks up: the card says it does nothing here, without advice on revoking it', async (_state, meta) => {
+    const { user } = await openEditor('#/consumers/jo/credentials/c9?tab=plugins', {
+      objects: { consumers: CONSUMERS },
+      credentials: { jo: [{ id: 'c9', plugins: { 'multi-auth': { auth_plugins: [{ 'key-auth': {} }, { 'basic-auth': {} }], ...meta } } }] },
+      replies: pluginReplies(),
+    });
+    await main().findByRole('heading', { level: 1, name: 'c9' });
+    await settled();
+    const card = await main().findByRole('group', { name: 'multi-auth' });
+    expect(within(card).getByText(t('pl.card.instance'))).toBeInTheDocument();
+    for (const claim of ['always', 'offIgnored'] as const) expect(within(card).queryByText(t(`pl.card.signIn.${claim}`))).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'multi-auth' }));
+    expect(within(card).getAllByRole('note')[0]).toHaveTextContent(t('pl.card.signIn.multiAuthNote', { name: 'multi-auth' }));
+    await user.click(within(card).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
+    expect(within(card).getByText(t('pl.meta.multiAuth', { name: 'multi-auth' }))).toBeInTheDocument();
+    expect(within(card).queryByRole('switch')).toBeNull();
+  });
+
   it('a custom auth plugin too: a credential is only looked up, so its run options offer no disable', async () => {
-    const myAuth = { schema: { type: 'object' }, type: 'auth', consumer_schema: { type: 'object' } };
     const { user } = await openEditor('#/consumers/jo/credentials/c9?tab=plugins', {
       objects: { consumers: CONSUMERS },
       credentials: { jo: [{ id: 'c9', plugins: { 'my-auth': { token: 't' } } }] },
-      replies: { ...pluginReplies(), plugins: () => json(200, { ...pluginFixture().http, 'my-auth': myAuth }) },
+      replies: { ...pluginReplies(), plugins: () => json(200, { ...pluginFixture().http, 'my-auth': MY_AUTH }) },
     });
     await main().findByRole('heading', { level: 1, name: 'c9' });
     await settled();
@@ -305,14 +324,15 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
     expect(card.textContent).not.toContain(t('pl.card.unchecked', { first: 'key: Required' }));
   });
 
-  it('multi-auth stored off: "off ignored", and nothing said about whom it signs in', async () => {
-    const MULTI: Obj = { id: 'c4', plugins: { 'multi-auth': { auth_plugins: [], _meta: { disable: true } } } };
-    const { user } = await openEditor('#/consumers/jo/credentials/c4?tab=plugins', { objects: { consumers: CONSUMERS }, credentials: { jo: [MULTI] }, replies: pluginReplies() });
+  it('a custom auth plugin stored off: "off ignored", and nothing said about whom it signs in', async () => {
+    const CUSTOM: Obj = { id: 'c4', plugins: { 'my-auth': { token: 't', _meta: { disable: true } } } };
+    const replies = { ...pluginReplies(), plugins: () => json(200, { ...pluginFixture().http, 'my-auth': MY_AUTH }) };
+    const { user } = await openEditor('#/consumers/jo/credentials/c4?tab=plugins', { objects: { consumers: CONSUMERS }, credentials: { jo: [CUSTOM] }, replies });
     await main().findByRole('heading', { level: 1, name: 'c4' });
     await settled();
-    const card = await main().findByRole('group', { name: 'multi-auth' });
+    const card = await main().findByRole('group', { name: 'my-auth' });
     expect(within(card).getByText(t('pl.card.signIn.offIgnored'))).toBeInTheDocument();
-    await user.click(within(card).getByRole('button', { name: 'multi-auth' }));
+    await user.click(within(card).getByRole('button', { name: 'my-auth' }));
     expect(within(card).getAllByRole('note')[0]).toHaveTextContent(t('pl.card.signIn.offIgnoredNote'));
     expect(card.textContent).not.toContain(t('pl.card.signIn.stillSignsIn'));
   });

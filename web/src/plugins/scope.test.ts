@@ -43,10 +43,12 @@ describe('schemaFor', () => {
 describe('pluginsAvailable', () => {
   const httpNames = Object.keys(http).sort();
 
-  it('route, service, consumer, consumer group, global rule, plugin config: every http plugin but those run for the whole instance, sorted', () => {
-    for (const scope of ['route', 'service', 'consumer', 'consumer_group', 'global_rule', 'plugin_config'] as Scope[]) {
+  it('route, service, consumer, consumer group, global rule, plugin config: every http plugin but those that do nothing there, sorted', () => {
+    for (const scope of ['route', 'service', 'consumer_group', 'global_rule', 'plugin_config'] as Scope[]) {
       expect(pluginsAvailable(http, scope)).toEqual(httpNames.filter((name) => name !== 'ai' && name !== 'inspect'));
     }
+    // multi-auth does nothing on a consumer (auth.ts signInRole).
+    expect(pluginsAvailable(http, 'consumer')).toEqual(httpNames.filter((name) => !['ai', 'inspect', 'multi-auth'].includes(name)));
   });
 
   it('credential: only auth plugins that have a consumer schema', () => {
