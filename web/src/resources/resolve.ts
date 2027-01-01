@@ -326,27 +326,53 @@ interface SniRoute {
 }
 
 /**
+ * The SNI router's tree for one list of SSLs: the certificates at each exact path and at each
+ * wildcard's prefix, in the list's order. A reversed SNI's `*` is its last character, so everything
+ * before it is the prefix (radixtree.lua pre_insert_route: path_op "<=").
+ */
+interface SniIndex {
+  exact: Map<string, SniRoute[]>;
+  prefixes: Map<string, SniRoute[]>;
+}
+
+/** Built once per list, like `indexes`: the SSL list and a sort of the routes by expiry ask it about every route host. */
+const sniIndexes = new WeakMap<Item[], SniIndex>();
+
+function sniIndex(ssls: Item[]): SniIndex {
+  let index = sniIndexes.get(ssls);
+  if (index) return index;
+  index = { exact: new Map(), prefixes: new Map() };
+  for (const item of ssls) {
+    const ssl = item.value;
+    if (!servedToClients(ssl)) continue;
+    const route: SniRoute = { item, paths: sniList(ssl).map(reversed), single: !(Array.isArray(ssl.snis) && ssl.snis.length > 0) };
+    for (const path of new Set(route.paths)) {
+      const star = path.indexOf('*');
+      const [map, key] = star < 0 ? [index.exact, path] : [index.prefixes, path.slice(0, star)];
+      const level = map.get(key);
+      if (level) level.push(route);
+      else map.set(key, [route]);
+    }
+  }
+  sniIndexes.set(ssls, index);
+  return index;
+}
+
+/**
  * The SSLs at the level of the SNI router that `name` (reversed) reaches: those with an exact path
  * equal to it; else those whose wildcard prefix is the longest one it starts with. resty.radixtree
  * looks the exact paths up first (hash_path), then walks the prefixes from the longest down
  * (radix_tree_search / radix_tree_up) and takes the first route of the first level that has one, in
- * insertion order (radixtree.lua match_route, insert_route with sort_route). A reversed SNI's `*` is
- * its last character, so everything before it is the prefix (pre_insert_route: path_op "<=").
+ * insertion order (radixtree.lua match_route, insert_route with sort_route).
  */
-function levelOf(name: string, routes: SniRoute[]): SniRoute[] {
-  const exact = routes.filter((r) => r.paths.some((p) => !p.includes('*') && p === name));
-  if (exact.length > 0) return exact;
-  let longest = -1;
-  let level: SniRoute[] = [];
-  for (const r of routes) {
-    for (const p of r.paths) {
-      const star = p.indexOf('*');
-      if (star < 0 || !name.startsWith(p.slice(0, star))) continue;
-      if (star > longest) [longest, level] = [star, [r]];
-      else if (star === longest && !level.includes(r)) level.push(r);
-    }
+function levelOf(name: string, { exact, prefixes }: SniIndex): SniRoute[] {
+  const same = exact.get(name);
+  if (same) return same;
+  for (let end = name.length; end >= 0; end--) {
+    const level = prefixes.get(name.slice(0, end));
+    if (level) return level;
   }
-  return level;
+  return [];
 }
 
 /**
@@ -380,21 +406,25 @@ export function sslNotAfter(ssl: Obj): number | undefined {
 }
 
 /**
- * The certificate APISIX presents for `host` (as a route writes it; a wildcard host stands for a
+ * The certificates APISIX may present for `host` (as a route writes it; a wildcard host stands for a
  * name under it), following the SNI router: only enabled server certificates (servedToClients), an
- * exact SNI before a wildcard, the longest wildcard first, then its check (passes). None for an
- * address, for which a client sends no SNI (ssl.lua 42–71: no fallback_sni is assumed). Certificates
- * level with the first one are `shared`; one that the check would refuse is left out of them (it
- * takes a long SNI next to a wildcard in only one of them).
+ * exact SNI before a wildcard, the longest wildcard first, then its check (passes). Several only when
+ * they are level with each other, in the list's order; one that the check would refuse is left out
+ * (it takes a long SNI next to a wildcard in only one of them). None for an address, for which a
+ * client sends no SNI (ssl.lua 42–71: no fallback_sni is assumed).
  */
-export function sslForHost(host: string, ctx: Ctx): SslMatch | undefined {
-  if (ADDRESS.test(host)) return undefined;
+export function sslsForHost(host: string, ctx: Ctx): Item[] {
+  if (ADDRESS.test(host)) return [];
   const name = reversed(normalSni(host.startsWith('*') ? `${ANY_LABEL}${host.slice(1)}` : host));
-  const routes = ctx.ssls
-    .filter((item) => servedToClients(item.value))
-    .map((item) => ({ item, paths: sniList(item.value).map(reversed), single: !(Array.isArray(item.value.snis) && item.value.snis.length > 0) }));
-  const [first, ...others] = levelOf(name, routes).filter((r) => passes(r, name));
-  return first && { item: first.item, notAfter: sslNotAfter(first.item.value), shared: others.map((r) => r.item) };
+  return levelOf(name, sniIndex(ctx.ssls))
+    .filter((r) => passes(r, name))
+    .map((r) => r.item);
+}
+
+/** The certificate APISIX presents for `host`, the ones level with it as `shared` (sslsForHost), and when it ends. */
+export function sslForHost(host: string, ctx: Ctx): SslMatch | undefined {
+  const [item, ...shared] = sslsForHost(host, ctx);
+  return item && { item, notAfter: sslNotAfter(item.value), shared };
 }
 
 /** The expiries (ms) of every certificate a match may present: its own, then the shared ones'. */

@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { EC_IPV6, FAR } from '../test/certs';
 import { ctxOf, itemOf } from '../test/ctx';
 import * as resolve from './resolve';
-import type { Kind } from '../api/types';
+import type { Item, Kind } from '../api/types';
 import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslExpiries, sslForHost, upstreamSummary } from './resolve';
 
 describe('nameOfValue', () => {
@@ -414,6 +414,31 @@ describe('sslForHost', () => {
     expect(sslForHost('*.other.test', ctx)).toBeUndefined();
   });
 
+  it('reads a list of SSLs once, however many hosts it is asked about: the SSL list and a sort of the routes by expiry ask for every route host', () => {
+    let reads = 0;
+    const ssls = Array.from({ length: 200 }, (_, i): Item => {
+      const { value } = ssl(`s${i}`, { snis: [`a${i}.test`, `*.b${i}.test`] });
+      return {
+        id: `s${i}`,
+        get value() {
+          reads += 1;
+          return value;
+        },
+      };
+    });
+    const ctx = ctxOf({ ssls });
+    expect(sslForHost('a0.test', ctx)?.item.id).toBe('s0');
+    reads = 0;
+    for (let i = 0; i < 200; i++) {
+      expect(sslForHost(`a${i}.test`, ctx)?.item.id).toBe(`s${i}`);
+      expect(sslForHost(`www.b${i}.test`, ctx)?.item.id).toBe(`s${i}`);
+    }
+    // Only the certificate each answer names, for its expiry.
+    expect(reads).toBe(400);
+    // A new list is looked up afresh.
+    expect(sslForHost('a0.test', { ...ctx, ssls: [ssl('new', { snis: ['a0.test'] })] })?.item.id).toBe('new');
+  });
+
   it('gives notAfter in milliseconds from validity_end in seconds, else undefined', () => {
     const ctx = ctxOf({
       ssls: [ssl('dated', { snis: ['a.test'], validity_end: 1_800_000_000 }), ssl('plain', { snis: ['b.test'] })],
@@ -682,7 +707,7 @@ describe('every exported resolver, on odd shapes', () => {
   it('lists every exported function once, so a new one is added here', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
-      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter',
+      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
       'streamEffectivePlugins', 'upstreamSummary',
     ]);
   });

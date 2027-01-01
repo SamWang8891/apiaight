@@ -196,7 +196,12 @@ export function certBlockOf(pem: string): string | undefined {
 /** The DER bytes of a certificate block's base64, or undefined when it is missing or broken. */
 function derOf(body: string | undefined): Uint8Array<ArrayBuffer> | undefined {
   if (!body || body.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return undefined;
-  return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  // A loop: Uint8Array.from over the text takes longer than all the rest of a parse, and a list of
+  // certificates is sorted and filtered by what they say.
+  const text = atob(body);
+  const der = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) der[i] = text.charCodeAt(i);
+  return der;
 }
 
 const CACHE_SIZE = 200;
