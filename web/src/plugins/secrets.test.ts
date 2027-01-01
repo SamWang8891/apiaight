@@ -33,6 +33,7 @@ describe('redactObject: what a locked view of a whole object shows', () => {
       { client_id: 'c', proxy_opts: { http_proxy: 'http://p:80', http_proxy_authorization: 'Basic dTpw', https_proxy_authorization: 'Basic dTpx' } },
       { client_id: 'c', proxy_opts: { http_proxy: 'http://p:80', http_proxy_authorization: MASK, https_proxy_authorization: MASK } },
     ],
+    ['proxy-rewrite', { headers: { set: { Authorization: 'Basic dTpw', 'X-Trace': 'on' }, remove: ['Cookie'] } }, { headers: { set: { Authorization: MASK, 'X-Trace': 'on' }, remove: ['Cookie'] } }],
   ])('%s: the credentials it signs in elsewhere with are masked, whether or not its schema lists them', (name, conf, shown) => {
     expect(redactObject({ id: 'r1', plugins: { [name]: conf } }, 'routes', all()).value).toEqual({ id: 'r1', plugins: { [name]: shown } });
   });

@@ -2,7 +2,7 @@
 import type { Obj } from '../api/types';
 import { json, num, strings, text, type Ctx } from './analyze-ctx';
 import type { Node, NumberNode, StringNode } from './node';
-import { isNeverShownName, isSecretName } from '../schema/secrets';
+import { isNeverShownName, isSecretTextName } from '../schema/secrets';
 
 // --- Heuristics on property names ------------------------------------------------------------
 
@@ -36,7 +36,7 @@ export function stringNode(s: Obj, ctx: Ctx, enumValues?: string[]): StringNode 
   const encrypted = ctx.encrypt.has(at);
   // A private key no view shows (a plugin's own upstream's tls.client_key): a multi-line secret, never revealed.
   const neverShown = !enumValues && isNeverShownName(key);
-  const secret = !enumValues && (encrypted || isSecretName(key) || neverShown);
+  const secret = !enumValues && (encrypted || isSecretTextName(key) || neverShown);
   const beside = Object.hasOwn(MULTILINE_BESIDE, at) && ctx.beside.has(MULTILINE_BESIDE[at] ?? '');
   const oneLine = ONE_LINE_KEY.test(key) || (format !== undefined && MONO_FORMATS.has(format));
   const multiline =
