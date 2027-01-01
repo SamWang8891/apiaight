@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { schemaGaps, validatorFor } from '../schema/ajv';
 import { holdsPrivateKey } from '../schema/secrets';
 import { DECIMAL_TEXT, exactly } from '../ui/decimal';
+import { hasLineBreak } from '../ui/lineBreaks';
 import { isObj } from '../schema/refs';
 import { ANY_SCHEMA, jsonType, type MapNode, type Node, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
 
@@ -157,8 +158,9 @@ export function mapModeFits(node: MapNode, value: unknown, mode: MapMode): boole
   const entries = Object.values(value ?? {});
   if (mode === 'rows') return node.value.kind !== 'json' && entries.every((v) => fits(node.value, v));
   const kinds = textKinds(node.value);
-  // An entry holding a PEM private key is never shown: rows, whose fields hide it (fix round 1, R1).
-  return kinds.has('string') && entries.every((v) => kinds.has(jsonType(v) === 'integer' ? 'number' : jsonType(v)) && !holdsPrivateKey(v));
+  // An entry holding a PEM private key is never shown: rows, whose fields hide it (fix round 1, R1). One
+  // holding a line break would lose it in the editor's one-line boxes: rows too, whose field keeps it.
+  return kinds.has('string') && entries.every((v) => kinds.has(jsonType(v) === 'integer' ? 'number' : jsonType(v)) && !holdsPrivateKey(v) && !hasLineBreak(v));
 }
 
 /**

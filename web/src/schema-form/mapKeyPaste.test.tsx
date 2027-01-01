@@ -148,8 +148,10 @@ describe('a key pasted into a map value, handed to the rows, then replaced (V1)'
     form.update({ locked: false });
     expect(holds(A)).toBe(false);
 
-    // The row removed, the map is a key/value editor again; a new key there is handed over as before, A nowhere.
+    // The row removed, the map is a key/value editor again in the next session; a new key there is handed over as before, A nowhere.
     await form.user.click(group('set').getByRole('button', { name: t('sf.map.remove', { key: 'X-A' }) }));
+    form.update({ locked: true });
+    form.update({ locked: false });
     await form.user.click(group('set').getByRole('button', { name: t('ui.kv.add') }));
     await form.user.type(group('set').getByRole('textbox', { name: t('ui.kv.keyN', { n: 1 }) }), 'X-C');
     await form.user.click(group('set').getByRole('textbox', { name: t('ui.kv.valueN', { n: 1 }) }));

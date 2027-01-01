@@ -265,7 +265,9 @@ interface MapModeState {
  * Which renderer shows the map: the one its value asks for (mapMode), except that one holding input
  * stays on the page (final wave D3: a removed row could otherwise turn rows into the key/value editor
  * and unmount another row's unfinished edit). Kept that way, it stays for the editing session (it
- * still shows the value), so finishing the edit does not swap the field under the keyboard either.
+ * still shows the value), so finishing the edit does not swap the field under the keyboard either. The
+ * rows stay for the session in any case: they show all the key/value editor does, and what brought them (a
+ * line break, a list) may go by an edit in one of them.
  * While the user is in the key/value editor it stays, whatever the value asks for (a private key typed
  * or pasted there shows until it is left: fix round 1, R1), with nothing set as it renders (Codex final
  * pass, X3: that looped); leaving it switches to the rows, which start from its rows, held ones too. It
@@ -273,6 +275,7 @@ interface MapModeState {
  * session: no switch drops a row's edit or ends its hold (Codex final pass 2b, V2).
  */
 function useMapMode(node: MapNode, value: unknown): MapModeState {
+  const locked = useLocked();
   const wanted = mapMode(node, value);
   /** Whether the renderer on the page holds input (its PendingScope). */
   const [holds, setHolds] = useState(false);
@@ -298,7 +301,7 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
     if (typing && shown === 'kv') {
       // In the key/value editor: it stays until it is left (focus.onBlur switches then).
       mode = shown;
-    } else if (holds && shows(node, value, shown)) {
+    } else if ((holds || (!locked && shown === 'rows' && wanted === 'kv')) && shows(node, value, shown)) {
       setKept(shown);
       mode = shown;
     } else {
@@ -334,9 +337,9 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
 
 /**
  * A map (patternProperties / additionalProperties, or a free-form object): a key/value editor while
- * every entry is text its schema takes; rows of key + field for other values; JSON for entries the
- * value field cannot show; the renderer stays while it holds input (useMapMode). Emptied, it removes
- * its key unless required.
+ * every entry is text its schema takes, on one line; rows of key + field for other values; JSON for
+ * entries the value field cannot show; the renderer stays while it holds input (useMapMode). Emptied, it
+ * removes its key unless required.
  */
 export function MapField(props: FieldProps<MapNode>) {
   const { node, value, name, path, onChange, prop, required, ariaLabel } = props;

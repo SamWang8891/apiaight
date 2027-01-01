@@ -12,6 +12,8 @@ export interface Ctx {
   /** The property this schema describes, and its description: hints for multi-line, secret and mono. */
   key: string;
   description: string;
+  /** The keys declared beside it, its own included: what tells a common name apart (authz-casbin's model and policy). */
+  beside: ReadonlySet<string>;
   /** Schemas being analysed above this one: a schema met again is a cycle. */
   stack: Obj[];
   /** Work left for this analysis: a hostile schema that multiplies (oneOf of oneOfs …) runs out of it. */

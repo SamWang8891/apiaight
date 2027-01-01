@@ -6,11 +6,20 @@ import { isNeverShownName, isSecretName } from '../schema/secrets';
 
 // --- Heuristics on property names ------------------------------------------------------------
 
-const MULTILINE_KEY = /(^|_)(body|template|pem|cert|certificate|private_key|public_key|lua|script|functions?|prompt|content)(_|$)/i;
+const MULTILINE_KEY = /(^|_)(body|template|pem|cert|certificate|private_key|public_key|lua|script|functions?|prompt|content|spec|example)(_|$)/i;
+/**
+ * Texts of several lines whose name does not say so, by dotted path, each with a key declared beside it, as
+ * the name alone is common: authz-casbin's model and policy (opa's policy and the model of the ai-* plugins
+ * are names), and the configuration of an external plugin (ext-plugin-*: conf[].name, value), often JSON.
+ * What is in neither list still keeps its line breaks: a value that holds some gets a text area (ui/lineBreaks.ts).
+ */
+const MULTILINE_BESIDE: Readonly<Record<string, string>> = { model: 'policy', policy: 'model', 'conf.value': 'name' };
 const MULTILINE_DESCRIPTION = /\b(PEM|Lua (code|function)|template)\b/i;
 /** Names of values that are one line however long they may be (URIs, hosts, names, patterns). */
 const ONE_LINE_KEY = /(^|_)(uri|uris|url|urls|host|hosts|endpoint|path|paths|addr|address|addresses|domain|discovery|origin|origins|dn|server|servers|ip|ips|cidr|regex|pattern|name|names|rules)(_|$)/i;
 const MONO_KEY = /(^|_)(uri|uris|url|urls|host|hosts|endpoint|addr|address|addresses|domain|discovery|origins?|ip|ips|cidr|id|ids|path|paths|regex|pattern)(_|$)/i;
+/** Multi-line text that is code or data. */
+const MONO_TEXT = /pem|cert|key|lua|function|script|spec|example/i;
 const MONO_FORMATS = new Set(['ipv4', 'ipv6', 'uri', 'hostname', 'uri-reference', 'email']);
 
 export function enumNode(values: unknown[], s: Obj, ctx: Ctx): Node {
@@ -23,21 +32,23 @@ export function stringNode(s: Obj, ctx: Ctx, enumValues?: string[]): StringNode 
   const { key, description } = ctx;
   const format = typeof s.format === 'string' ? s.format : undefined;
   const maxLength = num(s.maxLength);
-  const encrypted = ctx.encrypt.has(ctx.path.join('.'));
+  const at = ctx.path.join('.');
+  const encrypted = ctx.encrypt.has(at);
   // A private key no view shows (a plugin's own upstream's tls.client_key): a multi-line secret, never revealed.
   const neverShown = !enumValues && isNeverShownName(key);
   const secret = !enumValues && (encrypted || isSecretName(key) || neverShown);
+  const beside = Object.hasOwn(MULTILINE_BESIDE, at) && ctx.beside.has(MULTILINE_BESIDE[at] ?? '');
   const oneLine = ONE_LINE_KEY.test(key) || (format !== undefined && MONO_FORMATS.has(format));
   const multiline =
     neverShown ||
     (!enumValues &&
       !oneLine &&
-      (MULTILINE_KEY.test(key) || MULTILINE_DESCRIPTION.test(description) || (maxLength !== undefined && maxLength > 256 && !secret)));
+      (beside || MULTILINE_KEY.test(key) || MULTILINE_DESCRIPTION.test(description) || (maxLength !== undefined && maxLength > 256 && !secret)));
   const node: StringNode = {
     kind: 'string',
     multiline,
     secret,
-    mono: !enumValues && (MONO_KEY.test(key) || (format !== undefined && MONO_FORMATS.has(format)) || (multiline && /pem|cert|key|lua|function|script/i.test(key))),
+    mono: !enumValues && (MONO_KEY.test(key) || (format !== undefined && MONO_FORMATS.has(format)) || (multiline && (beside || MONO_TEXT.test(key)))),
   };
   if (neverShown) node.neverShown = true;
   if (enumValues) node.enum = enumValues;

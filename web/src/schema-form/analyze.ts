@@ -95,7 +95,7 @@ export function analyze(schema: Obj, opts: { encryptFields?: string[] } = {}): N
   let node: Node;
   try {
     node = isObj(schema)
-      ? analyzeAt(schema, { root: schema, encrypt, path: [], key: '', description: '', stack: [], budget: { left: BUDGET }, at: analyzeAt })
+      ? analyzeAt(schema, { root: schema, encrypt, path: [], key: '', description: '', beside: new Set<string>(), stack: [], budget: { left: BUDGET }, at: analyzeAt })
       : { kind: 'json', schema: ANY_SCHEMA };
   } catch {
     node = { kind: 'json', schema: isObj(schema) ? schema : ANY_SCHEMA };
