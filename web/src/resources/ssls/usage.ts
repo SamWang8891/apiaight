@@ -88,10 +88,3 @@ export function usageCount(item: Item, ctx: Ctx): number | undefined {
   if (!usage || usage.type === 'unknown') return undefined;
   return usage.type === 'server' ? usage.hosts.length : usage.refs.length;
 }
-
-/** A distinguished name's CN, else its O (`C=US, O=Let's Encrypt, CN=R3` → `R3`); the whole name when it has neither. */
-export function shortName(dn: string | undefined): string | undefined {
-  if (dn === undefined) return undefined;
-  const part = (attr: string) => dn.split(', ').find((p) => p.startsWith(`${attr}=`))?.slice(attr.length + 1);
-  return part('CN') ?? part('O') ?? dn;
-}

@@ -32,6 +32,7 @@ describe('parseCert', () => {
     expect(parseCert(RSA_LEAF)).toEqual({
       subject: 'C=TW, ST=Taipei, L=Xinyi, O=Example Org, OU=Platform, CN=example.org, 1.2.840.113549.1.9.1=ops@example.org',
       issuer: 'C=TW, O=apiaight test CA, CN=apiaight Test Root',
+      issuerName: 'apiaight Test Root',
       sans: ['example.org', '*.example.org', '10.0.0.1'],
       // The dNSName entries alone, for SNIs: an iPAddress SAN is not a name a client sends.
       dns: ['example.org', '*.example.org'],
@@ -49,6 +50,7 @@ describe('parseCert', () => {
     expect(parseCert(EC_IPV6)).toEqual({
       subject: 'CN=v6.example.org',
       issuer: 'CN=v6.example.org',
+      issuerName: 'v6.example.org',
       sans: ['v6.example.org', '2001:db8:0:0:0:0:0:1', '0:0:0:0:0:0:0:1'],
       dns: ['v6.example.org'],
       ips: ['2001:db8:0:0:0:0:0:1', '0:0:0:0:0:0:0:1'],
@@ -64,6 +66,7 @@ describe('parseCert', () => {
     expect(parseCert(NO_SAN)).toEqual({
       subject: 'O=No SAN Inc, CN=nosan.internal',
       issuer: 'O=No SAN Inc, CN=nosan.internal',
+      issuerName: 'nosan.internal',
       sans: [],
       dns: [],
       ips: [],
@@ -78,6 +81,7 @@ describe('parseCert', () => {
     expect(parseCert(V1)).toEqual({
       subject: 'CN=v1.example.org',
       issuer: 'CN=v1.example.org',
+      issuerName: 'v1.example.org',
       sans: [],
       dns: [],
       ips: [],
@@ -145,6 +149,7 @@ describe('parseCert', () => {
     expect(parseCert(SEED)).toEqual({
       subject: 'CN=apiaight.test',
       issuer: 'CN=apiaight.test',
+      issuerName: 'apiaight.test',
       sans: ['apiaight.test', '*.apiaight.test'],
       dns: ['apiaight.test', '*.apiaight.test'],
       ips: [],
