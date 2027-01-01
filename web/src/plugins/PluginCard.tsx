@@ -99,7 +99,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   const switchless = role !== undefined || instance;
   // Until the plugin list says which fields are secret, there is no summary to leak one; a plugin
   // this APISIX does not know shows none either (any of its values may be a secret).
-  const summary = list === 'loading' || !info ? '' : config ? pluginSummary(name, config, encrypt) : (JSON.stringify(conf) ?? '');
+  const summary = list === 'loading' || !info ? '' : config ? pluginSummary(name, config, encrypt, schema) : (JSON.stringify(conf) ?? '');
   const problems = issues.length;
   // APISIX doesn't check a switched-off plugin's settings (validatePlugins); say what it would refuse.
   const unchecked = useMemo(() => (off && info ? configErrors(conf, info, scope) : []), [off, info, conf, scope]);

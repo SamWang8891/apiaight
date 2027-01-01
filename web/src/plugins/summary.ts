@@ -2,7 +2,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import { holdsPrivateKey, isSecretEntry, MASK } from '../schema/secrets';
+import { hideNeverShown, redactSecrets } from '../schema/secrets';
 import { META } from './meta';
 
 const MAX = 80;
@@ -19,17 +19,17 @@ function scalar(value: unknown): string {
 /**
  * Up to three `key=value` pairs, scalars first (in the config's order), then lists as `key=[n]` and
  * objects as `key={…}`, then `, +N more`. Strings are quoted only when they hold spaces; long values
- * end in `…`. Secrets (the schema's `encrypt` paths, keys named like secrets) show masked. `_meta` is
- * left out; a config with nothing else reads "defaults". Never longer than 80 characters.
+ * end in `…`. Secrets show masked, by the rules of every other view (redactSecrets over the `encrypt`
+ * paths, the names and the config's `schema`; what is never shown: hideNeverShown). `_meta` is left
+ * out; a config with nothing else reads "defaults". Never longer than 80 characters.
  */
-export function pluginSummary(_name: string, conf: Obj, encrypt: string[] = []): string {
-  const entries = Object.entries(conf).filter(([key]) => key !== META);
+export function pluginSummary(_name: string, conf: Obj, encrypt: string[] = [], schema?: Obj): string {
+  const masked = redactSecrets(hideNeverShown(conf).value, '', encrypt, schema).value as Obj;
+  const entries = Object.entries(masked).filter(([key]) => key !== META);
   if (entries.length === 0) return t('pl.summary.defaults');
   const isScalar = (v: unknown) => !Array.isArray(v) && !isObj(v);
   const ordered = [...entries.filter(([, v]) => isScalar(v)), ...entries.filter(([, v]) => !isScalar(v))];
   const pairs = ordered.map(([key, value]) => {
-    // A secret, or text holding a PEM private key whatever its name (never shown: fix round 1, R1).
-    if (encrypt.includes(key) || isSecretEntry(key, value, true) || holdsPrivateKey(value)) return `${key}=${MASK}`;
     if (Array.isArray(value)) return `${key}=[${value.length}]`;
     if (isObj(value)) return `${key}={…}`;
     return `${key}=${scalar(value)}`;

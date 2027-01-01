@@ -522,6 +522,11 @@ describe('the card header', () => {
     expect(el.textContent).not.toContain('super-secret-key');
   });
 
+  it('the summary shows a flag and a number that only sound like a secret, as the form and the JSON do', async () => {
+    renderPluginsTab({ scope: 'route', value: { 'openid-connect': { access_token_expires_leeway: 30, revoke_tokens_on_logout: true } }, validate: false, locked: true });
+    expect((await card('openid-connect')).querySelector('.pl-card__summary')).toHaveTextContent('access_token_expires_leeway=30, revoke_tokens_on_logout=true');
+  });
+
   it('a secret never shows in the summary', async () => {
     renderPluginsTab({ scope: 'consumer', value: { 'key-auth': { key: 'super-secret-key' } }, locked: true });
     const el = await card('key-auth');
