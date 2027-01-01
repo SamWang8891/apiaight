@@ -460,10 +460,7 @@ Paths are relative to the repository root.
   `keep` action covers the other case.
 - No test for a hidden required-value problem inside a closed `Section` opening on a refused Create;
   it works by reading.
-- `web/src/brand.test.ts` does not assert that `theme_color`, `background_color` and `display` keep
-  the supplied values.
-- `web/src/test/fakeAdmin.ts` accepts POST and PATCH where APISIX answers 405, and takes any secret
-  id shape.
+- `web/src/test/fakeAdmin.ts` takes any secret id shape.
 - `web/src/resources/remaining.live.test.ts`: two probes that expect a refusal (a second global rule
   holding the same plugin, a vault secret without a token) register no undo.
 - Command palette: no tests for the leave question while the editor holds unfinished input, a
