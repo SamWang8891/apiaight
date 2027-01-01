@@ -532,6 +532,7 @@ export const en: Record<string, string> = {
   'editor.pending.stay': 'Stay',
   'editor.conflict.title': '{kind} "{name}" changed since you opened it',
   'editor.conflict.body': 'Someone saved it after you loaded it. What changed between the version you loaded and theirs:',
+  'editor.conflict.bodyAgain': 'Someone saved it once more while you were deciding, so nothing was overwritten. What changed between the version you loaded and theirs now:',
   'editor.conflict.legend': 'Lines marked − are only in the version you loaded; + only in theirs.',
   'editor.conflict.timeOnly': 'Only its update time changed; the content is the same.',
   'editor.conflict.skipped': '{count} unchanged lines',

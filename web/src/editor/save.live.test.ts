@@ -32,7 +32,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('saveResource against a live APISIX', (
     for (const step of undo.reverse()) await step().catch(() => undefined);
   });
 
-  it('route: create, edit, conflict after an out-of-band change, force, remove', async () => {
+  it('route: create, edit, conflict after an out-of-band change, overwrite, remove', async () => {
     const upstream = { type: 'roundrobin', nodes: [{ host: '127.0.0.1', port: 1980, weight: 1 }] };
     const created = saved(await saveResource(api, { kind: 'routes', isNew: true, draft: { name: tag, uri: `/${tag}`, upstream, x_note: undefined } }));
     undo.push(() => api.remove('routes', created.id));
@@ -54,9 +54,10 @@ describe.skipIf(env.APISIX_LIVE !== '1')('saveResource against a live APISIX', (
     expect((await api.get('routes', created.id)).value.uri).toBe(`/${tag}/v2`);
 
     // Overwrite with mine: a full PUT, so their desc is gone.
-    const forced = saved(await saveResource(api, { kind: 'routes', id: created.id, isNew: false, draft: mine, original: edited, force: true }));
-    expect(forced.value.uri).toBe(`/${tag}/mine`);
-    expect(forced.value.desc).toBeUndefined();
+    const agreed = await api.get('routes', created.id);
+    const overwritten = saved(await saveResource(api, { kind: 'routes', id: created.id, isNew: false, draft: mine, original: edited, agreed }));
+    expect(overwritten.value.uri).toBe(`/${tag}/mine`);
+    expect(overwritten.value.desc).toBeUndefined();
 
     await api.remove('routes', created.id);
     await expect(api.get('routes', created.id)).rejects.toMatchObject({ status: 404 });
