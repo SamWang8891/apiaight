@@ -59,6 +59,8 @@ export const en: Record<string, string> = {
   'shell.home': 'apiaight, go to Routes',
   'shell.countFailed': 'count failed: {error}',
   'shell.breadcrumb': 'Location',
+  // The phone's menu: its button, and the menu itself.
+  'shell.menu': 'Menu',
   'shell.apisix': 'APISIX',
   'header.connection': 'Connection: {name}, {host}',
   'header.addConnection': 'Add connection…',
