@@ -22,7 +22,7 @@ function prefillOf(kind: Kind, params: URLSearchParams): Obj | undefined {
  */
 export function EditorPage({ kind, id, parent }: { kind: Kind; id?: string; parent?: Parent }) {
   const [params] = useSearchParams();
-  const from = id === undefined ? (params.get('from') ?? undefined) : undefined;
+  const from = id === undefined && !registry[kind].noDuplicate ? (params.get('from') ?? undefined) : undefined;
   if (from === undefined) return <EditorFrame kind={kind} id={id} parent={parent} initial={id === undefined ? prefillOf(kind, params) : undefined} />;
   return <DuplicateEditor key={from} kind={kind} from={from} parent={parent} />;
 }
