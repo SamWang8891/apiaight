@@ -10,11 +10,11 @@ import {
   setMapAddress,
   type AddressEdit,
   parseAddr,
+  readNodeList,
   removeNode,
   rowsOf,
   setNodeField,
   sharesOf,
-  splitNodeList,
   usesDiscovery,
 } from './nodes';
 
@@ -115,6 +115,11 @@ describe('editing nodes', () => {
     expect(duplicateNode(ARRAY, 0).nodes).toEqual([ARRAY.nodes[0], ARRAY.nodes[0]]);
   });
 
+  it('adds an entry to a map with the weight it is given, else the default', () => {
+    expect(ok(addMapNode(MAP, { host: 'c', port: 1 }, { weight: 0 }))).toEqual({ ...MAP.nodes, 'c:1': 0 });
+    expect(ok(addMapNode(MAP, { host: 'c', port: 1 }))).toEqual({ ...MAP.nodes, 'c:1': 1 });
+  });
+
   it('adds nodes: to the array shape (also with no nodes yet), and to a map leaving out addresses it has', () => {
     expect(addNodes({}, [{ host: 'a', weight: 1 }])).toEqual({ up: { nodes: [{ host: 'a', weight: 1 }] }, skipped: [] });
     expect(addNodes(ARRAY, [{ host: 'a', weight: 1 }]).up.nodes).toEqual([...ARRAY.nodes, { host: 'a', weight: 1 }]);
@@ -131,12 +136,44 @@ describe('editing nodes', () => {
   });
 });
 
-// Final wave F8: one splitter for pasted text; the table reads each address as Enter reads "Add a node".
+// Final wave F8: one reader for pasted text; each address is read as Enter reads "Add a node".
 describe('pasted text', () => {
-  it('splits on lines, commas and spaces, each address as pasted', () => {
-    expect(splitNodeList('10.0.0.1:80\n10.0.0.2:8080, b.example\r\n')).toEqual(['10.0.0.1:80', '10.0.0.2:8080', 'b.example']);
-    expect(splitNodeList('  a.example  ')).toEqual(['a.example']);
-    expect(splitNodeList('')).toEqual([]);
+  const addresses = (text: string) => readNodeList(text).nodes.map(({ host, port, weight }) => [host, port, weight]);
+
+  it('reads the addresses on its lines, separated by commas or spaces too', () => {
+    expect(readNodeList('10.0.0.1:80\n10.0.0.2:8080, b.example\r\n\r\n[::1]:81 fe80::1')).toEqual({
+      nodes: [
+        { host: '10.0.0.1', port: 80, text: '10.0.0.1:80' },
+        { host: '10.0.0.2', port: 8080, text: '10.0.0.2:8080' },
+        { host: 'b.example', port: undefined, text: 'b.example' },
+        { host: '[::1]', port: 81, text: '[::1]:81' },
+        { host: 'fe80::1', port: undefined, text: 'fe80::1' },
+      ],
+      bad: [],
+    });
+    expect(readNodeList('  \n ')).toEqual({ nodes: [], bad: [] });
+  });
+
+  it('a number after an address and its port is its weight; the first word of a line is always an address', () => {
+    expect(addresses('10.1.0.2:81 5')).toEqual([['10.1.0.2', 81, 5]]);
+    expect(addresses('10.1.0.2:81\t0\n10.1.0.3:81, 7 10.1.0.4:81')).toEqual([['10.1.0.2', 81, 0], ['10.1.0.3', 81, 7], ['10.1.0.4', 81, undefined]]);
+    expect(addresses('7 c.example:80')).toEqual([['7', undefined, undefined], ['c.example', 80, undefined]]);
+  });
+
+  it.each([
+    ['a word that is no host', 'server 10.0.0.1:80 weight=5;'],
+    ['a URL', 'https://api.rv.test 2'],
+    ['a stray colon', '10.0.0.9:'],
+    ['a number after a host without a port: its port, or its weight?', '10.0.0.9 80'],
+    ['two numbers after an address', '10.0.0.9:80 5 6'],
+  ])('%s: nothing of that line is taken, and the line is named', (_, line) => {
+    expect(readNodeList(`10.0.0.1:80\n ${line} \n10.0.0.2:80`)).toEqual({
+      nodes: [
+        { host: '10.0.0.1', port: 80, text: '10.0.0.1:80' },
+        { host: '10.0.0.2', port: 80, text: '10.0.0.2:80' },
+      ],
+      bad: [line],
+    });
   });
 });
 

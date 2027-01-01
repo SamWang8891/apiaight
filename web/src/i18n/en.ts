@@ -941,7 +941,8 @@ export const en: Record<string, string> = {
   'up.pending.duplicate': '{node}: "{addr}" is already in the list',
   'up.pending.unsaved': '{node}: "{addr}" is not in the upstream yet',
   'up.nodes.skipped': 'Already in the list, not added again: {list}',
-  'up.nodes.skippedBad': 'Not an address (a host holds ":" only as an IPv6 address), not added: {list}',
+  'up.nodes.skippedBad': 'Not added: {list}. A line takes addresses such as 10.0.0.5:8080, each with its weight after it if it has one.',
+  'up.nodes.skippedMore': 'and {count} more',
   'up.nodes.duplicateTaken': 'Another row is waiting for its host at the same port: fill that in first',
 
   'up.discovery.type': 'Discovery type',
@@ -1144,6 +1145,7 @@ export const en: Record<string, string> = {
   'up.issue.discoveryType': 'Enter the discovery type.',
   'up.issue.serviceName': 'Enter the service name.',
   'up.issue.host': 'Enter a host.',
+  'up.issue.hostText': '"{host}" is not a host APISIX takes: letters, digits and - . _ : [ ] only, so no https:// or path, and no space.',
   'up.issue.port': 'A port from 1 to 65535.',
   'up.issue.weight': 'A whole number, 0 or more.',
   'up.issue.weightMissing': 'Enter a weight.',

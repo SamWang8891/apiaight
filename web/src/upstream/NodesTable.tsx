@@ -27,13 +27,14 @@ import {
   keepBoth,
   NEW_WEIGHT,
   portInHost,
+  readNodeList,
   removeNode,
   rowsOf,
   setMapAddress,
   setNodeField,
   sharesOf,
-  splitNodeList,
   strayColon,
+  wordsOf,
   type Address,
   type NodeRow,
 } from './nodes';
@@ -92,13 +93,24 @@ function idsByKey(before: { keys: string[]; ids: number[] }, keys: string[], ids
 
 const sameList = <T,>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Addresses a paste of several did not add: those the list already has (a map), and those that are no address. */
+/** What a paste of a list did not add: addresses the list already has (a map), and lines that hold more than addresses. */
 interface Skipped {
   dup: string[];
   bad: string[];
 }
 
 const NOTHING_SKIPPED: Skipped = { dup: [], bad: [] };
+
+/** How many of them a message names, before it only counts. */
+const NAMED = 5;
+const named = (texts: string[]): string =>
+  [...texts.slice(0, NAMED).map((text) => `"${text}"`), ...(texts.length > NAMED ? [t('up.nodes.skippedMore', { count: texts.length - NAMED })] : [])].join(', ');
+
+/** Puts `text` into a field where its cursor is, as a paste does; React hears of it as of typed text. */
+function insert(field: HTMLInputElement, text: string) {
+  field.setRangeText(text, field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length, 'end');
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
 
 /**
  * The editing table. Typing writes at once whenever the text is something the list can hold: any host
@@ -113,8 +125,8 @@ const NOTHING_SKIPPED: Skipped = { dup: [], bad: [] };
  * Port, in a held map row it takes what the row holds (an all-digit host as the host name), in "Add a
  * node" it adds the node; "Move <port> to Port" does what Enter does. A result another row has is not
  * written: the field stays as typed, held as a duplicate. A paste of one address goes in at the cursor
- * and is judged as typed text; a paste of several adds a node for each, judged as Enter in "Add a node"
- * judges it (see paste). A change that turns the map into an array (a priority other than 0, "Keep
+ * and is judged as typed text; a paste of a list adds a node for each address, judged as Enter in "Add a
+ * node" judges it (see paste). A change that turns the map into an array (a priority other than 0, "Keep
  * both") ends no other row's hold: what a row holds stays held in the array, which takes it on Enter or
  * when more is typed (a hold ends only when its own text is resolved).
  */
@@ -401,35 +413,37 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
 
   /**
    * A paste into a host field (a row's or "Add a node"). One address, or any text without a separator,
-   * goes in where the cursor is, as any paste does, and is then judged as typed text. Several addresses
-   * (separated by line breaks, commas or spaces) leave the field as it was and become one node each,
-   * added at the end in one change, each judged as Enter judges "Add a node" (`host:port` read as an
-   * address, an all-digit host taken): one the list can't hold (in a map, an address it already has or
-   * that came earlier in the paste; in either form, a host with a stray colon) is not added, nothing is
-   * written for it, and it is named.
+   * goes in where the cursor is, as any paste does, without the space a copy brought along, and is then
+   * judged as typed text. A list (several addresses, or one with its weight: readNodeList) leaves the
+   * field as it was and becomes one node each, added at the end in one change, each judged as Enter judges
+   * "Add a node" (`host:port` read as an address, an all-digit host taken). In a map, an address it already
+   * has or that came earlier in the paste is not added, and is named; so is a line that holds anything else.
    */
   function paste(e: ClipboardEvent<HTMLInputElement>) {
-    const texts = splitNodeList(e.clipboardData.getData('text'));
-    if (texts.length < 2) return;
+    const text = e.clipboardData.getData('text');
+    const words = wordsOf(text);
+    if (words.length < 2) {
+      const [word = ''] = words;
+      if (word === text) return;
+      e.preventDefault();
+      insert(e.currentTarget, word);
+      return;
+    }
     e.preventDefault();
+    const { nodes, bad } = readNodeList(text);
     let up = value;
     let added = 0;
-    const left: Skipped = { dup: [], bad: [] };
-    for (const text of texts) {
-      const at = judged(commitOf({ host: text, port: undefined }));
-      if (strayColon(at.host)) {
-        left.bad.push(text);
-        continue;
-      }
+    const left: Skipped = { dup: [], bad };
+    for (const node of nodes) {
       if (map) {
-        const edit = addMapNode(up, at, { commitDigits: true });
+        const edit = addMapNode(up, node, { commitDigits: true, weight: node.weight });
         if (!edit.ok) {
-          (edit.reason === 'duplicate' ? left.dup : left.bad).push(text);
+          left.dup.push(node.text);
           continue;
         }
         up = edit.up;
       } else {
-        up = addNodes(up, [{ host: at.host, port: at.port, weight: NEW_WEIGHT }]).up;
+        up = addNodes(up, [{ host: node.host, port: node.port, weight: node.weight ?? NEW_WEIGHT }]).up;
       }
       added++;
     }
@@ -615,8 +629,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
         <tbody>{[...rows.map(nodeRow), newRow]}</tbody>
       </table>
       {noPort}
-      {skipped.dup.length > 0 && <IssueLine message={t('up.nodes.skipped', { list: skipped.dup.join(', ') })} />}
-      {skipped.bad.length > 0 && <IssueLine message={t('up.nodes.skippedBad', { list: skipped.bad.join(', ') })} />}
+      {skipped.dup.length > 0 && <IssueLine message={t('up.nodes.skipped', { list: named(skipped.dup) })} />}
+      {skipped.bad.length > 0 && <IssueLine message={t('up.nodes.skippedBad', { list: named(skipped.bad) })} />}
     </>
   );
 }

@@ -441,6 +441,24 @@ describe('fields holding input that is not in the draft', () => {
   });
 });
 
+// EXPLORE-21, UPSTREAM-8: a route's Hosts field names such a mistake; here it was sent, and refused without the node or the reason.
+describe('a node host APISIX refuses', () => {
+  it('a URL typed as a node: the host says what is wrong with it, its tab counts it, and Save sends nothing', async () => {
+    const { user, admin } = await openEditor('#/upstreams/web-pool?tab=nodes', { objects: { upstreams: [POOL] } });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    await user.keyboard('e');
+    await user.type(await main().findByRole('textbox', { name: t('up.nodes.new') }), 'https://api.rv.test');
+    const host = main().getByRole('textbox', { name: t('up.nodes.hostN', { n: 3 }) });
+    expect(host).toHaveAttribute('aria-invalid', 'true');
+    expect(host).toHaveAccessibleDescription(t('up.issue.hostText', { host: 'https://api.rv.test' }));
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    expect(getToasts().at(-1)?.message).toContain(t('editor.fixOne'));
+    expect(tab(t('up.section.nodes'))).toHaveAccessibleName(`${t('up.section.nodes')} ${t('ui.tabs.errors', { count: 1 })}`);
+    expect(host).toHaveValue('https://api.rv.test');
+    expect(writesOf(admin)).toEqual([]);
+  });
+});
+
 describe('a new upstream: required values wait, but never on a path the draft cannot resolve (Task 16b, item 154; fix round 1, R1)', () => {
   it('a Duplicate of an upstream with map-form nodes: clearing node 1’s weight says "Enter a weight." at once', async () => {
     const MAP: Obj = { id: 'm1', name: 'map-pool', type: 'roundrobin', nodes: { 'a.example:80': 1, 'b.example:80': 1 } };

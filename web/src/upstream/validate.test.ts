@@ -46,6 +46,21 @@ describe('upstreamIssues', () => {
     expect(upstreamIssues({ nodes: [{ host: 'api:8080', port: 80, weight: 1 }] })).toEqual([]);
   });
 
+  // Live: APISIX's refusal of such a list is "object matches none of the required", without the node or the reason.
+  it('an array node\'s host is one the schema takes (host_def_pat, schema_def.lua 57, 346): no space, no URL, no path', () => {
+    for (const host of ['10.0.0.5 ', 'bad host', 'https://api.rv.test', 'api.rv.test/v1', 'weight=5;', 'é.rv.test']) {
+      const issue = { path: 'nodes.1.host', message: t('up.issue.hostText', { host }) };
+      expect(upstreamIssues({ nodes: [...NODES.nodes, { host, port: 80, weight: 1 }] }), host).toEqual([issue]);
+    }
+    for (const host of ['10.0.0.5', 'web_1', '*.rv.test', '*', '[::1]', '10.0.0.5:8080', '10.0.0.5:']) {
+      expect(upstreamIssues({ nodes: [{ host, port: 80, weight: 1 }] }), host).toEqual([]);
+    }
+  });
+
+  it('a map\'s key may be any text (patternProperties ".*", schema_def.lua 332–339)', () => {
+    expect(upstreamIssues({ nodes: { 'bad host': 1, 'https://api.rv.test': 1, 'api.rv.test/v1': 1 } })).toEqual([]);
+  });
+
   it('checks each node: host, port 1–65535, weight ≥ 0, whole numbers', () => {
     const up = { nodes: [{ port: 0, weight: -1 }, { host: 'b', port: 70000, weight: 1.5, priority: 0.5 }, { host: 'c' }] };
     expect(upstreamIssues(up)).toEqual([
@@ -152,6 +167,7 @@ describe('upstreamIssues, schema only (a stream route\'s inline upstream)', () =
     expect(schemaOnly({})).toEqual(['upstream.nodes']);
     expect(schemaOnly({ ...NODES, discovery_type: 'consul', service_name: 'web' })).toEqual(['upstream.nodes']);
     expect(schemaOnly({ nodes: [{ port: 0, weight: -1 }] })).toEqual(['upstream.nodes.0.host', 'upstream.nodes.0.port', 'upstream.nodes.0.weight']);
+    expect(schemaOnly({ nodes: [{ host: 'bad host', port: 1, weight: 1 }] })).toEqual(['upstream.nodes.0.host']);
     expect(schemaOnly({ nodes: { 'a:80': -1 } })).toEqual(['upstream.nodes.0.weight']);
     expect(schemaOnly({ ...NODES, timeout: { connect: 1 } })).toEqual(['upstream.timeout.send', 'upstream.timeout.read']);
     expect(schemaOnly({ ...NODES, tls: { client_cert: 'c' } })).toEqual(['upstream.tls.client_key']);

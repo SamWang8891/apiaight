@@ -408,8 +408,8 @@ describe('map-shaped nodes stay a map through edits', () => {
     expect(h.value().nodes).toEqual({ '10.0.0.1:80': 1, '10.0.0.2:80': 2, '10.0.0.3:80': 1 });
     expect(newHost()).toHaveValue('');
     expect(newHost()).not.toHaveAttribute('aria-invalid');
-    expect(screen.getByText(t('up.nodes.skipped', { list: '10.0.0.1:80, 10.0.0.2:80' }))).toBeInTheDocument();
-    expect(screen.getByText(t('up.nodes.skippedBad', { list: '10.0.0.9:' }))).toBeInTheDocument();
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"10.0.0.1:80", "10.0.0.2:80"' }))).toBeInTheDocument();
+    expect(screen.getByText(t('up.nodes.skippedBad', { list: '"10.0.0.9:"' }))).toBeInTheDocument();
   });
 
   it('a paste of several addresses into a row leaves that row as it was', async () => {
@@ -418,6 +418,72 @@ describe('map-shaped nodes stay a map through edits', () => {
     await h.user.paste('10.0.0.4:80 10.0.0.5:81');
     expect(h.value().nodes).toEqual({ '10.0.0.1:80': 1, '10.0.0.2:80': 2, '10.0.0.4:80': 1, '10.0.0.5:81': 1 });
     expect(host(1)).toHaveValue('10.0.0.1');
+  });
+});
+
+describe('pasted lines that hold more than an address', () => {
+  const ARRAY = { nodes: [{ host: 'a', port: 80, weight: 1 }] };
+  const notAdded = (list: string) => screen.queryByText(t('up.nodes.skippedBad', { list }));
+
+  it.each([
+    ['"Add a node"', newHost],
+    ["a row's host", () => host(1)],
+  ])('%s: a number after an address is its weight, not one more node', async (_, field) => {
+    const h = renderUpstream(ARRAY, { section: 'nodes' });
+    await h.user.click(field());
+    await h.user.paste('10.1.0.2:81 5');
+    expect(h.value().nodes).toEqual([...ARRAY.nodes, { host: '10.1.0.2', port: 81, weight: 5 }]);
+    await h.user.click(field());
+    await h.user.paste('10.1.0.3:81 0\n10.1.0.4:81');
+    expect(h.value().nodes).toEqual([...ARRAY.nodes, { host: '10.1.0.2', port: 81, weight: 5 }, { host: '10.1.0.3', port: 81, weight: 0 }, { host: '10.1.0.4', port: 81, weight: 1 }]);
+    expect(host(1)).toHaveValue('a');
+  });
+
+  it('in a map too', async () => {
+    const h = renderUpstream({ nodes: { 'a:80': 1 } }, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('10.1.0.2:81 5');
+    expect(h.value().nodes).toEqual({ 'a:80': 1, '10.1.0.2:81': 5 });
+  });
+
+  it.each([
+    ['an array', ARRAY],
+    ['a map', { nodes: { 'a:80': 1 } }],
+  ])('%s: lines of an nginx upstream block add no node by the words in them: each line is named', async (_, up) => {
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('server 10.0.0.1:80 weight=5;\n  server 10.0.0.2:80;');
+    expect(h.changes).not.toHaveBeenCalled();
+    expect(notAdded('"server 10.0.0.1:80 weight=5;", "server 10.0.0.2:80;"')).toBeInTheDocument();
+    // The next change ends the message.
+    await h.user.click(newHost());
+    await h.user.paste('10.0.0.1:80 5');
+    expect(screen.queryByText(/weight=5;/)).not.toBeInTheDocument();
+  });
+
+  it('names the first lines, then says how many more there are', async () => {
+    const h = renderUpstream(ARRAY, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste(Array.from({ length: 8 }, (_, i) => `n${i}: x`).join('\n'));
+    expect(notAdded(`"n0: x", "n1: x", "n2: x", "n3: x", "n4: x", ${t('up.nodes.skippedMore', { count: 3 })}`)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a space after it', '10.0.0.5 '],
+    ['a line break and spaces around it', '\n  10.0.0.5\t\n'],
+  ])('one address with %s goes in at the cursor without them', async (_, text) => {
+    const h = renderUpstream(ARRAY, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste(text);
+    expect(h.value().nodes).toEqual([...ARRAY.nodes, { host: '10.0.0.5', weight: 1 }]);
+    expect(host(2)).toHaveFocus();
+    await h.user.tripleClick(host(1));
+    await h.user.paste(' b.example ');
+    expect(host(1)).toHaveValue('b.example');
+    await h.user.keyboard('{End}');
+    await h.user.paste(' .org ');
+    await h.user.keyboard('x');
+    expect(h.value().nodes).toEqual([{ host: 'b.example.orgx', port: 80, weight: 1 }, { host: '10.0.0.5', weight: 1 }]);
   });
 });
 
