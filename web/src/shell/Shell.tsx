@@ -38,7 +38,7 @@ function Frame({ conn }: { conn: SavedConnection }) {
     <ClientProvider client={client}>
       <TooltipProvider>
         <Body connId={conn.id} />
-        <Toaster />
+        <Toaster link={Link} />
       </TooltipProvider>
     </ClientProvider>
   );

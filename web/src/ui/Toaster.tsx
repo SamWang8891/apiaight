@@ -1,6 +1,6 @@
 import { ChevronUp, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { useModalOpen } from './modal';
 import { dismissToast, getToasts, MAX_VISIBLE, subscribeToasts, type ToastItem, type ToastTone } from './toast';
@@ -12,9 +12,17 @@ const ICONS: Record<ToastTone, typeof Info> = { success: CircleCheck, error: Cir
 /** Errors stay longer, and are announced assertively. Hovering or focusing a toast pauses it. */
 const DURATION: Record<ToastTone, number> = { success: 4000, info: 5000, error: 10000 };
 
+/** What a toast's link is drawn with: the router's Link fits. */
+type LinkComponent = ComponentType<{ to: string; className: string; children: ReactNode }>;
+
+/** Without a router (the kit's gallery, tests). */
+const HashLink: LinkComponent = ({ to, ...rest }) => <a href={`#${to}`} {...rest} />;
+
 /**
  * Shows the toasts raised with `toast.*` (a repeat replaces its twin and says ×N). Mount once, near
  * the app root. F8 focuses the stack. They sit at the bottom right, above a list's pager.
+ * `link`: the router's Link, in the app. A toast's link may be pressed on a page with unsaved work, and
+ * only a navigation the router makes can be held for the question; a bare address change drops the page.
  *
  * Only what shows counts down: a toast is mounted (and its time starts) when it becomes visible, and
  * one that is not visible is not mounted, so its time does not run. That is the case for:
@@ -29,7 +37,7 @@ const DURATION: Record<ToastTone, number> = { success: 4000, info: 5000, error: 
  * completion, an overlay opened before the toast) is neither a dismissal nor marked handled: it does
  * what it does with no toast on screen (an overlay below closes through ui/escape.ts).
  */
-export function Toaster() {
+export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
   const modal = useModalOpen();
   const [expanded, setExpanded] = useState(false);
@@ -54,14 +62,14 @@ export function Toaster() {
     <Toast.Provider label={t('ui.toast.label')} swipeDirection="right">
       {waiting.length > 0 && <MoreRow count={waiting.length} errors={waiting.filter((item) => item.tone === 'error').length} onShow={show} />}
       {visible.map((item) => (
-        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} />
+        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} link={link} />
       ))}
       <Toast.Viewport className={modal ? 'ui-toast-viewport ui-toast-viewport--modal' : 'ui-toast-viewport'} label={t('ui.toast.region')} />
     </Toast.Provider>
   );
 }
 
-function OneToast({ item, order }: { item: ToastItem; order: number }) {
+function OneToast({ item, order, link: Link }: { item: ToastItem; order: number; link: LinkComponent }) {
   const { id, tone, message, action, count } = item;
   const Icon = ICONS[tone];
   /** Set while Radix closes this toast for an Escape that was not about it: that close is ignored. */
@@ -99,9 +107,9 @@ function OneToast({ item, order }: { item: ToastItem; order: number }) {
       </Toast.Description>
       {action && (
         <Toast.Action asChild altText={action.label}>
-          <a className="ui-toast__action" href={action.href}>
+          <Link className="ui-toast__action" to={action.to}>
             {action.label}
-          </a>
+          </Link>
         </Toast.Action>
       )}
       <LabelTip label={t('ui.toast.dismiss')}>
