@@ -88,7 +88,7 @@ describe('the upstream editor', () => {
         { host: '10.0.0.5', port: 8080, weight: 1 },
         { host: '10.0.0.6', port: 8080, weight: 1 },
       ],
-      checks: { active: { http_path: '/healthz' } },
+      checks: { active: { http_path: '/healthz', healthy: {}, unhealthy: {} } },
       timeout: { connect: 3, send: 60, read: 60 },
     });
     expect(schemaErrors(upstreamSchema(), post?.body)).toEqual([]);

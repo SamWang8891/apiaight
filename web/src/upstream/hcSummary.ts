@@ -2,9 +2,11 @@
 // passive counts), shown while a section is closed: every value the upstream sets that the open
 // section shows for the check's protocol (HealthChecks.tsx: the active probe's HTTP fields hide for
 // tcp, the certificate check shows for https only; the passive ones always show), in the order of
-// the fields, or "defaults". Pure.
+// the fields, or "defaults"; for a part that is not stored, that it is off (checkParts.ts). Pure.
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import type { Subsystem } from '../resources/resolve';
+import { hasPart, lackOf, type CheckBlock, type CheckPart } from './checkParts';
 import { num, obj, str } from './values';
 
 const SEP = ' · ';
@@ -13,6 +15,10 @@ function join(parts: (string | undefined | false)[]): string {
   const set = parts.filter((p): p is string => typeof p === 'string' && p !== '');
   return set.length > 0 ? set.join(SEP) : t('up.hc.sum.defaults');
 }
+
+/** "off: …" for a part that is not stored, which APISIX then does not run; undefined for one that is, or is not missed. */
+const off = (which: CheckBlock, block: Obj, part: CheckPart, subsystem?: Subsystem): string | undefined =>
+  hasPart(block, part) || lackOf(which, block, subsystem) === undefined ? undefined : t('up.hc.sum.off', { gap: t(`up.hc.gap.${which}.${part}`) });
 
 /** The statuses stored, as written ("200, 302"); undefined when none are. */
 function statuses(v: unknown): string | undefined {
@@ -49,35 +55,41 @@ export function probeSummary(active: Obj): string {
 /** Active "Mark healthy after": interval, successes, statuses (HTTP). */
 export function healthySummary(active: Obj): string {
   const healthy = obj(active.healthy);
-  return join([count('up.hc.sum.every', healthy.interval), count('up.hc.sum.successes', healthy.successes), http(active) && statuses(healthy.http_statuses)]);
+  return off('active', active, 'healthy') ?? join([count('up.hc.sum.every', healthy.interval), count('up.hc.sum.successes', healthy.successes), http(active) && statuses(healthy.http_statuses)]);
 }
 
 /** Active "Mark unhealthy after": interval, HTTP failures, TCP failures, timeouts, statuses (HTTP's for HTTP only). */
 export function unhealthySummary(active: Obj): string {
   const unhealthy = obj(active.unhealthy);
   const web = http(active);
-  return join([
-    count('up.hc.sum.every', unhealthy.interval),
-    web && count('up.hc.sum.httpFailures', unhealthy.http_failures),
-    count('up.hc.sum.tcpFailures', unhealthy.tcp_failures),
-    count('up.hc.sum.timeouts', unhealthy.timeouts),
-    web && statuses(unhealthy.http_statuses),
-  ]);
+  return (
+    off('active', active, 'unhealthy') ??
+    join([
+      count('up.hc.sum.every', unhealthy.interval),
+      web && count('up.hc.sum.httpFailures', unhealthy.http_failures),
+      count('up.hc.sum.tcpFailures', unhealthy.tcp_failures),
+      count('up.hc.sum.timeouts', unhealthy.timeouts),
+      web && statuses(unhealthy.http_statuses),
+    ])
+  );
 }
 
 /** Passive "Count as healthy": successes, statuses (whatever the type: they count on HTTP routes, HealthChecks.tsx). */
-export function passiveHealthySummary(passive: Obj): string {
+export function passiveHealthySummary(passive: Obj, subsystem?: Subsystem): string {
   const healthy = obj(passive.healthy);
-  return join([count('up.hc.sum.successes', healthy.successes), statuses(healthy.http_statuses)]);
+  return off('passive', passive, 'healthy', subsystem) ?? join([count('up.hc.sum.successes', healthy.successes), statuses(healthy.http_statuses)]);
 }
 
 /** Passive "Count as unhealthy": HTTP failures, TCP failures, timeouts, statuses (whatever the type, as the section shows them). */
-export function passiveUnhealthySummary(passive: Obj): string {
+export function passiveUnhealthySummary(passive: Obj, subsystem?: Subsystem): string {
   const unhealthy = obj(passive.unhealthy);
-  return join([
-    count('up.hc.sum.httpFailures', unhealthy.http_failures),
-    count('up.hc.sum.tcpFailures', unhealthy.tcp_failures),
-    count('up.hc.sum.timeouts', unhealthy.timeouts),
-    statuses(unhealthy.http_statuses),
-  ]);
+  return (
+    off('passive', passive, 'unhealthy', subsystem) ??
+    join([
+      count('up.hc.sum.httpFailures', unhealthy.http_failures),
+      count('up.hc.sum.tcpFailures', unhealthy.tcp_failures),
+      count('up.hc.sum.timeouts', unhealthy.timeouts),
+      statuses(unhealthy.http_statuses),
+    ])
+  );
 }

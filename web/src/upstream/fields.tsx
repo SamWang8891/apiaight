@@ -11,19 +11,20 @@ import { certLine } from './values';
 
 /**
  * A number field whose unset value means APISIX's default: the default is the placeholder while
- * editing, and locked it reads "Default (60)" rather than a dash. Help is for editing only: a
- * locked form shows values.
+ * editing, and locked it reads "Default (60)" rather than a dash. `off`: unset, the setting is off
+ * instead, and these words say so in both. Help is for editing only: a locked form shows values.
  */
-export function NumberField({ byDefault, help, ...rest }: Omit<NumberInputProps, 'placeholder' | 'help'> & { byDefault?: number | string; help?: string }) {
+export function NumberField({ byDefault, off, help, ...rest }: Omit<NumberInputProps, 'placeholder' | 'help'> & { byDefault?: number | string; off?: string; help?: string }) {
   const locked = useLocked();
-  if (locked && rest.value === undefined && byDefault !== undefined) {
+  const unset = off ?? (byDefault === undefined ? undefined : t('up.default', { value: byDefault }));
+  if (locked && rest.value === undefined && unset !== undefined) {
     return (
       <Field label={rest.label} error={rest.error}>
-        <ReadOnlyValue>{t('up.default', { value: byDefault })}</ReadOnlyValue>
+        <ReadOnlyValue>{unset}</ReadOnlyValue>
       </Field>
     );
   }
-  return <NumberInput {...rest} placeholder={typeof byDefault === 'number' ? String(byDefault) : undefined} help={locked ? undefined : help} />;
+  return <NumberInput {...rest} placeholder={off ?? (typeof byDefault === 'number' ? String(byDefault) : undefined)} help={locked ? undefined : help} />;
 }
 
 /** A text field with the same treatment of its default and help as NumberField. */
@@ -115,22 +116,23 @@ export function LinesInput({ label, help, error, value, onChange }: { label: str
 
 /**
  * A list of HTTP status codes as tags; anything but 200–599 is refused as it is typed. Unset, it
- * means `byDefault` (APISIX's list): the help says so while editing, and locked it reads as such.
+ * means `byDefault` (APISIX's list), or with `off` that none count: the help says so while editing,
+ * and locked it reads as such.
  */
-export function StatusesInput({ label, byDefault, error, value, onChange }: { label: string; byDefault: string; error?: string; value: unknown; onChange: (v: number[] | undefined) => void }) {
+export function StatusesInput({ label, byDefault, off, error, value, onChange }: { label: string; byDefault: string; off?: string; error?: string; value: unknown; onChange: (v: number[] | undefined) => void }) {
   const locked = useLocked();
   const list = Array.isArray(value) ? value.map(String) : [];
   if (locked && list.length === 0) {
     return (
       <Field label={label} error={error}>
-        <ReadOnlyValue>{t('up.default', { value: byDefault })}</ReadOnlyValue>
+        <ReadOnlyValue>{off ?? t('up.default', { value: byDefault })}</ReadOnlyValue>
       </Field>
     );
   }
   return (
     <TagInput
       label={label}
-      help={locked ? undefined : t('up.hc.statusesDefault', { value: byDefault })}
+      help={locked ? undefined : (off ?? t('up.hc.statusesDefault', { value: byDefault }))}
       error={error}
       mono
       value={list}

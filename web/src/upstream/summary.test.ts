@@ -3,6 +3,8 @@ import { t } from '../i18n';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
 import { balancingSummary, connectionSummary, healthSummary, nodesSummary, tlsSummary } from './summary';
 
+const BOTH = { healthy: {}, unhealthy: {} };
+
 describe('section summaries', () => {
   it('nodes: the count and the first addresses, or the discovery service', () => {
     expect(nodesSummary({ nodes: [] })).toBe(t('up.sum.noNodes'));
@@ -21,9 +23,18 @@ describe('section summaries', () => {
 
   it('health checks: off, or what is probed', () => {
     expect(healthSummary({})).toBe(t('ui.off'));
-    expect(healthSummary({ checks: { active: {} } })).toBe('Active: HTTP GET /');
-    expect(healthSummary({ checks: { active: { type: 'tcp' }, passive: {} } })).toBe('Active: TCP; passive');
-    expect(healthSummary({ checks: { active: { type: 'https', http_method: 'HEAD', http_path: '/ready' } } })).toBe('Active: HTTPS HEAD /ready');
+    expect(healthSummary({ checks: { active: BOTH } })).toBe('Active: HTTP GET /');
+    expect(healthSummary({ checks: { active: { type: 'tcp', ...BOTH }, passive: BOTH } })).toBe('Active: TCP; passive');
+    expect(healthSummary({ checks: { active: { type: 'https', http_method: 'HEAD', http_path: '/ready', ...BOTH } } })).toBe('Active: HTTPS HEAD /ready');
+  });
+
+  // APISIX probes, and counts, only in a part that is stored (checkParts.ts).
+  it('health checks that lack a part: what does not run', () => {
+    expect(healthSummary({ checks: { active: { http_path: '/h' } } })).toBe('Active: HTTP GET /h (no node is probed)');
+    expect(healthSummary({ checks: { active: { type: 'tcp', healthy: {} } } })).toBe('Active: TCP (nodes that are down are not probed)');
+    expect(healthSummary({ checks: { active: BOTH, passive: { unhealthy: { http_failures: 3 } } } })).toBe('Active: HTTP GET /; passive (good responses are not counted)');
+    expect(healthSummary({ checks: { active: {}, passive: {} } })).toBe('Active: HTTP GET / (no node is probed); passive (responses are not counted)');
+    expect(healthSummary({ checks: { active: {}, passive: {} } }, 'stream')).toBe('Active: HTTP GET / (no node is probed); passive');
   });
 
   it('connection: what is set', () => {
