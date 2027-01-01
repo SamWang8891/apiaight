@@ -355,7 +355,7 @@ export function DataTable(props: DataTableProps) {
               setPage(next);
               if (!phone) return;
               // The pager is under the cards: the new ones start at their top, where a reader goes on.
-              list.current?.scrollIntoView();
+              list.current?.scrollIntoView?.();
               list.current?.focus({ preventScroll: true });
             }}
             onPageSize={(pageSize) => patch({ pageSize })}

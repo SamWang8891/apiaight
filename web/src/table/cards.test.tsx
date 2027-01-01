@@ -1,0 +1,299 @@
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Item, Kind } from '../api/types';
+import { t } from '../i18n';
+import { registry, type ColumnDef } from '../resources/registry';
+import { pathFor } from '../router/paths';
+import { ctxOf, itemOf } from '../test/ctx';
+import { renderWithProviders } from '../test/providers';
+import { followLayout } from '../ui/phone';
+import { titleColumn } from './columns';
+import { DataTable, type DataTableProps } from './DataTable';
+import type { FilterDef } from './filter';
+import { tableStorageKey } from './tableState';
+
+// A list on a phone: cards in the table's place (Cards.tsx), and the controls around them. That they fit a
+// screen and a finger is proven in a browser (e2e/phone-lists.spec.ts).
+
+const root = document.documentElement;
+beforeEach(() => void (root.dataset.layout = 'phone'));
+afterEach(() => {
+  delete root.dataset.layout;
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const COLUMNS: ColumnDef[] = [
+  { id: 'id', header: 'ID', accessor: (item) => item.id, defaultVisible: true, mono: true },
+  { id: 'name', header: 'Name', accessor: (item) => item.value.name, defaultVisible: true },
+  { id: 'hosts', header: 'Hosts', accessor: (item) => item.value.hosts, defaultVisible: true, mono: true },
+  { id: 'priority', header: 'Priority', accessor: (item) => item.value.priority, defaultVisible: true },
+  { id: 'vars', header: 'Vars', accessor: (item) => item.value.vars, defaultVisible: false, sortable: false },
+  { id: 'size', header: 'Size', accessor: (item) => item.value.size, defaultVisible: false },
+];
+const ITEMS: Item[] = [
+  itemOf('r1', { name: 'web', hosts: ['a.test', 'b.test'], priority: 10, size: 3 }),
+  itemOf('r2', { name: 'api', hosts: ['a.test'], priority: 2, size: 1 }),
+  itemOf('r3', { name: 'old', priority: 5, size: 2, status: 0 }),
+];
+const HOST: FilterDef = {
+  id: 'host',
+  label: 'Host',
+  options: () => Array.from({ length: 12 }, (_, i) => ({ value: `h${i}`, label: `h${i}` })),
+  matches: () => true,
+};
+const NOOP = { id: 'noop', label: 'Noop', run: async () => {} };
+
+function renderList(props: Partial<DataTableProps> = {}, path = '/routes') {
+  const user = userEvent.setup();
+  const ui = <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf()} rowActions={() => [{ id: 'edit', label: 'Edit', onSelect: () => {} }]} items={ITEMS} {...props} />;
+  return { user, ...renderWithProviders(ui, { path, counts: {} }) };
+}
+const store = (state: object) => localStorage.setItem(tableStorageKey('routes'), JSON.stringify(state));
+
+const list = (name = t('kind.routes.plural')) => screen.getByRole('list', { name });
+const cards = () => within(list()).getAllByRole('listitem');
+const names = () => cards().map((card) => within(card).getAllByRole('link')[0]?.textContent);
+const card = (name: string) => screen.getByRole('link', { name }).closest('li') as HTMLElement;
+/** A card's labels, top to bottom. */
+const labels = (of: HTMLElement) => [...of.querySelectorAll('dt')].map((el) => el.textContent);
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+describe('a card', () => {
+  it('is headed by the name, a link to the object, then has the status and the other columns in their order, as label and value', () => {
+    renderList();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(names()).toEqual(['web', 'api', 'old']);
+    const web = card('web');
+    expect(within(web).getByRole('link', { name: 'web' }).getAttribute('href')).toContain(pathFor('routes', 'r1'));
+    expect(labels(web)).toEqual(['ID', 'Hosts', 'Priority']);
+    expect([...web.querySelectorAll('dd')].map((el) => [...el.children].map((line) => line.textContent))).toEqual([['r1'], ['a.test', 'b.test'], ['10']]);
+    // As it is read out: what it is, its state, its values.
+    const order = [within(web).getByRole('link', { name: 'web' }), within(web).getByRole('switch'), web.querySelector('dl')];
+    expect([...web.querySelectorAll('a, [role=switch], dl')]).toEqual(order);
+  });
+
+  it('keeps its head whatever the Columns menu hides or moves; the status goes with its column', () => {
+    store({ visible: ['priority', 'hosts'], order: ['priority', 'hosts', 'status', 'name', 'id', 'vars', 'size'] });
+    renderList();
+    expect(names()).toEqual(['web', 'api', 'old']);
+    expect(labels(card('web'))).toEqual(['Priority', 'Hosts']);
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('of every kind is headed by a link to its editor', () => {
+    for (const kind of Object.keys(registry) as Kind[]) {
+      const { columns } = registry[kind];
+      const item = itemOf('o1', { name: 'named', username: 'o1', snis: ['sni.test'] });
+      const parent = kind === 'credentials' ? { consumer: 'alice' } : undefined;
+      const { unmount } = renderList({ kind, columns, parent, items: [item] }, '/');
+      const [head] = within(screen.getByRole('list', { name: registry[kind].plural })).getAllByRole('link');
+      expect(head?.getAttribute('href'), kind).toContain(pathFor(kind, 'o1', parent));
+      // The name where there is one, wherever its column stands.
+      expect(titleColumn(columns).id, kind).toBe(columns.some((c) => c.id === 'name') ? 'name' : columns[0]?.id);
+      unmount();
+    }
+  });
+
+  it('stands under its group’s heading, which names the list; those without a group come last', () => {
+    renderList({ groupBy: (item) => (item.value.hosts as string[] | undefined) ?? [], ungroupedLabel: '(any host)' });
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['a.test2', 'b.test1', '(any host)1']);
+    const inGroup = (name: RegExp) => within(screen.getByRole('list', { name })).getAllByRole('link').map((a) => a.textContent);
+    expect(inGroup(/^a\.test/)).toEqual(['web', 'api']);
+    expect(inGroup(/^b\.test/)).toEqual(['web']);
+    expect(inGroup(/^\(any host\)/)).toEqual(['old']);
+  });
+
+  it('is an outline while the list loads, which is said', () => {
+    renderList({ items: [], loading: true });
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(screen.getByRole('status', { name: t('table.loading', { plural: t('kind.routes.plural') }) })).toBeInTheDocument();
+  });
+});
+
+describe('above the cards', () => {
+  it('Sort: by one column, the same one again the other way round, and back to the default order; the button says which', async () => {
+    const { user } = renderList();
+    const choose = async (name: string) => {
+      await user.click(button(/^Sort/));
+      await user.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }));
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    };
+    await user.click(button(t('table.sort')));
+    // What the cards show, in their order; not what can't be sorted by, or is hidden.
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Name', 'Status', 'ID', 'Hosts', 'Priority', t('table.sort.default')]);
+    expect(screen.getByRole('menuitemradio', { name: t('table.sort.default') })).toBeChecked();
+    await user.keyboard('{Escape}');
+
+    await choose('Priority');
+    expect(names()).toEqual(['api', 'old', 'web']);
+    expect(button(t('table.sort.by', { column: 'Priority', direction: t('table.sort.ascending') }))).toHaveTextContent('Priority');
+    await choose('Priority');
+    expect(names()).toEqual(['web', 'old', 'api']);
+    expect(button(t('table.sort.by', { column: 'Priority', direction: t('table.sort.descending') }))).toBeInTheDocument();
+    await choose(t('table.sort.default'));
+    expect(names()).toEqual(['web', 'api', 'old']);
+    expect(button(t('table.sort'))).toBeInTheDocument();
+  });
+
+  it('Sort offers the column the list is sorted by even when it is hidden', async () => {
+    store({ sort: [{ id: 'size', desc: false }] });
+    const { user } = renderList();
+    expect(names()).toEqual(['api', 'old', 'web']);
+    await user.click(button(t('table.sort.by', { column: 'Size', direction: t('table.sort.ascending') })));
+    expect(screen.getByRole('menuitemradio', { name: /^Size/ })).toBeChecked();
+  });
+
+  it('Columns: a column shown moves up and down past the hidden ones, its button keeping the focus', async () => {
+    store({ order: ['status', 'id', 'name', 'hosts', 'vars', 'size', 'priority'] });
+    const { user } = renderList();
+    await user.click(button(t('table.columns')));
+    const dialog = within(screen.getByRole('dialog'));
+    // The head of the card has its place, and so has the status under it.
+    expect(dialog.getAllByRole('checkbox').map((box) => box.closest('label')?.textContent)).toEqual(['Status', 'ID', 'Hosts', 'Vars', 'Size', 'Priority']);
+    expect(dialog.queryByRole('button', { name: t('table.columns.up', { column: 'Status' }) })).not.toBeInTheDocument();
+    expect(dialog.queryByRole('button', { name: t('table.columns.up', { column: 'Vars' }) })).not.toBeInTheDocument();
+
+    const up = () => dialog.getByRole('button', { name: t('table.columns.up', { column: 'Priority' }) });
+    await user.click(up());
+    expect(labels(card('web'))).toEqual(['ID', 'Priority', 'Hosts']);
+    expect(up()).toHaveFocus();
+    expect(dialog.getByRole('status')).toHaveTextContent(t('table.columns.moved', { column: 'Priority', position: 2, count: 3 }));
+    await user.click(up());
+    expect(labels(card('web'))).toEqual(['Priority', 'ID', 'Hosts']);
+    // At the top: no further, and the focus stays.
+    expect(up()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(up());
+    expect(labels(card('web'))).toEqual(['Priority', 'ID', 'Hosts']);
+    expect(up()).toHaveFocus();
+    await user.click(dialog.getByRole('button', { name: t('table.columns.down', { column: 'Priority' }) }));
+    expect(labels(card('web'))).toEqual(['ID', 'Priority', 'Hosts']);
+  });
+
+  it('Columns: every one can be hidden, as the head of the card stays; Reset brings them back', async () => {
+    const { user } = renderList();
+    await user.click(button(t('table.columns')));
+    const dialog = within(screen.getByRole('dialog'));
+    for (const name of ['Status', 'ID', 'Hosts', 'Priority']) await user.click(dialog.getByRole('checkbox', { name }));
+    expect(names()).toEqual(['web', 'api', 'old']);
+    expect(labels(card('web'))).toEqual([]);
+    await user.click(dialog.getByRole('checkbox', { name: 'Size' }));
+    expect(labels(card('web'))).toEqual(['Size']);
+    await user.click(dialog.getByRole('button', { name: t('table.columns.reset') }));
+    expect(labels(card('web'))).toEqual(['ID', 'Hosts', 'Priority']);
+  });
+
+  it('the search has a button that clears it; Enter puts the keyboard away', async () => {
+    const { user } = renderList();
+    const box = screen.getByRole('searchbox');
+    expect(screen.queryByRole('button', { name: t('table.search.clear') })).not.toBeInTheDocument();
+    await user.type(box, 'api');
+    expect(names()).toEqual(['api']);
+    expect(screen.getByText(t('table.countFiltered', { shown: 1, total: 3 }))).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(box).not.toHaveFocus();
+    expect(box).toHaveValue('api');
+    await user.click(button(t('table.search.clear')));
+    expect(box).toHaveValue('');
+    expect(box).toHaveFocus();
+    expect(names()).toEqual(['web', 'api', 'old']);
+  });
+
+  it('a filter opens without its field taking the focus: that would bring up the keyboard over the values', async () => {
+    const { user } = renderList({ filters: [HOST] });
+    await user.click(button(t('table.filter.label', { label: 'Host' })));
+    const dialog = screen.getByRole('dialog', { name: 'Host' });
+    expect(within(dialog).getByRole('searchbox', { name: t('table.filter.search') })).not.toHaveFocus();
+    expect(dialog).toHaveFocus();
+  });
+});
+
+describe('a selection', () => {
+  it('has a bar with the count, the actions and a way out; "Select all" takes what the search leaves', async () => {
+    const run = vi.fn(async () => {});
+    const { user } = renderList({ bulkActions: [{ ...NOOP, run }] });
+    expect(screen.getByText(t('table.selectAll.short'))).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: t('table.selectRow', { name: 'web' }) }));
+    const bar = (count: number) => within(screen.getByRole('group', { name: t('table.selected', { count }) }));
+    expect(bar(1).getByRole('status')).toHaveTextContent(t('table.selected', { count: 1 }));
+    expect(screen.getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) })).toHaveAttribute('aria-checked', 'mixed');
+    await user.click(bar(1).getByRole('button', { name: t('table.clearSelection') }));
+    expect(screen.queryByRole('group', { name: t('table.selected', { count: 1 }) })).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox'), 'a.test');
+    await user.click(screen.getByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }));
+    await user.click(bar(2).getByRole('button', { name: 'Noop' }));
+    expect(run).toHaveBeenCalledExactlyOnceWith([ITEMS[0], ITEMS[1]], expect.any(Function));
+  });
+
+  it('says how far an action got while it runs, and can’t be dropped meanwhile', async () => {
+    let finish = () => {};
+    const { user } = renderList({
+      bulkActions: [
+        {
+          ...NOOP,
+          run: async (_items, progress) => {
+            progress?.(1, 3);
+            await new Promise<void>((resolve) => (finish = resolve));
+          },
+        },
+      ],
+    });
+    await user.click(screen.getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
+    await user.click(button('Noop'));
+    expect(screen.getByText(t('table.bulk.progress', { done: 1, total: 3 }))).toBeInTheDocument();
+    expect(button(t('table.clearSelection'))).toBeDisabled();
+    finish();
+    await waitFor(() => expect(screen.queryByText(t('table.bulk.progress', { done: 1, total: 3 }))).not.toBeInTheDocument());
+  });
+});
+
+describe('the pager', () => {
+  it('a new page of cards starts at its top, where the focus goes too', async () => {
+    const scrolled = vi.fn<(this: Element) => void>();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const { user } = renderList({ items: Array.from({ length: 120 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}` })) });
+      await user.click(button(t('table.page.next')));
+      expect(names()[0]).toBe('route-51');
+      const top = list().closest('[tabindex="-1"]');
+      expect(top).toHaveFocus();
+      expect(scrolled.mock.contexts.at(-1)).toBe(top);
+    } finally {
+      // jsdom has none.
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+});
+
+describe('turning the phone', () => {
+  it('swaps cards and table and loses nothing: what was typed and its focus, the page, the selection', async () => {
+    const turned = new Set<() => void>();
+    const query = { matches: true, addEventListener: (_: string, listener: () => void) => turned.add(listener) };
+    vi.stubGlobal('matchMedia', () => query);
+    followLayout();
+    const turn = (phone: boolean) =>
+      act(() => {
+        query.matches = phone;
+        for (const listener of turned) listener();
+      });
+    const { user } = renderList({ bulkActions: [NOOP], items: Array.from({ length: 120 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}` })) });
+    const box = screen.getByRole('searchbox');
+    await user.type(box, 'route');
+    await user.click(button(t('table.page.next')));
+    await user.click(screen.getByRole('checkbox', { name: t('table.selectRow', { name: 'route-60' }) }));
+    act(() => box.focus());
+
+    turn(false);
+    expect(within(screen.getByRole('table')).getAllByRole('link')[0]).toHaveTextContent('route-51');
+    expect(screen.getByRole('checkbox', { name: t('table.selectRow', { name: 'route-60' }) })).toBeChecked();
+    expect(screen.getByRole('searchbox')).toBe(box);
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('route');
+
+    turn(true);
+    expect(names()[0]).toBe('route-51');
+    expect(screen.getByRole('group', { name: t('table.selected', { count: 1 }) })).toBeInTheDocument();
+  });
+});

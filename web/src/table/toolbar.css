@@ -422,15 +422,18 @@
   display: none;
 }
 
-/* The row goes to the screen's edges, and a finger moves it: no buttons at its ends. */
+/* The row goes on to the screen's edge. */
 :root[data-layout='phone'] .tbl-toolbar__filters {
-  margin: -4px calc(-1 * var(--s3));
-  padding: 4px var(--s3);
+  margin-right: calc(-1 * var(--s3));
+  padding-right: var(--s3);
   scrollbar-width: none;
 }
 
-:root[data-layout='phone'] .tbl-toolbar__scroll {
-  display: none;
+/* A finger moves the row: the buttons at its ends are a mouse's, in a window this narrow. */
+@media (hover: none) {
+  :root[data-layout='phone'] .tbl-toolbar__scroll {
+    display: none;
+  }
 }
 
 :root[data-layout='phone'] .tbl-toolbar__end {
@@ -520,6 +523,24 @@
 :root[data-layout='phone'] .tbl-menu__item,
 :root[data-layout='phone'] .tbl-menu__label {
   min-height: 44px;
+}
+
+/* The label reaches as far to the left of its checkbox as to the right of it. */
+:root[data-layout='phone'] .tbl-menu__item {
+  padding: 0;
+}
+
+:root[data-layout='phone'] .tbl-menu__label {
+  gap: var(--s3);
+  padding-left: 14px;
+}
+
+:root[data-layout='phone'] .tbl-menu__title {
+  padding: 8px 14px 4px;
+}
+
+:root[data-layout='phone'] .tbl-menu__hint {
+  padding: 8px 14px;
 }
 
 :root[data-layout='phone'] .tbl-menu__label > span {
