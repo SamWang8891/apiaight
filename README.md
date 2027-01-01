@@ -152,7 +152,8 @@ deployment:
 
 ## Searching a list
 
-Words in a list's search box match any field. To search one field, name it:
+Words in a list's search box match any field, each on its own; `"my route"`, in quotes, is looked for
+as it is. To search one field, name it:
 
 | Type                              | To find                                                      |
 | --------------------------------- | ------------------------------------------------------------ |

@@ -4,6 +4,9 @@ import { ctxOf, itemOf } from '../test/ctx';
 import { applyFilters, matchesQuery, narrow, readSelection, writeSelection, type FilterDef } from './filter';
 import { parseQuery } from './query';
 
+/** The words of a search, as the list reads them. */
+const wordsOf = (query: string): string[] => parseQuery(query, []).words;
+
 describe('matchesQuery', () => {
   const both = itemOf('r1', { host: 'api.example.org', plugins: { 'proxy-rewrite': { host: 'nginx.internal' } } });
   const exampleOnly = itemOf('r2', { host: 'www.example.org' });
@@ -11,39 +14,46 @@ describe('matchesQuery', () => {
 
   it('needs every space-separated term to match somewhere, ignoring case', () => {
     const items = [both, exampleOnly, nginxOnly];
-    expect(items.filter((item) => matchesQuery(item, 'example nginx')).map((i) => i.id)).toEqual(['r1']);
-    expect(items.filter((item) => matchesQuery(item, '  EXAMPLE   ')).map((i) => i.id)).toEqual(['r1', 'r2']);
-    expect(items.filter((item) => matchesQuery(item, 'nginx')).map((i) => i.id)).toEqual(['r1', 'r3']);
+    expect(items.filter((item) => matchesQuery(item, wordsOf('example nginx'))).map((i) => i.id)).toEqual(['r1']);
+    expect(items.filter((item) => matchesQuery(item, wordsOf('  EXAMPLE   '))).map((i) => i.id)).toEqual(['r1', 'r2']);
+    expect(items.filter((item) => matchesQuery(item, wordsOf('nginx'))).map((i) => i.id)).toEqual(['r1', 'r3']);
   });
 
   it('matches everything for an empty query', () => {
-    expect(matchesQuery(exampleOnly, '')).toBe(true);
-    expect(matchesQuery(exampleOnly, '   ')).toBe(true);
+    expect(matchesQuery(exampleOnly, wordsOf(''))).toBe(true);
+    expect(matchesQuery(exampleOnly, wordsOf('   '))).toBe(true);
   });
 
   it('never searches the text of a private key, wherever it is stored (an SSL cert that also holds its key)', () => {
     const body = 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg59GD85BzOUzXl7Hu';
     const ssl = itemOf('s1', { cert: `-----BEGIN CERTIFICATE-----\nCERTBODY\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----\n` });
-    expect(matchesQuery(ssl, body.slice(0, 20))).toBe(false);
-    expect(matchesQuery(ssl, 'certbody')).toBe(true);
+    expect(matchesQuery(ssl, wordsOf(body.slice(0, 20)))).toBe(false);
+    expect(matchesQuery(ssl, wordsOf('certbody'))).toBe(true);
   });
 
   it('searches the id too, even when the value does not repeat it', () => {
     const consumer: Item = { id: 'jo-ellen', value: { plugins: {} } };
-    expect(matchesQuery(consumer, 'ellen')).toBe(true);
+    expect(matchesQuery(consumer, wordsOf('ellen'))).toBe(true);
   });
 
   it('searches keys and nested values (JSON text)', () => {
-    expect(matchesQuery(both, 'proxy-rewrite')).toBe(true);
-    expect(matchesQuery(both, 'nginx.internal')).toBe(true);
+    expect(matchesQuery(both, wordsOf('proxy-rewrite'))).toBe(true);
+    expect(matchesQuery(both, wordsOf('nginx.internal'))).toBe(true);
   });
 
   it('finds what JSON text writes with a backslash as it is stored: a regular expression, a quote, a path', () => {
     const route = itemOf('r1', { vars: [['uri', '~~', '^/user/(\\d+)/[\\w-]+$']], desc: 'the "old" shop\\backend' });
-    for (const word of ['^/user/(\\d+)/[\\w-]+$', '\\D+', '"old"', 'shop\\backend']) expect(matchesQuery(route, word), word).toBe(true);
-    expect(matchesQuery(route, 'shop\\front')).toBe(false);
+    for (const word of ['^/user/(\\d+)/[\\w-]+$', '\\D+', '"old"', 'shop\\backend']) expect(matchesQuery(route, wordsOf(word)), word).toBe(true);
+    expect(matchesQuery(route, wordsOf('shop\\front'))).toBe(false);
     // As JSON writes it, too: copied from View JSON.
-    for (const word of ['(\\\\d+)', '\\"old\\"', '"desc":"the']) expect(matchesQuery(route, word), word).toBe(true);
+    for (const word of ['(\\\\d+)', '\\"old\\"', '"desc":"the']) expect(matchesQuery(route, wordsOf(word)), word).toBe(true);
+  });
+
+  it('finds a quoted phrase as it is, not its words wherever they are (EXPLORE-29)', () => {
+    const named = ['bulk route 12', 'a BULK ROUTE 1', 'route 1 bulk', 'bulk  route 1'].map((name, i) => itemOf(`r${i}`, { name }));
+    expect(named.filter((item) => matchesQuery(item, wordsOf('"bulk route 1"'))).map((i) => i.id)).toEqual(['r0', 'r1']);
+    expect(named.filter((item) => matchesQuery(item, wordsOf('bulk route 1')))).toHaveLength(4);
+    expect(matchesQuery(itemOf('r', { desc: 'the "old shop" one' }), wordsOf('"the \\"old shop\\""'))).toBe(true);
   });
 });
 
