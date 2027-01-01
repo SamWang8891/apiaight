@@ -17,13 +17,20 @@ export type TagInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange' |
     /** Returns a message to refuse a tag; the text stays in the box with the message shown. */
     validate?: (tag: string) => string | undefined;
     mono?: boolean;
+    /**
+     * For values that may hold commas and spaces themselves (patterns, user agents, header lines,
+     * sentences): a comma typed is part of the tag, and a paste is split at its line ends only. Leave it
+     * out for names, hosts, addresses, methods: there a comma separates, and a space does in a paste.
+     */
+    freeText?: boolean;
     /** How a refused Save names the field while it holds refused text; default: the label (if text) or aria-label. */
     fieldName?: string;
   };
 
-/** What a paste is split on. */
-const SEPARATORS = /[\s,]+/;
-const SEPARATED = /[\s,]/;
+/** What a paste is split on, and what the parts of one that stay in the box are shown with between them. */
+const WORDS = { separator: /[\s,]+/, between: ' ' };
+/** Of free text: its line ends, which the box (one line) can't show, so ↵ stands for one there. */
+const LINES = { separator: /[\r\n↵]+/, between: ' ↵ ' };
 /**
  * The mask run the words left where a private key was taken out of the box start with (ssl.pem.marker,
  * the app's MASK): text holding it is never a tag. Any other text, a lone bullet included, is as before
@@ -34,7 +41,8 @@ const TAKEN_OUT = '••••••••';
 /**
  * A list of short strings. Enter, comma, Tab or leaving the box adds what was typed; a paste replaces
  * the selection (or goes in at the caret) and the box's text is then split on whitespace and commas
- * (final wave O2); Backspace in the empty box removes the last tag; duplicates are skipped. Text
+ * (final wave O2), or only at line ends, a comma being text like any other, in a list of `freeText`;
+ * Backspace in the empty box removes the last tag; duplicates are skipped. Text
  * `validate` refuses stays in the box, flagged, and holds Save (usePending) until it is changed. When a
  * part of a paste is refused, the parts before it are added, and it and every part after it stay in
  * the box, so nothing pasted is lost; that text is split the same way when it is next committed, once
@@ -45,9 +53,10 @@ const TAKEN_OUT = '••••••••';
  * fix rounds 1 and 2, Y2, Z1).
  */
 export function TagInput({
-  label, help, error, required, htmlFor, id, value, onChange, validate, mono, placeholder, className, disabled, onBlur, fieldName, ...native
+  label, help, error, required, htmlFor, id, value, onChange, validate, mono, freeText, placeholder, className, disabled, onBlur, fieldName, ...native
 }: TagInputProps) {
   const locked = useLocked();
+  const { separator, between } = freeText ? LINES : WORDS;
   const [draft, setDraft] = useEditingState('');
   const [rejected, setRejected] = useEditingState<string | undefined>(undefined);
   /** Editing state: the box holds several parts of a paste, left after a refused one: committed, they are split again (O1). */
@@ -99,7 +108,7 @@ export function TagInput({
         // refused Save's toast) never hold one (fix round 2, Z1).
         setRejected(holdsPrivateKey(message) ? withoutPrivateKeys(message, t('ssl.pem.marker')) : message);
         if (next.length > value.length) onChange(next);
-        return tags.slice(i).join(' ');
+        return tags.slice(i).join(between);
       }
       next.push(tag);
     }
@@ -110,9 +119,9 @@ export function TagInput({
 
   /** Splits `text` as a paste is split, adds what passes, and leaves the rest in the box. */
   function addParts(text: string): string {
-    const left = add(text.split(SEPARATORS));
+    const left = add(text.split(separator));
     setDraft(left);
-    setParts(SEPARATED.test(left));
+    setParts(separator.test(left));
     return left;
   }
 
@@ -127,8 +136,9 @@ export function TagInput({
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     overAll.current = false;
-    if (e.key === 'Enter' || e.key === ',') {
-      if (draft.trim() || e.key === ',') e.preventDefault();
+    const comma = e.key === ',' && !freeText;
+    if (e.key === 'Enter' || comma) {
+      if (draft.trim() || comma) e.preventDefault();
       commit();
     } else if (e.key === 'Tab' && draft.trim()) {
       // Move on as usual once the tag is in; stay put if it was refused, so the message is seen.
@@ -145,8 +155,8 @@ export function TagInput({
   function onPaste(e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData('text');
     overAll.current = false;
-    // One word: the browser puts it where the selection is, as typing would.
-    if (!SEPARATED.test(text)) return;
+    // One word (or line): the browser puts it where the selection is, as typing would.
+    if (!separator.test(text)) return;
     e.preventDefault();
     // Several: the paste replaces the selection (or goes in at the caret) first, then the box's text is split (O2).
     const { selectionStart, selectionEnd } = e.currentTarget;

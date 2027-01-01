@@ -373,8 +373,8 @@ Paths are relative to the repository root.
   `PRIVATE KEY-----`, which a PGP block's first line lacks, and runs a block with no END line to
   the end of the text, so a half key in a form field is masked and saved as typed
   (`web/src/schema-form/fields/StringField.tsx`, `SecretText.tsx`) and quoted prose is masked from
-  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas before
-  anything looks for a key; the SSL boxes' `keyBlocks`
+  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas (a list of
+  free text: at its line ends) before anything looks for a key; the SSL boxes' `keyBlocks`
   (`web/src/resources/ssls/pemBox.ts`) ends a block without its own END line at the next
   `-----BEGIN` line, which leaves the tail of a key after a pasted certificate.
 - Text typed and kept as it is, refused or not, is never masked on leaving in
