@@ -614,7 +614,7 @@
   display: inline;
 }
 
-/* A link alone on its line: as high as a finger needs. */
+/* A link alone on its line: as large as a finger needs. */
 :root[data-layout='phone'] .res-overview__link,
 :root[data-layout='phone'] .res-picker__link {
   position: relative;
@@ -623,8 +623,12 @@
 :root[data-layout='phone'] .res-overview__link::after,
 :root[data-layout='phone'] .res-picker__link::after {
   position: absolute;
-  inset: -13px -4px;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
   content: '';
+  transform: translate(-50%, -50%);
 }
 
 :root[data-layout='phone'] .res-resolves__nodes {

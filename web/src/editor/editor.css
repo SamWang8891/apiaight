@@ -794,3 +794,78 @@
 :root[data-layout='phone'] .ed-grid > span:empty {
   display: none;
 }
+
+/* What stands between the facts and the tabs, apart from them. */
+:root[data-layout='phone'] .ed-banner,
+:root[data-layout='phone'] .ed-copynote,
+:root[data-layout='phone'] .ed-anyway,
+:root[data-layout='phone'] .ed-newid {
+  margin-top: var(--s2);
+}
+
+:root[data-layout='phone'] .ed-anyway__text {
+  flex-basis: 0;
+}
+
+/* A link alone on its line: as large as a finger needs. */
+:root[data-layout='phone'] .ed-banner__link,
+:root[data-layout='phone'] .ed-newid__taken {
+  position: relative;
+  align-self: flex-start;
+}
+
+:root[data-layout='phone'] .ed-banner__link::after,
+:root[data-layout='phone'] .ed-newid__taken::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+/* The hint over the tools, where both do not fit one line. */
+:root[data-layout='phone'] .ed-json__bar {
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ed-json__hint {
+  flex: 1 1 320px;
+}
+
+:root[data-layout='phone'] .ed-json__tools {
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--s2));
+}
+
+/* Lines wrap, and the dialog scrolls, not the comparison in it. */
+:root[data-layout='phone'] .ed-diff {
+  max-height: none;
+}
+
+:root[data-layout='phone'] .ed-diff__line {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+:root[data-layout='phone'] .ed-diff__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ed-conflict__bar {
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+}
+
+:root[data-layout='phone'] .ed-state {
+  margin: var(--s6) auto;
+  padding: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ed-state__link {
+  min-height: 44px;
+  margin-top: var(--s2);
+}

@@ -313,6 +313,17 @@
   margin-bottom: var(--s1);
 }
 
+/* As in every overview (resources.css): each fact on a line of its own, without the dots. */
+:root[data-layout='phone'] .rt-overview__parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-layout='phone'] .rt-overview__part + .rt-overview__part::before {
+  content: none;
+}
+
 :root[data-layout='phone'] .rt-group__three {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: var(--s4);
