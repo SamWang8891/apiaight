@@ -324,8 +324,6 @@ Paths are relative to the repository root.
 - `web/src/resources/routes/MatchingTab.tsx` and `web/src/resources/routes/VarsBuilder.tsx` use kit
   class names and a raw `<input className="ui-input">` instead of kit components.
 - `web/src/resources/routes/VarsBuilder.tsx` `OPERATOR_OPTIONS` calls `t()` once at module load.
-- `web/src/resources/routes/pairs.ts` `readPair` lets `sni` win while APISIX's router reads `snis`
-  first; a client SSL may store both, and an SNIs edit then drops `snis`.
 
 **SSL certificates**
 - `time()` in `web/src/resources/ssls/parseCert.ts` mis-maps `GeneralizedTime` years 0000–0099 and
