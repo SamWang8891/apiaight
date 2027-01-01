@@ -133,7 +133,7 @@ export function JsonField({
 
   /** `next` from the editor (`withNotes`: the notes it was written with, new ones on leaving). */
   function edit(next: string, withNotes: KeyNotes = notes) {
-    if (!sawKey.current && holdsKeyMaterial(next)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(next) || veilTypedText(next, withNotes, { under }).veiled)) sawKey.current = true;
     setShownText({ text: next, notes: withNotes });
     if (next.trim() === '') {
       setInvalid(undefined);

@@ -23,6 +23,8 @@ export function segmentProblem(id: string, withSlash = false): string | undefine
 export interface NewIdState {
   /** The id typed into the JSON, if any. */
   typedId: string | undefined;
+  /** The ID field's text as an id: without the white space around it, or around each part of an id that holds a slash. */
+  fieldId: string;
   /** What a new object is created under (undefined: none, or APISIX generates one). */
   createId: string | undefined;
   /** A required id is missing. */
@@ -38,9 +40,10 @@ export interface NewIdState {
  */
 export function newIdState(def: IdRules, draft: Obj, a: { isNew: boolean; fixedId?: string; newId: string }): NewIdState {
   const typedId = typeof draft.id === 'string' || typeof draft.id === 'number' ? String(draft.id) : undefined;
-  const createId = def.idFromDraft ? def.idFromDraft(draft) : (a.fixedId ?? (a.newId.trim() || typedId));
+  const fieldId = def.idWithSlash ? a.newId.split('/').map((part) => part.trim()).join('/') : a.newId.trim();
+  const createId = def.idFromDraft ? def.idFromDraft(draft) : (a.fixedId ?? (fieldId || typedId));
   const missing = a.isNew && def.idMode !== 'optional' && createId === undefined;
   // An id of "" (typed into the JSON) is no id the path can hold, and not "no id": refused (Task 16b, item 142).
   const refused = a.isNew && createId !== undefined ? (def.idProblem?.(createId) ?? (createId === '' ? t('editor.id.empty') : segmentProblem(createId, def.idWithSlash))) : undefined;
-  return { typedId, createId, missing, refused };
+  return { typedId, fieldId, createId, missing, refused };
 }

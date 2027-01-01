@@ -445,6 +445,7 @@ const KEY_A = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAAhistoryKeyA';
 const KEY_B = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAAhistoryKeyB';
 const rawIn = (json: string, body: string) => json.replace('"§"', `"${pem(body)}"`);
 const escapedIn = (json: string, body: string) => json.replace('"§"', JSON.stringify(pem(body)));
+const bareIn = (json: string, body: string) => json.replace('"§"', `{"client_key": "${body}"}`);
 
 /** The three editing JSON views, each opened on a text with a `§` string where a key goes, and a way to leave it. */
 const views: { name: string; open: () => Promise<{ user: UserEvent; box: HTMLElement; text: string; leave: () => Promise<void> }> }[] = [
@@ -505,6 +506,25 @@ describe.each(views)('R1.4: after leaving $name, undo and redo never bring a key
   it('a key pasted, then replaced by text with none, then left (no veil)', async () => {
     const { user, box, text, leave } = await openView();
     await replaceText(user, box, escapedIn(text, KEY_A));
+    await replaceText(user, box, text.replace('"§"', '"x"'));
+    await leave();
+    await undoRedo(user, box, [KEY_A]);
+  });
+
+  it('a key without its BEGIN line in a private-key field, then left', async () => {
+    const { user, box, text, leave } = await openView();
+    await replaceText(user, box, bareIn(text, KEY_A));
+    expect(inPage(KEY_A)).toBe(true);
+    // What comes within half a second of it is undone in one step with it, the veil on leaving too.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await leave();
+    await waitFor(() => expect(inPage(KEY_A)).toBe(false));
+    await undoRedo(user, box, [KEY_A]);
+  });
+
+  it('a key without its BEGIN line in a private-key field, then taken out, then left (no veil)', async () => {
+    const { user, box, text, leave } = await openView();
+    await replaceText(user, box, bareIn(text, KEY_A));
     await replaceText(user, box, text.replace('"§"', '"x"'));
     await leave();
     await undoRedo(user, box, [KEY_A]);

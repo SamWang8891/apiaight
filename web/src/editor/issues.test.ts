@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { issueAt, issuesByTab, issuesUnder, ownedKeys, pathOfError, tabOfIssue, withinPath, type Issue } from './issues';
+import { t } from '../i18n';
+import { idIssues, issueAt, issuesByTab, issuesUnder, ownedKeys, pathOfError, tabOfIssue, withinPath, type Issue } from './issues';
 
 const issues: Issue[] = [
   { path: 'uri', message: 'Enter a URI' },
@@ -74,6 +75,27 @@ describe('a tab that owns the rest (TabDef.restFields)', () => {
   it("owns those keys for the unsaved mark: the draft's and the stored object's", () => {
     expect(ownedKeys(tabs[1] ?? { id: '', fields: [] }, tabs, { id: 'x', name: 'n', a: 1 }, { b: 2 }).sort()).toEqual(['a', 'b']);
     expect(ownedKeys(tabs[0] ?? { id: '', fields: [] }, tabs, { a: 1 }, {})).toEqual(['name']);
+  });
+});
+
+describe('idIssues: the id in the JSON against the one the object has or gets', () => {
+  const ROUTE = { singular: 'Route' };
+
+  it('a stored object’s can’t change', () => {
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: false, fieldId: '', typedId: 'r1' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: false, fieldId: '', typedId: 'r2' })).toEqual([{ path: 'id', message: t('editor.id.changed', { id: 'r1', kind: 'Route' }) }]);
+  });
+
+  it('a new object’s must match the ID field, once that holds one', () => {
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: '', typedId: 'r2' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: 'r2', typedId: 'r2' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: 'r1', typedId: undefined })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: 'r1', typedId: 'r2' })).toEqual([{ path: 'id', message: t('editor.id.mismatch', { json: 'r2', id: 'r1' }) }]);
+  });
+
+  it('one created under its page’s id must match that', () => {
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: true, fieldId: '', typedId: 'r1' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: true, fieldId: '', typedId: 'r2' })).toEqual([{ path: 'id', message: t('editor.id.notThisPage', { json: 'r2', id: 'r1' }) }]);
   });
 });
 

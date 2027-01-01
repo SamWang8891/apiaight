@@ -60,8 +60,6 @@ known gaps:
   certificate and the key separately.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
-- In a JSON view, text without a `-----BEGIN` line typed into a private-key field (an SSL's `key` or
-  `keys`, or any `client_key`) is hidden when you leave the view, but Undo can bring it back.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
   is: the box closes, reads "A new value was entered, not shown", and Save sends the incomplete key.
   The SSL editor refuses such a key. Paste the whole key.
@@ -252,13 +250,9 @@ Paths are relative to the repository root.
 - `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
-- On a create-when-missing page the JSON tab's `id` is compared only with `newId`, not with the
-  fixed id (`idIssues`, `web/src/editor/issues.ts`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 - `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
   (`web/src/pages/EditorPage.tsx`).
-- Secret ids: a leading space in the id part is kept while a trailing one is trimmed, because
-  `newIdState` (`web/src/editor/newId.ts`) trims the whole `<manager>/<id>` text.
 - `web/src/editor/useSaveRequest.ts`: the hook's doc comment sits above the `SaveFrom` interface's
   own, not above `useSaveRequest`.
 
@@ -322,10 +316,6 @@ Paths are relative to the repository root.
 - `veilTypedText` rewrites a string that held a key as `JSON.stringify` of its lenient decoding, so
   other text in that string changes too: an invalid escape (`"C:\xyz <key>"`) becomes an escaped
   backslash.
-- The JSON views (`web/src/editor/JsonTab.tsx`, `web/src/plugins/ConfigJson.tsx`,
-  `web/src/schema-form/fields/JsonField.tsx`) empty their undo history on leaving only when a
-  private-key BEGIN line was in the text (`holdsKeyMaterial`), so text without one typed into a
-  whole-key place, veiled whole on leaving, can come back by undo.
 - `refusalOf` accepts a note at any path that differs from its own only in array indices
   (`sameButIndices`), for every array alike: in a list used as a tuple (a route's `vars`,
   `[[name, op, value]]`), a note made at `vars.0.2` may stand at `vars.0.0`. A key still cannot

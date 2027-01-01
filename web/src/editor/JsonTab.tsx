@@ -107,7 +107,7 @@ export function JsonTab({ draft, setDraft, kind, issues, id, original }: TabProp
 
   /** `text` from the editor (`notes`: those it was written with, new ones on leaving); taken when it parses and says a draft. */
   function change(text: string, notes: KeyNotes = current.notes) {
-    if (!sawKey.current && holdsKeyMaterial(text)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(text) || veilTypedKeys(kind, text, notes).veiled)) sawKey.current = true;
     const field = t('editor.json.tab');
     const parsed = parse(text);
     if (!parsed.ok) {
