@@ -331,8 +331,6 @@ Paths are relative to the repository root.
 - The other patterns copied from `schema_def.lua` into the `…Issues` functions have not been checked
   for the JavaScript-versus-PCRE differences behind the label check (`\s`, `\w`, `\d`, `.`,
   anchors).
-- `web/src/resources/routes/pairs.ts` `readPair` lets `sni` win while APISIX's router reads `snis`
-  first; a client SSL may store both, and an SNIs edit then drops `snis`.
 
 **SSL certificates**
 - `time()` in `web/src/resources/ssls/parseCert.ts` mis-maps `GeneralizedTime` years 0000–0099 and
