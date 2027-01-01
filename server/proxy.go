@@ -158,6 +158,9 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 	}
 	transport.DialContext = dial
 	transport.ResponseHeaderTimeout = 60 * time.Second
+	// Well before APISIX closes an idle connection, after 60 s (its keepalive_timeout): a save sent in
+	// that instant fails, since Go repeats only reads.
+	transport.IdleConnTimeout = 30 * time.Second
 	return &httputil.ReverseProxy{
 		Transport: transport,
 		// Its own messages (such as a broken answer from APISIX) hold errors, never header values.
