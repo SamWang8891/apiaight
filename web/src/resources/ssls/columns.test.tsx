@@ -154,10 +154,35 @@ describe('SSL columns', () => {
     const { user, el } = cell('used_by', twin, ctx);
     // One host, one other certificate: singular forms (Task 16b, item 98).
     const count = within(el).getByRole('button', { name: t('ssl.usedBy.hostsOne') });
-    expect(count).toHaveAccessibleName('Presented for 1 route host');
+    expect(count).toHaveAccessibleName('Presented for 1 route host or stream route SNI');
     await user.hover(count);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(`a.apiaight.test ${t('ssl.usedBy.sharedOne')}`);
     expect(t('ssl.usedBy.sharedOne')).toMatch(/^\(shared with 1 other certificate: /);
+  });
+
+  it('used_by: the SNIs of stream routes too, marked as such; not of one APISIX never matches, or passes TLS through for', async () => {
+    const streamRoutes = [
+      itemOf('mqtt', { sni: 'MQTT.apiaight.test' }),
+      itemOf('tcp', { snis: ['b.apiaight.test', 'tcp.apiaight.test'], sni: 'not-read.apiaight.test' }),
+      itemOf('elsewhere', { sni: 'mqtt.other.test' }),
+      itemOf('any', { server_port: 9100 }),
+      itemOf('through', { sni: 'raw.apiaight.test', tls_passthrough: true }),
+      itemOf('below', { sni: 'sub.apiaight.test', protocol: { name: 'redis', superior_id: 'tcp' } }),
+    ];
+    const ctx = ctxOf({ ...CTX, streamRoutes });
+    expect(value('used_by', SEED, ctx)).toBe(5);
+    const { user, el } = cell('used_by', SEED, ctx);
+    await user.hover(within(el).getByRole('button', { name: t('ssl.usedBy.hosts', { count: 5 }) }));
+    const tip = await screen.findByRole('tooltip');
+    // b is a route's host as well.
+    const sni = ` ${t('ssl.usedBy.stream')}`;
+    expect([...(tip.querySelector('.cell-tip-list')?.children ?? [])].map((line) => line.textContent)).toEqual([
+      '*.apiaight.test',
+      'b.apiaight.test',
+      `mqtt.apiaight.test${sni}`,
+      `tcp.apiaight.test${sni}`,
+      'www.apiaight.test',
+    ]);
   });
 
   it('used_by: no route host reads so, not "unused" (a TLS client gets the certificate for its SNIs all the same)', () => {
@@ -166,10 +191,13 @@ describe('SSL columns', () => {
     expect(cell('used_by', lone, CTX).el).toHaveTextContent(t('ssl.usedBy.noHost'));
   });
 
-  it('used_by: while routes or services load, nothing definite', () => {
-    const loading = ctxOf({ ...CTX, loaded: { services: false } });
-    expect(value('used_by', SEED, loading)).toBeUndefined();
-    expect(cell('used_by', SEED, loading).el).toHaveTextContent(t('picker.loading'));
+  it('used_by: while routes, services or stream routes load, nothing definite', () => {
+    for (const list of ['routes', 'services', 'streamRoutes'] as const) {
+      const loading = ctxOf({ ...CTX, loaded: { [list]: false } });
+      expect(value('used_by', SEED, loading), list).toBeUndefined();
+      expect(cell('used_by', SEED, loading).el, list).toHaveTextContent(t('picker.loading'));
+      cleanup();
+    }
   });
 
   it('used_by: a client certificate is used by the upstreams that name it (never by a route host)', () => {
@@ -181,7 +209,7 @@ describe('SSL columns', () => {
   // Fix round 2, item 7: the column waits on the one table of lists (referenceUse), and a list that failed
   // to load leaves it "unknown", never "loading…" for ever.
   it('used_by: a list it depends on failed to load: "unknown", no sort value, for a client and a server certificate', () => {
-    for (const [list, item] of [['streamRoutes', CLIENT], ['upstreams', CLIENT], ['services', SEED]] as const) {
+    for (const [list, item] of [['streamRoutes', CLIENT], ['upstreams', CLIENT], ['services', SEED], ['streamRoutes', SEED]] as const) {
       const failed = ctxOf({ ...CTX, loaded: { [list]: false }, failed: { [list]: true } });
       expect(value('used_by', item, failed), list).toBeUndefined();
       expect(cell('used_by', item, failed).el, list).toHaveTextContent(t('cell.usedBy.unknown'));
