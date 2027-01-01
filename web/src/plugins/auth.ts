@@ -175,8 +175,9 @@ const hasContent = (conf: unknown): boolean => !isObj(conf) || Object.keys(conf)
  * A consumer's or credential's `plugins` for a copy, which must be given its own sign-in secrets
  * (APISIX's duplicate-key check is best effort, consumer.lua 337–348), failing closed:
  * - an auth plugin loses each secret field of its consumer schema (`encrypt_fields`, walked at any
- *   depth and through lists by atEncryptPath) and any top-level key named like a secret; an auth
- *   plugin whose schema names no secret field is left out whole (which field signs in is unknown);
+ *   depth and through lists by atEncryptPath) and any top-level key named like a secret, but no flag
+ *   (jwt-auth's `base64_secret` says how the secret entered next is read); an auth plugin whose schema
+ *   names no secret field is left out whole (which field signs in is unknown);
  * - a plugin `all` (the loaded plugin list) doesn't know is left out whole; with `all` null (the list
  *   failed to load) the source's lists classify the built-in plugins, and any other is left out whole;
  * - every other plugin is kept as it is.
@@ -201,7 +202,7 @@ export function withoutSignInSecrets(plugins: Obj, all: Record<string, PluginInf
         if (JSON.stringify(next) !== JSON.stringify(kept)) gone.push(field);
         kept = next;
       }
-      for (const [key] of Object.entries(kept as Obj).filter(([k, v]) => isSecretEntry(k, v, true))) {
+      for (const [key] of Object.entries(kept as Obj).filter(([k, v]) => typeof v !== 'boolean' && isSecretEntry(k, v, true))) {
         kept = atEncryptPath(kept, [key], () => REMOVE);
         gone.push(key);
       }

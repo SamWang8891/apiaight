@@ -101,9 +101,10 @@ describe('sign-in plugins of consumers and credentials', () => {
   });
 
   it('withoutSignInSecrets: a copy keeps everything but the auth plugins\' secrets, and says exactly what it removed', () => {
-    const plugins = { 'key-auth': { key: 'k' }, 'jwt-auth': { key: 'id', secret: 's', algorithm: 'HS256' }, 'limit-count': { count: 1, time_window: 1, redis_password: 'r' } };
+    // base64_secret is a flag that says how the next secret is read, not one itself.
+    const plugins = { 'key-auth': { key: 'k' }, 'jwt-auth': { key: 'id', secret: 's', base64_secret: true }, 'limit-count': { count: 1, time_window: 1, redis_password: 'r' } };
     expect(withoutSignInSecrets(plugins, pluginFixture().http)).toEqual({
-      plugins: { 'key-auth': {}, 'jwt-auth': { key: 'id', algorithm: 'HS256' }, 'limit-count': { count: 1, time_window: 1, redis_password: 'r' } },
+      plugins: { 'key-auth': {}, 'jwt-auth': { key: 'id', base64_secret: true }, 'limit-count': { count: 1, time_window: 1, redis_password: 'r' } },
       removed: [
         { plugin: 'jwt-auth', fields: ['secret'] },
         { plugin: 'key-auth', fields: ['key'] },
