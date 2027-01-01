@@ -663,6 +663,8 @@ export const en: Record<string, string> = {
   'ui.toast.moreErrors': '{more}, {errors} errors',
   'ui.toast.showMore': 'Show {more}',
   'ui.code.loading': 'Loading editor…',
+  'ui.code.failed': "The code editor didn't load: {error}",
+  'ui.code.retry': 'Retry',
 
   // Schema form (web/src/schema-form): forms generated from JSON Schema
   'sf.secret.stored': 'Set, not shown',
