@@ -10,7 +10,7 @@ interface Opener {
   element: Element | null;
   /** When `element` was a menu item: its menu's trigger (a row's ⋯, the editor's ⋯), which outlives the menu. */
   trigger: HTMLElement | null;
-  /** The table the opener sat in, for when its row has gone (deleted). */
+  /** The table the opener sat in, or the cards it is on a phone, for when its row has gone (deleted). */
   table: HTMLElement | null;
 }
 
@@ -21,7 +21,7 @@ function openedFrom(element: Element | null): Opener {
   const byLabel = labelledBy ? document.getElementById(labelledBy) : null;
   const byControls = menu?.id ? ([...document.querySelectorAll<HTMLElement>('[aria-controls]')].find((el) => el.getAttribute('aria-controls') === menu.id) ?? null) : null;
   const trigger = menu ? (byLabel ?? byControls) : null;
-  const table = (trigger ?? element)?.closest<HTMLElement>('table') ?? null;
+  const table = (trigger ?? element)?.closest<HTMLElement>('table, .tbl-cards') ?? null;
   return { element, trigger, table };
 }
 
