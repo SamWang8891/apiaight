@@ -517,6 +517,13 @@ describe('General', () => {
     expect(overview).toHaveTextContent('web-pool');
   });
 
+  it('the overview names the filter function among what the route matches, as the Matching tab has it', () => {
+    renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', filter_func: 'function(vars) return true end' }, { locked: true, ctx: CTX });
+    const row = (tab: string) => within(screen.getByRole('region', { name: t('rt.overview') })).getByRole('link', { name: t(`rt.tab.${tab}`) }).closest('div') as HTMLElement;
+    expect(row('matching')).toHaveTextContent(t('rt.overview.filter'));
+    expect(row('advanced')).toHaveTextContent(t('rt.overview.defaults'));
+  });
+
   it('the overview counts the conditions, those of a group too, as the list does', () => {
     const vars = ['OR', ['arg_a', '==', '1'], ['arg_b', '==', '2']];
     renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', vars }, { locked: true, ctx: CTX });

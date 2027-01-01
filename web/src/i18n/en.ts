@@ -265,7 +265,7 @@ export const en: Record<string, string> = {
   'group.hostsUnknown': 'Hosts from a service: unknown (Services didn’t load)',
   'group.cert': 'Certificate',
   'group.noCert': 'No certificate is served for {host}',
-  'group.sharedCert': '{count} certificates have the SNI {host}: APISIX serves the one it loaded first, which the dashboard can\'t tell. The sooner expiry is shown.',
+  'group.sharedCert': '{count} certificates share the SNI that matches {host}: APISIX serves the one it loaded first, which the dashboard can\'t tell. The sooner expiry is shown.',
 
   // The fields of the lists' search conditions (web/src/resources/searchFields.ts)
   'field.id': 'ID',
@@ -1275,7 +1275,7 @@ export const en: Record<string, string> = {
   'rt.up.source.inline': 'Inline upstream',
   'rt.up.source.none': 'No upstream',
   'rt.up.sourceHelpNoService': "Choose a service above to use its upstream.",
-  'rt.up.noneNote': 'Without an upstream, only a plugin that answers by itself (such as mocking) makes this route respond.',
+  'rt.up.noneNote': 'Without an upstream, only a plugin makes this route respond: one that answers by itself (such as mocking), or traffic-split, which can name an upstream.',
   'rt.up.upstream': 'Upstream',
   'rt.up.resolves': 'Resolves to',
   'rt.up.resolvesNone': 'Nothing: no upstream',
@@ -1327,7 +1327,7 @@ export const en: Record<string, string> = {
   'svc.up.removeInline': 'Remove the inline upstream (stream routes then use the one chosen here)',
   'svc.up.discard.body': 'Its nodes and settings are removed from this service.',
   'svc.up.discard.bodyHeld': 'Its nodes and settings are removed from this service, with the input not yet in it.',
-  'sr.up.noneNote': 'Without an upstream, APISIX closes the connections this stream route matches.',
+  'sr.up.noneNote': 'Without an upstream, APISIX closes the connections this stream route matches, unless traffic-split names one.',
 
   // The stream route editor (web/src/resources/stream_routes)
   'sr.issue.port': 'A port from 1 to 65535.',

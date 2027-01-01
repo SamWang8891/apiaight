@@ -65,6 +65,14 @@ describe('hostGrouping', () => {
     expect(container.querySelector('.cell-group__cert')).toHaveAttribute('title', t('group.sharedCert', { host: 'api.example', count: 2 }));
   });
 
+  it('two certificates for the wildcard that matches the host are not said to have the host as their SNI', () => {
+    const ctx = ctxOf({ ssls: [itemOf('c1', { sni: '*.example' }), itemOf('c2', { sni: '*.example' })] });
+    const { container } = render(<>{hostGrouping.header?.('api.example', [itemOf('r1')], ctx)}</>);
+    const title = container.querySelector('.cell-group__cert')?.getAttribute('title');
+    expect(title).toBe(t('group.sharedCert', { host: 'api.example', count: 2 }));
+    expect(title).not.toContain('have the SNI api.example');
+  });
+
   it('waits for the services like the cell and the filter: a route that takes its hosts from one is "loading…", then "unknown" if they failed, never "any host" (Task 16b, item 162)', () => {
     const via = itemOf('r1', { name: 'via', service_id: 's1' });
     const loading = ctxOf({ loaded: { services: false } });
