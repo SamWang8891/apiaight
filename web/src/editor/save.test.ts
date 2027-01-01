@@ -58,7 +58,7 @@ describe('saveResource, edit', () => {
   it('sends no create_time / update_time at the top level, in upstream or in a plugin, even if the draft has them', async () => {
     const { client, writes } = setup({ objects: { routes: [ROUTE] } });
     const original = await client.get('routes', 'r1');
-    await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: original.value, original });
+    await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: { ...original.value, desc: 'x' }, original });
     const body = writes()[0]?.body as Obj;
     expect(JSON.stringify(body)).not.toMatch(/create_time|update_time/);
   });
@@ -96,6 +96,19 @@ describe('saveResource, edit', () => {
     expect(writes()).toMatchObject([{ method: 'PUT', path: 'routes/r1', body: { uri: '/mine' } }]);
     expect(admin.stored('routes')[0]).toMatchObject({ uri: '/mine' });
     expect(admin.stored('routes')[0]?.desc).toBeUndefined();
+  });
+
+  it('what would be sent is stored already (by an earlier save whose answer was lost): saved, with no write and no conflict', async () => {
+    const { admin, client, writes } = setup({ objects: { routes: [ROUTE] } });
+    const { original, draft } = await load(client, 'routes', 'r1');
+    admin.touch('routes', 'r1', { uri: '/mine' });
+    const args = { kind: 'routes' as const, id: 'r1', isNew: false, original };
+    const result = await saveResource(client, { ...args, draft: { ...draft, uri: '/mine' } });
+    expect(result).toMatchObject({ ok: true, item: { id: 'r1', value: { uri: '/mine' } } });
+    if (result.ok) expect(result.item.modifiedIndex).toBe((await client.get('routes', 'r1')).modifiedIndex);
+    expect(writes()).toEqual([]);
+    // Anything else in it, on either side, is a conflict as before.
+    expect(await saveResource(client, { ...args, draft: { ...draft, uri: '/mine', desc: 'x' } })).toMatchObject({ ok: false, conflict: { id: 'r1' } });
   });
 
   it("APISIX's refusal comes back as the ApiError, with error_msg verbatim", async () => {
@@ -152,6 +165,14 @@ describe('saveResource, create never overwrites (APISIX takes a PUT to an id tha
     expect(result.ok).toBe(true);
     expect(admin.requests.map((r) => `${r.method} ${r.url.pathname.replace(/^.*\/apisix\/admin\//, '')}`).slice(0, 2)).toEqual(['GET consumers/bob', 'PUT consumers/bob']);
     expect(writes()).toHaveLength(1);
+  });
+
+  it('an id that holds exactly what would be created (an earlier Create whose answer was lost): created, with no second write', async () => {
+    const { client, writes } = setup({ objects: { routes: [{ ...ROUTE, id: 'r1' }] } });
+    const { id: _id, ...draft } = stripTimestamps(ROUTE);
+    expect(await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft })).toMatchObject({ ok: true, item: { id: 'r1' } });
+    expect(await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft: { ...draft, desc: 'x' } })).toMatchObject({ ok: false, exists: { id: 'r1' } });
+    expect(writes()).toEqual([]);
   });
 
   it('a GET that fails for another reason refuses too, saying why; nothing is written', async () => {
@@ -239,6 +260,14 @@ describe('saveResource, SSL', () => {
     expect(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: mine(draft), original })).toMatchObject({ ok: true });
     expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body }]);
     expect(admin.stored('ssls')[0]).toMatchObject({ cert: 'CERT', keys: [] });
+  });
+
+  it('a key in the draft is always sent: a GET never returns one, so what is stored can’t be told to hold it', async () => {
+    const { client, writes } = setup({ objects: { ssls: [SSL] } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    const result = await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...draft, key: 'NEW KEY' }, original });
+    expect(result.ok).toBe(true);
+    expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { key: 'NEW KEY' } }]);
   });
 
   it('the saved item is re-read, so it never carries the key a write response echoes', async () => {

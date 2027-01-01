@@ -1,5 +1,6 @@
-// What stopped the last save, for the banner above the tabs: APISIX's refusal, or the editor's own
-// when a create's id is taken or could not be checked (saveResource never overwrites).
+// What stopped the last save, for the banner above the tabs: APISIX's refusal, something between here and
+// APISIX, or the editor's own when a create's id is taken or could not be checked (saveResource never
+// overwrites).
 import { refusalTitle, type ApiError } from '../api/errors';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
@@ -12,6 +13,8 @@ export interface Failure {
   path?: string;
   /** The banner's title; default: APISIX's refusal (and the message is APISIX's own, in mono). */
   title?: string;
+  /** What to do before trying again. */
+  advice?: string;
   /** Where to go about it (the object that holds the id). */
   link?: { to: string; label: string };
   /** The id a create found taken: the ID field says so while it still holds that id. */
@@ -40,19 +43,38 @@ export function takenFailure(kind: Kind, holder: Item, parent?: Parent, here = f
 }
 
 /**
- * A save that failed: APISIX's refusal, shown verbatim; apiaight's server's, named as its; no answer,
- * named as that; or our own, never sent for an id the Admin API's path can't hold (api/segments.ts)
- * or for an SSL's certificate without its key (save.ts), named as not sent.
+ * Whether a write that failed may have been carried out all the same: it got no answer, or one that is
+ * neither the object nor a refusal (a 5xx: a proxy that gave up waiting, or APISIX that got no answer
+ * from etcd; a page with a 2xx).
  */
-export function saveFailure(error: ApiError, path?: string): Failure {
-  // Refused by apiaight's own server (Docker mode): not APISIX's refusal, and its sentence names the fix.
-  if (error.kind === 'server' && error.refusal) return { title: refusalTitle(error.refusal), message: error.refusal.message };
-  // No answer from APISIX (or the apiaight server could not reach it): nothing says it rejected the change.
-  if (error.kind === 'network') {
-    return error.refusal ? { title: t('api.server.upstream'), message: error.refusal.message } : { title: t('editor.unreachable'), message: error.message };
+export function maybeStored({ kind, status }: ApiError): boolean {
+  if (kind === 'network') return true;
+  return (kind === 'http' || kind === 'parse') && !(status !== undefined && status >= 400 && status < 500);
+}
+
+/**
+ * A save that failed, called what is known of it. Only the Admin API's own words are APISIX's refusal
+ * (verbatim, and `path` is the field they are about); the others have a title:
+ * - apiaight's server's refusal, which names the fix
+ * - `read`: the read before the write failed (SaveResult), so nothing was sent
+ * - a write that may have been carried out (maybeStored); a create without an ID (`noId`) says to look
+ *   in the list first, as APISIX gives each one sent a new ID: nothing tells the second from the first
+ * - our own, never sent: an id the Admin API's path can't hold (api/segments.ts), or an SSL's
+ *   certificate without its key (save.ts)
+ * - refused by something in front of the Admin API: a proxy, or nginx for an address allow_admin lacks
+ */
+export function saveFailure(error: ApiError, { path, read = false, noId = false }: { path?: string; read?: boolean; noId?: boolean } = {}): Failure {
+  const { kind, refusal, errorMsg, message } = error;
+  if (kind === 'server' && refusal) return { title: refusalTitle(refusal), message: refusal.message };
+  if (read) return { title: t('editor.readFailed'), message };
+  if (maybeStored(error)) {
+    const advice = noId ? t('editor.lookInList') : undefined;
+    if (refusal) return { title: t('api.server.upstream'), message: refusal.message, advice };
+    return { title: kind === 'network' ? t('editor.unreachable') : t('editor.unclear'), message, advice };
   }
-  const message = error.errorMsg ?? error.message;
-  return error.kind === 'refused' ? { title: t('editor.notSent'), message, path } : { message, path };
+  if (kind === 'refused') return { title: t('editor.notSent'), message: errorMsg ?? message, path };
+  if (errorMsg === undefined) return { title: t('editor.refusedInFront'), message };
+  return { message: errorMsg, path };
 }
 
 /** A create refused because whether the id is free could not be checked. */

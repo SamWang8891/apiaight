@@ -94,7 +94,7 @@ describe('the API client is the last line (fix round 2, R4)', () => {
   it("a write it refused is named as not sent, not as APISIX's refusal", () => {
     const error = new ApiError('refused', 'nothing sent', { status: 404, errorMsg: '"a/b" can’t be an ID' });
     expect(saveFailure(error)).toEqual({ title: t('editor.notSent'), message: '"a/b" can’t be an ID' });
-    expect(saveFailure(new ApiError('http', 'HTTP 400', { status: 400, errorMsg: 'bad' }), 'uri')).toEqual({ message: 'bad', path: 'uri' });
+    expect(saveFailure(new ApiError('http', 'HTTP 400', { status: 400, errorMsg: 'bad' }), { path: 'uri' })).toEqual({ message: 'bad', path: 'uri' });
   });
 });
 

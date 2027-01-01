@@ -2,12 +2,13 @@
 // answer came, or something other than APISIX answered.
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Obj } from '../api/types';
+import type { Kind, Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
-import type { FakeAdminOptions } from '../test/fakeAdmin';
+import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { getToasts } from '../ui/toast';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
@@ -28,6 +29,124 @@ async function edited(opts: Omit<FakeAdminOptions, 'objects'> = {}) {
   await app.user.type(await main().findByRole('textbox', { name: 'URI' }), '/mine');
   return app;
 }
+
+/** Replies that lose the answer to the first `method` on `path`; `lost.by` says where its body is stored all the same. */
+function losing(method: string, path: string) {
+  let store: ((body: Obj) => void) | undefined;
+  const lost = {
+    by: (admin: Awaited<ReturnType<typeof openEditor>>['admin'], kind: Kind, id: string) => (store = (body) => admin.touch(kind, id, body)),
+  };
+  const replies: FakeAdminOptions['replies'] = {
+    [path]: (req) => {
+      if (req.method !== method || !store) return undefined;
+      store(req.body as Obj);
+      store = undefined;
+      return 'network';
+    },
+  };
+  return { lost, replies };
+}
+
+describe('a write that was carried out although its answer was lost', () => {
+  it('an edit: Save again finds it stored, and does not blame someone else for it', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    expect(await main().findByText(t('editor.unreachable'))).toBeInTheDocument();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
+
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(main().queryByText(t('editor.unsaved'))).toBeNull();
+    expect(writesOf(admin)).toHaveLength(1);
+  });
+
+  it('an edit: Discard shows what is stored now, the change included', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    await user.click(button(t('editor.discard')));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    expect(await main().findByText('/a/mine')).toBeInTheDocument();
+  });
+
+  describe('a create', () => {
+    /** The create page of an upstream named "pool", Create pressed, and no answer to it. */
+    async function created(hash: string) {
+      undo.push(overrideDef('upstreams', { tabs: [GENERAL_TAB], validate: () => [] }));
+      const noAnswer = (req: { method: string }) => (req.method === 'GET' ? undefined : ('network' as const));
+      const app = await openEditor(hash, { objects: { upstreams: [] }, replies: { upstreams: noAnswer, 'upstreams/u1': noAnswer } });
+      await app.user.type(await main().findByRole('textbox', { name: 'Name' }), 'pool');
+      return app;
+    }
+
+    it('without an ID: may be in the list already, and Create again would add a second one, so it says to look first', async () => {
+      const { user } = await created('#/upstreams/~new');
+      await user.click(button(t('editor.create')));
+      expect((await main().findByText(t('editor.unreachable'))).closest('[role="alert"]')).toHaveTextContent(t('editor.lookInList'));
+    });
+
+    it('with an ID: nothing to look for, as Create again looks whether that ID is taken', async () => {
+      const { user } = await created('#/upstreams/~new');
+      await user.type(main().getByRole('textbox', { name: /^ID/ }), 'u1');
+      await user.click(button(t('editor.create')));
+      await main().findByText(t('editor.unreachable'));
+      expect(main().queryByText(t('editor.lookInList'))).toBeNull();
+    });
+  });
+});
+
+describe('a save that failed is not called APISIX’s refusal when it was not one', () => {
+  const html = (status: number) => new Response('<html><h1>nginx</h1></html>', { status, headers: { 'Content-Type': 'text/html' } });
+
+  it('the read before the write failed: not sent, and the next Save goes through', async () => {
+    let down = false;
+    const { user, admin } = await edited({ replies: { 'routes/r1': () => (down ? json(503, { error_msg: 'etcd cluster is unavailable' }) : undefined) } });
+    down = true;
+    await user.click(button(t('editor.save')));
+    const banner = (await main().findByText(t('editor.readFailed'))).closest('[role="alert"]');
+    expect(banner).toHaveTextContent('etcd cluster is unavailable');
+    expect(banner).not.toHaveTextContent(t('editor.rejected'));
+    expect(writesOf(admin)).toEqual([]);
+
+    down = false;
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a proxy gave up waiting (504): it may be stored', 504, 'editor.unclear'],
+    ['something in front refused it (403)', 403, 'editor.refusedInFront'],
+  ] as const)('%s', async (_what, status, title) => {
+    const { user } = await edited({ replies: { 'routes/r1': (req) => (req.method === 'PUT' ? html(status) : undefined) } });
+    await user.click(button(t('editor.save')));
+    expect(await main().findByText(t(title))).toBeInTheDocument();
+    expect(main().queryByText(t('editor.rejected'))).toBeNull();
+    expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/a/mine');
+  });
+});
+
+describe('a save of an object that was deleted meanwhile', () => {
+  it('says so as a refresh does, calls it no refusal, and keeps the draft; Discard then shows Not found', async () => {
+    const { user, admin } = await edited();
+    await admin.fetch('http://apisix.test:9180/apisix/admin/routes/r1', { method: 'DELETE', headers: { 'X-API-KEY': 'k' } });
+    const before = writesOf(admin).length;
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('note', { name: t('editor.removed.title') })).toBeInTheDocument();
+    expect(getToasts().at(-1)).toMatchObject({ tone: 'error', message: t('editor.removed.notSaved', { kind: 'Route', name: 'web' }) });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(writesOf(admin)).toHaveLength(before);
+    expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/a/mine');
+
+    await user.click(button(t('editor.discard')));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'r1' }) })).toBeInTheDocument();
+  });
+});
 
 describe('Overwrite with mine', () => {
   const dialog = () => screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) });

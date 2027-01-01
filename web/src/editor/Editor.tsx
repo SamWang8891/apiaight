@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { queryKeys, scopedKey, useAllPlugins, useClient, useInvalidate } from '../api/hooks';
 import { stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
-import { mayNotWrite, type ApiError } from '../api/errors';
+import { isAbsent, mayNotWrite, type ApiError } from '../api/errors';
 import { useMarkReadOnly, useReadOnlyKey, useWrite, writeRefused } from '../api/write';
 import type { ConnectState } from '../connection/ConnectPage';
 import { t } from '../i18n';
@@ -20,7 +20,7 @@ import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
 import { useDraft } from './draft';
 import { EditorHeader } from './EditorHeader';
-import { saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
+import { maybeStored, saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
 import { CopyNotice } from './CopyNotice';
 import { FailureBanner } from './FailureBanner';
 import { useHeaderStatus } from './headerStatus';
@@ -418,6 +418,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Refused by APISIX: focus goes back where the user was once the page shows why.
       refocusNext.current = { left, place, pressed, anyway };
       const { error } = result;
+      if (original && isAbsent(error)) {
+        // Deleted meanwhile: nothing was refused. The page finds that out as from any read, and says so (EditorFrame.tsx).
+        saveAnyway.refused(false);
+        toast.error(t('editor.removed.notSaved', { kind: def.singular, name: def.nameOf(original) }), { pageBound: true });
+        void invalidate(kind, parent);
+        return;
+      }
       // Only a refused write can say that the key may not write; a refused read says that it is wrong,
       // and so can a write (the key was changed in APISIX since that read).
       if (error.kind === 'auth') {
@@ -425,7 +432,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         else toConnect(error);
       }
       const path = result.path ?? pathOfError(error.errorMsg, kind);
-      setFailure(saveFailure(error, path));
+      setFailure(saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined }));
+      // What the page and the lists hold may be out of date now.
+      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
       goToField(path);
     }
   }
