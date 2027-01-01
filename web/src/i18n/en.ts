@@ -317,6 +317,7 @@ export const en: Record<string, string> = {
   'table.suggest.fields': 'Fields',
   'table.suggest.values': 'Values of {field}',
   'table.suggest.count': '{count} suggestions',
+  'table.suggest.count.one': '1 suggestion',
   'table.suggest.unset': 'not set',
   'table.suggest.exact': 'exactly a or b',
   'table.suggest.contains': 'contains a',

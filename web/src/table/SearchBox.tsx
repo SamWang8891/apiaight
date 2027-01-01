@@ -184,7 +184,7 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
           </button>
         )}
         <span className="ui-sr-only" aria-live="polite">
-          {suggestions && t('table.suggest.count', { count: options.length })}
+          {suggestions && t(options.length === 1 ? 'table.suggest.count.one' : 'table.suggest.count', { count: options.length })}
         </span>
         {suggestions && (
           <Popover.Content

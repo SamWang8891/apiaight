@@ -216,5 +216,8 @@ describe('suggestions', () => {
     const list = screen.getByRole('listbox', { name: t('table.suggest.values', { field: 'host' }) });
     expect(box()).toHaveAttribute('aria-controls', list.id);
     expect(screen.getByText(t('table.suggest.count', { count: 3 }))).toBeInTheDocument();
+    await user.type(box(), 'a');
+    expect(options()).toHaveLength(1);
+    expect(screen.getByText(t('table.suggest.count.one'))).toBeInTheDocument();
   });
 });
