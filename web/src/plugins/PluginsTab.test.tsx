@@ -481,6 +481,19 @@ describe('locked', () => {
   });
 });
 
+describe('the JSON view of a card, locked', () => {
+  it('marks what breaks the schema, never a masked secret: its eight dots are not its length (UI-10)', async () => {
+    await import('../ui/codemirror/CodeEditorImpl');
+    const conf = { client_id: 'apiaight', client_secret: 'x'.repeat(40), discovery: 'https://id.example.com/oidc', scope: 5, session: { secret: 'y'.repeat(32) } };
+    const { user } = renderPluginsTab({ scope: 'route', value: { 'openid-connect': conf }, locked: true });
+    const el = await card('openid-connect');
+    await user.click(toggle(el, 'openid-connect'));
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    await waitFor(() => expect([...el.querySelectorAll('.cm-lintRange-error')].map((mark) => mark.textContent)).toEqual(['5']));
+    expect(el).toHaveTextContent('"secret": "••••••••"');
+  });
+});
+
 describe('inherited plugins', () => {
   it('list their origin and off state, say when this object overrides one, and are not editable', async () => {
     renderPluginsTab({

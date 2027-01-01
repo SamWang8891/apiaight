@@ -116,6 +116,16 @@ describe('schemaDiagnostics', () => {
     expect(lintWith('{"policy": "redis"}')).toEqual([`must have required property 'redis_host'`]);
   });
 
+  it('marks no masked value: what it stands for is not in the text (UI-10)', () => {
+    const session: Obj = { type: 'object', properties: { secret: { type: 'string', minLength: 16 }, ttl: { type: 'integer' }, name: { type: 'string', minLength: 16 } } };
+    const marked = (source: string) => {
+      const { state } = stateOf(source);
+      return schemaDiagnostics(state, session).map((d) => state.sliceDoc(d.from, d.to));
+    };
+    expect(marked('{"secret": "••••••••", "ttl": "••••••••", "name": "short"}')).toEqual(['"short"']);
+    expect(marked('{"secret": "•••••••• key", "name": "•"}')).toEqual(['"•"']);
+  });
+
   it('ignores a schema it cannot compile', () => {
     const { state } = stateOf('{"a": 1}');
     expect(schemaDiagnostics(state, { type: 'object', properties: { a: { type: 'no-such-type' } } })).toEqual([]);
