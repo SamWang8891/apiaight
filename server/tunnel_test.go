@@ -409,7 +409,8 @@ func TestTunnelReportsNothingListening(t *testing.T) {
 	tun, _ := openTunnel(t, tunnelConfig(s))
 	addr := closedAddr(t)
 	_, err := dial(t, tun, addr)
-	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": nothing answers at "+addr+" on the SSH server's side")
+	// The test server's words; OpenSSH's are "Connection refused", "Name does not resolve", ...
+	assertTunnelError(t, err, "through SSH to deploy@"+s.Addr+": nothing answers at "+addr+" on the SSH server's side: dial tcp "+addr+": connect: connection refused")
 }
 
 func TestTunnelGivesUpOnATargetTheSSHServerCannotConnectTo(t *testing.T) {

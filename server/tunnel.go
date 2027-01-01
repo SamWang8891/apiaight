@@ -414,7 +414,11 @@ func (t *tunnel) refusal(e *ssh.OpenChannelError, addr string) error {
 	case ssh.Prohibited:
 		return t.fail(fmt.Sprintf("the SSH server refused to forward to %s (check AllowTcpForwarding and PermitOpen for %s in sshd_config, or permitopen in its authorized_keys)", addr, t.cfg.User))
 	case ssh.ConnectionFailed:
-		return t.fail(fmt.Sprintf("nothing answers at %s on the SSH server's side", addr))
+		cause := fmt.Sprintf("nothing answers at %s on the SSH server's side", addr)
+		if e.Message != "" { // tells a refused port from a name that does not resolve, or a time-out
+			cause += ": " + e.Message
+		}
+		return t.fail(cause)
 	}
 	message := e.Message
 	if message == "" {
