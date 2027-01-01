@@ -380,3 +380,16 @@
     animation: none;
   }
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* A tooltip a tap opened (Tooltip `tap`) takes the tap that closes it, so that one does not land on what is under it. */
+:root[data-layout='phone'] .ui-tooltip--tap {
+  pointer-events: auto;
+}
+
+:root[data-layout='phone'] .ui-tooltip {
+  max-width: min(320px, calc(100vw - 2 * var(--s2)));
+  padding: var(--s2) 10px;
+  overflow-wrap: anywhere;
+}
