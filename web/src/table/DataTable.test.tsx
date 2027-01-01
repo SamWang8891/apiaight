@@ -538,6 +538,22 @@ describe('search and filters', () => {
     expect(names()).toHaveLength(4);
   });
 
+  it('"/" is left to an open filter or row menu, which it would close', async () => {
+    const { user } = renderTable({ items, filters: [TEAM], rowActions: () => [{ id: 'edit', label: 'Edit', onSelect: () => {} }] });
+    await user.click(screen.getByRole('button', { name: t('table.filter.label', { label: 'Team' }) }));
+    await screen.findByRole('dialog', { name: 'Team' });
+    await user.keyboard('/');
+    expect(screen.getByRole('dialog', { name: 'Team' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: t('table.actionsFor', { name: 'shop' }) }));
+    await screen.findByRole('menu');
+    await user.keyboard('/');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.keyboard('/');
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+  });
+
   // Task 16b item 163: the active chip is brought into view as the list opens, not after the user has used the row.
   it('the row follows its active chip while the list opens, and stops once the user uses the row', async () => {
     const resized: ((entries: unknown[]) => void)[] = [];
