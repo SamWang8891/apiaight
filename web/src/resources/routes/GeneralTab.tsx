@@ -67,6 +67,7 @@ function matching(draft: Obj, ctx: Ctx): ReactNode {
         uris.length > 0 ? <Mono values={uris} /> : t('ui.empty'),
         methods.length > 0 ? methods.join(', ') : t('rt.match.anyMethod'),
         ...(conditions > 0 ? [conditions === 1 ? t('rt.overview.conditionOne') : t('rt.overview.conditions', { count: conditions })] : []),
+        ...(draft.filter_func !== undefined ? [t('rt.overview.filter')] : []),
         ...(draft.remote_addr !== undefined || draft.remote_addrs !== undefined ? [<Mono key="addr" values={readPair(draft, 'remote_addr', 'remote_addrs')} />] : []),
       ]}
     />
@@ -113,7 +114,6 @@ function advanced(draft: Obj): ReactNode {
   if (timeout) parts.push(timeouts(timeout));
   if (draft.enable_websocket === true) parts.push(t('rt.overview.websocketOn'));
   if (draft.enable_websocket === false) parts.push(t('rt.overview.websocketOff'));
-  if (draft.filter_func !== undefined) parts.push(t('rt.overview.filter'));
   if (draft.script !== undefined) parts.push(t('rt.overview.script'));
   return parts.length > 0 ? <Parts parts={parts} /> : t('rt.overview.defaults');
 }

@@ -227,9 +227,11 @@ export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSu
  * stream_preread_phase reads upstream_id only without one, init.lua 1922–1934). A service whose
  * upstream_id can't be looked up yet is still named: that much is known. With a service that is
  * missing, APISIX answers 404 (init.lua 1031–1036) or ends the connection (1907–1912) before it looks
- * at an upstream of the object's own.
+ * at an upstream of the object's own. A subordinate stream route (superiorOf) is never merged with its
+ * service: xRPC takes its inline upstream, else its upstream_id (stream/xrpc/sdk.lua 165–177).
  */
 export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): UpstreamSummary {
+  if (subsystem === 'stream' && superiorOf(object) !== undefined) return ownUpstream(object, ctx, true) ?? { label: t('ui.empty'), nodes: [], source: 'none' };
   const obj = subsystem === 'stream' ? asStreamRoute(object) : object;
   const ref = resolveRef('services', obj.service_id, ctx);
   if (ref && !ref.item && !ref.waiting) return { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: ref.id };
@@ -305,6 +307,12 @@ export function asStreamRoute(route: Obj): Obj {
   const merged = idOf(route.upstream_id) === undefined;
   return { ...route, plugin_config_id: undefined, ...(merged ? {} : { service_id: undefined }) };
 }
+
+/**
+ * The id of a stream route's superior, if it has one: the route whose protocol (xRPC) hands this one
+ * its requests. APISIX never matches such a route itself (apisix/stream/router/ip_port.lua 102–106).
+ */
+export const superiorOf = (route: Obj): string | undefined => idOf(dig(route, 'protocol', 'superior_id'));
 
 /**
  * The plugins that run for a stream route: its own, then those of its service that it merges and

@@ -163,6 +163,15 @@ describe('a stream route (allowService, kind stream_routes)', () => {
     expect(within(screen.getByRole('group', { name: t('rt.up.resolves') })).getByText(t('rt.up.resolvesNone'))).toHaveClass('res-resolves__label--none');
   });
 
+  // By reading: xRPC takes such a route's inline upstream first (apisix/stream/xrpc/sdk.lua 165–177).
+  it('a subordinate (xRPC) that stores both upstreams shows the inline one, which it uses, and never says that APISIX ignores it', () => {
+    const draft = { protocol: { name: 'redis', superior_id: 'sup' }, upstream_id: 'u1', upstream: { nodes: [{ host: '10.0.0.9', port: 80, weight: 1 }] } };
+    renderTab('stream_routes', StreamSource, draft, inlineIssues, { ctx: CTX });
+    expect(radio('inline')).toBeChecked();
+    expect(screen.queryByText(t('rt.up.alsoInline'))).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent('10.0.0.9:80');
+  });
+
   it('with a service, starts on its upstream and resolves through it', () => {
     renderTab('stream_routes', StreamSource, { server_port: 9100, service_id: 's1' }, inlineIssues, { ctx: CTX, locked: true });
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent(`web-pool${t('rt.up.viaService', { name: 'web' })}`);
