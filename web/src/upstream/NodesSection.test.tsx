@@ -126,6 +126,21 @@ describe('the node list', () => {
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
   });
 
+  it('an address listed again: its earlier entry says it does not count, editing and locked', () => {
+    const up = { type: 'roundrobin', scheme: 'https', nodes: [{ host: 'a', weight: 9 }, { host: 'a', port: 443, weight: 1 }, { host: 'b', weight: 1 }] };
+    const shares = () => screen.getAllByTitle(/./).filter((el) => el.classList.contains('up-share'));
+    const h = renderUpstream(up, { section: 'nodes' });
+    expect(shares().map((el) => el.textContent)).toEqual([t('up.nodes.repeated'), '50%', '50%']);
+    expect(shares()[0]).toHaveAttribute('title', t('up.nodes.repeatedTitle'));
+    h.update({ locked: true });
+    expect(shares().map((el) => el.textContent)).toEqual([t('up.nodes.repeated'), '50%', '50%']);
+  });
+
+  it('a single node drained to weight 0 still reads as getting everything: APISIX looks at no weight then', () => {
+    renderUpstream({ type: 'roundrobin', nodes: { '10.0.0.1:80': 0 } }, { section: 'nodes', locked: true });
+    expect(screen.getByText('100%')).toBeInTheDocument();
+  });
+
   it('leaves the priority column out of a locked table when no node sets one', () => {
     renderUpstream({ type: 'least_conn', nodes: { 'a.example:80': 1 } }, { section: 'nodes', locked: true });
     const rows = within(screen.getByRole('table')).getAllByRole('row');

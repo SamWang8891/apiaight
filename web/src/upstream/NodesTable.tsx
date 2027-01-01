@@ -14,7 +14,7 @@ import { t } from '../i18n';
 import { Button, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
-import { needsPorts } from './meta';
+import { portByScheme } from './meta';
 import { Head, LockedNodes, ShareCell } from './NodeCells';
 import {
   addMapNode,
@@ -198,9 +198,11 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           })
           .join('; '),
   );
-  const shares = sharesOf(rows, typeof value.type === 'string' ? value.type : undefined);
+  /** The port an empty one stands for, if any. */
+  const schemePort = portByScheme(value.scheme, subsystem);
+  const shares = sharesOf(rows, typeof value.type === 'string' ? value.type : undefined, schemePort);
   // APISIX stores a node without a port whatever the scheme, so where it fills none in that is said, and blocks nothing.
-  const portless = (row: NodeRow, i: number): boolean => row.port === undefined && !isNew(i) && needsPorts(value.scheme, subsystem);
+  const portless = (row: NodeRow, i: number): boolean => row.port === undefined && !isNew(i) && schemePort === undefined;
   const noPort = rows.some(portless) && <p className="up-warn">{t('up.nodes.noPort')}</p>;
   if (locked) {
     return (

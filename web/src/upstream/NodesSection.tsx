@@ -8,7 +8,7 @@ import { t } from '../i18n';
 import { Segmented, useLocked, useSessionViewState } from '../ui';
 import { Discovery } from './Discovery';
 import { IssueLine } from './fields';
-import { needsPorts } from './meta';
+import { portByScheme } from './meta';
 import type { SectionProps } from './values';
 import { rowsOf, usesDiscovery } from './nodes';
 import { NodesTable } from './NodesTable';
@@ -60,7 +60,7 @@ export function NodesSection(p: SectionProps) {
         ))}
       {mode === 'nodes' && !locked && (
         <p className="up-help">
-          {t('up.nodes.help')} {t(needsPorts(value.scheme, p.subsystem) ? 'up.nodes.portNeeded' : 'up.nodes.portByScheme')}
+          {t('up.nodes.help')} {t(portByScheme(value.scheme, p.subsystem) === undefined ? 'up.nodes.portNeeded' : 'up.nodes.portByScheme')}
         </p>
       )}
       {mode === 'nodes' && !locked && isObj(value.nodes) && <p className="up-help">{t('up.nodes.mapNote')}</p>}
