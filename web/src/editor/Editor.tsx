@@ -421,7 +421,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         if (!result.read && mayNotWrite(error)) markReadOnly();
         else toConnect(error);
       }
-      const path = result.path ?? pathOfError(error.errorMsg);
+      const path = result.path ?? pathOfError(error.errorMsg, kind);
       setFailure(saveFailure(error, path));
       goToField(path);
     }

@@ -7,7 +7,9 @@ import { t } from '../../i18n';
 import { schemaErrors } from '../../schema/ajv';
 import { resetApp } from '../../test/app';
 import { newPathFor } from '../../router/paths';
+import { RSA_CA, RSA_LEAF } from '../../test/certs';
 import { main, openEditor, writesOf } from '../../test/editor';
+import { json } from '../../test/fakeAdmin';
 import { editableControls } from '../../test/schemaForm';
 import { upstreamSchema } from '../../test/upstreamSchema';
 import { EC_SEC1_KEY, RSA_PKCS1_KEY } from '../../test/pairs';
@@ -141,6 +143,31 @@ describe('the upstream editor', () => {
     await user.click(tab(t('up.section.tls')));
     expect(await main().findByText(t('up.tls.mode.none'))).toBeInTheDocument();
     expect(main().queryByText(t('up.tls.mode.inline'))).not.toBeInTheDocument();
+  });
+
+  // APISIX says of an upstream's certificates what it says of an SSL's own `cert` and `key` (apisix/ssl.lua 111–128); `key` is the hash key here.
+  it.each([
+    ['client key', 'failed to parse key: PEM_read_bio_PrivateKey() failed', 'up.tls.key'],
+    ['CA or client certificate', 'failed to parse cert: PEM_read_bio_X509_AUX() failed', undefined],
+  ])('a %s APISIX refuses: the save leads to TLS, and says why there', async (_, error_msg, field) => {
+    const TLS: Obj = { ...POOL, type: 'chash', key: 'uri', tls: { client_cert: RSA_LEAF, client_key: 'KEY', ca_certs: [RSA_CA] } };
+    const { user } = await openEditor('#/upstreams/web-pool', {
+      objects: { upstreams: [TLS] },
+      replies: { 'upstreams/web-pool': (req) => (req.method === 'PUT' ? json(400, { error_msg }) : undefined) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    await user.keyboard('e');
+    await user.type(await main().findByRole('textbox', { name: t('up.general.name') }), '-2');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(tab(t('up.section.tls'))).toHaveAttribute('aria-selected', 'true'));
+    const panel = within(await main().findByRole('tabpanel'));
+    const why = await panel.findByText(error_msg);
+    if (field) expect(why.closest('.ui-field')).toHaveTextContent(t(field));
+    // The hash key's tab says nothing of it.
+    expect(tab(t('up.section.balancing'))).toHaveTextContent(new RegExp(`^${t('up.section.balancing')}$`));
+    await user.click(tab(t('up.section.balancing')));
+    await main().findByRole('combobox', { name: t('up.balance.type') });
+    expect(within(main().getByRole('tabpanel')).queryByText(error_msg)).not.toBeInTheDocument();
   });
 
   // Final wave F3: key material where a certificate belongs is never shown, refused when typed, kept when stored.

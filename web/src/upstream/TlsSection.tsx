@@ -13,7 +13,7 @@ import { waitingFor } from '../resources/ctx';
 import { ResourcePicker } from '../resources/ResourcePicker';
 import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
-import { ChoiceSelect, PemField, StreamNote } from './fields';
+import { ChoiceSelect, IssueLine, PemField, StreamNote } from './fields';
 import { useRowIds, withoutId } from './rowIds';
 import { obj, str, type SectionProps } from './values';
 
@@ -53,6 +53,8 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
 
   return (
     <div className="ed-stack">
+      {/* A refusal that does not tell which certificate it is about (pathOfError). */}
+      <IssueLine message={issueAt(issues, 'tls')} />
       {showVerify && (
         <div className="ed-grid">
           {/* `verify` unset means the gateway's own setting, so it is a three-way choice. */}
