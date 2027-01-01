@@ -1241,6 +1241,8 @@ export const en: Record<string, string> = {
 
   'rt.match.hosts': 'Hosts',
   'rt.match.hostsHelp': 'Empty matches any host. A leading * matches subdomains, as in *.example.org.',
+  'rt.match.hostsHelpFrom': 'Empty takes the hosts of service {name}: {hosts}. A leading * matches subdomains, as in *.example.org.',
+  'rt.match.hostsHelpService': "Empty takes the service's hosts, if it sets any. A leading * matches subdomains, as in *.example.org.",
   'rt.match.anyHost': 'Any host',
   'rt.match.fromService': 'From service {name}',
   'rt.match.uris': 'URIs',

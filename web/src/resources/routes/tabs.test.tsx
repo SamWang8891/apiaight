@@ -117,6 +117,24 @@ describe('Matching: hosts and URIs (one value → host/uri, several → hosts/ur
     expect(hosts).toHaveTextContent('apiaight.test');
     expect(hosts).toHaveTextContent(t('rt.match.fromService', { name: 'web' }));
   });
+
+  // APISIX gives a route without hosts its service's (radixtree_host_uri.lua 56–71, http/route.lua 61–69).
+  it('while editing, says what an empty host list takes: the hosts of its service, or any host', () => {
+    const many = ['a.test', 'b.test', 'c.test', 'd.test', 'e.test'];
+    const ctx = ctxOf({ services: [...CTX.services, itemOf('s3', { hosts: many })] });
+    for (const [draft, lists, help] of [
+      [{}, ctx, t('rt.match.hostsHelp')],
+      [{ service_id: 's2' }, ctx, t('rt.match.hostsHelp')],
+      [{ service_id: 's1' }, ctx, t('rt.match.hostsHelpFrom', { name: 'web', hosts: 'apiaight.test' })],
+      [{ service_id: 's3' }, ctx, t('rt.match.hostsHelpFrom', { name: 's3', hosts: `a.test, b.test, c.test ${t('cell.usedByMore', { count: 2 })}` })],
+      [{ service_id: 's1' }, ctxOf({ loaded: { services: false } }), t('rt.match.hostsHelpService')],
+      [{ service_id: 's1' }, ctxOf({ loaded: { services: false }, failed: { services: true } }), t('rt.match.hostsHelpService')],
+    ] as const) {
+      const h = renderRouteTab(MatchingTab, { uri: '/x', ...draft }, { ctx: lists });
+      expect(screen.getByRole('textbox', { name: t('rt.match.hosts') })).toHaveAccessibleDescription(help);
+      h.unmount();
+    }
+  });
 });
 
 describe('Matching: what APISIX accepts shows as it is; stricter checks apply to what is typed', () => {

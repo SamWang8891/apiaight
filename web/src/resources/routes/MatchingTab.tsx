@@ -66,6 +66,18 @@ function PairField(p: { draft: Obj; setDraft: (d: Obj) => void; issues: Issue[];
   );
 }
 
+/** Hosts of the service named in the help of the Hosts field before "and N more". */
+const NAMED_HOSTS = 3;
+
+/** What the Hosts field says while editing of leaving it empty: a route without hosts has its service's (routeHosts). */
+function hostsHelp(hosts: string[], service: string, waiting: boolean): string {
+  if (waiting) return t('rt.match.hostsHelpService');
+  if (hosts.length === 0) return t('rt.match.hostsHelp');
+  const named = hosts.slice(0, NAMED_HOSTS).join(', ');
+  const more = hosts.length - NAMED_HOSTS;
+  return t('rt.match.hostsHelpFrom', { name: service, hosts: more > 0 ? `${named} ${t('cell.usedByMore', { count: more })}` : named });
+}
+
 /** One box per method the schema allows; none ticked writes no `methods` (any method). */
 function Methods({ draft, setDraft, error }: { draft: Obj; setDraft: (d: Obj) => void; error?: string }) {
   const locked = useLocked();
@@ -126,6 +138,7 @@ export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
   const inherited = routeHosts({ service_id: draft.service_id }, ctx);
   const waiting = inheritLoading(draft, ctx).service;
   const service = ctx.services.find((s) => String(s.id) === String(draft.service_id));
+  const serviceName = service ? (typeof service.value.name === 'string' ? service.value.name : service.id) : '';
   const filter = typeof draft.filter_func === 'string' ? draft.filter_func : '';
   const filterIssues = issuesUnder(issues, 'filter_func');
   return (
@@ -138,10 +151,10 @@ export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
           single="host"
           plural="hosts"
           label={t('rt.match.hosts')}
-          help={t('rt.match.hostsHelp')}
+          help={hostsHelp(inherited.hosts, serviceName, waiting)}
           empty={waiting ? t('picker.loading') : t('rt.match.anyHost')}
           problem={hostProblem}
-          note={{ values: inherited.hosts, text: t('rt.match.fromService', { name: service ? (typeof service.value.name === 'string' ? service.value.name : service.id) : '' }) }}
+          note={{ values: inherited.hosts, text: t('rt.match.fromService', { name: serviceName }) }}
         />
         <PairField
           draft={draft}
