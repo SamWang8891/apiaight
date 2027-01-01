@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, CircleAlert, Server, Trash2, TriangleAlert } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Navigate, NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { AdminClient } from '../api/client';
 import { refusalTitle, type ApiError } from '../api/errors';
 import type { Connection } from '../api/types';
@@ -36,6 +36,7 @@ const HOME = '/routes';
 export function ConnectPage() {
   const { serverManaged, keyRequired, disconnect } = useConnections();
   const navigate = useNavigate();
+  const arrivedBy = useNavigationType();
   const state = useLocation().state as ConnectState | null;
   useDocumentTitle(pageTitle(t('connect.title')));
   const leaving = state?.disconnect === true;
@@ -47,7 +48,8 @@ export function ConnectPage() {
   }, [leaving, navigate, disconnect]);
   if (serverManaged && !keyRequired) {
     const to = state?.to ?? HOME;
-    return state?.reason ? <ServerKeyRejected reason={state.reason} to={to} /> : <Navigate to={to} replace />;
+    // After a reload, or Back, the key may have been corrected; if not, the app is sent here again.
+    return state?.reason && arrivedBy !== NavigationType.Pop ? <ServerKeyRejected reason={state.reason} to={to} /> : <Navigate to={to} replace />;
   }
   return <ConnectScreen {...state} />;
 }

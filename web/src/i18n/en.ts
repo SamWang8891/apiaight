@@ -621,7 +621,7 @@ export const en: Record<string, string> = {
   'connect.retry': 'Try again',
   'connect.serverKeyRejected.title': "The server's Admin API key was rejected",
   'connect.serverKeyRejected.body':
-    'apiaight sends the key set where it runs. Check APISIX_ADMIN_KEY (or APISIX_ADMIN_KEY_FILE) against the admin key in APISIX, then reload.',
+    'apiaight sends the key set where it runs, and reads it when it starts. Check APISIX_ADMIN_KEY (or APISIX_ADMIN_KEY_FILE) against the admin key in APISIX, restart apiaight, then try again.',
 
   // UI kit (web/src/ui)
   'ui.empty': '—',
