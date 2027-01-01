@@ -32,6 +32,16 @@ export function schemaFor(info: PluginInfo, scope: Scope): Obj {
 }
 
 /**
+ * The plugin's own metadata schema; undefined when it declares none. Once an entry was stored for such
+ * a plugin, APISIX's plugin list carries an empty schema it made up for it (admin/plugin_metadata.lua
+ * 38–46), which says nothing of what the entry holds.
+ */
+export function metadataSchemaOf(info: PluginInfo | undefined): Obj | undefined {
+  const schema = info?.metadata_schema;
+  return schema?.$comment === 'injected metadata_schema' ? undefined : schema;
+}
+
+/**
  * The built-in plugins of APISIX 3.20 that do nothing as an entry of an object's plugins. APISIX runs
  * each from its init() for the whole instance once config.yaml loads it (apisix/plugin.lua 272–273),
  * whatever any object's config says, and its module has no request phase that run_plugin would call
