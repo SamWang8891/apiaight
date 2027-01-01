@@ -17,7 +17,7 @@ import { upstreamIssues } from '../../upstream/validate';
 import type { ValidateEnv } from '../registry';
 import { resolveRef, type CtxKind } from '../resolve';
 import type { CtxList } from '../ctx';
-import { IPV4, IPV4_CIDR, isIPv6 } from '../ip';
+import { HOST, IPV4, IPV4_CIDR, isIPv6 } from '../ip';
 import { labelsRefused } from '../labels';
 import { readPair } from './pairs';
 
@@ -26,8 +26,6 @@ export { labelsRefused };
 /** The methods a route can match, in the schema's order (method_schema in schema_def.lua). */
 export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'PURGE'] as const;
 
-// host_def_pat in schema_def.lua: `*`, or an optional leading `*` and host characters.
-const HOST = /^\*$|^\*?[0-9a-zA-Z\-._[\]:]+$/;
 // ip_def's IPv6/CIDR pattern, as schema_def.lua writes it: a loose IPv6 form (the source says so)
 // with any 1–3 digit prefix. Its IPv4 forms are ../ip's.
 const IPV6_CIDR = /^([a-fA-F0-9]{0,4}:){1,8}(:[a-fA-F0-9]{0,4}){0,8}([a-fA-F0-9]{0,4})?\/[0-9]{1,3}$/;

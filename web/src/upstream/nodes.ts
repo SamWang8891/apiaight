@@ -9,6 +9,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
+import { HOST } from '../resources/ip';
 
 export interface NodeRow {
   host?: string;
@@ -153,12 +154,12 @@ export function setMapAddress(up: Obj, index: number, address: Address, opts: { 
   return { ok: true, up: writeMap(up, entries) };
 }
 
-/** Adds an entry with the default weight at the end of a map, unless refused as setMapAddress would. */
-export function addMapNode(up: Obj, address: Address, opts: { commitDigits?: boolean } = {}): AddressEdit {
+/** Adds an entry (with the default weight, unless one is given) at the end of a map, unless refused as setMapAddress would. */
+export function addMapNode(up: Obj, address: Address, opts: { commitDigits?: boolean; weight?: number } = {}): AddressEdit {
   const entries = entriesOf(up);
   const refused = refusal(entries, entries.length, address, opts.commitDigits ?? false);
   if (refused) return refused;
-  return { ok: true, up: writeMap(up, [...entries, [addrOf(address.host, address.port), NEW_WEIGHT]]) };
+  return { ok: true, up: writeMap(up, [...entries, [addrOf(address.host, address.port), opts.weight ?? NEW_WEIGHT]]) };
 }
 
 /**
@@ -256,9 +257,46 @@ export function duplicateNode(up: Obj, index: number): Obj {
   return setPathRaw(up, ['nodes'], nodes);
 }
 
-/** The addresses in pasted text, each as pasted: separated by line breaks, commas or spaces. */
-export function splitNodeList(text: string): string[] {
-  return text.split(/[\s,]+/).filter(Boolean);
+/** The words of pasted text: what line breaks, commas and spaces separate. */
+export const wordsOf = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+
+/** A node read from pasted text: its address, the weight after it if it has one, and the address as pasted, to name it by. */
+export interface PastedNode extends Address {
+  weight?: number;
+  text: string;
+}
+
+/**
+ * The nodes pasted text lists: on each line addresses, each with its weight after its port if it has one
+ * (`10.0.0.5:8080 2`). Of a line that holds anything else nothing is taken, and it is returned in `bad`: in
+ * `server 10.0.0.1:80 weight=5;` a word reads as a host by chance, and a number after a host without a
+ * port may be its port as well as its weight.
+ */
+export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
+  const nodes: PastedNode[] = [];
+  const bad: string[] = [];
+  for (const line of text.split(/[\r\n]+/)) {
+    const read = readNodeLine(line);
+    if (read) nodes.push(...read);
+    else bad.push(line.trim());
+  }
+  return { nodes, bad };
+}
+
+function readNodeLine(line: string): PastedNode[] | undefined {
+  const nodes: PastedNode[] = [];
+  for (const word of wordsOf(line)) {
+    const last = nodes.at(-1);
+    if (last && /^\d+$/.test(word)) {
+      if (last.port === undefined || last.weight !== undefined) return undefined;
+      last.weight = Number(word);
+      continue;
+    }
+    const at = committed({ host: word, port: undefined });
+    if (!HOST.test(at.host) || strayColon(at.host)) return undefined;
+    nodes.push({ ...at, text: word });
+  }
+  return nodes;
 }
 
 /** A node's part of the requests: a fraction of 1, or standing by for a higher priority. */
