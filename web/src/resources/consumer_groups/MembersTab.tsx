@@ -13,6 +13,8 @@ import { DataTable } from '../../table/DataTable';
 import { NewLink } from '../../table/Toolbar';
 import { LockProvider } from '../../ui';
 import { consumerColumns } from '../consumers/columns';
+import { waitingFor } from '../ctx';
+import { useEmbeddedList } from '../embeddedList';
 import type { TabProps } from '../registry';
 import { membersOf } from './columns';
 import '../resources.css';
@@ -22,6 +24,7 @@ const NONE: Item[] = [];
 function Members({ groupId, ctx }: { groupId: string; ctx: TabProps['ctx'] }) {
   const id = useId();
   const navigate = useNavigate();
+  const list = useEmbeddedList('consumers', waitingFor(ctx, 'consumers'));
   const members = useMemo(() => membersOf(groupId, ctx) ?? NONE, [groupId, ctx]);
   const rowActions = useCallback(
     (item: Item) => [{ id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor('consumers', item.id)) }],
@@ -44,7 +47,7 @@ function Members({ groupId, ctx }: { groupId: string; ctx: TabProps['ctx'] }) {
           ctx={ctx}
           rowActions={rowActions}
           stateKey="consumer_groups.members"
-          loading={!ctx.loaded.consumers}
+          {...list}
           newLink={newLink}
           emptyState={
             <div className="res-embedded__empty">

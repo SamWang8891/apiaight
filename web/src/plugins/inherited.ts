@@ -2,7 +2,7 @@
 // stream route's service, a consumer's group.
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
-import type { Ctx } from '../resources/ctx';
+import type { Ctx, Waiting } from '../resources/ctx';
 import { asStreamRoute, effectivePlugins, resolveRef } from '../resources/resolve';
 import { isAuthPlugin } from './auth';
 import { entryEffect } from './entryEffect';
@@ -40,7 +40,7 @@ export function streamInheritedPlugins(route: Obj, ctx: Ctx, all?: Record<string
  * of the consumer with that credential as its auth config only (apisix/consumer.lua 103–118, 144).
  * A group's auth plugin is merged too, but never runs (isAuthPlugin, plugins/auth.ts): it is marked
  * `notApplied`. `all` is the plugin list, when it has loaded (else the source's auth list decides).
- * Empty while the group is unknown (missing, or the groups still loading: consumerGroupLoading).
+ * Empty while the group is unknown (missing, or the groups not there: consumerGroupWaiting).
  */
 export function consumerInheritedPlugins(consumer: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): InheritedPlugin[] {
   const plugins = resolveRef('consumer_groups', consumer.group_id, ctx)?.item?.value.plugins;
@@ -53,5 +53,5 @@ export function consumerInheritedPlugins(consumer: Obj, ctx: Ctx, all?: Record<s
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
-/** Whether a consumer's group (it has one) is still loading, so what it inherits is not known yet. */
-export const consumerGroupLoading = (consumer: Obj, ctx: Ctx): boolean => resolveRef('consumer_groups', consumer.group_id, ctx) !== undefined && !ctx.loaded.consumerGroups;
+/** Why what a consumer inherits is not known: its group (it has one) is still loading, or the groups could not be read. */
+export const consumerGroupWaiting = (consumer: Obj, ctx: Ctx): Waiting | undefined => resolveRef('consumer_groups', consumer.group_id, ctx)?.waiting;

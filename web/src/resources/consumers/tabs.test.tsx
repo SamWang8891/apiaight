@@ -20,6 +20,7 @@ beforeAll(async () => {
 
 const PARTNERS = itemOf('partners', { name: 'Partners', plugins: { 'limit-count': { count: 1000, time_window: 3600 }, cors: { _meta: { disable: true } } } });
 const CTX = ctxOf({ consumerGroups: [PARTNERS, itemOf('staff', { name: 'staff', plugins: {} })] });
+const GROUPS_FAILED = ctxOf({ loaded: { consumerGroups: false }, failed: { consumerGroups: true } });
 const JO: Obj = { username: 'jo', desc: 'Jo', labels: { team: 'a' }, group_id: 'partners', plugins: { 'key-auth': { key: 'jo-key' }, 'limit-count': { count: 5, time_window: 60 } } };
 const CREDS = { jo: [{ id: 'c1', name: 'first', plugins: { 'key-auth': { key: 'c1-key' } } }, { id: 'c2', plugins: { 'basic-auth': { username: 'u', password: 'pw' } } }] };
 
@@ -131,6 +132,14 @@ describe('General', () => {
     expect(overview).toHaveTextContent(t('picker.loading'));
     expect(overview).not.toHaveTextContent(t('cs.overview.fromGroup', { names: '' }).trim());
   });
+
+  it("at a glance says the group's plugins are unknown, naming the list, once the groups could not be read: neither loading nor none", () => {
+    tab(GeneralTab, { username: 'jo', group_id: 'partners' }, { locked: true, ctx: GROUPS_FAILED });
+    const overview = screen.getByRole('region', { name: t('cs.overview') });
+    const row = within(overview).getByRole('link', { name: t('pl.tab') }).closest('div');
+    expect(row).toHaveTextContent(`${t('pl.tab')}${t('cs.overview.groupUnknown', { lists: t('kind.consumer_groups.plural') })}`);
+    expect(row).not.toHaveTextContent(t('picker.loading'));
+  });
 });
 
 describe('Plugins', () => {
@@ -156,6 +165,12 @@ describe('Plugins', () => {
     tab(Plugins, JO, { locked: true, ctx: ctxOf({ loaded: { consumerGroups: false } }) });
     expect(await screen.findByText(t('pl.inherited.groupLoading'))).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: t('pl.inherited.title') })).not.toBeInTheDocument();
+  });
+
+  it('once the groups could not be read, says the inherited plugins are unknown, naming the list', async () => {
+    tab(Plugins, JO, { locked: true, ctx: GROUPS_FAILED });
+    expect(await screen.findByText(t('pl.inherited.groupUnknown', { lists: t('kind.consumer_groups.plural') }))).toBeInTheDocument();
+    expect(screen.queryByText(t('pl.inherited.groupLoading'))).not.toBeInTheDocument();
   });
 
   it('without a group, nothing is inherited and nothing loads', async () => {

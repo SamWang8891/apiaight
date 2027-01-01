@@ -11,11 +11,11 @@ import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
 import { pathFor } from '../../router/paths';
 import { decryptsOnly } from '../../plugins/auth';
-import { consumerGroupLoading, consumerInheritedPlugins } from '../../plugins/inherited';
+import { consumerGroupWaiting, consumerInheritedPlugins } from '../../plugins/inherited';
 import { Badge, Field, Input, useLocked } from '../../ui';
 import type { PluginChip } from '../cells';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
-import type { Ctx } from '../ctx';
+import { waitingFor, type Ctx } from '../ctx';
 import { MetaFields } from '../MetaFields';
 import { Overview, Parts } from '../Overview';
 import type { TabProps } from '../registry';
@@ -65,14 +65,16 @@ function Own({ plugins }: { plugins: PluginChip[] }) {
 }
 
 /**
- * Its own plugins, then those of its group ("loading…" while the groups load): one it sets itself
+ * Its own plugins, then those of its group ("loading…" while the groups load, unknown once they could
+ * not be read): one it sets itself
  * reads "overridden here" (its own wins, merge_consumer_route), a group's auth plugin "sign-in
  * skipped" (plugins/auth.ts). "None" only when neither has any.
  */
 function plugins(draft: Obj, ctx: Ctx, all: Record<string, PluginInfo> | undefined) {
   const own = scopedPlugins(draft, 'consumer', all);
   const parts: ReactNode[] = own.length > 0 ? [<Own key="own" plugins={own} />] : [];
-  if (consumerGroupLoading(draft, ctx)) parts.push(t('picker.loading'));
+  const waiting = consumerGroupWaiting(draft, ctx);
+  if (waiting) parts.push(waiting === 'loading' ? t('picker.loading') : t('cs.overview.groupUnknown', { lists: t('kind.consumer_groups.plural') }));
   else {
     const mine = new Set(own.map((p) => p.name));
     const inherited = consumerInheritedPlugins(draft, ctx, all).map((p) => (!p.notApplied && mine.has(p.name) ? t('cs.overview.overridden', { name: p.name }) : named(p)));
@@ -138,7 +140,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx, isNew, original, save
           <ResourcePicker
             kind="consumer_groups"
             items={ctx.consumerGroups}
-            loading={!ctx.loaded.consumerGroups}
+            waiting={waitingFor(ctx, 'consumerGroups')}
             clearable
             label={t('cs.general.group')}
             help={locked ? undefined : t('cs.general.groupHelp')}

@@ -11,13 +11,13 @@ import type { Obj, PluginInfo } from '../api/types';
 import { setPathRaw } from '../editor/draft';
 import { issuesUnder, withinPath, type Issue } from '../editor/issues';
 import { t } from '../i18n';
+import type { Waiting } from '../resources/ctx';
 import type { TabProps } from '../resources/registry';
 import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { Button, useLocked, useViewState } from '../ui';
-import { inheritLoading } from '../resources/routes/inherit';
-import { asStreamRoute } from '../resources/resolve';
-import { consumerGroupLoading, consumerInheritedPlugins, inheritedPlugins, streamInheritedPlugins, withEffect } from './inherited';
+import { asStreamRoute, resolveRef } from '../resources/resolve';
+import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, streamInheritedPlugins, withEffect } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
 import { emptyPlugins, subsystemOf, type Scope } from './scope';
@@ -230,18 +230,26 @@ function Inherited({ rows, local }: { rows: InheritedPlugin[]; local: string[] }
   );
 }
 
-/** What an object of `scope` inherits, and whether that is still loading (a service, a consumer group). */
-function inheritance(scope: Scope, draft: Obj, ctx: TabProps['ctx'], all: Record<string, PluginInfo> | undefined): { inherited?: InheritedPlugin[]; waiting?: string } {
+/** What an object of `scope` inherits, and why that is not known (a service, a consumer group): still loading, or that list could not be read. */
+function inheritance(scope: Scope, draft: Obj, ctx: TabProps['ctx'], all: Record<string, PluginInfo> | undefined): { inherited?: InheritedPlugin[]; waiting?: Waiting } {
   switch (scope) {
     case 'route':
       return { inherited: inheritedPlugins(draft, ctx, all) };
     case 'stream_route':
-      return { inherited: streamInheritedPlugins(draft, ctx, all), waiting: inheritLoading(asStreamRoute(draft), ctx).service ? t('pl.inherited.loading') : undefined };
+      return { inherited: streamInheritedPlugins(draft, ctx, all), waiting: resolveRef('services', asStreamRoute(draft).service_id, ctx)?.waiting };
     case 'consumer':
-      return { inherited: consumerInheritedPlugins(draft, ctx, all), waiting: consumerGroupLoading(draft, ctx) ? t('pl.inherited.groupLoading') : undefined };
+      return { inherited: consumerInheritedPlugins(draft, ctx, all), waiting: consumerGroupWaiting(draft, ctx) };
     default:
       return {};
   }
+}
+
+/** That what is inherited from a consumer's group, or from a service, is not known, and why. */
+function InheritedWaiting({ scope, waiting }: { scope: Scope; waiting: Waiting }) {
+  const group = scope === 'consumer';
+  if (waiting === 'loading') return <p className="pl-note">{t(group ? 'pl.inherited.groupLoading' : 'pl.inherited.loading')}</p>;
+  const lists = t(group ? 'kind.consumer_groups.plural' : 'kind.services.plural');
+  return <p className="pl-note pl-note--warn">{t(group ? 'pl.inherited.groupUnknown' : 'pl.inherited.unknown', { lists })}</p>;
 }
 
 /**
@@ -268,7 +276,7 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
         saveAttempts={saveAttempts}
         stored={isObj(original?.value.plugins) ? original.value.plugins : undefined}
       />
-      {waiting && <p className="pl-note">{waiting}</p>}
+      {waiting && <InheritedWaiting scope={scope} waiting={waiting} />}
       {groupAuth.length > 0 && (
         <p className="pl-note pl-note--warn" role="note">
           {t('pl.groupAuth', { names: groupAuth.join(', ') })}

@@ -13,6 +13,8 @@ import { newPathFor, pathFor } from '../../router/paths';
 import { DataTable } from '../../table/DataTable';
 import { NewLink } from '../../table/Toolbar';
 import { LockProvider } from '../../ui';
+import { waitingFor } from '../ctx';
+import { useEmbeddedList } from '../embeddedList';
 import type { ColumnDef, TabProps } from '../registry';
 import { routeColumns } from '../routes/columns';
 import { streamRouteColumns } from '../stream_routes/columns';
@@ -22,9 +24,10 @@ const idOf = (v: unknown): string | undefined => (typeof v === 'number' ? String
 
 type UserKind = 'routes' | 'stream_routes';
 
-function Users({ kind, items, columns, loading, serviceId, ctx }: { kind: UserKind; items: Item[]; columns: ColumnDef[]; loading: boolean; serviceId: string; ctx: TabProps['ctx'] }) {
+function Users({ kind, items, columns, serviceId, ctx }: { kind: UserKind; items: Item[]; columns: ColumnDef[]; serviceId: string; ctx: TabProps['ctx'] }) {
   const id = useId();
   const navigate = useNavigate();
+  const list = useEmbeddedList(kind, waitingFor(ctx, kind === 'routes' ? 'routes' : 'streamRoutes'));
   const rowActions = useCallback(
     (item: Item) => [{ id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor(kind, item.id)) }],
     [kind, navigate],
@@ -48,7 +51,7 @@ function Users({ kind, items, columns, loading, serviceId, ctx }: { kind: UserKi
           ctx={ctx}
           rowActions={rowActions}
           stateKey={`services.${kind}`}
-          loading={loading}
+          {...list}
           newLink={newLink}
           emptyState={
             <div className="res-embedded__empty">
@@ -72,8 +75,8 @@ export function RoutesTab({ draft, ctx, isNew, original }: TabProps) {
   if (serviceId === undefined) return <p className="res-callout">{t('svc.routes.newNote')}</p>;
   return (
     <div className="ed-stack">
-      <Users kind="routes" items={routes} columns={routeColumns} loading={!ctx.loaded.routes} serviceId={serviceId} ctx={ctx} />
-      {streamOn !== false && <Users kind="stream_routes" items={streams} columns={streamRouteColumns} loading={!ctx.loaded.streamRoutes} serviceId={serviceId} ctx={ctx} />}
+      <Users kind="routes" items={routes} columns={routeColumns} serviceId={serviceId} ctx={ctx} />
+      {streamOn !== false && <Users kind="stream_routes" items={streams} columns={streamRouteColumns} serviceId={serviceId} ctx={ctx} />}
     </div>
   );
 }

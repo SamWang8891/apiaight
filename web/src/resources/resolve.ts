@@ -134,8 +134,8 @@ export function resolveRef(kind: CtxKind, value: unknown, ctx: Ctx): RefTarget |
   const id = idOf(value);
   if (id === undefined) return undefined;
   const list = CTX_LISTS[kind];
-  const item = find(ctx[list], id);
-  return item ? { id, item } : { id, waiting: waitingFor(ctx, list) };
+  const waiting = waitingFor(ctx, list);
+  return waiting ? { id, waiting } : { id, item: find(ctx[list], id) };
 }
 
 /** `labels` as [key, value] pairs, in stored order; anything but a string value is skipped. */
