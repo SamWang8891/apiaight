@@ -1,10 +1,13 @@
 // Which plugins are auth plugins, which APISIX never runs when they reach a route through a consumer
 // or its group (apisix/plugin.lua 612–614).
 import { describe, expect, it } from 'vitest';
+import type { Obj } from '../api/types';
+import { t } from '../i18n';
 import { ctxOf, itemOf } from '../test/ctx';
 import { pluginFixture } from '../test/pluginFixture';
 import { AUTH_SECRETS, isAuthPlugin, sharedSignInFields, SIGN_IN_FIELD, signInOf, signInRole, withoutSignInSecrets } from './auth';
 import { consumerInheritedPlugins } from './inherited';
+import { signInBadge, signInNote } from './signInText';
 import { AUTH_PLUGINS } from './subsystems';
 
 describe('isAuthPlugin', () => {
@@ -92,6 +95,52 @@ describe('sign-in plugins of consumers and credentials', () => {
     expect(signInOf('wolf-rbac', {})).toEqual({ state: 'on', field: 'appid' });
     expect(signInOf('multi-auth', off)).toEqual({ state: 'offIgnored' });
     expect(signInOf('my-auth', { token: 't', ...off })).toEqual({ state: 'offIgnored' });
+  });
+
+  // APISIX doesn't check the settings of an entry marked off, so it can hold these. Each seen live on 3.20, beside one that does sign in.
+  describe('signInOf: marked off, with a secret no request can match', () => {
+    const KEY32 = 'a'.repeat(32);
+    const stateOf = (name: string, conf: Obj) => signInOf(name, { ...conf, _meta: { disable: true } });
+
+    it.each([
+      ['basic-auth', { username: 'u', password: '' }, 'empty'],
+      ['jwt-auth', { key: 'k', secret: '!!not!!', base64_secret: true }, 'notBase64'],
+      // One character over a whole group, and base64url's letters: nginx decodes neither.
+      ['jwt-auth', { key: 'k', secret: 'c2VjcmV0c', base64_secret: true }, 'notBase64'],
+      ['jwt-auth', { key: 'k', secret: 'c2Vj-_V0', base64_secret: true }, 'notBase64'],
+      ['jwe-decrypt', { key: 'k', secret: 'short' }, 'notKeyLength'],
+      // 32 characters that are 33 bytes.
+      ['jwe-decrypt', { key: 'k', secret: `${'a'.repeat(31)}é` }, 'notKeyLength'],
+      ['jwe-decrypt', { key: 'k', secret: btoa('a'.repeat(31)), is_base64_encoded: true }, 'notKeyLength'],
+    ])('%s %j: signs nobody in (%s)', (name, conf, unusable) => {
+      expect(stateOf(name, conf)).toMatchObject({ state: 'signsNobodyIn', unusable });
+    });
+
+    it.each([
+      ['basic-auth', { username: 'u', password: ' ' }],
+      // jwt-auth takes an empty secret: a token signed with "" passes.
+      ['jwt-auth', { key: 'k', secret: '' }],
+      ['jwt-auth', { key: 'k', secret: '!!not!!' }],
+      ['jwt-auth', { key: 'k', secret: 'c2VjcmV0', base64_secret: true }],
+      // nginx reads up to the first "=".
+      ['jwt-auth', { key: 'k', secret: 'c2VjcmV0=!!', base64_secret: true }],
+      ['jwe-decrypt', { key: 'k', secret: KEY32 }],
+      ['jwe-decrypt', { key: 'k', secret: btoa(KEY32).replace(/=+$/, ''), is_base64_encoded: true }],
+      ['jwe-decrypt', { key: 'k', secret: btoa(KEY32), is_base64_encoded: true }],
+      // What a reference stands for is not known.
+      ['jwe-decrypt', { key: 'k', secret: '$secret://vault/1/jo/key' }],
+      ['jwt-auth', { key: 'k', secret: '$env://JWT', base64_secret: true }],
+    ])('%s %j: still signs in', (name, conf) => {
+      expect(stateOf(name, conf).state).toBe('stillSignsIn');
+    });
+
+    it('the note says what is wrong with it, and the badge that it signs nobody in', () => {
+      const basic = stateOf('basic-auth', { username: 'u', password: '' });
+      expect(signInBadge('basic-auth', basic.state).label).toBe(t('pl.card.signIn.signsNobodyIn'));
+      expect(signInNote('basic-auth', basic)).toBe(t('pl.card.signIn.unusable.empty'));
+      expect(signInNote('jwt-auth', stateOf('jwt-auth', { key: 'k', secret: '!', base64_secret: true }))).toBe(t('pl.card.signIn.unusable.notBase64'));
+      expect(signInNote('jwe-decrypt', stateOf('jwe-decrypt', { key: 'k', secret: 'short' }))).toBe(t('pl.card.signIn.unusable.notKeyLength'));
+    });
   });
 
   it('sharedSignInFields: the lookup fields a copy still holds', () => {

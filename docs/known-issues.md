@@ -117,9 +117,6 @@ known gaps:
 
 - The "Still signs in", "Still used" and "Always on" labels on auth entries are sometimes too
   definite:
-  - an entry marked off (`_meta.disable`) that can sign nobody in still reads "Still signs in" or
-    "Still used": basic-auth with an empty password, jwt-auth with `base64_secret: true` and a
-    secret that does not decode, jwe-decrypt with a secret that is not 32 bytes;
   - an entry with a `$secret://` or `$env://` reference does not say that APISIX skips it when a
     reference does not resolve;
   - before the plugin list has loaded, or if it failed, a built-in auth plugin is taken to sign in,
