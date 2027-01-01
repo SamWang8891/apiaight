@@ -339,6 +339,23 @@ describe('status', () => {
     expect(main().getByRole('link', { name: 'beta' })).toBeInTheDocument();
   });
 
+  it('bulk Delete asks about one selected object in the singular, and about several as "them"', async () => {
+    const { user } = await open('#/routes');
+    await main().findByRole('link', { name: 'gamma' });
+    const question = async (name: string) => {
+      await user.click(main().getByRole('button', { name: t('action.delete') }));
+      const dialog = await screen.findByRole('alertdialog', { name });
+      const text = dialog.textContent;
+      await user.click(within(dialog).getByRole('button', { name: t('ui.cancel') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      return text;
+    };
+    await user.click(main().getByRole('checkbox', { name: t('table.selectRow', { name: 'alpha' }) }));
+    expect(await question('Delete 1 Route?')).toContain('This removes it from APISIX');
+    await user.click(main().getByRole('checkbox', { name: t('table.selectRow', { name: 'beta' }) }));
+    expect(await question('Delete 2 Routes?')).toContain('This removes them from APISIX');
+  });
+
   it('bulk Delete that fails for several says whose reason it shows: each has one of its own', async () => {
     const inUse = (by: string) => (req: FakeRequest) => (req.method === 'DELETE' ? json(400, { error_msg: `route [${by}] is still using it now` }) : undefined);
     const { user } = await open('#/upstreams', {

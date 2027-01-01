@@ -9,7 +9,7 @@ import logo from '../assets/logo.png';
 import { t } from '../i18n';
 import { Badge, Button, Checkbox, ConfirmDialog, Input } from '../ui';
 import { needsKey, useConnections, type SavedConnection } from './store';
-import { hostOf, isMixedContent, normalizeAdminUrl, openedFromDisk } from './url';
+import { hostOf, mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 import { pageTitle, useDocumentTitle } from '../shell/documentTitle';
 import './connect.css';
 
@@ -120,6 +120,7 @@ function Alert({ title, detail, hints = [] }: { title: string; detail?: string; 
 }
 
 function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
+  const mixed = mixedContent(baseUrl);
   switch (error.kind) {
     case 'auth':
       return <Alert title={t('connect.badKey')} detail={error.errorMsg} />;
@@ -135,7 +136,7 @@ function SubmitError({ error, baseUrl }: { error: ApiError; baseUrl: string }) {
       return (
         <Alert
           title={t('connect.network', { url: `${baseUrl}/apisix/admin` })}
-          hints={isMixedContent(baseUrl) ? [t('connect.mixedContent'), t('connect.networkHint')] : [t('connect.networkHint')]}
+          hints={mixed ? [t(mixed === 'blocked' ? 'connect.mixedContent' : 'connect.mixedContentLocal'), t('connect.networkHint')] : [t('connect.networkHint')]}
         />
       );
     default:
@@ -260,7 +261,7 @@ function ConnectForm({ target, next, onOther }: { target?: SavedConnection; next
               setUrlError(undefined);
             }}
           />
-          {typedUrl && isMixedContent(typedUrl) && (
+          {typedUrl && mixedContent(typedUrl) === 'blocked' && (
             <p className="connect-warn">
               <TriangleAlert aria-hidden="true" size={14} strokeWidth={2.25} />
               {t('connect.mixedContent')}

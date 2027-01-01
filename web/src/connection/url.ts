@@ -21,9 +21,14 @@ export function normalizeAdminUrl(input: string): { url: string } | { error: 're
   return { url };
 }
 
-/** True when an https page would call an http URL, which browsers block as mixed content. */
-export function isMixedContent(url: string, pageProtocol: string = window.location.protocol): boolean {
-  return pageProtocol === 'https:' && /^http:/i.test(url);
+/**
+ * Whether an https page would call an http URL, which browsers block as mixed content. 'maybe' for one on
+ * this very machine: the standard lets loopback addresses through, and Chrome does, but not every browser.
+ */
+export function mixedContent(url: string, pageProtocol: string = window.location.protocol): 'blocked' | 'maybe' | undefined {
+  if (pageProtocol !== 'https:' || !/^http:/i.test(url)) return undefined;
+  const { hostname } = new URL(url);
+  return hostname === '[::1]' || /^127(\.\d+){3}$|^(.+\.)?localhost$/.test(hostname) ? 'maybe' : 'blocked';
 }
 
 /**

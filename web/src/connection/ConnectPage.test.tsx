@@ -40,6 +40,11 @@ function expectLogoBesideName() {
   expect(within(name).queryByRole('img')).toBeNull();
 }
 
+/** The page as if opened by another protocol than jsdom's http:. */
+function servedOver(protocol: 'https:' | 'file:') {
+  vi.stubGlobal('location', new Proxy(window.location, { get: (target, name) => (name === 'protocol' ? protocol : (Reflect.get(target, name) as unknown)) }));
+}
+
 describe('Connect page', () => {
   it('shows the logo beside the app name', async () => {
     await openConnect();
@@ -199,10 +204,28 @@ describe('Connect page', () => {
   });
 });
 
+describe('the page served over https, an Admin API over http', () => {
+  it('says before sending that the browser will block it', async () => {
+    servedOver('https:');
+    const { user } = await openConnect();
+    await user.type(screen.getByLabelText(t('connect.url')), 'http://10.1.2.3:9180');
+    expect(screen.getByText(t('connect.mixedContent'))).toBeInTheDocument();
+  });
+
+  it('on this very machine, where browsers differ, says so only once the request failed', async () => {
+    servedOver('https:');
+    const { user } = await openConnect({ replies: { routes: () => 'network' } });
+    await fillAndSubmit(user, 'http://127.0.0.1:9180', KEY);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(t('connect.mixedContentLocal'));
+    expect(alert).toHaveTextContent(t('connect.networkHint'));
+    expect(document.body).not.toHaveTextContent(t('connect.mixedContent'));
+  });
+});
+
 // Browsers give all local HTML files one localStorage (Chrome, for one): another file could read the key.
 describe('the page opened from disk', () => {
-  const openedFromDisk = () =>
-    vi.stubGlobal('location', new Proxy(window.location, { get: (target, name) => (name === 'protocol' ? 'file:' : (Reflect.get(target, name) as unknown)) }));
+  const openedFromDisk = () => servedOver('file:');
   const remember = () => screen.getByRole('checkbox', { name: t('connect.remember') });
 
   it('"remember" starts unticked and says why: the key is kept for this tab only', async () => {
