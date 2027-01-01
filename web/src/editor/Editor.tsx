@@ -110,7 +110,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const [failure, setFailure] = useState<Failure>();
   /** The server's item when a save found it changed; `anyway`: that save was a Save anyway, and Overwrite goes on as one. */
   // `from`: where the save came from, for focus when the dialog closes without overwriting (F2).
-  const [conflict, setConflict] = useState<{ item: Item; anyway: boolean; from: Refocus }>();
+  // `again`: that save was Overwrite, and the version it was for had changed too.
+  const [conflict, setConflict] = useState<{ item: Item; anyway: boolean; from: Refocus; again: boolean }>();
   const [dialog, setDialog] = useState<'json' | 'delete' | 'discard'>();
   /**
    * Bumped by Discard (and reloading theirs): remounts the tab area, so nothing a field held without
@@ -315,10 +316,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // Save from the button, Cmd/Ctrl-S, Save anyway or the conflict dialog: after the focused field is left.
   const requestSave = useSaveRequest(bodyRef, save, !saving && !locked);
-  const saveAnyway = useSaveAnyway({ session, grounds: !locked && anywayGrounds, checked, shown: shownTabs, tabFields, send: () => requestSave(false, true) });
+  const saveAnyway = useSaveAnyway({ session, grounds: !locked && anywayGrounds, checked, shown: shownTabs, tabFields, send: () => requestSave(undefined, true) });
 
-  /** `anyway`: Save anyway, which sends the draft past the kind's own checks (only those). */
-  async function save(force = false, left?: HTMLElement, anyway = false, pressed?: HTMLElement, place?: Place) {
+  /** `agreed`: the version the user agreed to overwrite (save.ts). `anyway`: Save anyway, which sends the draft past the kind's own checks (only those). */
+  async function save(agreed?: Item, left?: HTMLElement, anyway = false, pressed?: HTMLElement, place?: Place) {
     if (saving || locked || inFlight.current) return;
     if (problems > 0 && !(anyway && onlyLocal)) {
       if (refusedNow.current) return;
@@ -346,7 +347,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       else returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
       return;
     }
-    if (!isNew && !dirty && !force) {
+    if (!isNew && !dirty && !agreed) {
       endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
@@ -363,7 +364,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, force }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -400,7 +401,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       saveAnyway.refused(false);
       // The page's query has it too, so an edit discarded now ends on it (endEdit).
       queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, result.conflict.id, parent)), result.conflict);
-      setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway } });
+      setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway }, again: agreed !== undefined });
     } else if ('exists' in result || 'unchecked' in result) {
       saveAnyway.refused(false);
       refocusNext.current = { left, place, pressed, anyway };
@@ -573,10 +574,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           endEdit(true);
         }}
         conflict={conflict?.item}
+        conflictAgain={conflict?.again}
         onOverwrite={() => {
           setConflict(undefined);
           // A save of its own, from where the first one came (G1): refused, focus goes back there.
-          requestSave(true, conflict?.anyway, conflict?.from);
+          requestSave(conflict?.item, conflict?.anyway, conflict?.from);
         }}
         anyway={saveAnyway}
         onReload={reloadTheirs}

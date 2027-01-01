@@ -251,8 +251,6 @@ Paths are relative to the repository root.
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 - `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
   (`web/src/pages/EditorPage.tsx`).
-- `web/src/editor/useSaveRequest.ts`: the hook's doc comment sits above the `SaveFrom` interface's
-  own, not above `useSaveRequest`.
 
 **Upstream form**
 - `web/src/upstream/fields.tsx` is 453 lines; `PemField`, `keyWhy` and `UploadButton` would fit a

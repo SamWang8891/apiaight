@@ -15,8 +15,8 @@ export interface SaveArgs {
   /** The stored item the draft was loaded from (edit); its modifiedIndex is the conflict check. */
   original?: Item;
   parent?: Parent;
-  /** Write even when the object changed on the server since it was loaded. */
-  force?: boolean;
+  /** The version the conflict dialog showed and the user agreed to overwrite: the conflict check is on that one then. */
+  agreed?: Item;
 }
 
 export type SaveResult =
@@ -152,10 +152,10 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
  * Saves a draft: create (POST, or PUT with an id) or edit (full PUT), with the timestamps APISIX
  * refuses stripped. An edit first re-reads the object; when its modifiedIndex moved since `original`
  * was loaded (someone else saved) it writes nothing and returns the server's item as `conflict`,
- * unless `force`. A stored SSL is the exception to the full PUT: its private keys can't be read back,
+ * unless that is the version the user `agreed` to overwrite. A stored SSL is the exception to the full PUT: its private keys can't be read back,
  * so only the changes go, as a PATCH (see mergePatch) computed against the server's current value. A
  * new main `key` goes in it too: APISIX's PATCH encrypts `key` / `keys` and merges into the stored
- * object (admin/resource.lua 471–483), so the stored extra keys stay. With `force`, a certificate
+ * object (admin/resource.lua 471–483), so the stored extra keys stay. Overwriting, a certificate
  * someone else changed meanwhile is never replaced by mine without its key (pairSide). Never throws.
  */
 export async function saveResource(client: AdminClient, a: SaveArgs): Promise<SaveResult> {
@@ -177,7 +177,7 @@ export async function saveResource(client: AdminClient, a: SaveArgs): Promise<Sa
     } catch (err) {
       return { ok: false, error: asApiError(err), read: true };
     }
-    if (!a.force && current.modifiedIndex !== a.original?.modifiedIndex) return { ok: false, conflict: current };
+    if (current.modifiedIndex !== (a.agreed ?? a.original)?.modifiedIndex) return { ok: false, conflict: current };
     if (a.kind === 'ssls') {
       const stored = stripTimestamps(current.value);
       const next = sslToStore(body, a.original?.value ?? {}, stored);

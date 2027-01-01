@@ -25,6 +25,8 @@ export interface ConflictDialogProps {
   /** The stored value the draft was loaded from, and the server's current one. */
   loaded: Obj;
   theirs: Obj;
+  /** Asked before about an earlier version of theirs, and the user chose to overwrite that one. */
+  again?: boolean;
   /** An SSL: overwriting leaves certificates of theirs in place, with their keys (save.ts keepsTheirCerts). */
   keepsCerts?: boolean;
   onOverwrite: () => void;
@@ -72,7 +74,7 @@ function DiffLine({ hunk }: { hunk: Hunk }) {
  * masked value that differs reads "(changed)" on their side. Only the display is masked: Overwrite
  * saves the draft and Reload takes the server's item, both with their real values.
  */
-export function ConflictDialog({ kind, name, resource, plugins, id, loaded, theirs, keepsCerts = false, onOverwrite, onReload, onCancel }: ConflictDialogProps) {
+export function ConflictDialog({ kind, name, resource, plugins, id, loaded, theirs, again = false, keepsCerts = false, onOverwrite, onReload, onCancel }: ConflictDialogProps) {
   const pair = useMemo(() => redactPair(stripTimestamps(loaded), stripTimestamps(theirs), resource, plugins, id), [loaded, theirs, resource, plugins, id]);
   const [revealed, setRevealed] = useReveal();
   const [mine, others] = revealed ? pair.revealed : pair.masked;
@@ -117,7 +119,7 @@ export function ConflictDialog({ kind, name, resource, plugins, id, loaded, thei
       }
     >
       <div className="ed-conflict">
-        <p>{t('editor.conflict.body')}</p>
+        <p>{again ? t('editor.conflict.bodyAgain') : t('editor.conflict.body')}</p>
         {changed ? (
           <>
             <div className="ed-conflict__bar">
