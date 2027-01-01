@@ -125,6 +125,22 @@ describe('the inline upstream in the stream subsystem (Ruling 2)', () => {
 });
 
 describe('creating a stream route', () => {
+  it('with nowhere to send a connection, Create is refused and says so on the Upstream tab; Save anyway stores it', async () => {
+    const { user, admin } = await openEditor(`#${newPathFor('stream_routes')}?tab=upstream`, { objects: objects([]), replies: pluginReplies() });
+    await settled();
+    // Not before a refused Create, as on any new object.
+    expect(main().getByRole('radiogroup', { name: t('rt.up.source') })).not.toHaveAccessibleDescription(t('sr.issue.nothing'));
+    await user.click(main().getByRole('button', { name: t('editor.create') }));
+    expect(writesOf(admin)).toEqual([]);
+    expect(getToasts().at(-1)?.message).toBe(t('editor.fixAnyway', { fix: t('editor.fixOne') }));
+    expect(tab(t('rt.tab.upstream'))).toHaveAccessibleName(`${t('rt.tab.upstream')} ${t('ui.tabs.errors', { count: 1 })}`);
+    expect(main().getByRole('radiogroup', { name: t('rt.up.source') })).toHaveAccessibleDescription(t('sr.issue.nothing'));
+    await user.click(main().getByRole('button', { name: t('editor.anyway.action') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.anyway.confirm') }));
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(writesOf(admin)[0]?.body).toEqual({});
+  });
+
   it('on port 9100 with an existing upstream: the POST carries exactly those, the port a number', async () => {
     const { user, admin } = await openEditor(`#${newPathFor('stream_routes')}?tab=matching`, { objects: objects([]), replies: pluginReplies() });
     await settled();

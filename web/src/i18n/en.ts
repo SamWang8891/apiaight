@@ -1372,6 +1372,7 @@ export const en: Record<string, string> = {
   'sr.up.noneNote': 'Without an upstream, APISIX closes the connections this stream route matches.',
 
   // The stream route editor (web/src/resources/stream_routes)
+  'sr.issue.nothing': 'Choose where connections go: add a node, or pick an upstream, or a service that has one. Without one, APISIX closes every connection this stream route matches.',
   'sr.issue.port': 'A port from 1 to 65535.',
   'sr.issue.snisEmpty': 'List at least one SNI, or remove the list.',
   'sr.issue.protocol': 'The protocol must be an object with a name.',
