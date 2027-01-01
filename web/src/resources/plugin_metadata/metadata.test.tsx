@@ -366,6 +366,15 @@ describe("a plugin's metadata page", () => {
     expect((await jsonEditor(t('kind.plugin_metadata.singular'))).textContent).toBe('{ "log_format": ');
   });
 
+  it('Create with no plugin picked: focus goes to the picker, as to the ID field of other kinds (EXPLORE-31)', async () => {
+    const { user } = await open([LOGGER], `#${newPathFor('plugin_metadata')}`);
+    const picker = await main().findByRole('combobox', { name: /^Plugin/ });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await create(user);
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(picker).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('New picks a plugin with metadata settings and none stored, then creates it with PUT; one stored meanwhile is refused', async () => {
     const { user, admin } = await open([LOGGER], `#${newPathFor('plugin_metadata')}`);
     const picker = await main().findByRole('combobox', { name: /^Plugin/ });

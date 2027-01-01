@@ -326,6 +326,34 @@ describe('a field remounted by the saving state is found again after a refusal (
   }
 });
 
+// EXPLORE-31: a problem on another tab took the focus to its field, one on the tab shown left it on the button.
+describe('focus after a save the browser refuses, the problem on the tab shown', () => {
+  it('Create pressed: focus is on the first field with a problem', async () => {
+    const { user, admin } = await openEditor(`#${newPathFor('consumers')}`, { objects: { consumers: [], consumer_groups: [] }, replies: pluginReplies() });
+    const name = await main().findByRole('textbox', { name: new RegExp(`^${t('cs.general.username')}`) });
+    await user.click(main().getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(writesOf(admin)).toEqual([]);
+  });
+
+  it('a choice still to be made, on another tab: focus is on the option Tab would stop at, as a group takes none', async () => {
+    const { user } = await openEditor(`#${newPathFor('routes')}`, { objects: { routes: [] }, replies: pluginReplies() });
+    await main().findByRole('textbox', { name: new RegExp(`^${t('rt.general.name')}`) });
+    await user.click(main().getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(document.activeElement).toBe(main().getByRole('radio', { name: t('rt.up.source.inline') })));
+  });
+
+  it('Cmd/Ctrl-S from another field: focus is back in that field, as the user was typing there', async () => {
+    const { user } = await openEditor(`#${newPathFor('consumers')}`, { objects: { consumers: [], consumer_groups: [] }, replies: pluginReplies() });
+    const desc = await main().findByRole('textbox', { name: t('cs.general.desc') });
+    await user.type(desc, 'x');
+    pressCtrlS();
+    await waitFor(() => expect(main().getByRole('textbox', { name: new RegExp(`^${t('cs.general.username')}`) })).toHaveAttribute('aria-invalid', 'true'));
+    expect(document.activeElement).toBe(desc);
+  });
+});
+
 // F6: after a create, the page moves to the stored object; focus goes where a navigation puts it, the
 // main region (as the command palette's navigation does), never body.
 describe('focus after a create (F6)', () => {

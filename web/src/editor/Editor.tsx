@@ -291,7 +291,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     const attempt = () => {
       if (!lost()) return;
       const panel = bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
-      const flagged = panel?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // None in the tab: the ID's own control above the tabs (a plugin metadata's picker).
+      const first = panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // A group of options is flagged as a whole: the option Tab stops at takes the focus for it.
+      const flagged = first?.role === 'radiogroup' ? first.querySelector<HTMLElement>('[tabindex="0"]') : first;
       flagged?.focus();
       if (flagged && document.activeElement === flagged) return;
       const loading = !panel || panel.querySelector('[role="status"][aria-busy="true"]') !== null;
@@ -337,13 +340,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Input this tab holds comes first: stay here, on the field that holds it (the one the toast names).
       const holding = pending.length > 0 ? heldField(pending[0], bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')) : undefined;
       const first = pending.length > 0 ? active : tabIds.find((tab) => byTabAll.has(tab));
-      if (first !== undefined && first !== active) {
-        goTab(first);
-        // Once that tab shows, its first flagged control takes focus; else where the user was (F1).
-        refocusNext.current = { left, place, pressed, anyway, toProblem: true };
-      } else if (holding) holding.focus();
-      else if (first === undefined && (idMissing || idRefused)) idRef.current?.focus();
-      else returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
+      if (first !== undefined && first !== active) goTab(first);
+      if (holding) holding.focus();
+      else if (first === undefined && idRef.current) idRef.current.focus();
+      // Typing in a field of this tab: back to it.
+      else if (left && first === active) returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
+      // Once the tab with the problem shows, its first flagged control takes focus; else where the user was (F1).
+      else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
     if (!isNew && !dirty && !force) {
