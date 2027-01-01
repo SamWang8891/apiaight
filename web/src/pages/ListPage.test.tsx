@@ -204,6 +204,26 @@ describe('status', () => {
     await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
   });
 
+  it('shows what is stored once the list is back, also when someone else has switched it again meanwhile', async () => {
+    const alpha = { ...ROUTES[0], status: 1, update_time: 1 };
+    let stored = alpha;
+    const { user, admin } = await open('#/routes', {
+      replies: {
+        routes: () => json(200, { total: 1, list: [{ key: '/apisix/routes/r1', value: stored }] }),
+        'routes/r1': (req) => {
+          if (req.method !== 'PATCH') return undefined;
+          // Enabled again, right after this write switched it off.
+          stored = { ...alpha, update_time: 2 };
+          return json(200, { key: '/apisix/routes/r1', value: { ...alpha, status: 0, update_time: 2 } });
+        },
+      },
+    });
+    await user.click(await toggle('alpha'));
+    await waitFor(async () => expect(await toggle('alpha')).not.toHaveAttribute('aria-busy'));
+    expect(requestsTo(admin, 'PATCH')).toEqual([{ path: 'routes/r1', body: { status: 0 } }]);
+    await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
+  });
+
   it('rolls back and shows the error when the write is rejected', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
