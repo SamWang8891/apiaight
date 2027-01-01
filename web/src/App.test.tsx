@@ -114,6 +114,31 @@ describe('server-managed (config.json)', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(window.location.hash).toBe('#/connect');
   });
+
+  it('once the key is corrected, Try again opens the page the user was on', async () => {
+    const user = userEvent.setup();
+    const wrong = () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' });
+    let corrected = false;
+    renderApp({ hash: '#/upstreams?q=pool', config: { adminBase: '/apisix/admin', keyRequired: false }, replies: { upstreams: () => (corrected ? undefined : wrong()) } });
+    const retry = await screen.findByRole('button', { name: t('connect.retry') });
+    corrected = true;
+    await user.click(retry);
+    expect(await screen.findByRole('heading', { level: 1, name: new RegExp(`^${t('kind.upstreams.plural')}`) })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/upstreams?q=pool');
+  });
+
+  it('and so does a reload: the reason it finds may be out of date', async () => {
+    const state = { reason: 'failed to check token: wrong apikey', connId: 'server', to: '/upstreams' };
+    renderApp({ hash: '#/connect', state, config: { adminBase: '/apisix/admin', keyRequired: false } });
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    expect(screen.queryByRole('heading', { name: t('connect.serverKeyRejected.title') })).toBeNull();
+  });
+
+  it('a reload with the key still wrong comes back to it', async () => {
+    const state = { reason: 'failed to check token: wrong apikey', connId: 'server', to: '/upstreams' };
+    renderApp({ hash: '#/connect', state, config: { adminBase: '/apisix/admin', keyRequired: false }, key: 'server-side-key' });
+    expect(await screen.findByRole('heading', { level: 1, name: t('connect.serverKeyRejected.title') })).toBeInTheDocument();
+  });
 });
 
 describe('errors', () => {
