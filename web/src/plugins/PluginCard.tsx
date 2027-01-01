@@ -15,11 +15,11 @@ import { Button, LockProvider, PendingScope, Switch, useHeld, useLocked, useView
 import { catalog } from './catalog';
 import { ConfigJson } from './ConfigJson';
 import { MetaForm } from './MetaForm';
-import { signInOf, signInRole } from './auth';
+import { onlyLookedUp, signInOf, signInRole } from './auth';
 import { configOf, formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
 import { runsForInstance, schemaFor, subsystemOf, type Scope } from './scope';
 import { encryptOf } from './secrets';
-import { runOptionsNote, signInBadge, signInNote } from './signInText';
+import { noEffectNote, runOptionsNote, signInBadge, signInNote } from './signInText';
 import { pluginSummary } from './summary';
 import { configErrors } from './validate';
 
@@ -45,9 +45,11 @@ export interface PluginCardProps {
   cardRef?: (name: string, el: HTMLDivElement | null) => void;
 }
 
-const docsUrl = (name: string): string => `https://apisix.apache.org/docs/apisix/plugins/${catalog[name]?.doc ?? name}/`;
+const entryOf = (name: string) => (Object.hasOwn(catalog, name) ? catalog[name] : undefined);
 
-const categoryLabel = (name: string): string => t(`pl.category.${catalog[name]?.category ?? 'other'}`);
+const docsUrl = (name: string): string => `https://apisix.apache.org/docs/apisix/plugins/${entryOf(name)?.doc ?? name}/`;
+
+const categoryLabel = (name: string): string => t(`pl.category.${entryOf(name)?.category ?? 'other'}`);
 
 const isMetaPath = (path: string): boolean => path === META || path.startsWith(`${META}.`);
 
@@ -80,26 +82,29 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   // doesn't know is not used at all; one that can't be classified yet gets no switch and no claim.
   const role = signInRole(scope, name, info, list === 'loaded');
   const signIn = useMemo(() => (role === 'signIn' ? signInOf(name, conf) : undefined), [role, name, conf]);
+  // A consumer's custom auth plugin: its phases other than the sign-in run, and its run options are theirs.
+  const custom = role === 'signIn' && !onlyLookedUp(scope, name);
   // A plugin APISIX runs for the whole instance (scope.ts): this entry does nothing, on or off, so it has
-  // no switch and says so (final wave D5).
-  const instance = runsForInstance(name, info);
-  const badge = instance
+  // no switch and says so (final wave D5). So does a consumer's or credential's multi-auth.
+  const instance = runsForInstance(name);
+  const noEffect = instance || role === 'noEffect';
+  const badge = noEffect
     ? { label: t('pl.card.instance'), className: 'pl-card__signin' }
     : signIn
-      ? signInBadge(name, signIn.state)
+      ? signInBadge(name, signIn.state, custom)
       : role === 'unused'
         ? signInBadge(name, 'unused')
         : undefined;
-  const note = instance ? t('pl.card.instanceNote', { name }) : signIn ? signInNote(name, signIn) : role === 'unused' ? t('pl.card.signIn.unusedNote', { name }) : undefined;
+  const note = noEffect ? noEffectNote(name) : signIn ? signInNote(name, signIn, custom) : role === 'unused' ? t('pl.card.signIn.unusedNote', { name }) : undefined;
   const runNote = instance
     ? t('pl.meta.instance', { name })
-    : role === 'signIn' && (scope === 'consumer' || scope === 'credential')
+    : role === 'signIn' || role === 'noEffect'
       ? runOptionsNote(scope, name)
       : undefined;
   const switchless = role !== undefined || instance;
   // Until the plugin list says which fields are secret, there is no summary to leak one; a plugin
   // this APISIX does not know shows none either (any of its values may be a secret).
-  const summary = list === 'loading' || !info ? '' : config ? pluginSummary(name, config, encrypt) : (JSON.stringify(conf) ?? '');
+  const summary = list === 'loading' || !info ? '' : config ? pluginSummary(name, config, encrypt, schema) : (JSON.stringify(conf) ?? '');
   const problems = issues.length;
   // APISIX doesn't check a switched-off plugin's settings (validatePlugins); say what it would refuse.
   const unchecked = useMemo(() => (off && info ? configErrors(conf, info, scope) : []), [off, info, conf, scope]);
@@ -147,7 +152,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
               }}
             />
           )}
-          {catalog[name] && (
+          {entryOf(name) && (
             <a className="pl-card__docs" href={docsUrl(name)} target="_blank" rel="noreferrer" aria-label={t('pl.card.docs', { name })} title={t('pl.card.docs', { name })}>
               <BookOpen size={15} aria-hidden="true" />
             </a>
@@ -172,7 +177,8 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
               runNote={runNote}
               switchless={switchless}
               instance={instance}
-              errorResponseIgnored={subsystemOf(scope) === 'stream' ? 'stream' : role !== undefined ? 'signIn' : undefined}
+              custom={custom}
+              errorResponseIgnored={subsystemOf(scope) === 'stream' ? 'stream' : role === 'signIn' && !custom ? 'signIn' : undefined}
               unchecked={unchecked}
               onChange={onChange}
               onJsonHeld={onJsonHeld}
@@ -184,7 +190,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
   );
 }, sameCard);
 
-function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, note, danger, runNote, switchless, instance, errorResponseIgnored, unchecked, onChange, onJsonHeld }: {
+function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, note, danger, runNote, switchless, instance, custom, errorResponseIgnored, unchecked, onChange, onJsonHeld }: {
   name: string;
   conf: unknown;
   stored: unknown;
@@ -199,10 +205,12 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
   danger: boolean;
   /** What the run options do for such a plugin. */
   runNote: string | undefined;
-  /** No on/off switch (signInRole): the unchecked note speaks of the mark, and the run options have no disable. */
+  /** No on/off switch (signInRole): the unchecked note speaks of the mark, and the run options have no disable (but for a `custom` one). */
   switchless: boolean;
   /** A plugin run for the whole instance (runsForInstance): the unchecked note says only what the mark does to the check. */
   instance: boolean;
+  /** A consumer's custom auth plugin (onlyLookedUp): `disable` stops its phases other than the sign-in. */
+  custom: boolean;
   /** Where APISIX never sends MetaForm's error_response (a stream route; a sign-in plugin's credential). */
   errorResponseIgnored: 'stream' | 'signIn' | undefined;
   /** What APISIX would refuse in this switched-off plugin's settings once it is switched on. */
@@ -345,7 +353,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
           >
             <ChevronRight className="pl-card__chevron" size={14} aria-hidden="true" />
             <span className="pl-metabox__title">{t('pl.meta.title')}</span>{' '}
-            <span className="pl-metabox__keys mono">{metaKeys.length > 0 ? t('pl.meta.set', { keys: metaKeys.join(', ') }) : t('pl.meta.none')}</span>
+            <span className="pl-metabox__keys mono">{metaKeys.length > 0 ? t('pl.meta.set', { keys: metaKeys.join(', ') }) : t(errorResponseIgnored === 'stream' ? 'pl.meta.none.stream' : 'pl.meta.none')}</span>
             {metaIssues.length > 0 && <span className="pl-card__problems">{metaIssues.length}</span>}
           </button>
           {metaOpen && (
@@ -365,8 +373,9 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
                     issues={metaIssues}
                     idPrefix={`pl-${name}`}
                     name={name}
-                    noDisable={switchless}
+                    disable={custom ? 'custom' : switchless ? 'none' : 'switch'}
                     errorResponseIgnored={errorResponseIgnored}
+                    priorityIgnored={errorResponseIgnored === 'stream'}
                   />
                 </LockProvider>
               </PendingScope>

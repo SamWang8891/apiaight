@@ -7,6 +7,8 @@ import { spkiPublicKey } from './publicKey';
 export interface CertInfo {
   subject: string;
   issuer: string;
+  /** The issuer in short: its CN, else its O, else all of it. */
+  issuerName: string;
   /** dNSName and iPAddress entries of subjectAltName, in certificate order. */
   sans: string[];
   /** The dNSName entries alone, in order: the names a client can send as SNI (an address is not one). */
@@ -70,18 +72,21 @@ const ATTRIBUTES: Record<string, string> = {
   '2.5.4.11': 'OU',
 };
 
-/** `CN=…, O=…` in certificate order; unknown attribute types by their dotted OID. */
-function name(der: Uint8Array, node: Node): string {
-  const parts: string[] = [];
+/** A name's attributes in certificate order, each type by its short form, or its dotted OID when it has none. */
+function name(der: Uint8Array, node: Node): { type: string; value: string }[] {
+  const parts: { type: string; value: string }[] = [];
   for (const rdn of children(der, ofTag(node, SEQUENCE))) {
     for (const atv of children(der, ofTag(rdn, SET))) {
       const [type, value] = children(der, ofTag(atv, SEQUENCE));
       const id = oid(bytesOf(der, ofTag(type, OID)));
-      parts.push(`${ATTRIBUTES[id] ?? id}=${text(der, value ?? fail())}`);
+      parts.push({ type: ATTRIBUTES[id] ?? id, value: text(der, value ?? fail()) });
     }
   }
-  return parts.join(', ');
+  return parts;
 }
+
+/** `CN=…, O=…`. */
+const written = (parts: { type: string; value: string }[]): string => parts.map(({ type, value }) => `${type}=${value}`).join(', ');
 
 /** UTCTime (two-digit year: 50–99 → 19xx, else 20xx, RFC 5280) or GeneralizedTime, in UTC. */
 function time(der: Uint8Array, node: Node): number {
@@ -172,10 +177,13 @@ function parseDer(der: Uint8Array): CertInfo {
   if (serial.length > 1 && serial[0] === 0 && (serial[1] ?? 0) & 0x80) serial = serial.subarray(1);
 
   const { sans, dns, ips } = subjectAltNames(der, optional.find((node) => node.tag === EXTENSIONS));
+  const issuer = name(der, issuerNode ?? fail());
+  const issuerPart = (type: string) => issuer.find((part) => part.type === type)?.value;
   return {
     publicKey: publicKeyOf(der, publicKey ?? fail()),
-    subject: name(der, subjectNode ?? fail()),
-    issuer: name(der, issuerNode ?? fail()),
+    subject: written(name(der, subjectNode ?? fail())),
+    issuer: written(issuer),
+    issuerName: issuerPart('CN') ?? issuerPart('O') ?? written(issuer),
     sans,
     dns,
     ips,

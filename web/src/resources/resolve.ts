@@ -1,7 +1,7 @@
 // Pure lookups over the Ctx lists: no React, no hooks. Each rule follows how APISIX itself resolves
 // the object at request time (file names below are in the APISIX source).
 import { isObj } from '../api/sanitize';
-import type { Item, Kind, Obj, PluginInfo } from '../api/types';
+import type { Item, Kind, Obj } from '../api/types';
 import { t } from '../i18n';
 import { entryEffect } from '../plugins/entryEffect';
 import { runsOnStream } from '../plugins/stream';
@@ -232,9 +232,11 @@ export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSu
  * stream_preread_phase reads upstream_id only without one, init.lua 1922–1934). A service whose
  * upstream_id can't be looked up yet is still named: that much is known. With a service that is
  * missing, APISIX answers 404 (init.lua 1031–1036) or ends the connection (1907–1912) before it looks
- * at an upstream of the object's own.
+ * at an upstream of the object's own. A subordinate stream route (superiorOf) is never merged with its
+ * service: xRPC takes its inline upstream, else its upstream_id (stream/xrpc/sdk.lua 165–177).
  */
 export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): UpstreamSummary {
+  if (subsystem === 'stream' && superiorOf(object) !== undefined) return ownUpstream(object, ctx, true) ?? { label: t('ui.empty'), nodes: [], source: 'none' };
   const obj = subsystem === 'stream' ? asStreamRoute(object) : object;
   const ref = resolveRef('services', obj.service_id, ctx);
   if (ref && !ref.item && !ref.waiting) return { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: ref.id };
@@ -262,10 +264,8 @@ export function upstreamSortText({ source, label, refId }: UpstreamSummary): str
  * The plugins that run for a route, one per name. APISIX fills the route's plugins from its plugin
  * config, then lays them over the service's (apisix/plugin_config.lua merge, then
  * merge_service_route), so the route wins over the plugin config, which wins over the service.
- * `all` is the plugin list where it is in hand, for entryEffect (a custom plugin it reports as
- * `scope: "global"` has no effect as an entry); without it the built-in names decide.
  */
-export function effectivePlugins(route: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): EffectivePlugin[] {
+export function effectivePlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
   const layers: [EffectivePlugin['from'], unknown][] = [
     ['route', route.plugins],
     ['plugin_config', find(ctx.pluginConfigs, idOf(route.plugin_config_id))?.value.plugins],
@@ -276,7 +276,7 @@ export function effectivePlugins(route: Obj, ctx: Ctx, all?: Record<string, Plug
     if (!isObj(plugins)) continue;
     for (const [name, conf] of Object.entries(plugins)) {
       if (byName.has(name)) continue;
-      const effect = entryEffect(name, conf, all?.[name]);
+      const effect = entryEffect(name, conf);
       byName.set(name, effect === 'noEffect' ? { name, from, disabled: false, noEffect: true } : { name, from, disabled: effect === 'off' });
     }
   }
@@ -314,12 +314,18 @@ export function asStreamRoute(route: Obj): Obj {
 }
 
 /**
+ * The id of a stream route's superior, if it has one: the route whose protocol (xRPC) hands this one
+ * its requests. APISIX never matches such a route itself (apisix/stream/router/ip_port.lua 102–106).
+ */
+export const superiorOf = (route: Obj): string | undefined => idOf(dig(route, 'protocol', 'superior_id'));
+
+/**
  * The plugins that run for a stream route: its own, then those of its service that it merges and
  * doesn't set (asStreamRoute), of those only what the stream subsystem runs (plugin.stream_filter,
  * apisix/plugin.lua 675–702: runsOnStream), sorted by name.
  */
-export function streamEffectivePlugins(route: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): EffectivePlugin[] {
-  return effectivePlugins(asStreamRoute(route), ctx, all).filter((p) => runsOnStream(p.name));
+export function streamEffectivePlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
+  return effectivePlugins(asStreamRoute(route), ctx).filter((p) => runsOnStream(p.name));
 }
 
 /** An SNI as APISIX compares it: lower case, without a trailing dot (ssl.lua 68–69; radixtree_sni.lua 293–301 for stored ones). */
@@ -487,15 +493,18 @@ export function sslExpiries(match: SslMatch | undefined): (number | undefined)[]
   return match ? [match.notAfter, ...match.shared.map((item) => sslNotAfter(item.value))] : [];
 }
 
-/** Upstream ids in a traffic-split plugin's rules. */
-function splitUpstreamIds(plugins: unknown): unknown[] {
+/** The weighted upstreams of a traffic-split plugin's rules: each names an upstream (`upstream_id`), holds one (`upstream`), or neither. */
+function splitUpstreams(plugins: unknown): unknown[] {
   const rules = dig(plugins, 'traffic-split', 'rules');
   if (!Array.isArray(rules)) return [];
-  return rules.flatMap((rule) => {
+  return rules.flatMap((rule): unknown[] => {
     const weighted = dig(rule, 'weighted_upstreams');
-    return Array.isArray(weighted) ? weighted.map((w) => dig(w, 'upstream_id')) : [];
+    return Array.isArray(weighted) ? weighted : [];
   });
 }
+
+/** Upstream ids in a traffic-split plugin's rules. */
+const splitUpstreamIds = (plugins: unknown): unknown[] => splitUpstreams(plugins).map((w) => dig(w, 'upstream_id'));
 
 /**
  * For every object of `kind` the lists point at, the objects pointing at it, each sorted by kind then
@@ -547,12 +556,18 @@ function buildReferencesByTarget(kind: Kind, ctx: Ctx): Map<string, Reference[]>
       collect('consumers', ctx.consumers, (v) => [v.group_id]);
       break;
     case 'ssls': {
-      // An inline upstream can name a client certificate just like a stored one.
-      const inline = (v: Obj): unknown[] => [dig(v, 'upstream', 'tls', 'client_cert_id')];
+      // An inline upstream can name a client certificate just like a stored one, the upstream of a
+      // traffic-split rule too, wherever that plugin is configured (init.lua 683–700).
+      const inSplit = (v: Obj): unknown[] => splitUpstreams(v.plugins).map((w) => dig(w, 'upstream', 'tls', 'client_cert_id'));
+      const inline = (v: Obj): unknown[] => [dig(v, 'upstream', 'tls', 'client_cert_id'), ...inSplit(v)];
       collect('upstreams', ctx.upstreams, (v) => [dig(v, 'tls', 'client_cert_id')]);
       collect('routes', ctx.routes, inline);
       collect('services', ctx.services, inline);
       collect('stream_routes', ctx.streamRoutes, inline);
+      collect('plugin_configs', ctx.pluginConfigs, inSplit);
+      collect('consumers', ctx.consumers, inSplit);
+      collect('consumer_groups', ctx.consumerGroups, inSplit);
+      collect('global_rules', ctx.globalRules, inSplit);
       break;
     }
     case 'protos': {
@@ -610,7 +625,7 @@ const REFERENCE_LISTS: Partial<Record<Kind, CtxList[]>> = {
   services: ['routes', 'streamRoutes'],
   plugin_configs: ['routes'],
   consumer_groups: ['consumers'],
-  ssls: ['upstreams', 'routes', 'services', 'streamRoutes'],
+  ssls: ['upstreams', 'routes', 'services', 'streamRoutes', 'pluginConfigs', 'consumers', 'consumerGroups', 'globalRules'],
   protos: ['routes', 'services', 'pluginConfigs', 'consumers', 'consumerGroups', 'globalRules'],
   stream_routes: ['streamRoutes'],
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isMixedContent, normalizeAdminUrl, openedFromDisk } from './url';
+import { mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 
 describe('normalizeAdminUrl', () => {
   it.each([
@@ -12,6 +12,9 @@ describe('normalizeAdminUrl', () => {
     ['https://gw.example.com/proxy/apisix/admin/', 'https://gw.example.com/proxy'],
     ['HTTP://h:9180', 'HTTP://h:9180'],
     ['http://[::1]:9180/', 'http://[::1]:9180'],
+    // APISIX's own dashboard, as copied from its address bar; only as the whole end, so a path that is a proxy's stays.
+    ['http://h:9180/ui/', 'http://h:9180'],
+    ['https://gw.example.com/ui/apisix/admin', 'https://gw.example.com/ui'],
   ])('%j becomes %j', (input, url) => {
     expect(normalizeAdminUrl(input)).toEqual({ url });
   });
@@ -35,11 +38,35 @@ it('openedFromDisk is true only for a file: page', () => {
   expect(openedFromDisk('https:')).toBe(false);
 });
 
-describe('isMixedContent', () => {
-  it('is true only for an http URL from an https page', () => {
-    expect(isMixedContent('http://h:9180', 'https:')).toBe(true);
-    expect(isMixedContent('https://h:9180', 'https:')).toBe(false);
-    expect(isMixedContent('http://h:9180', 'http:')).toBe(false);
-    expect(isMixedContent('http://h:9180', 'file:')).toBe(false);
+it.each([
+  ['http://h:9180/?x=1', 'query'],
+  ['http://h:9180#top', 'query'],
+  ['http://h:9180/#', 'query'],
+  ['http://h:9180/ui/#/routes', 'query'],
+  ['http://user:pass@h:9180', 'credentials'],
+  ['https://user@h:9180/apisix/admin', 'credentials'],
+])('refuses %j, which no request could be built on (%s)', (input, error) => {
+  expect(normalizeAdminUrl(input)).toEqual({ error });
+});
+
+describe('mixedContent', () => {
+  it('only an http URL from an https page is, and is blocked', () => {
+    expect(mixedContent('http://h:9180', 'https:')).toBe('blocked');
+    expect(mixedContent('https://h:9180', 'https:')).toBeUndefined();
+    expect(mixedContent('http://h:9180', 'http:')).toBeUndefined();
+    expect(mixedContent('http://h:9180', 'file:')).toBeUndefined();
+  });
+
+  it.each(['http://127.0.0.1:9180', 'http://127.8.0.1', 'http://localhost:9180', 'http://apisix.localhost', 'http://[::1]:9180'])(
+    '%s is this very machine: some browsers let it through',
+    (url) => {
+      expect(mixedContent(url, 'https:')).toBe('maybe');
+      expect(mixedContent(url, 'http:')).toBeUndefined();
+    },
+  );
+
+  it('a name that only looks local is not', () => {
+    expect(mixedContent('http://localhost.example.com', 'https:')).toBe('blocked');
+    expect(mixedContent('http://127.0.0.1.example.com', 'https:')).toBe('blocked');
   });
 });

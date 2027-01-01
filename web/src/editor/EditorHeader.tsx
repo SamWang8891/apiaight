@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { IdCell } from '../resources/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
+import { epochOf, formatAbsolute, formatRelative } from '../table/format';
 import { StatusIgnored } from '../table/StatusCell';
 import { useNow } from '../table/useNow';
 import { Badge, BusySwitch, Button, Menu, Tooltip } from '../ui';
@@ -52,12 +52,10 @@ export interface EditorHeaderProps {
   onDelete: () => void;
 }
 
-const epoch = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
 /** Updated 4m ago · Created 2026-11-14 09:30:05, from the stored object. */
 function Times({ item }: { item: Item }) {
-  const updated = epoch(item.value.update_time);
-  const created = epoch(item.value.create_time);
+  const updated = epochOf(item.value.update_time);
+  const created = epochOf(item.value.create_time);
   const age = useNow((now) => formatRelative(updated, now));
   return (
     <>

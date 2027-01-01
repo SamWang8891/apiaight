@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
+import { EC_PAIR } from '../test/pairs';
 import { AdminClient } from './client';
 import { ApiError } from './errors';
+import { resetReachability, unreachableError } from './reachability';
 import type { Connection } from './types';
 
 interface Call {
@@ -109,28 +111,80 @@ describe('list', () => {
     const { api } = setup(() => json({ hello: 'world' }));
     expect((await apiError(api.list('routes'))).kind).toBe('parse');
   });
+
+  // What APISIX 3.20 lists after `etcdctl put /apisix/routes/bad 'not json'`. The gateway skips it and serves the rest.
+  it('leaves out an entry without an object as its value, not the whole list with it', async () => {
+    const { api } = setup(() => json({ total: 2, list: [{ key: '/apisix/routes/bad', createdIndex: 15, modifiedIndex: 15 }, entry('routes', 'good')] }));
+    expect((await api.list('routes')).map((i) => i.id)).toEqual(['good']);
+  });
+
+  it('fails with kind parse when the entries are not those of an Admin API', async () => {
+    const { api } = setup(() => json({ total: 1, list: [{ name: 'x' }] }));
+    expect((await apiError(api.list('routes'))).kind).toBe('parse');
+  });
+
+  /** Answers page by page from what `now` says is stored when each request arrives; `total: false` leaves it out. */
+  function paged(now: (request: number) => string[], { total = true } = {}) {
+    let request = 0;
+    return setup((call) => {
+      const page = Number(new URL(call.url).searchParams.get('page'));
+      const ids = now(++request);
+      const list = ids.slice((page - 1) * 500, page * 500).map((id) => entry('routes', id));
+      return json({ ...(total && { total: ids.length }), list: list.length ? list : {} });
+    });
+  }
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+
+  it('reads again when an object went between two pages: the rest moved up, and one was on no page', async () => {
+    const before = ids(1001);
+    const after = before.slice(1);
+    const { api, calls } = paged((request) => (request === 1 ? before : after));
+    expect((await api.list('routes')).map((i) => i.id)).toEqual(after);
+    expect(calls).toHaveLength(3 + 2);
+  });
+
+  it('reads a list that keeps changing three times at most, and holds no object twice', async () => {
+    // One goes before every request, and is created again, so the total never tells by itself.
+    const { api, calls } = paged((request) => [...ids(1001).slice(request), ...ids(request)]);
+    const listed = (await api.list('routes')).map((i) => i.id);
+    expect(calls).toHaveLength(3 * 3);
+    expect(new Set(listed).size).toBe(listed.length);
+  });
+
+  it('without a total, reads on until a page comes back short', async () => {
+    const { api, calls } = paged(() => ids(1200), { total: false });
+    expect(await api.list('routes')).toHaveLength(1200);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('without a total, an answer that is the same for every page ends it', async () => {
+    const { api, calls } = setup(() => json({ list: ids(500).map((id) => entry('routes', id)) }));
+    expect(await api.list('routes')).toHaveLength(500);
+    expect(calls).toHaveLength(2);
+  });
 });
 
 describe('item ids', () => {
-  it('uses username for consumers', async () => {
-    const { api } = setup(() =>
-      json({ total: 1, list: [{ key: '/apisix/consumers/alice', value: { username: 'alice' } }] }),
-    );
-    expect((await api.list('consumers'))[0]?.id).toBe('alice');
+  // The key under which an object is stored is its id for the gateway (core/config_etcd.lua 662) and in the Admin
+  // API's paths, whatever the value says: one copied in etcd keeps the id of the original.
+  it.each([
+    ['routes', '/apisix/routes/copy', { id: 'original' }, 'copy'],
+    ['consumers', '/apisix/consumers/bob', { username: 'alice' }, 'bob'],
+    ['credentials', '/apisix/consumers/jo/credentials/c1', { id: 'c9' }, 'c1'],
+    ['secrets', '/apisix/secrets/vault/my id', { id: 'aws/other', uri: 'http://v' }, 'vault/my id'],
+    ['plugin_metadata', '/apisix/plugin_metadata/http-logger', { id: 'syslog', log_format: {} }, 'http-logger'],
+  ] as const)('%s: by the key it is stored under (%s), not by its value', async (kind, key, value, id) => {
+    const { api } = setup((call) => json(call.url.includes('page=') ? { total: 1, list: [{ key, value }] } : { key, value }));
+    const parent = kind === 'credentials' ? { consumer: 'jo' } : undefined;
+    expect((await api.list(kind, parent))[0]).toEqual({ id, value });
+    expect(await api.get(kind, id, parent)).toEqual({ id, value });
   });
 
-  it('uses the plugin name (last key segment) for plugin_metadata', async () => {
-    const { api } = setup(() =>
-      json({ key: '/apisix/plugin_metadata/http-logger', value: { log_format: {} } }),
-    );
-    expect((await api.get('plugin_metadata', 'http-logger')).id).toBe('http-logger');
-  });
-
-  it('uses <manager>/<id> for secrets', async () => {
-    const { api } = setup(() =>
-      json({ total: 1, list: [{ key: '/apisix/secrets/vault/my id', value: { uri: 'http://v' } }] }),
-    );
-    expect((await api.list('secrets'))[0]?.id).toBe('vault/my id');
+  it('a delete goes to the object listed, not to the one its value names', async () => {
+    const { api, calls } = setup((call) => (call.method === 'DELETE' ? json({ deleted: '1' }) : json({ total: 1, list: [{ key: '/apisix/routes/copy', value: { id: 'original' } }] })));
+    const [copy] = await api.list('routes');
+    await api.remove('routes', copy?.id ?? '');
+    expect(calls.at(-1)).toMatchObject({ method: 'DELETE', url: `${ADMIN}/routes/copy` });
   });
 
   it('coerces a numeric id to a string', async () => {
@@ -276,6 +330,20 @@ describe('errors', () => {
     expect(err.message).toBe('HTTP 400: x');
   });
 
+  // APISIX quotes the value it refuses, whole (its messages, recorded live): a private key pasted where
+  // an SNI, a host, a label, a username or a plugin's name belongs came back with it, to be shown.
+  it.each<[string, (key: string) => string]>([
+    ['as a value, its line ends escaped', (key) => `invalid configuration: property "snis" validation failed: failed to validate item 1: failed to match pattern "^\\S+$" with "${key.replace(/\n/g, '\\\n')}"`],
+    ['as a property', (key) => `invalid configuration: additional properties forbidden, found ${key}`],
+    ['as a name', (key) => `unknown plugin [${key}]`],
+  ])('takes a private key APISIX quotes back out of its message: %s', async (_what, refusal) => {
+    const { api } = setup(() => json({ error_msg: refusal(EC_PAIR.key) }, 400));
+    const err = await apiError(api.replace('ssls', 's1', {}));
+    const masked = refusal(`${t('api.quotedKey')}\n`);
+    expect(err.errorMsg).toBe(masked);
+    expect(err.message).toBe(`HTTP 400: ${masked}`);
+  });
+
   it('maps 502 with an HTML body to kind parse with status 502', async () => {
     const { api } = setup(
       () => new Response('<html><body>Bad Gateway</body></html>', { status: 502, headers: { 'Content-Type': 'text/html' } }),
@@ -295,6 +363,60 @@ describe('errors', () => {
   it('maps a 200 with a non-JSON body to kind parse', async () => {
     const { api } = setup(() => new Response('<!doctype html><title>app</title>', { status: 200 }));
     expect((await apiError(api.list('routes'))).kind).toBe('parse');
+  });
+});
+
+describe('a request that gets no answer', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    resetReachability();
+  });
+
+  /** A fetch on a stalled connection: like a browser's, silent until it is aborted. */
+  const stalled: typeof fetch = (_, init) =>
+    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('signal is aborted without reason', 'AbortError'))));
+
+  it('a read fails after 60 seconds, as a network error that says so', async () => {
+    const api = new AdminClient(CONN, stalled);
+    let err: ApiError | undefined;
+    void apiError(api.list('routes')).then((e) => (err = e));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(err).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(err?.kind).toBe('network');
+    expect(err?.timedOut).toBe(true);
+    expect(err?.message).toBe(t('api.noAnswer', { seconds: 60 }));
+    expect(unreachableError(CONN.id)).toBe(err);
+  });
+
+  it.each([
+    ['a save', (api: AdminClient) => api.replace('routes', 'r1', {})],
+    ['a create', (api: AdminClient) => api.create('routes', {})],
+    ['a switch', (api: AdminClient) => api.patch('routes', 'r1', {})],
+    ['a delete', (api: AdminClient) => api.remove('routes', 'r1')],
+  ])('%s does too, and does not claim that nothing was changed', async (_, write) => {
+    let err: ApiError | undefined;
+    void apiError(write(new AdminClient(CONN, stalled))).then((e) => (err = e));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(err?.kind).toBe('network');
+    expect(err?.message).toBe(t('api.noAnswerToWrite', { seconds: 60 }));
+  });
+
+  it('an answer that began in time may take as long as it needs', async () => {
+    const body = JSON.stringify({ total: 1, list: [entry('routes', 'r1')] });
+    const slow = new ReadableStream<Uint8Array>({
+      start(stream) {
+        setTimeout(() => {
+          stream.enqueue(new TextEncoder().encode(body));
+          stream.close();
+        }, 300_000);
+      },
+    });
+    const { api } = setup(() => new Response(slow, { headers: { 'Content-Type': 'application/json' } }));
+    const list = api.list('routes');
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect((await list).map((r) => r.id)).toEqual(['r1']);
   });
 });
 
@@ -358,6 +480,19 @@ describe('create, replace, patch, remove', () => {
     const { api, calls } = setup(() => json({ deleted: '1', key: '/apisix/routes/r1' }));
     expect(await api.remove('routes', 'r1')).toBeUndefined();
     expect(calls.map((c) => [c.method, c.url])).toEqual([['DELETE', `${ADMIN}/routes/r1`]]);
+  });
+});
+
+describe('remove', () => {
+  it('is done when the object is gone already: someone else deleted it', async () => {
+    const { api } = setup(() => json({ message: 'Key not found' }, 404));
+    await expect(api.remove('routes', 'r1')).resolves.toBeUndefined();
+  });
+
+  it("is not done when something else answered 404, or APISIX refused", async () => {
+    expect((await apiError(setup(() => new Response('404 page not found', { status: 404 })).api.remove('routes', 'r1'))).status).toBe(404);
+    expect((await apiError(setup(() => json({ error_msg: 'in use' }, 400)).api.remove('routes', 'r1'))).errorMsg).toBe('in use');
+    expect((await apiError(setup(() => json({})).api.remove('routes', 'a/b'))).kind).toBe('refused');
   });
 });
 

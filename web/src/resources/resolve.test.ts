@@ -251,6 +251,19 @@ describe('upstreamSummary', () => {
     expect(upstreamSummary(inline, ctxOf({ loaded: { services: false } }))).toMatchObject({ source: 'inline' });
   });
 
+  // By reading: APISIX never matches such a route itself (stream/router/ip_port.lua 102–106), and a protocol
+  // that routes a request to it looks in the route alone, the inline one first (stream/xrpc/sdk.lua 165–177).
+  it("a subordinate stream route (xRPC) has its inline upstream, else its upstream_id, never its service's", () => {
+    const protocol = { name: 'redis', superior_id: 'sup' };
+    const upstream = { nodes: { 'own.test:80': 1 } };
+    expect(upstreamSummary({ protocol, upstream, upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'inline', nodes: ['own.test:80'] });
+    expect(upstreamSummary({ protocol, upstream_id: 'web-pool', service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    expect(upstreamSummary({ protocol, service_id: 'billing' }, ctx, 'stream')).toEqual({ label: t('ui.empty'), nodes: [], source: 'none' });
+    expect(upstreamSummary({ protocol, upstream, service_id: 'gone' }, ctx, 'stream')).toMatchObject({ source: 'inline' });
+    // Its superior is a stream route like any other.
+    expect(upstreamSummary({ protocol: { name: 'redis' }, service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'service', refId: 'billing' });
+  });
+
   it('has none when nothing gives an upstream', () => {
     const none = { label: t('ui.empty'), nodes: [], source: 'none' };
     expect(upstreamSummary({ uri: '/healthz', plugins: { mocking: {} } }, ctx)).toEqual(none);
@@ -707,6 +720,31 @@ describe('referencesTo', () => {
   });
 });
 
+// APISIX presents the client certificate that the upstream of a traffic-split rule names (init.lua
+// 683–700), takes the delete of one in use all the same, and then answers 502 (checked live).
+describe('a client certificate named by an upstream inside a traffic-split config', () => {
+  const plugins = { 'traffic-split': { rules: [{ weighted_upstreams: [{ weight: 1 }, { weight: 1, upstream: { type: 'roundrobin', nodes: { '10.0.0.1:443': 1 }, tls: { client_cert_id: 'c1' } } }] }] } };
+  it.each([
+    ['routes', 'routes'],
+    ['services', 'services'],
+    ['streamRoutes', 'stream_routes'],
+    ['pluginConfigs', 'plugin_configs'],
+    ['consumers', 'consumers'],
+    ['consumerGroups', 'consumer_groups'],
+    ['globalRules', 'global_rules'],
+  ] as const)('is used by what holds that config: %s', (list, kind) => {
+    const ctx = ctxOf({ ssls: [itemOf('c1', { type: 'client' })], [list]: [itemOf('x', { plugins })] });
+    expect(referenceUse('ssls', 'c1', ctx)).toEqual({ refs: [{ kind, id: 'x', name: 'x' }] });
+    // Until that list has loaded, nothing says it is unused.
+    expect(referenceUse('ssls', 'c1', ctxOf({ loaded: { [list]: false } }))).toEqual({ loading: true });
+  });
+
+  it('named there and by the object\'s own upstream: listed once', () => {
+    const ctx = ctxOf({ routes: [itemOf('r', { upstream: { nodes: {}, tls: { client_cert_id: 'c1' } }, plugins })] });
+    expect(referencesTo('ssls', 'c1', ctx)).toEqual([{ kind: 'routes', id: 'r', name: 'r' }]);
+  });
+});
+
 // Last step, fix round 1, F4: one reverse index per context and kind, built on first use and reused by
 // every referenceUse / referencesTo of that context (the Used-by cells and sorts, the filters, Delete).
 describe('the reverse index, once per context', () => {
@@ -833,7 +871,7 @@ describe('every exported resolver, on odd shapes', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
       'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslEnd', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
-      'streamEffectivePlugins', 'upstreamSortText', 'upstreamSummary',
+      'streamEffectivePlugins', 'superiorOf', 'upstreamSortText', 'upstreamSummary',
     ]);
   });
 

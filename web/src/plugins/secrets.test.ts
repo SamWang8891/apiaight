@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MASK, redactSecrets } from '../schema/secrets';
-import type { Obj } from '../api/types';
+import type { Obj, PluginInfo } from '../api/types';
 import { everySchema, pluginFixture, schemaOf } from '../test/pluginFixture';
 import { copiedWithout, copiedWithoutKey, encryptOf, MASK_CHANGED, newKeyNotes, redactObject, redactPair, unveilKeys, veilKeys, type KeyNotes } from './secrets';
 import { t } from '../i18n';
@@ -33,6 +33,7 @@ describe('redactObject: what a locked view of a whole object shows', () => {
       { client_id: 'c', proxy_opts: { http_proxy: 'http://p:80', http_proxy_authorization: 'Basic dTpw', https_proxy_authorization: 'Basic dTpx' } },
       { client_id: 'c', proxy_opts: { http_proxy: 'http://p:80', http_proxy_authorization: MASK, https_proxy_authorization: MASK } },
     ],
+    ['proxy-rewrite', { headers: { set: { Authorization: 'Basic dTpw', 'X-Trace': 'on' }, remove: ['Cookie'] } }, { headers: { set: { Authorization: MASK, 'X-Trace': 'on' }, remove: ['Cookie'] } }],
   ])('%s: the credentials it signs in elsewhere with are masked, whether or not its schema lists them', (name, conf, shown) => {
     expect(redactObject({ id: 'r1', plugins: { [name]: conf } }, 'routes', all()).value).toEqual({ id: 'r1', plugins: { [name]: shown } });
   });
@@ -138,6 +139,9 @@ describe('redactObject, per kind', () => {
     expect(redactObject({ id: 'custom-plugin', note: 'x' }, 'plugin_metadata', all()).value).toEqual({ id: 'custom-plugin', note: MASK });
     expect(redactObject({ id: 'key-auth', note: 'x' }, 'plugin_metadata', all()).value).toEqual({ id: 'key-auth', note: MASK });
     expect(redactObject({ id: 'http-logger', log_format: { host: '$host' } }, 'plugin_metadata', all()).value).toEqual({ id: 'http-logger', log_format: { host: '$host' } });
+    // Once such an entry was written, APISIX publishes an empty schema it made up (admin/plugin_metadata.lua 38–46): which values are secret is no better known.
+    const injected = { ...all(), 'key-auth': { ...all()['key-auth'], metadata_schema: { type: 'object', $comment: 'injected metadata_schema', properties: {} } } } as Record<string, PluginInfo>;
+    expect(redactObject({ id: 'key-auth', note: 'x' }, 'plugin_metadata', injected).value).toEqual({ id: 'key-auth', note: MASK });
   });
 
   it('plugin metadata (and a secret) without an id in the body: the id the caller knows decides; none at all masks every value', () => {

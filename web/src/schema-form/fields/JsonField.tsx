@@ -90,9 +90,9 @@ export function JsonField({
   const hidden = useMemo(() => {
     if (!locked) return undefined;
     const never = hideNeverShown(value, keyPath(path).some(isNeverShownName));
-    const masked = redactSecrets(never.value, path, encrypt);
+    const masked = redactSecrets(never.value, path, encrypt, schema);
     return { value: masked.value, revealed: never.value, redacted: masked.redacted || never.hidden, revealable: masked.redacted };
-  }, [locked, value, path, encrypt]);
+  }, [locked, value, path, encrypt, schema]);
   // A new value from outside replaces the text, unless the text holds Save: what was typed stays.
   if (!Object.is(value, synced)) {
     setSynced(value);
@@ -133,7 +133,7 @@ export function JsonField({
 
   /** `next` from the editor (`withNotes`: the notes it was written with, new ones on leaving). */
   function edit(next: string, withNotes: KeyNotes = notes) {
-    if (!sawKey.current && holdsKeyMaterial(next)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(next) || veilTypedText(next, withNotes, { under }).veiled)) sawKey.current = true;
     setShownText({ text: next, notes: withNotes });
     if (next.trim() === '') {
       setInvalid(undefined);

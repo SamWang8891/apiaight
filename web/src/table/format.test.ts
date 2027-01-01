@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
-import { formatAbsolute, formatRelative } from './format';
+import { formatAbsolute, formatRelative, formatWhen } from './format';
 
 const NOW = Date.UTC(2026, 10, 14, 12, 0, 0);
 const MIN = 60;
@@ -33,6 +33,24 @@ describe('formatRelative', () => {
 
   it('is the empty mark without a time', () => {
     expect(formatRelative(undefined, NOW)).toBe(t('ui.empty'));
+  });
+});
+
+describe('formatWhen', () => {
+  it.each([
+    [59, 'just now'],
+    [60, 'in 1m'],
+    [23 * HOUR, 'in 23h'],
+    [29 * DAY, 'in 29d'],
+    [30 * DAY, 'in 1mo'],
+    [2 * 365 * DAY, 'in 2y'],
+  ])('%is ahead of now reads %s', (seconds, expected) => {
+    expect(formatWhen(ago(-seconds), NOW)).toBe(expected);
+  });
+
+  it('is as formatRelative once the time has come, and without one', () => {
+    expect(formatWhen(ago(5 * MIN), NOW)).toBe('5m ago');
+    expect(formatWhen(undefined, NOW)).toBe(t('ui.empty'));
   });
 });
 

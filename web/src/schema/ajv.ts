@@ -1,6 +1,6 @@
 // The one Ajv set-up for APISIX schemas: the JSON editor's lint, the schema form's conditions and
 // plugin validation all compile through validatorFor, validate through schemaErrors, and keep the
-// errors worth showing with specificErrors (fieldErrors does both and gives form-ready paths).
+// errors worth showing with specificErrors (shownErrors does both, fieldErrors with form-ready paths).
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import type { SchemaEnv } from 'ajv/dist/compile';
 import type { Obj } from '../api/types';
@@ -163,13 +163,20 @@ export function skippedFormats(schema: Obj): string[] {
   return compile(schema).formats;
 }
 
-/** The `properties` of `schema` with its $ref followed and its allOf parts merged in. */
-function propertiesOf(root: Obj, schema: Obj): Obj {
-  const props: Obj = {};
+/**
+ * The `properties` of `schema` with its $ref followed and its allOf parts merged in. `asked`: required by
+ * the part that declares it or one before it, so that APISIX asks for it before it fills its default in
+ * (jsonschema.lua 685-727: the object itself, then its allOf parts in order).
+ */
+function propertiesOf(root: Obj, schema: Obj): Map<string, { sub: unknown; asked: boolean }> {
+  const props = new Map<string, { sub: unknown; asked: boolean }>();
+  const required = new Set<unknown>();
   const parts: unknown[] = [schema, ...(Array.isArray(schema.allOf) ? (schema.allOf as unknown[]) : [])];
   for (const part of parts) {
     const s = deref(root, part);
-    if (s && isObj(s.properties)) for (const [k, v] of Object.entries(s.properties)) props[k] ??= v;
+    if (!s) continue;
+    if (Array.isArray(s.required)) s.required.forEach((k) => required.add(k));
+    if (isObj(s.properties)) for (const [k, sub] of Object.entries(s.properties)) if (!props.has(k)) props.set(k, { sub, asked: required.has(k) });
   }
   return props;
 }
@@ -183,10 +190,10 @@ function fill(root: Obj, schema: unknown, value: unknown, depth: number): unknow
   }
   if (!isObj(value)) return value;
   const out: Obj = { ...value };
-  for (const [key, sub] of Object.entries(propertiesOf(root, s))) {
+  for (const [key, { sub, asked }] of propertiesOf(root, s)) {
     const prop = deref(root, sub);
     if (!prop) continue;
-    if (out[key] === undefined && 'default' in prop) out[key] = structuredClone(prop.default);
+    if (out[key] === undefined && !asked && 'default' in prop) out[key] = structuredClone(prop.default);
     if (out[key] !== undefined) out[key] = fill(root, prop, out[key], depth + 1);
   }
   return out;
@@ -196,7 +203,8 @@ function fill(root: Obj, schema: unknown, value: unknown, depth: number): unknow
  * A copy of `value` with every missing property that has a `default` filled in, following
  * `properties` (and allOf parts, $refs, array items) but not oneOf/anyOf/if branches. APISIX's
  * validator injects defaults this way before it checks if/then, so `limit-count` without a
- * `policy` is "local" there, not a match for `if: {policy: {enum: ["redis"]}}`.
+ * `policy` is "local" there, not a match for `if: {policy: {enum: ["redis"]}}`. A property that is
+ * required stays missing (propertiesOf): `jwe-decrypt` without a `header` is refused, default or not.
  */
 export function withDefaults(schema: Obj, value: unknown): unknown {
   return fill(schema, schema, value, 0);
@@ -246,9 +254,10 @@ function touched(schema: Obj, branchPath: string, value: unknown): number {
  * The errors worth showing, from Ajv's `errors` for `value` against `schema`:
  * - an `if` summary ("must match then schema") goes when the failing branch has errors of its own;
  * - a failed `anyOf` / `oneOf` whose branches have errors of their own loses its summary and keeps
- *   one branch's errors: the branch the value went furthest down (most of its keys named by the
- *   branch's `required` / `properties`), then the one with the fewest errors other than missing
- *   properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
+ *   one branch's errors: one of the value's own type before one that wants another (a list of nodes with
+ *   a bad host is not told to be a map), then the branch the value went furthest down (most of its keys
+ *   named by the branch's `required` / `properties`), then the one with the fewest errors other than
+ *   missing properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
  *   `rules`), and `{rules: …}` reports what is wrong with `rules`.
  * - A summary with no branch errors (a value matching two sides of a oneOf) stays.
  */
@@ -270,12 +279,13 @@ export function specificErrors(schema: Obj, value: unknown, errors: ErrorObject[
     const data = valueAt(value, summary.instancePath);
     const rank = ([index, list]: [string, ErrorObject[]]) => ({
       index: Number(index),
+      otherType: list.some((e) => e.keyword === 'type' && e.instancePath === summary.instancePath) ? 1 : 0,
       depth: touched(schema, `${prefix}${index}`, data),
       wrong: list.filter((e) => e.keyword !== 'required').length,
     });
     const best = [...branches]
       .map(rank)
-      .sort((a, b) => b.depth - a.depth || a.wrong - b.wrong || a.index - b.index)[0];
+      .sort((a, b) => a.otherType - b.otherType || b.depth - a.depth || a.wrong - b.wrong || a.index - b.index)[0];
     const keep = `${prefix}${best?.index ?? 0}/`;
     kept = kept.filter((e) => e !== summary && (!e.schemaPath.startsWith(prefix) || e.schemaPath.startsWith(keep)));
   }
@@ -384,20 +394,27 @@ function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
 }
 
 /**
- * What is wrong with `value`, for showing beside fields: specificErrors, each at a dotted path (array
- * indices as numbers) and a missing required property at its own path (reading "Required"),
- * duplicates once. [] when
+ * What is wrong with `value`, as Ajv says it: schemaErrors, those worth showing (specificErrors). [] when
  * valid; null when the schema does not compile (the caller then shows nothing; APISIX decides).
  * `luaTables`: an empty `[]` or `{}` is read as the list or object its position asks for (asLuaTables),
  * as APISIX's validator reads it (plugins, plugin metadata, secret managers: what APISIX stores).
  */
-export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): FieldError[] | null {
+export function shownErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): ErrorObject[] | null {
   const input = opts.luaTables ? asLuaTables(schema, value, opts) : value;
   const all = schemaErrors(schema, input, opts);
-  if (all === null) return null;
+  return all && specificErrors(schema, withDefaults(schema, input), all);
+}
+
+/**
+ * shownErrors for showing beside fields: each at a dotted path (array indices as numbers) and a missing
+ * required property at its own path (reading "Required"), duplicates once.
+ */
+export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): FieldError[] | null {
+  const errors = shownErrors(schema, value, opts);
+  if (errors === null) return null;
   const seen = new Set<string>();
   const out: FieldError[] = [];
-  for (const error of specificErrors(schema, withDefaults(schema, input), all)) {
+  for (const error of errors) {
     const keys = pointerKeys(error.instancePath);
     const missing = (error.params as Record<string, unknown>).missingProperty;
     const isMissing = error.keyword === 'required' && typeof missing === 'string';

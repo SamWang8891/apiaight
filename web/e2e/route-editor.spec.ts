@@ -17,6 +17,7 @@ import {
   nextWrite,
   openCard,
   openEditor,
+  openList,
   openNew,
   openTab,
   operableControls,
@@ -166,6 +167,28 @@ test.describe('edit, save, discard', () => {
     await page.getByRole('alertdialog', { name: t('editor.leave.title') }).getByRole('button', { name: t('editor.leave.confirm') }).click();
     await expect(page).toHaveURL(/#\/upstreams$/);
     expect(await admin.value(`routes/${id}`)).toEqual(stored);
+  });
+
+  // Here and not only in a unit test: jsdom calls the window's listeners in another order than Chromium.
+  test('an address typed in the address bar asks as a link does, and so does Back from a page opened by one', async ({ page, admin }) => {
+    const { id } = await storedRoute(admin);
+    await openList(page, 'upstreams');
+    const main = await openEditor(page, `routes/${id}`);
+    await unlock(page);
+    const desc = main.getByRole('textbox', { name: t('rt.general.desc') });
+    await desc.fill('not saved yet');
+    const ask = page.getByRole('alertdialog', { name: t('editor.leave.title') });
+    for (const leave of [() => page.goto('/#/services'), () => page.evaluate(() => window.history.back())]) {
+      await leave();
+      await ask.getByRole('button', { name: t('ui.cancel') }).click();
+      await expect(ask).toBeHidden();
+      await expect(page).toHaveURL(new RegExp(`#/routes/${id}$`));
+      await expect(desc).toHaveValue('not saved yet');
+    }
+    await page.goto('/#/services');
+    await ask.getByRole('button', { name: t('editor.leave.confirm') }).click();
+    await expect(page).toHaveURL(/#\/services$/);
+    await expect(main.getByRole('heading', { level: 1, name: t('kind.services.plural') })).toBeVisible();
   });
 });
 

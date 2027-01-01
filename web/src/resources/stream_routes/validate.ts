@@ -127,7 +127,7 @@ function goesNowhere(draft: Obj, env: ValidateEnv): boolean {
   if (upstreamSummary(draft, env.ctx, 'stream').source !== 'none') return false;
   const { protocol } = draft;
   if (protocol !== undefined && !(isObj(protocol) && NEEDS_UPSTREAM.includes(protocol.name))) return false;
-  return streamEffectivePlugins(draft, env.ctx, env.streamPlugins).every((p) => p.disabled || PASSES_ON.has(p.name));
+  return streamEffectivePlugins(draft, env.ctx).every((p) => p.disabled || PASSES_ON.has(p.name));
 }
 
 /**

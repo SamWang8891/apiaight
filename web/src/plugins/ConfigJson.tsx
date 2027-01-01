@@ -92,7 +92,7 @@ export function ConfigJson({ name, conf, schema, encrypt, issues, onChange, onHe
 
   /** `text` from the editor (`notes`: those it was written with, new ones on leaving). */
   function change(text: string, notes: KeyNotes = current.notes) {
-    if (!sawKey.current && holdsKeyMaterial(text)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(text) || veilTypedText(text, notes).veiled)) sawKey.current = true;
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);

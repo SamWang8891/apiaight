@@ -12,8 +12,7 @@
 //   is the value (over a reference taken in the box, emptying it brings Keep back: the final wave's
 //   fix round 1, F1). What the box says stays, and what its split action replaces, are the value
 //   now (while held, the last value taken). A key is taken from its first
-//   -----BEGIN line, and a line says when what came before it was left out. A key taken is handed to
-//   keyMatch.learnKey, which keeps only its public part, for the pair's check.
+//   -----BEGIN line, and a line says when what came before it was left out.
 // - The two boxes of a pair (`pair`: a new SSL, the pair dialog) offer to split a combined text or
 //   file (rule 10, pairLink.ts): the action gives each part to its box's own `set`.
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode } from 'react';
@@ -21,7 +20,6 @@ import { t } from '../../i18n';
 import { Button, Field, useEditingState, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { CertDetails } from './CertDetails';
-import { learnKey } from './keyMatch';
 import { fileRefusal, heldWhy, isReference, kept, leftOutBefore, shown, splitOf, takenValue, takes, valueAfter, type BoxKind, type FileReason, type SplitParts } from './pemBox';
 import type { PairLink, PairSide } from './pairLink';
 import { PemInput } from './PemInput';
@@ -221,7 +219,7 @@ export function CertBox({ label, help, error, value, onValue, hidden, details, k
           )}
         </p>
       )}
-      {details && takes('cert', box.text) && <CertDetails pem={box.text} />}
+      {details && takes('cert', box.text) && <CertDetails pem={takenValue('cert', box.text)} />}
     </>
   );
 }
@@ -250,11 +248,9 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
   };
   const set = (next: string) => {
     // A whole key is taken (from its first BEGIN line) and leaves the page at once; a reference
-    // stays, as it may still be typed. Its public part is derived meanwhile, for the pair's check
-    // (keyMatch.ts); taking never waits.
+    // stays, as it may still be typed.
     if (takes('key', next) && !isReference(next)) {
       const key = takenValue('key', next);
-      void learnKey(key);
       if (key !== value) onValue(key);
       close();
       setLeftOut(leftOutBefore(next));

@@ -71,6 +71,15 @@ describe('health-check section summaries follow the protocol', () => {
     expect(unhealthySummary(tcp)).toBe(t('up.hc.sum.tcpFailures', { n: 4 }));
   });
 
+  it('a count of one is in the singular', () => {
+    const one = { healthy: { successes: 1 }, unhealthy: { http_failures: 1, tcp_failures: 1, timeouts: 1 } };
+    expect(probeSummary({ req_headers: ['A: b'] })).toBe('1 request header');
+    expect(probeSummary({ req_headers: ['A: b', 'C: d'] })).toBe('2 request headers');
+    for (const healthy of [healthySummary(one), passiveHealthySummary(one)]) expect(healthy).toBe('1 success');
+    for (const unhealthy of [unhealthySummary(one), passiveUnhealthySummary(one)]) expect(unhealthy).toBe('1 HTTP failure · 1 TCP failure · 1 timeout');
+    expect(healthySummary({ healthy: { interval: 1, successes: 2 } })).toBe('every 1 s · 2 successes');
+  });
+
   // Fix round 1, F5: passive statuses and HTTP failures count on HTTP routes whatever the type, and the section shows them.
   it('passive tcp: the statuses and HTTP failures, as the open section shows them', () => {
     const tcp = { type: 'tcp', ...HTTP_ALL };

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { MouseEvent } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState, type MouseEvent } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { Dialog } from './Dialog';
 import { Pencil } from 'lucide-react';
@@ -15,6 +15,8 @@ import { dismissToast, getToasts, MAX_VISIBLE, setToastPage, toast, toastsRaised
 // ones wait collapsed, never dropped; only a visible toast's time runs; none covers a dialog's
 // buttons; only a page-bound refusal ends with its page.
 
+// jsdom has no pointer capture; Radix asks for it when a toast is pressed.
+beforeAll(() => void Object.assign(Element.prototype, { hasPointerCapture: () => false }));
 beforeEach(() => {
   for (const item of getToasts()) dismissToast(item.id);
 });
@@ -389,6 +391,116 @@ describe('toasts', () => {
         fireEvent.click(screen.getByRole('button', { name: t('ui.toast.dismiss'), hidden: true }));
         expect(getToasts()).toEqual([]);
       }
+    });
+  });
+
+  // UI-7: Radix takes the pointer from what was there before a dialog, so a press on the toast's ✕ fell
+  // through to the page behind and closed the dialog, with what was typed in it.
+  it('a toast raised before a dialog opened can be dismissed over it, and the dialog stays', async () => {
+    const user = userEvent.setup();
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Toaster />
+          <Button onClick={() => setOpen(true)}>Open</Button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Replace certificate">
+            <input aria-label="pem" />
+          </Dialog>
+        </>
+      );
+    }
+    render(<Page />);
+    act(() => toast.error('PUT failed'));
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.type(screen.getByRole('textbox', { name: 'pem' }), 'typed');
+    await user.click(screen.getByRole('button', { name: t('ui.toast.dismiss'), hidden: true }));
+    expect(getToasts()).toEqual([]);
+    expect(screen.getByRole('textbox', { name: 'pem' })).toHaveValue('typed');
+  });
+
+  // UI-8: the pointer or focus on a toast stops the clock; when that toast was the last, it stayed stopped.
+  describe('after the last toast is dismissed', () => {
+    const closeButton = () => screen.getByRole('button', { name: t('ui.toast.dismiss') });
+    const swipe = (el: HTMLElement) => {
+      Object.assign(el, { setPointerCapture: () => {}, hasPointerCapture: () => true, releasePointerCapture: () => {} });
+      const touch = { pointerType: 'touch', button: 0, clientY: 0 };
+      fireEvent.pointerDown(el, { ...touch, clientX: 0 });
+      for (const clientX of [30, 120]) fireEvent.pointerMove(el, { ...touch, clientX });
+      fireEvent.pointerUp(el, { ...touch, clientX: 120 });
+    };
+    it.each([
+      [
+        'its ✕, the pointer on it',
+        (el: HTMLElement) => {
+          fireEvent.pointerMove(el);
+          act(() => closeButton().focus());
+          fireEvent.click(closeButton());
+        },
+      ],
+      ['a swipe', swipe],
+    ])('with %s, the next one goes by itself as usual', (_how, dismiss) => {
+      vi.useFakeTimers();
+      render(<Toaster />);
+      act(() => toast.error('first'));
+      dismiss(document.querySelector<HTMLElement>('.ui-toast') as HTMLElement);
+      expect(getToasts()).toEqual([]);
+      act(() => toast.success('second'));
+      expect(shown()).toEqual(['second']);
+      act(() => void vi.advanceTimersByTime(3900));
+      expect(shown()).toEqual(['second']);
+      act(() => void vi.advanceTimersByTime(200));
+      expect(shown()).toEqual([]);
+    });
+
+    it('focus goes back to where it was before it entered the toasts: with the pointer, and with F8 and the keyboard', async () => {
+      const user = userEvent.setup();
+      render(
+        <>
+          <input aria-label="field" />
+          <Toaster />
+        </>,
+      );
+      const field = screen.getByRole('textbox', { name: 'field' });
+      act(() => toast.error('first'));
+      await user.type(field, 'half');
+      await user.click(closeButton());
+      expect(getToasts()).toEqual([]);
+      expect(field).toHaveFocus();
+
+      act(() => {
+        toast.error('second');
+        toast.error('third');
+      });
+      await user.keyboard('{F8}{Tab}{Tab}{Enter}');
+      expect(getToasts()).toHaveLength(1);
+      // One is left: focus stays with the toasts.
+      expect(field).not.toHaveFocus();
+      await user.keyboard('{Tab}{Tab}{Enter}');
+      expect(getToasts()).toEqual([]);
+      expect(field).toHaveFocus();
+
+      // Nowhere, when it came from nowhere: a field left long ago would bring up a phone's keyboard.
+      field.blur();
+      act(() => toast.error('fourth'));
+      await user.click(closeButton());
+      expect(document.body).toHaveFocus();
+    });
+
+    it('focus that was elsewhere stays there', () => {
+      render(
+        <>
+          <input aria-label="first" />
+          <input aria-label="second" />
+          <Toaster />
+        </>,
+      );
+      act(() => toast.error('refused'));
+      screen.getByRole('textbox', { name: 'first' }).focus();
+      closeButton().focus();
+      screen.getByRole('textbox', { name: 'second' }).focus();
+      act(() => dismissToast(getToasts()[0]?.id ?? 0));
+      expect(screen.getByRole('textbox', { name: 'second' })).toHaveFocus();
     });
   });
 

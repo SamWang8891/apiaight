@@ -2,9 +2,8 @@
 // glance: one line per other tab (what it matches, where it goes, its plugins, the rest), each
 // linking to that tab. Locked, this is the spec sheet of the route.
 import { useId, type ReactNode } from 'react';
-import { usePluginsIfLoaded } from '../../api/hooks';
 import { isObj } from '../../api/sanitize';
-import type { Obj, PluginInfo } from '../../api/types';
+import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
@@ -68,6 +67,7 @@ function matching(draft: Obj, ctx: Ctx): ReactNode {
         uris.length > 0 ? <Mono values={uris} /> : t('ui.empty'),
         methods.length > 0 ? methods.join(', ') : t('rt.match.anyMethod'),
         ...(conditions > 0 ? [conditions === 1 ? t('rt.overview.conditionOne') : t('rt.overview.conditions', { count: conditions })] : []),
+        ...(draft.filter_func !== undefined ? [t('rt.overview.filter')] : []),
         ...(draft.remote_addr !== undefined || draft.remote_addrs !== undefined ? [<Mono key="addr" values={readPair(draft, 'remote_addr', 'remote_addrs')} />] : []),
       ]}
     />
@@ -80,7 +80,7 @@ function upstream(draft: Obj, ctx: Ctx): ReactNode {
   return <Parts parts={[label, ...(target.nodes.length > 0 ? [<Mono key="nodes" values={target.nodes} />] : [])]} />;
 }
 
-function plugins(draft: Obj, ctx: Ctx, list: Record<string, PluginInfo> | undefined): ReactNode {
+function plugins(draft: Obj, ctx: Ctx): ReactNode {
   // A script runs instead of every plugin: the route's own, or its service's (routeScript).
   const script = routeScript(draft, ctx);
   if (script === 'route') return t('rt.overview.script');
@@ -89,7 +89,7 @@ function plugins(draft: Obj, ctx: Ctx, list: Record<string, PluginInfo> | undefi
   // in the Plugins tab's words (the list says "loading…" / "unknown" too).
   if (script === 'loading') return t('rt.pl.serviceScriptLoading');
   if (script === 'unknown') return t('rt.pl.serviceScriptUnknown');
-  const names = effectivePlugins(draft, ctx, list).map(pluginName);
+  const names = effectivePlugins(draft, ctx).map(pluginName);
   // The plugin config's aren't known yet, or at all (its list failed): show the route's and the
   // service's, and say the rest is loading, or unknown.
   const waiting = inheritLoading(draft, ctx);
@@ -114,19 +114,16 @@ function advanced(draft: Obj): ReactNode {
   if (timeout) parts.push(timeouts(timeout));
   if (draft.enable_websocket === true) parts.push(t('rt.overview.websocketOn'));
   if (draft.enable_websocket === false) parts.push(t('rt.overview.websocketOff'));
-  if (draft.filter_func !== undefined) parts.push(t('rt.overview.filter'));
   if (draft.script !== undefined) parts.push(t('rt.overview.script'));
   return parts.length > 0 ? <Parts parts={parts} /> : t('rt.overview.defaults');
 }
 
 function Overview({ draft, ctx }: { draft: Obj; ctx: Ctx }) {
   const id = useId();
-  // The plugin list when the editor has it (a custom global-scope plugin then reads "no effect here").
-  const list = usePluginsIfLoaded();
   const rows: [tab: string, label: string, value: ReactNode][] = [
     ['matching', t('rt.tab.matching'), matching(draft, ctx)],
     ['upstream', t('rt.tab.upstream'), upstream(draft, ctx)],
-    ['plugins', t('pl.tab'), plugins(draft, ctx, list)],
+    ['plugins', t('pl.tab'), plugins(draft, ctx)],
     ['advanced', t('rt.tab.advanced'), advanced(draft)],
   ];
   return (

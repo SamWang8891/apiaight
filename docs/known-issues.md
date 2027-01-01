@@ -8,31 +8,16 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ## Things you may notice
 
-### Connecting
-
-- At start the app asks for `config.json` next to the page, with no time limit. If the web server
-  serving the static folder never answers that request, the app stays on its start screen until the
-  browser gives up. A 404 answer is fine.
-
-### Lists and search
-
-- With the Usage filter on, the services, upstreams, plugin configs and SSL lists say that nothing
-  matches while the lists they are checked against are still loading. Wait for loading to finish.
-  If one of those lists failed to load, the services, plugin configs and SSL lists go on saying
-  that nothing matches (the upstreams list offers Unknown instead): reload the page.
-
 ### Editing in general
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts
-  one (for example an SSL's `type`, an item of `ssl_protocols`, or a route's host). Enter the
-  reference in the JSON tab and use Save anyway, which lets APISIX decide.
+  one (for example an SSL's `type`, or an item of `ssl_protocols`). Enter the reference in the JSON
+  tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
+  a reference there but never looks it up, so the route matches nothing. A plugin's form
+  takes references in its text fields and lists.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
-- In a key/value list (labels, headers and the like), a row you were editing when the object changed
-  in APISIX is kept, with the advice "Edit it to keep it, or remove it". If that row has taken the
-  place of an entry the newer version has, removing it deletes that entry too. Check the JSON tab
-  before saving.
 
 ### Private keys
 
@@ -66,13 +51,8 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
-- In the SSL editor, a certificate pasted into the middle of a private key leaves the end of the key
-  (its last lines and its END line) visible after you leave the box. Empty the box and paste the
-  certificate and the key separately.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
-- In a JSON view, text without a `-----BEGIN` line typed into a private-key field (an SSL's `key` or
-  `keys`, or any `client_key`) is hidden when you leave the view, but Undo can bring it back.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
   is: the box closes, reads "A new value was entered, not shown", and Save sends the incomplete key.
   The SSL editor refuses such a key. Paste the whole key.
@@ -87,8 +67,6 @@ known gaps:
 
 ### Routes
 
-- `methods` written as a single string (`"GET"`), or an empty `hosts` or `remote_addrs` list, typed
-  in the JSON tab, is not caught before saving; APISIX refuses it and its message is shown.
 - Grouped by host, the routes list can say "No certificate is served for" an IP address. That holds
   only when APISIX has no `apisix.ssl.fallback_sni`, which the dashboard cannot read.
 
@@ -97,16 +75,9 @@ known gaps:
 - When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
   `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
   plugins' `_meta.filter`.
-- In the Plugins column of the services, plugin configs, global rules, routes and stream routes
-  lists, a plugin that is not built into APISIX but that APISIX runs for the whole instance shows as
-  an ordinary plugin, or as off when it is marked off. Such an entry has no effect on that object;
-  its card in the editor says so.
 
 ### Upstreams
 
-- Where no TLS client private key is set yet, one cannot be typed by hand: after the first
-  character the box closes and reads "A new private key was entered, not shown". Paste the whole key
-  or upload the file, or press Replace key and type in the box it opens.
 - In the map form of the node list (`{"host:port": weight}`), a node whose host you clear is not
   flagged as missing a host, and a second one cleared at the same port is flagged as having the same
   address as the first. Enter every host before saving.
@@ -118,22 +89,11 @@ known gaps:
 
 ### SSL certificates
 
-- "Presented for N route hosts" counts HTTP route hosts only, not a stream route's `sni`.
-- The SSL list sorts client certificates as enabled or disabled although APISIX ignores their
-  status, and its mTLS column reads "Yes" for a client certificate with a `client` block, which
-  APISIX never applies to one.
 - Removing an additional certificate pair asks for no confirmation, although every other additional
   pair's private key must then be entered again.
-- If you change the main certificate in the JSON tab without a new key, the key still reads "Stored
-  in APISIX, not shown", although it belongs to the old certificate. Enter the new key too.
-- A client certificate used only by an upstream inside a traffic-split plugin config counts as
-  unused.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
-- Deleting `certs` in the JSON tab of a stored certificate with additional pairs is refused with
-  "enter the private key of each again", although there is nothing to enter. Remove the pairs with
-  their Remove buttons instead, or also set `keys` to `[]` in the JSON tab.
 - While a `$secret://` or `$env://` reference is being typed, the bare prefix is described as "no
   spaces, nothing after it" rather than as not complete yet.
 - On a new certificate, a private key given as a `$secret://` or `$env://` reference is called a
@@ -147,34 +107,15 @@ known gaps:
 
 - The "Still signs in", "Still used" and "Always on" labels on auth entries are sometimes too
   definite:
-  - an entry marked off (`_meta.disable`) that can sign nobody in still reads "Still signs in" or
-    "Still used": basic-auth with an empty password, jwt-auth with `base64_secret: true` and a
-    secret that does not decode, jwe-decrypt with a secret that is not 32 bytes;
   - an entry with a `$secret://` or `$env://` reference does not say that APISIX skips it when a
     reference does not resolve;
   - before the plugin list has loaded, or if it failed, a built-in auth plugin is taken to sign in,
-    even one this APISIX has turned off in its configuration;
-  - a `multi-auth` entry on a consumer or credential shows "Always on" and revoke advice, but APISIX
-    never looks it up there (it uses the route's `multi-auth` config).
-- "APISIX signs in a request that matches its …" leaves out that basic-auth, jwt-auth and hmac-auth
-  also check the password or signature.
+    even one this APISIX has turned off in its configuration.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
-- For an auth plugin not built into APISIX, the consumer's card hides `_meta.disable`, the one
-  option APISIX honours for its other phases, and its "Always on" / "Off ignored" badges do not say
-  they concern sign-in only. Set `_meta.disable` in the JSON tab.
-- After Duplicate, the notice calls APISIX's duplicate check best effort; for wolf-rbac's `appid`
-  there is no check at all. Change the copied `appid` before Create.
 
 ### Other resources
 
-- Protos: for a compiled descriptor, the list's size column counts the stored base64 text and the
-  Content tab counts the decoded bytes.
-- Protos: a `.proto` source file with a control character (for example in a comment) is refused as
-  "Not proto source"; if it starts with a line feed, it is stored as a compiled descriptor instead.
-  Remove the control character before uploading the file.
-- Secrets: after Duplicate, the notice listing masked credentials stays after you switch the
-  manager, although switching clears them.
 - Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
   progress. Changing a secret's manager then can create it with one manager's ID and another's
   settings. Wait for the save to finish.
@@ -230,8 +171,6 @@ known gaps:
 Paths are relative to the repository root.
 
 **API client, connection, shell**
-- `web/src/api/client.ts` `AdminClient.list()` stops after the first page when a response has no
-  `total` and the page is full; it should page until a page comes back short.
 - `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
   the credentials path.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
@@ -246,9 +185,7 @@ Paths are relative to the repository root.
 
 **Kit, schema form, plugin forms**
 - A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/ui/KeyValueInput.tsx`, `web/src/schema-form/fields/MapField.tsx`,
-  `web/src/editor/draft.ts` `setPath` / `setPathRaw` / `removeAt`, `mergePatch` in
-  `web/src/editor/save.ts`, `web/src/api/sanitize.ts`.
+  object is built from it: `web/src/schema-form/fields/MapField.tsx`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
   completion included, whenever the `jsonSchema` prop's identity changes. The Ajv compile is cached
   per schema object (`web/src/schema/ajv.ts`), so a caller that passes a new but equal schema still
@@ -267,12 +204,6 @@ Paths are relative to the repository root.
   which can bring back an older value; the most recently committed should win.
 - `web/src/editor/Editor.tsx`: `env` depends on the typed id, so every keystroke in an ID field
   reruns the whole validation, Ajv plugin checks included.
-- `web/src/ui/TagInput.tsx` decides "typed over the whole text" in `onKeyDown` (`key.length === 1`
-  without Ctrl, Alt or Meta), so an IME composition or an AltGr character typed over what a paste
-  left keeps that text's split, and Enter splits it at spaces. Decide in `onBeforeInput` instead
-  (`insertText` / `insertCompositionText` with the whole value selected). The component's doc
-  ("Text typed is one tag, spaces and all") also says more than it does: text typed inside a
-  paste's leftover is split with it.
 - `asLuaTables` (`web/src/schema/ajv.ts`) turns together the empty-table places whose error lies
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty
@@ -286,25 +217,14 @@ Paths are relative to the repository root.
 - `web/src/table/Toolbar.tsx`: the `data-view-control` marker covers the whole toolbar, including
   the `toolbarExtra` slot, so the locked-controls test helper would skip a write control added
   there.
-- The plain Plugins cells of the services, plugin configs and global rules lists (`servicePlugins`,
-  `web/src/resources/services/columns.tsx`) and of the routes and stream routes lists
-  (`effectivePlugins` / `streamEffectivePlugins`, `web/src/resources/resolve.ts`) get no plugin
-  list, so `entryEffect` decides by the built-in names only: a custom plugin reported as
-  `scope: "global"` reads as an ordinary chip, or "off".
 
 **Editor frame**
 - `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
-- On a create-when-missing page the JSON tab's `id` is compared only with `newId`, not with the
-  fixed id (`idIssues`, `web/src/editor/issues.ts`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 - `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
   (`web/src/pages/EditorPage.tsx`).
-- Secret ids: a leading space in the id part is kept while a trailing one is trimmed, because
-  `newIdState` (`web/src/editor/newId.ts`) trims the whole `<manager>/<id>` text.
-- `web/src/editor/useSaveRequest.ts`: the hook's doc comment sits above the `SaveFrom` interface's
-  own, not above `useSaveRequest`.
 
 **Upstream form**
 - `web/src/upstream/fields.tsx` is 453 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
@@ -346,8 +266,8 @@ Paths are relative to the repository root.
   `PRIVATE KEY-----`, which a PGP block's first line lacks, and runs a block with no END line to
   the end of the text, so a half key in a form field is masked and saved as typed
   (`web/src/schema-form/fields/StringField.tsx`, `SecretText.tsx`) and quoted prose is masked from
-  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas before
-  anything looks for a key; the SSL boxes' `keyBlocks`
+  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas (a list of
+  free text: at its line ends) before anything looks for a key; the SSL boxes' `keyBlocks`
   (`web/src/resources/ssls/pemBox.ts`) ends a block without its own END line at the next
   `-----BEGIN` line, which leaves the tail of a key after a pasted certificate.
 - Text typed and kept as it is, refused or not, is never masked on leaving in
@@ -366,10 +286,6 @@ Paths are relative to the repository root.
 - `veilTypedText` rewrites a string that held a key as `JSON.stringify` of its lenient decoding, so
   other text in that string changes too: an invalid escape (`"C:\xyz <key>"`) becomes an escaped
   backslash.
-- The JSON views (`web/src/editor/JsonTab.tsx`, `web/src/plugins/ConfigJson.tsx`,
-  `web/src/schema-form/fields/JsonField.tsx`) empty their undo history on leaving only when a
-  private-key BEGIN line was in the text (`holdsKeyMaterial`), so text without one typed into a
-  whole-key place, veiled whole on leaving, can come back by undo.
 - `refusalOf` accepts a note at any path that differs from its own only in array indices
   (`sameButIndices`), for every array alike: in a list used as a tuple (a route's `vars`,
   `[[name, op, value]]`), a note made at `vars.0.2` may stand at `vars.0.0`. A key still cannot
@@ -392,7 +308,7 @@ Paths are relative to the repository root.
   `web/src/editor/ConflictDialog.tsx`).
 - `web/src/resources/plugin_configs/UsedByTab.tsx` copies the embedded users table of
   `web/src/resources/services/RoutesTab.tsx`.
-- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/Toolbar.tsx`,
+- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/SearchBox.tsx`,
   `web/src/editor/useEditorKeys.ts`) and two lists of Ctx kinds (`CTX_LIST` in
   `web/src/shell/CommandPalette.tsx`, `CTX_LISTS` in `web/src/resources/resolve.ts`).
 
@@ -426,14 +342,10 @@ Paths are relative to the repository root.
 - `web/src/ui/Menu.tsx` has no focused behaviour test of its own (keyboard activation, focus
   return, dismissal); other tests only use it.
 - No table-driven test that feeds mismatched value types into every schema-form node kind.
-- No live test that a PATCH with a nested `null` deletes that key, which the SSL save path relies
-  on.
 - `web/src/test/reactProps.ts` reads React DOM's internal `__reactProps$*` key.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.
-- `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case; the `saved()`
-  helper's doc comment is wrong.
-- `web/src/resources/consumers/editor.test.tsx`: an orphaned doc comment.
+- `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case.
 - SSL: no test for "held edit of a stored CA, Discard and switch, the stored value is sent
   unchanged".
 - PEM box property tests: `web/src/resources/ssls/pemBoxes.page.property.test.tsx` asserts the
@@ -449,18 +361,9 @@ Paths are relative to the repository root.
   the supplied values.
 - `web/src/test/fakeAdmin.ts` accepts POST and PATCH where APISIX answers 405, and takes any secret
   id shape.
-- `web/src/resources/remaining.live.test.ts`: two probes that expect a refusal (a second global rule
-  holding the same plugin, a vault secret without a token) register no undo.
 - Command palette: no tests for the leave question while the editor holds unfinished input, a
   private-key block in `client.ca`, a stream route's inline `tls.client_key`, or "/" pressed inside
   the code editor.
-- `web/src/resources/emptyTables.live.test.ts`, `web/src/upstream/checks.live.test.ts` and
-  `web/src/plugins/neverShown.live.test.ts` write their objects under one id taken from the load time
-  in milliseconds (`apiaight-live-${Date.now().toString(36)}`), so two of them loaded in the same
-  millisecond by parallel workers write and delete each other's objects (seen once: two clean-ups
-  answered 404). Give each file an id of its own.
-- `web/src/ui/Button.test.tsx`: "a press on an inert button still closes an open popover" is tested
-  only as "the press reaches a listener on the document", not with an open popover closing.
 - `server/proxy_test.go` depends on `apisix.invalid` not resolving, and nothing exercises the
   `http.Server.ErrorLog` wired to slog in `server/main.go`.
 

@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
+import { withStatusColumn } from '../../table/columns';
 import { applyFilters, type FilterSelection } from '../../table/filter';
 import { formatAbsolute } from '../../table/format';
 import { sortItems } from '../../table/sort';
-import { EC_IPV6, FAR, RSA_LEAF } from '../../test/certs';
+import { COMMA_CN, COMMA_O, EC_IPV6, FAR, RSA_LEAF } from '../../test/certs';
 import { ctxOf, itemOf } from '../../test/ctx';
 import { renderWithProviders } from '../../test/providers';
 import { SEED_CERT } from '../../test/sslSeed';
@@ -99,20 +100,42 @@ describe('SSL columns', () => {
     expect(title(ssl('main', { snis: ['m.test'], cert: EC_IPV6, certs: [FAR] }))).toBe(t('expiry.title', { date }));
   });
 
+  it('sorted by status, a client certificate comes last both ways: APISIX ignores its status', () => {
+    const items = [CLIENT, ssl('mtls-off', { type: 'client', status: 0 }), EXACT, ssl('off', { snis: ['off.test'], status: 0 })];
+    const sorted = (desc: boolean) => sortItems(items, [{ id: 'status', desc }], withStatusColumn('ssls', true, sslColumns), ctxOf()).map((i) => i.id);
+    expect(sorted(false)).toEqual(['off', 'exact', 'mtls-client', 'mtls-off']);
+    expect(sorted(true)).toEqual(['exact', 'off', 'mtls-client', 'mtls-off']);
+  });
+
   it("issuer: the issuer's CN, else its O, the whole name in the title; subject and serial alike", () => {
     expect(value('issuer', EXACT)).toBe('apiaight Test Root');
     expect(cell('issuer', EXACT).el.querySelector('[title]')).toHaveAttribute('title', 'C=TW, O=apiaight test CA, CN=apiaight Test Root');
-    expect(value('issuer', ssl('o', { cert: 'not a PEM' }))).toBeUndefined();
+    expect(value('issuer', ssl('cn', { cert: COMMA_CN }))).toBe('Acme, Inc. Root CA');
+    expect(value('issuer', ssl('o', { cert: COMMA_O }))).toBe('VeriSign, Inc.');
+    expect(cell('issuer', ssl('o', { cert: COMMA_O })).el).toHaveTextContent(/^VeriSign, Inc\.$/);
+    expect(value('issuer', ssl('none', { cert: 'not a PEM' }))).toBeUndefined();
     expect(value('subject', SEED)).toBe('CN=apiaight.test');
     expect(value('serial', SEED)).toBe('493512B66094780277105F6C6F37DA5ED26CC0DE');
     expect(value('not_before', SEED)).toBe(parseCert(SEED_CERT)?.notBefore);
   });
 
-  it('type: server unless stored as client; mtls: whether client verification is set', () => {
+  it('valid from: how long ago, or how far ahead for one not valid yet', () => {
+    const from = parseCert(SEED_CERT)?.notBefore ?? 0;
+    vi.useFakeTimers({ now: from + 3 * 86_400_000, toFake: ['Date'] });
+    expect(cell('not_before', SEED).el).toHaveTextContent(t('time.days', { n: 3 }));
+    cleanup();
+    vi.setSystemTime(from - 20 * 86_400_000);
+    expect(cell('not_before', SEED).el).toHaveTextContent(t('time.in.days', { n: 20 }));
+  });
+
+  it('type: server unless stored as client; mtls: whether a server one has client verification set', () => {
     expect(value('type', EXACT)).toBe(t('ssl.type.server'));
     expect(value('type', CLIENT)).toBe(t('ssl.type.client'));
     expect(value('mtls', SEED)).toBe(t('ui.no'));
     expect(value('mtls', ssl('m', { client: { ca: SEED_CERT } }))).toBe(t('ui.yes'));
+    // APISIX verifies no one with a client certificate, whatever it stores beside it.
+    expect(value('mtls', CLIENT)).toBeUndefined();
+    expect(value('mtls', ssl('c', { type: 'client', client: { ca: SEED_CERT } }))).toBeUndefined();
   });
 
   it('used_by: the route hosts, own or a service’s, for which APISIX serves this certificate, each once', async () => {
@@ -134,10 +157,35 @@ describe('SSL columns', () => {
     const { user, el } = cell('used_by', twin, ctx);
     // One host, one other certificate: singular forms (Task 16b, item 98).
     const count = within(el).getByRole('button', { name: t('ssl.usedBy.hostsOne') });
-    expect(count).toHaveAccessibleName('Presented for 1 route host');
+    expect(count).toHaveAccessibleName('Presented for 1 route host or stream route SNI');
     await user.hover(count);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(`a.apiaight.test ${t('ssl.usedBy.sharedOne')}`);
     expect(t('ssl.usedBy.sharedOne')).toMatch(/^\(shared with 1 other certificate: /);
+  });
+
+  it('used_by: the SNIs of stream routes too, marked as such; not of one APISIX never matches, or passes TLS through for', async () => {
+    const streamRoutes = [
+      itemOf('mqtt', { sni: 'MQTT.apiaight.test' }),
+      itemOf('tcp', { snis: ['b.apiaight.test', 'tcp.apiaight.test'], sni: 'not-read.apiaight.test' }),
+      itemOf('elsewhere', { sni: 'mqtt.other.test' }),
+      itemOf('any', { server_port: 9100 }),
+      itemOf('through', { sni: 'raw.apiaight.test', tls_passthrough: true }),
+      itemOf('below', { sni: 'sub.apiaight.test', protocol: { name: 'redis', superior_id: 'tcp' } }),
+    ];
+    const ctx = ctxOf({ ...CTX, streamRoutes });
+    expect(value('used_by', SEED, ctx)).toBe(5);
+    const { user, el } = cell('used_by', SEED, ctx);
+    await user.hover(within(el).getByRole('button', { name: t('ssl.usedBy.hosts', { count: 5 }) }));
+    const tip = await screen.findByRole('tooltip');
+    // b is a route's host as well.
+    const sni = ` ${t('ssl.usedBy.stream')}`;
+    expect([...(tip.querySelector('.cell-tip-list')?.children ?? [])].map((line) => line.textContent)).toEqual([
+      '*.apiaight.test',
+      'b.apiaight.test',
+      `mqtt.apiaight.test${sni}`,
+      `tcp.apiaight.test${sni}`,
+      'www.apiaight.test',
+    ]);
   });
 
   it('used_by: no route host reads so, not "unused" (a TLS client gets the certificate for its SNIs all the same)', () => {
@@ -146,10 +194,13 @@ describe('SSL columns', () => {
     expect(cell('used_by', lone, CTX).el).toHaveTextContent(t('ssl.usedBy.noHost'));
   });
 
-  it('used_by: while routes or services load, nothing definite', () => {
-    const loading = ctxOf({ ...CTX, loaded: { services: false } });
-    expect(value('used_by', SEED, loading)).toBeUndefined();
-    expect(cell('used_by', SEED, loading).el).toHaveTextContent(t('picker.loading'));
+  it('used_by: while routes, services or stream routes load, nothing definite', () => {
+    for (const list of ['routes', 'services', 'streamRoutes'] as const) {
+      const loading = ctxOf({ ...CTX, loaded: { [list]: false } });
+      expect(value('used_by', SEED, loading), list).toBeUndefined();
+      expect(cell('used_by', SEED, loading).el, list).toHaveTextContent(t('picker.loading'));
+      cleanup();
+    }
   });
 
   it('used_by: a client certificate is used by the upstreams that name it (never by a route host)', () => {
@@ -161,7 +212,7 @@ describe('SSL columns', () => {
   // Fix round 2, item 7: the column waits on the one table of lists (referenceUse), and a list that failed
   // to load leaves it "unknown", never "loading…" for ever.
   it('used_by: a list it depends on failed to load: "unknown", no sort value, for a client and a server certificate', () => {
-    for (const [list, item] of [['streamRoutes', CLIENT], ['upstreams', CLIENT], ['services', SEED]] as const) {
+    for (const [list, item] of [['streamRoutes', CLIENT], ['upstreams', CLIENT], ['services', SEED], ['streamRoutes', SEED]] as const) {
       const failed = ctxOf({ ...CTX, loaded: { [list]: false }, failed: { [list]: true } });
       expect(value('used_by', item, failed), list).toBeUndefined();
       expect(cell('used_by', item, failed).el, list).toHaveTextContent(t('cell.usedBy.unknown'));

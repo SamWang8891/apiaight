@@ -103,6 +103,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const { draft, setDraft, dirty, reset, baseline } = useDraft(item ? valueOf(item) : (start?.baseline ?? {}), item ? undefined : start?.draft);
   const [locked, setLocked] = useState(!isNew);
   const [newId, setNewId] = useState(start?.newId ?? '');
+  /** The kind's own ID control started the draft over (a secret of another manager): nothing is left of a copy for its notice to speak of. */
+  const [startedOver, setStartedOver] = useState(false);
   /** Saves blocked by problems since the last lock. */
   const [saveAttempts, setSaveAttempts] = useState(0);
   const attempted = saveAttempts > 0;
@@ -110,7 +112,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const [failure, setFailure] = useState<Failure>();
   /** The server's item when a save found it changed; `anyway`: that save was a Save anyway, and Overwrite goes on as one. */
   // `from`: where the save came from, for focus when the dialog closes without overwriting (F2).
-  const [conflict, setConflict] = useState<{ item: Item; anyway: boolean; from: Refocus }>();
+  // `again`: that save was Overwrite, and the version it was for had changed too.
+  const [conflict, setConflict] = useState<{ item: Item; anyway: boolean; from: Refocus; again: boolean }>();
   const [dialog, setDialog] = useState<'json' | 'delete' | 'discard'>();
   /**
    * Bumped by Discard (and reloading theirs): remounts the tab area, so nothing a field held without
@@ -174,11 +177,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // --- Issues ------------------------------------------------------------------------------------
   // A new object's id, and the frame's refusals of it (newId.ts), named in the field and the toast.
-  const { typedId, createId, missing: idMissing, refused: idRefused } = newIdState(def, draft, { isNew, fixedId, newId });
+  const { typedId, fieldId, createId, missing: idMissing, refused: idRefused } = newIdState(def, draft, { isNew, fixedId, newId });
   const objectId = isNew ? createId : id;
   const env = useMemo(() => ({ isNew, ctx, plugins, streamPlugins, original, id: objectId }), [isNew, ctx, plugins, streamPlugins, original, objectId]);
   const checked = useMemo(() => def.validate?.(draft, env) ?? [], [def, draft, env]);
-  const frameIssues = useMemo(() => idIssues(def, draft, { id, isNew, newId, typedId }), [def, draft, id, isNew, newId, typedId]);
+  const frameIssues = useMemo(() => idIssues(def, draft, { id, isNew, fieldId, typedId }), [def, draft, id, isNew, fieldId, typedId]);
   const issues = useMemo(() => [...checked, ...frameIssues], [checked, frameIssues]);
   // A new object's required values wait for a refused Save or the user's touch (untouched.ts): such a
   // problem is neither shown nor counted on a badge until then, though Save is refused for it.
@@ -318,10 +321,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // Save from the button, Cmd/Ctrl-S, Save anyway or the conflict dialog: after the focused field is left.
   const requestSave = useSaveRequest(bodyRef, save, !saving && !locked);
-  const saveAnyway = useSaveAnyway({ session, grounds: !locked && anywayGrounds, checked, shown: shownTabs, tabFields, send: () => requestSave(false, true) });
+  const saveAnyway = useSaveAnyway({ session, grounds: !locked && anywayGrounds, checked, shown: shownTabs, tabFields, send: () => requestSave(undefined, true) });
 
-  /** `anyway`: Save anyway, which sends the draft past the kind's own checks (only those). */
-  async function save(force = false, left?: HTMLElement, anyway = false, pressed?: HTMLElement, place?: Place) {
+  /** `agreed`: the version the user agreed to overwrite (save.ts). `anyway`: Save anyway, which sends the draft past the kind's own checks (only those). */
+  async function save(agreed?: Item, left?: HTMLElement, anyway = false, pressed?: HTMLElement, place?: Place) {
     if (saving || locked || inFlight.current) return;
     if (problems > 0 && !(anyway && onlyLocal)) {
       if (refusedNow.current) return;
@@ -349,7 +352,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
-    if (!isNew && !dirty && !force) {
+    if (!isNew && !dirty && !agreed) {
       endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
@@ -366,7 +369,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, force }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -403,7 +406,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       saveAnyway.refused(false);
       // The page's query has it too, so an edit discarded now ends on it (endEdit).
       queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, result.conflict.id, parent)), result.conflict);
-      setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway } });
+      setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway }, again: agreed !== undefined });
     } else if ('exists' in result || 'unchecked' in result) {
       saveAnyway.refused(false);
       refocusNext.current = { left, place, pressed, anyway };
@@ -424,7 +427,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         if (!result.read && mayNotWrite(error)) markReadOnly();
         else toConnect(error);
       }
-      const path = result.path ?? pathOfError(error.errorMsg);
+      const path = result.path ?? pathOfError(error.errorMsg, kind);
       setFailure(saveFailure(error, path));
       goToField(path);
     }
@@ -527,7 +530,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         {failure && <FailureBanner failure={failure} onShow={showStored} />}
         {saveAnyway.offered && !readOnly && <SaveAnywayNotice count={checked.length} />}
         {notice}
-        {isNew && start?.copy && <CopyNotice notes={start.copy} />}
+        {isNew && start?.copy && !startedOver && <CopyNotice notes={start.copy} />}
         {isNew && !def.idFromDraft && fixedId === undefined && (
           <NewIdField
             kind={kind}
@@ -535,7 +538,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
             value={newId}
             onChange={setNewId}
             draft={draft}
-            setDraft={edit}
+            setDraft={(next) => {
+              setStartedOver(true);
+              edit(next);
+            }}
             inputRef={idRef}
             missing={!required.idWaits && idMissing}
             refused={required.idWaits && required.idPartMissing ? undefined : idRefused}
@@ -576,10 +582,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           endEdit(true);
         }}
         conflict={conflict?.item}
+        conflictAgain={conflict?.again}
         onOverwrite={() => {
           setConflict(undefined);
           // A save of its own, from where the first one came (G1): refused, focus goes back there.
-          requestSave(true, conflict?.anyway, conflict?.from);
+          requestSave(conflict?.item, conflict?.anyway, conflict?.from);
         }}
         anyway={saveAnyway}
         onReload={reloadTheirs}

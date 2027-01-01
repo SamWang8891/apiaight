@@ -92,13 +92,16 @@ export type ProtoFile = { content: string; binary: boolean } | { problem: string
 
 /** File names protoc's descriptor sets go by: always read as one. */
 const COMPILED = /\.(pb|desc|protoset|bin)$/i;
+/** The file name proto source goes by: any UTF-8 text in one is read as that, for APISIX to judge. */
+const SOURCE = /\.proto$/i;
 
 /**
  * A file as content, or why it can't be (never with any of its content). The size is checked before
  * anything is read. UTF-8 text without control characters is proto source, taken as it is, unless
- * the name says compiled (.pb, .desc, .protoset, .bin); anything else must be a compiled descriptor
- * set (its first byte 0x0A), taken as base64. Either must fit the schema's 1,048,576 characters, and
- * the request the Admin API's 1.5 MiB (REQUEST_MAX).
+ * the name says compiled (.pb, .desc, .protoset, .bin); so is any UTF-8 text in a .proto file, as
+ * protoc takes control characters in comments (checked live). Anything else must be a compiled
+ * descriptor set (its first byte 0x0A), taken as base64. Either must fit the schema's 1,048,576
+ * characters, and the request the Admin API's 1.5 MiB (REQUEST_MAX).
  */
 export async function readProtoFile(file: File): Promise<ProtoFile> {
   if (file.size > REQUEST_MAX) {
@@ -118,7 +121,7 @@ export async function readProtoFile(file: File): Promise<ProtoFile> {
   } catch {
     text = undefined;
   }
-  if (text !== undefined && text !== '' && readsAsSource(text) && !COMPILED.test(file.name)) {
+  if (text !== undefined && text !== '' && !COMPILED.test(file.name) && (SOURCE.test(file.name) || readsAsSource(text))) {
     if (characters(text) > CONTENT_MAX) return { problem: t('pr.file.tooLong') };
     const sent = sentBytes(text);
     return sent > REQUEST_MAX ? { problem: t('pr.file.tooBigSent') } : { content: text, binary: false };

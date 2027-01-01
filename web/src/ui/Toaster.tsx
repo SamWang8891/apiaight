@@ -1,6 +1,6 @@
 import { ChevronUp, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { useModalOpen } from './modal';
 import { dismissToast, getToasts, MAX_VISIBLE, subscribeToasts, type ToastItem, type ToastTone } from './toast';
@@ -36,6 +36,8 @@ const HashLink: LinkComponent = ({ to, ...rest }) => <a href={`#${to}`} {...rest
  * dismisses a toast only while focus is in it. One pressed elsewhere (a field, the code editor's
  * completion, an overlay opened before the toast) is neither a dismissal nor marked handled: it does
  * what it does with no toast on screen (an overlay below closes through ui/escape.ts).
+ *
+ * When the last toast is dismissed with focus on it, focus goes back to where it came from.
  */
 export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
@@ -43,6 +45,10 @@ export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   const [expanded, setExpanded] = useState(false);
   // Expanded lasts while there is something to expand.
   if (expanded && items.length <= MAX_VISIBLE) setExpanded(false);
+  // Each time the last toast has gone, a fresh provider. Radix stops the clock while the pointer or focus is
+  // on a toast, and when that toast was the last it never hears them leave: it would stay stopped for all to come.
+  const [round, setRound] = useState({ id: 0, over: true });
+  if (round.over !== (items.length === 0)) setRound({ id: round.over ? round.id : round.id + 1, over: !round.over });
   const visible = modal ? items.slice(-1) : expanded ? items : items.slice(-MAX_VISIBLE);
   const waiting = modal ? [] : items.slice(0, items.length - visible.length);
   const order = new Map(items.map((item, i) => [item.id, i]));
@@ -58,18 +64,35 @@ export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
     focusNext.current = undefined;
     document.querySelector<HTMLElement>(`.ui-toast[data-toast-id="${id}"]`)?.focus();
   });
+  const viewport = useRef<HTMLOListElement>(null);
+  /** What had focus when it moved into the toasts (Radix's region around the viewport). */
+  const cameFrom = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const moved = ({ target, relatedTarget: from }: FocusEvent) => {
+      const region = viewport.current?.parentElement;
+      if (region?.contains(target as Node) && from instanceof HTMLElement && !region.contains(from)) cameFrom.current = from;
+    };
+    document.addEventListener('focusin', moved);
+    return () => document.removeEventListener('focusin', moved);
+  }, []);
+  const dismiss = (id: number) => {
+    dismissToast(id);
+    if (getToasts().length > 0) return;
+    if (viewport.current?.parentElement?.contains(document.activeElement)) cameFrom.current?.focus({ preventScroll: true });
+    cameFrom.current = null;
+  };
   return (
-    <Toast.Provider label={t('ui.toast.label')} swipeDirection="right">
+    <Toast.Provider key={round.id} label={t('ui.toast.label')} swipeDirection="right">
       {waiting.length > 0 && <MoreRow count={waiting.length} errors={waiting.filter((item) => item.tone === 'error').length} onShow={show} />}
       {visible.map((item) => (
-        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} link={link} />
+        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} link={link} onDismiss={dismiss} />
       ))}
-      <Toast.Viewport className={modal ? 'ui-toast-viewport ui-toast-viewport--modal' : 'ui-toast-viewport'} label={t('ui.toast.region')} />
+      <Toast.Viewport ref={viewport} className={modal ? 'ui-toast-viewport ui-toast-viewport--modal' : 'ui-toast-viewport'} label={t('ui.toast.region')} />
     </Toast.Provider>
   );
 }
 
-function OneToast({ item, order, link: Link }: { item: ToastItem; order: number; link: LinkComponent }) {
+function OneToast({ item, order, link: Link, onDismiss }: { item: ToastItem; order: number; link: LinkComponent; onDismiss: (id: number) => void }) {
   const { id, tone, message, action, count } = item;
   const Icon = ICONS[tone];
   /** Set while Radix closes this toast for an Escape that was not about it: that close is ignored. */
@@ -78,7 +101,7 @@ function OneToast({ item, order, link: Link }: { item: ToastItem; order: number;
     <Toast.Root
       className={`ui-toast ui-toast--${tone}`}
       data-toast-id={id}
-      style={{ order }}
+      style={shownAt(order)}
       type={tone === 'error' ? 'foreground' : 'background'}
       duration={DURATION[tone]}
       // Open while it is in the store: Radix asks to close it (time, swipe, the close button, Escape on it).
@@ -86,7 +109,7 @@ function OneToast({ item, order, link: Link }: { item: ToastItem; order: number;
       onOpenChange={(open) => {
         if (open) return;
         if (declined.current) declined.current = false;
-        else dismissToast(id);
+        else onDismiss(id);
       }}
       // An Escape pressed elsewhere is not marked handled (CodeMirror, a field, an overlay below take it:
       // ui/escape.ts); Radix then closes this toast, which is declined.
@@ -121,6 +144,12 @@ function OneToast({ item, order, link: Link }: { item: ToastItem; order: number;
   );
 }
 
+/**
+ * Its place in the stack. And it takes the pointer: Radix has whatever was there before a dialog or menu opened
+ * let it through, so a press on such a toast's ✕ landed on the page behind, and closed the dialog.
+ */
+const shownAt = (order: number): CSSProperties => ({ order, pointerEvents: 'auto' });
+
 /** Whether a key event's target is in a toast (Escape there is meant for it). */
 const inToast = (target: EventTarget | null): boolean => target instanceof Element && target.closest('.ui-toast') !== null;
 
@@ -141,7 +170,7 @@ function MoreRow({ count, errors, onShow }: { count: number; errors: number; onS
     <Toast.Root
       ref={row}
       className="ui-toast ui-toast--more"
-      style={{ order: -1 }}
+      style={shownAt(-1)}
       type="background"
       duration={Infinity}
       open

@@ -2,7 +2,8 @@
 import { t } from '../../i18n';
 import type { FilterDef } from '../../table/filter';
 import type { Option } from '../../ui';
-import { effectivePlugins, isEnabled, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown } from '../resolve';
+import { effectivePlugins, isEnabled, labelPairs, nameOfValue, resolveRef, routeHostsLoading, routeHostsUnknown } from '../resolve';
+import { matchedHosts } from './hosts';
 import { inheritMissing } from './inherit';
 import { methodsOf } from './methods';
 
@@ -31,7 +32,7 @@ export const routeFilters: FilterDef[] = [
     matches: (item, selected) => selected.includes(isEnabled(item.value) ? 'enabled' : 'disabled'),
   },
   {
-    // The hosts it matches, its service's when it sets none (routeHosts, as the Hosts column). While the
+    // The hosts it matches, its service's when it sets none (matchedHosts, as the grouping). While the
     // services have not loaded, a route that takes its hosts from one has hosts unknown: it is neither
     // offered nor matched as Any host (addendum rule 12), and is undecided until they are known.
     // When the services could not be read, such a route has an option of its own (item 162).
@@ -49,7 +50,7 @@ export const routeFilters: FilterDef[] = [
           unknown = true;
           continue;
         }
-        const own = routeHosts(item.value, ctx).hosts;
+        const own = matchedHosts(item.value, ctx);
         if (own.length === 0) anyHost = true;
         for (const host of own) hosts.add(host);
       }
@@ -59,8 +60,8 @@ export const routeFilters: FilterDef[] = [
     matches: (item, selected, ctx) => {
       if (routeHostsLoading(item.value, ctx)) return 'loading';
       if (routeHostsUnknown(item.value, ctx)) return selected.includes(UNKNOWN_HOST) || ['services'];
-      const hosts = routeHosts(item.value, ctx).hosts;
-      return hosts.length === 0 ? selected.includes(ANY_HOST) : hosts.some((host) => selected.includes(host));
+      const hosts = matchedHosts(item.value, ctx);
+      return hosts.length === 0 ? selected.includes(ANY_HOST) : selected.some((host) => hosts.includes(host.toLowerCase()));
     },
   },
   {

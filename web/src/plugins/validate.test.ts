@@ -76,6 +76,11 @@ describe('validatePlugins', () => {
     expect(validatePlugins({ 'no-such-plugin': { a: 1 } }, http, 'route')).toEqual([{ plugin: 'no-such-plugin', path: '', message: 'not loaded on this APISIX' }]);
   });
 
+  it('so is one with a name every object has: it is not taken for a plugin of the list', () => {
+    const plugins = JSON.parse('{"constructor":{},"toString":{}}') as Record<string, Obj>;
+    expect(validatePlugins(plugins, http, 'route')).toEqual(['constructor', 'toString'].map((plugin) => ({ plugin, path: '', message: t('pl.issue.unknown') })));
+  });
+
   it('uses the consumer schema on a consumer: key-auth needs a key there, not on a route', () => {
     expect(validatePlugins({ 'key-auth': {} }, http, 'consumer')).toEqual([{ plugin: 'key-auth', path: 'key', message: 'Required' }]);
     expect(validatePlugins({ 'key-auth': {} }, http, 'route')).toEqual([]);
@@ -98,6 +103,21 @@ describe('validatePlugins', () => {
 
   it('checks _meta where the schema declares it (APISIX injects it into every plugin schema)', () => {
     expect(validatePlugins({ cors: { _meta: { priority: 'high' } } }, http, 'route')).toEqual([{ plugin: 'cors', path: '_meta.priority', message: 'must be integer' }]);
+  });
+
+  // A consumer schema has no _meta, and APISIX answers 500 to such a filter all the same (seen live): it
+  // compiles the filter and loads the function of every plugin it checks (plugin.lua 1048–1064).
+  it('_meta.filter and _meta.pre_function of the wrong type are refused where the schema does not declare _meta, switched on too', () => {
+    const conf = { key: 'k', _meta: { filter: 'arg_x == 1', pre_function: 42 } };
+    for (const scope of ['consumer', 'credential'] as const) {
+      expect(validatePlugins({ 'key-auth': conf }, http, scope)).toEqual([
+        { plugin: 'key-auth', path: '_meta.filter', message: t('pl.issue.filter') },
+        { plugin: 'key-auth', path: '_meta.pre_function', message: t('pl.issue.preFunction') },
+      ]);
+    }
+    expect(validatePlugins({ 'key-auth': { key: 'k', _meta: { filter: [['arg_x', '==', '1']], pre_function: 'return 1' } } }, http, 'consumer')).toEqual([]);
+    // Declared, the schema's own complaint is enough.
+    expect(validatePlugins({ cors: { _meta: { filter: 'arg_x == 1' } } }, http, 'route')).toEqual([{ plugin: 'cors', path: '_meta.filter', message: 'must be array' }]);
   });
 
   it('a schema Ajv cannot compile gives no issues (APISIX decides)', () => {

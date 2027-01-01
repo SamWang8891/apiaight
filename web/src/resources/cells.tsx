@@ -8,11 +8,12 @@ import { Link } from 'react-router';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
+import { noEffectNote } from '../plugins/signInText';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
+import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
 import { useNow } from '../table/useNow';
-import { Badge, toast, Tooltip } from '../ui';
+import { Badge, copyText, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
 import type { Waiting } from './ctx';
@@ -169,7 +170,7 @@ export interface PluginChip {
   unclassified?: boolean;
   /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
   notRun?: 'route' | 'service';
-  /** A plugin APISIX runs for the whole instance (plugins/entryEffect.ts): this entry does nothing here, on or off. */
+  /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
 
@@ -180,7 +181,7 @@ export interface PluginChip {
  */
 const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
-    ? t('pl.card.instanceNote', { name: plugin.name })
+    ? noEffectNote(plugin.name)
     : plugin.notRun
     ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
     : plugin.notApplied
@@ -423,10 +424,10 @@ export function UseCell({ use }: { use: ReferenceUse }) {
   return <span className="cell-muted">{'failed' in use ? t('cell.usedBy.unknown') : t('picker.loading')}</span>;
 }
 
-/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
-export function TimeCell({ epoch }: { epoch: unknown }) {
-  const at = typeof epoch === 'number' && Number.isFinite(epoch) ? epoch : undefined;
-  const age = useNow((now) => formatRelative(at, now));
+/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip; `ahead`: or as how far ahead, when it may be. */
+export function TimeCell({ epoch, ahead = false }: { epoch: unknown; ahead?: boolean }) {
+  const at = epochOf(epoch);
+  const age = useNow((now) => (ahead ? formatWhen : formatRelative)(at, now));
   if (at === undefined) return <Empty />;
   return (
     <Tooltip content={formatAbsolute(at)}>
@@ -439,8 +440,7 @@ export function TimeCell({ epoch }: { epoch: unknown }) {
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('cell.copied', { text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

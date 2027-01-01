@@ -1,5 +1,5 @@
 // node --test 'dev/*.test.mjs': what a push to main releases (dev/release.mjs, run by
-// .github/workflows/release.yml): the version in web/package.json, as the tag v<version>, unless
+// .github/workflows/ci.yml): the version in web/package.json, as the tag v<version>, unless
 // that tag exists already.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

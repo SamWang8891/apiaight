@@ -103,20 +103,19 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent(t('rt.overview.pluginOff', { name: 'key-auth' }));
   });
 
-  it('at a glance, an auth plugin stored as off says only what is true: without its key it signs nobody in ("(off)"); multi-auth (no match field) "off ignored"', () => {
+  it('at a glance, an auth plugin stored as off says only what is true: without its key it signs nobody in ("(off)"); multi-auth does nothing there', () => {
     tab(GeneralTab, { username: 'jo', plugins: { 'key-auth': { _meta: { disable: true } }, 'multi-auth': { _meta: { disable: true } } } }, { locked: true });
     const overview = screen.getByRole('region', { name: t('cs.overview') });
-    expect(overview).toHaveTextContent(`${t('rt.overview.pluginOff', { name: 'key-auth' })}, ${t('cs.overview.offIgnored', { name: 'multi-auth' })}`);
+    expect(overview).toHaveTextContent(`${t('rt.overview.pluginOff', { name: 'key-auth' })}, ${t('rt.overview.pluginNoEffect', { name: 'multi-auth' })}`);
     expect(overview).not.toHaveTextContent(t('cs.overview.stillSignsIn'));
   });
 
-  // Fix round 2, item 2: with the plugin list in hand, a custom plugin it reports as scope global has no effect here.
-  it('at a glance, a custom plugin the list reports as scope global reads "no effect here", not "(off)"', async () => {
+  it('at a glance, a built-in plugin run for the whole instance reads "no effect here"; a custom one reported as scope global, "(off)"', async () => {
     const replies = { plugins: () => json(200, { ...pluginFixture().http, 'my-global': { schema: {}, scope: 'global' } }) };
-    tab(GeneralTab, { username: 'jo', plugins: { 'my-global': { _meta: { disable: true } } } }, { locked: true, admin: { replies } });
+    const off = { _meta: { disable: true } };
+    tab(GeneralTab, { username: 'jo', plugins: { 'my-global': off, inspect: off } }, { locked: true, admin: { replies } });
     const overview = screen.getByRole('region', { name: t('cs.overview') });
-    await waitFor(() => expect(overview).toHaveTextContent(t('rt.overview.pluginNoEffect', { name: 'my-global' })));
-    expect(overview).not.toHaveTextContent(t('rt.overview.pluginOff', { name: 'my-global' }));
+    await waitFor(() => expect(overview).toHaveTextContent(`${t('rt.overview.pluginNoEffect', { name: 'inspect' })}, ${t('rt.overview.pluginOff', { name: 'my-global' })}`));
   });
 
   it("at a glance, a group's auth plugin reads as not applied", () => {

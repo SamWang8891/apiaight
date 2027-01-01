@@ -32,6 +32,13 @@ describe('readProtoFile', () => {
     expect(await readProtoFile(new File(['syntax = "proto3";\n\tpackage a;\r\n'], 'a.proto'))).toEqual({ content: 'syntax = "proto3";\n\tpackage a;\r\n', binary: false });
   });
 
+  // APISIX's protoc skips comments whatever they hold, and stores such source (checked live).
+  it.each(['a.proto', 'A.PROTO'])('any UTF-8 text in a file named as source is source, control characters included: %s', async (name) => {
+    for (const source of ['syntax = "proto3"; // page\x0c\x01 one\n', '\n// \x1b[1mbold\x1b[0m\nsyntax = "proto3";\n']) {
+      expect(await readProtoFile(new File([source], name))).toEqual({ content: source, binary: false });
+    }
+  });
+
   it('a compiled descriptor set is taken as base64, also when its bytes read as text and its name says compiled', async () => {
     expect(await readProtoFile(new File([DESCRIPTOR], 'set.bin'))).toEqual({ content: toBase64(DESCRIPTOR), binary: true });
     const textLike = new Uint8Array([0x0a, 0x0c, 0x0a, 0x0a, ...enc('a.proto')]);

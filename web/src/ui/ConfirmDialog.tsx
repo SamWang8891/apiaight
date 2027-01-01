@@ -2,6 +2,7 @@ import { AlertDialog } from 'radix-ui';
 import { useId, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { Button } from './Button';
+import { composing } from './composing';
 import { ModalMark } from './Dialog';
 import { useReturnFocus } from './dialogFocus';
 import { escapeFallback } from './escape';
@@ -45,7 +46,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, da
           <AlertDialog.Content
             className="ui-dialog ui-dialog--sm"
             {...(body === undefined && unavailable === undefined ? { 'aria-describedby': undefined } : {})}
-            onEscapeKeyDown={(e) => busy && e.preventDefault()}
+            onEscapeKeyDown={(e) => (busy || composing(e)) && e.preventDefault()}
             onKeyDown={escapeFallback(() => !busy && onCancel())}
             onOpenAutoFocus={returnFocus.onOpenAutoFocus}
             onFocusCapture={returnFocus.onFocusCapture}

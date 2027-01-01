@@ -224,4 +224,16 @@ describe('useRefresh', () => {
     expect(await invalidatedBy(() => result.current('routes'))).toEqual(['routes', 'route', 'services', 'aliceCreds']);
     expect(await invalidatedBy(() => result.current('credentials', { consumer: 'alice' }))).toEqual(['routes', 'services', 'aliceCreds', 'aliceCred']);
   });
+
+  it('asks again for a plugin list that failed, not for one that loaded (the client keeps it)', async () => {
+    const answers: Record<string, unknown> = {};
+    const { client, urls } = fakeClient('c1', answers);
+    const { result } = renderHook(() => ({ plugins: useAllPlugins(), refresh: useRefresh() }), { wrapper: wrapper(client, newQueryClient()) });
+    await waitFor(() => expect(result.current.plugins.isError).toBe(true));
+    answers.plugins = { cors: {} };
+    await act(() => result.current.refresh('routes'));
+    await waitFor(() => expect(Object.keys(result.current.plugins.data ?? {})).toEqual(['cors']));
+    await act(() => result.current.refresh('routes'));
+    expect(urls).toHaveLength(2);
+  });
 });

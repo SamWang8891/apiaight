@@ -87,6 +87,28 @@ describe('a new SSL', () => {
   });
 });
 
+// The JSON tab writes a pair into the draft past every key box.
+describe('a pair typed in the JSON tab', () => {
+  const ofAnother = RSA_OTHER_KEY.replace('-----END', '\n-----END');
+
+  it('a new SSL’s: the Certificate tab says that the key does not belong to the certificate', async () => {
+    renderTab('ssls', CertificateTab, { status: 1, cert: RSA_PAIR.cert, key: ofAnother }, sslIssues, { isNew: true });
+    expect(await screen.findByText(mismatch())).toBeInTheDocument();
+  });
+
+  it('an empty key is none: nothing is said of it', async () => {
+    renderTab('ssls', CertificateTab, { status: 1, cert: RSA_PAIR.cert, key: ' ' }, sslIssues, { isNew: true });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screen.getByText(t('ssl.pair.unchecked'))).toBeInTheDocument();
+  });
+
+  it('a stored SSL’s: the same', async () => {
+    const stored = { id: 's1', snis: ['a.test'], cert: SEED_CERT };
+    renderTab('ssls', CertificateTab, { ...stored, cert: RSA_PAIR.cert, key: `${ofAnother}\n` }, sslIssues, { original: itemOf('s1', stored) });
+    expect(await screen.findByText(mismatch())).toBeInTheDocument();
+  });
+});
+
 describe('the pair dialog', () => {
   const STORED: Obj = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT };
   const renderStored = (draft: Obj = STORED) => renderTab('ssls', CertificateTab, draft, sslIssues, { original: itemOf('s1', draft) });

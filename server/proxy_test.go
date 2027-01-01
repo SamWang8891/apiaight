@@ -474,6 +474,15 @@ func TestProxyTransportHasNoEnvironmentProxy(t *testing.T) {
 	}
 }
 
+// APISIX closes an idle connection after 60 s (its keepalive_timeout). Go repeats a read sent in that
+// instant, but not a save, which would fail.
+func TestProxyDropsIdleConnectionsBeforeAPISIXDoes(t *testing.T) {
+	rp := newProxy(testConfig(t, adminURL, nil), nil, slog.New(slog.DiscardHandler)).(*httputil.ReverseProxy)
+	if got := rp.Transport.(*http.Transport).IdleConnTimeout; got <= 0 || got > 45*time.Second {
+		t.Errorf("idle connections are kept for %v, want well under 60 s", got)
+	}
+}
+
 // TestProxyIgnoresHTTPProxy sets HTTP_PROXY in a child process (Go reads it once per process) and
 // sends a request for an Admin API on a name that does not resolve. Through the environment's proxy
 // it would reach the fake forward proxy and succeed; straight, it fails to look the name up.

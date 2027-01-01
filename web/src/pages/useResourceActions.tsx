@@ -13,9 +13,9 @@ import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import type { BulkAction, MenuItemFor } from '../table/DataTable';
 import { toast } from '../ui';
 import { BulkReferences } from './BulkReferences';
-import { DeleteResourceDialog, ViewJsonDialog } from './RowActions';
+import { CredentialsToo, DeleteResourceDialog, ViewJsonDialog } from './RowActions';
 
-/** Names listed in the bulk delete confirmation before "and N more". */
+/** Names listed in the bulk delete confirmation, and in a toast, before "and N more". */
 const LISTED = 10;
 
 export interface ResourceActions {
@@ -56,9 +56,23 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
     { id: 'delete', label: def.resets ? t('action.reset') : t('action.delete'), icon: <Trash2 size={14} />, danger: true, disabled: readOnly, onSelect: () => setDeleting(item) },
   ];
 
+  /** The items by name, for a toast: one with every name of a long run is taller than the window. */
+  function namesOf(items: Item[]): string {
+    const names = items.slice(0, LISTED).map((item) => def.nameOf(item)).join(', ');
+    return items.length > LISTED ? t('bulk.names', { names, count: items.length - LISTED }) : names;
+  }
+
+  /** Why these items failed: the first one's reason, and whose it is when there are others, which may have one of their own. */
+  function reasonOf([first, ...others]: { item: Item; error: ApiError }[]): string {
+    if (!first) return '';
+    const reason = first.error.errorMsg ?? first.error.message;
+    return others.length > 0 ? `${def.nameOf(first.item)}: ${reason}` : reason;
+  }
+
   /**
    * One write per item, in order; then one reload and one toast with the outcome. A write refused for
-   * the key (read-only, or wrong by now) ends the run: the rest would be refused too.
+   * the key (read-only, or wrong by now) ends the run, as the rest would be refused too; so does one
+   * that got no answer in time, as each of the rest could wait as long.
    */
   async function each(label: string, items: Item[], op: (client: AdminClient, item: Item) => Promise<unknown>, progress?: (done: number, total: number) => void, deletes = false) {
     const failed: { item: Item; error: ApiError }[] = [];
@@ -67,7 +81,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
       // A deleted object's cached item goes with it (WriteOptions.forget).
       const result = await write((client) => op(client, item), { silent: true, forget: deletes ? [{ kind, id: item.id, parent }] : [] });
       if (!result.ok) failed.push({ item, error: result.error });
-      if (!result.ok && result.error.kind === 'auth') {
+      if (!result.ok && (result.error.kind === 'auth' || result.error.timedOut)) {
         stopped = { error: result.error, done: i + 1 - failed.length };
         break;
       }
@@ -75,28 +89,23 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
     }
     await Promise.all([invalidate(kind, parent), ...(kind === 'consumers' ? [invalidate('credentials')] : [])]);
     if (stopped) {
-      const { error, done } = stopped;
-      // Items that failed for another reason before the key was refused are named, as bulk.someFailed names them.
+      // Items that failed for another reason before that are named, as bulk.someFailed names them.
       const earlier = failed.slice(0, -1);
-      const firstEarlier = earlier[0];
-      const why = error.errorMsg ?? error.message;
+      const params = {
+        action: label,
+        done: stopped.done,
+        total: items.length,
+        why: t(stopped.error.timedOut ? 'bulk.stopped.noAnswer' : 'bulk.stopped.key'),
+        error: stopped.error.errorMsg ?? stopped.error.message,
+      };
       toast.error(
-        firstEarlier
-          ? t('bulk.stoppedAfterFailures', {
-              action: label,
-              done,
-              total: items.length,
-              failed: earlier.length,
-              names: earlier.map((f) => def.nameOf(f.item)).join(', '),
-              reason: firstEarlier.error.errorMsg ?? firstEarlier.error.message,
-              error: why,
-            })
-          : t('bulk.stopped', { action: label, done, total: items.length, error: why }),
+        earlier.length > 0
+          ? t('bulk.stoppedAfterFailures', { ...params, failed: earlier.length, names: namesOf(earlier.map((f) => f.item)), reason: reasonOf(earlier) })
+          : t('bulk.stopped', params),
       );
       return;
     }
-    const first = failed[0];
-    if (!first) {
+    if (failed.length === 0) {
       toast.success(t('bulk.done', { action: label, done: items.length }));
       return;
     }
@@ -105,8 +114,8 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
         action: label,
         done: items.length - failed.length,
         failed: failed.length,
-        names: failed.map((f) => def.nameOf(f.item)).join(', '),
-        error: first.error.errorMsg ?? first.error.message,
+        names: namesOf(failed.map((f) => f.item)),
+        error: reasonOf(failed),
       }),
     );
   }
@@ -127,7 +136,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
         }
         const applies = items.filter((item) => def.statusIgnored?.(item.value) === undefined);
         if (applies.length > 0) await each(label, applies, (client, item) => client.patch(kind, item.id, { status: enable ? 1 : 0 }), progress);
-        for (const [reason, left] of ignored) toast.info(t('bulk.statusIgnored', { action: label, names: left.map((item) => def.nameOf(item)).join(', '), reason }));
+        for (const [reason, left] of ignored) toast.info(t('bulk.statusIgnored', { action: label, names: namesOf(left), reason }));
       },
     };
   };
@@ -138,11 +147,12 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
     danger: true,
     disabled: readOnly,
     confirm: (items) => ({
-      title: t('bulk.delete.title', { count: items.length, plural: def.plural }),
+      title: items.length === 1 ? t('bulk.delete.titleOne', { singular: def.singular }) : t('bulk.delete.title', { count: items.length, plural: def.plural }),
       confirmLabel: t('bulk.delete.confirm', { count: items.length }),
       body: (
         <div className="list-delete">
-          <p>{t('delete.body')}</p>
+          <p>{items.length === 1 ? t('delete.body') : t('bulk.delete.body')}</p>
+          {kind === 'consumers' && <CredentialsToo />}
           <ul className="list-names">
             {items.slice(0, LISTED).map((item) => (
               <li key={item.id}>{def.nameOf(item)}</li>

@@ -89,6 +89,17 @@ describe('KeyValueInput', () => {
     expect(keyInput(1)).toHaveValue('team');
   });
 
+  // UI-11: with no row after it, focus fell to the page, and Tab started over at the top.
+  it('removing a row leaves focus on the Remove button that takes its place, or on the last one', async () => {
+    const { user } = setup({ env: 'prod', team: 'core', tier: 'gold' });
+    const remove = (n: number) => screen.getByRole('button', { name: t('ui.kv.remove', { n }) });
+    await user.click(remove(1));
+    expect(remove(1)).toHaveFocus();
+    await user.click(remove(2));
+    expect(keyInput(1)).toHaveValue('team');
+    expect(remove(1)).toHaveFocus();
+  });
+
   it('starts an empty map with one blank row, and never drops to zero rows', async () => {
     const { onChange, user } = setup({});
     expect(keyInput(1)).toHaveValue('');
@@ -125,5 +136,20 @@ describe('KeyValueInput', () => {
     await user.type(valueInput(2), 'dev');
     expect(onChange).toHaveBeenLastCalledWith({ env: 'prod' });
     expect(screen.getByText(t('ui.kv.duplicate'))).toBeInTheDocument();
+  });
+
+  // An object's own `__proto__` is set by defining it, never by assigning it.
+  it('a key __proto__ is an entry like any other: typed, and stored while another row is edited', async () => {
+    const stored = JSON.parse('{"__proto__": "stored", "env": "prod"}') as Map;
+    const { onChange, user } = setup(stored);
+    const sent = () => JSON.stringify(onChange.mock.lastCall?.[0]);
+    await user.type(valueInput(2), '!');
+    expect(sent()).toBe('{"__proto__":"stored","env":"prod!"}');
+    await user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    expect(sent()).toBe('{"env":"prod!"}');
+    await user.click(screen.getByRole('button', { name: t('ui.kv.add') }));
+    await user.keyboard('__proto__');
+    await user.type(valueInput(2), 'x');
+    expect(sent()).toBe('{"env":"prod!","__proto__":"x"}');
   });
 });

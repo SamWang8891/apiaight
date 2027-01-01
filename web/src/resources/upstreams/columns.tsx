@@ -22,9 +22,9 @@ export const typeOf = (up: Obj): string => str(up.type) ?? DEFAULT_TYPE;
 /** The scheme, `http` when unset (APISIX's default). */
 export const schemeOf = (up: Obj): string => str(up.scheme) ?? DEFAULT_SCHEME;
 
-/** `host:port` per node, or `consul: billing` for a discovery upstream. */
+/** `host:port` per node, or `consul:billing` for a discovery upstream, as the search takes it. */
 function nodeLines(up: Obj): string[] {
-  if (usesDiscovery(up)) return [`${str(up.discovery_type) ?? '?'}: ${str(up.service_name) ?? '?'}`];
+  if (usesDiscovery(up)) return [`${str(up.discovery_type) ?? '?'}:${str(up.service_name) ?? '?'}`];
   return rowsOf(up.nodes).map((row) => row.addr ?? addrOf(row.host ?? '?', row.port));
 }
 

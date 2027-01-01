@@ -44,8 +44,8 @@ function haystack(item: Item, read: SearchValue): string {
   return text;
 }
 
-/** A word as JSON text writes it: with a backslash before a `"` or `\` (a regular expression in `vars`). */
-const inJson = (word: string): string => JSON.stringify(word).slice(1, -1);
+/** Whether JSON text holds the word, also as JSON writes it: with a backslash before a `"` or `\` (a regular expression in `vars`). */
+const holds = (text: string, word: string): boolean => text.includes(word) || (/["\\]/.test(word) && text.includes(JSON.stringify(word).slice(1, -1)));
 
 /**
  * True when every word (or phrase: parseQuery) appears, ignoring case, somewhere in the item: its id
@@ -54,7 +54,7 @@ const inJson = (word: string): string => JSON.stringify(word).slice(1, -1);
 export function matchesQuery(item: Item, words: readonly string[], read: SearchValue = stored): boolean {
   if (words.length === 0) return true;
   const text = haystack(item, read);
-  return words.every((word) => text.includes(word.toLowerCase()) || text.includes(inJson(word.toLowerCase())));
+  return words.every((word) => holds(text, word.toLowerCase()));
 }
 
 // The object as `read` shows it, built once per stored object: masking one is the slow part of a field's value.

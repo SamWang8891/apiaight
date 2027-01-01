@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { issueAt, issuesByTab, issuesUnder, ownedKeys, pathOfError, tabOfIssue, withinPath, type Issue } from './issues';
+import { t } from '../i18n';
+import { idIssues, issueAt, issuesByTab, issuesUnder, ownedKeys, pathOfError, tabOfIssue, withinPath, type Issue } from './issues';
 
 const issues: Issue[] = [
   { path: 'uri', message: 'Enter a URI' },
@@ -77,6 +78,27 @@ describe('a tab that owns the rest (TabDef.restFields)', () => {
   });
 });
 
+describe('idIssues: the id in the JSON against the one the object has or gets', () => {
+  const ROUTE = { singular: 'Route' };
+
+  it('a stored object’s can’t change', () => {
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: false, fieldId: '', typedId: 'r1' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: false, fieldId: '', typedId: 'r2' })).toEqual([{ path: 'id', message: t('editor.id.changed', { id: 'r1', kind: 'Route' }) }]);
+  });
+
+  it('a new object’s must match the ID field, once that holds one', () => {
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: '', typedId: 'r2' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: 'r2', typedId: 'r2' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: 'r1', typedId: undefined })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { isNew: true, fieldId: 'r1', typedId: 'r2' })).toEqual([{ path: 'id', message: t('editor.id.mismatch', { json: 'r2', id: 'r1' }) }]);
+  });
+
+  it('one created under its page’s id must match that', () => {
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: true, fieldId: '', typedId: 'r1' })).toEqual([]);
+    expect(idIssues(ROUTE, {}, { id: 'r1', isNew: true, fieldId: '', typedId: 'r2' })).toEqual([{ path: 'id', message: t('editor.id.notThisPage', { json: 'r2', id: 'r1' }) }]);
+  });
+});
+
 describe('pathOfError: the draft path an APISIX save error is about', () => {
   // Every shape below is quoted from APISIX 3.20 (admin/*.lua, plugin.lua, upstream.lua, ssl.lua).
   const cases: [string, string][] = [
@@ -123,6 +145,22 @@ describe('pathOfError: the draft path an APISIX save error is about', () => {
 
   it("a plugin another global rule holds goes to the plugin (admin/global_rules.lua 72–76)", () => {
     expect(pathOfError("plugin 'request-id' already exists in global rule with id 'default'")).toBe('plugins.request-id');
+  });
+
+  // apisix/upstream.lua 651–663, 701–716 (apisix_ssl.validate): an SSL's words, about an upstream's client certificate, its key or a CA.
+  it("what is said of an upstream's certificates goes to its tls, never to the fields of an SSL", () => {
+    for (const [message, field] of [
+      ['failed to parse key: PEM_read_bio_PrivateKey() failed', 'tls.client_key'],
+      ['failed to decrypt previous encrypted key', 'tls.client_key'],
+      ['failed to parse cert: PEM_read_bio_X509_AUX() failed', 'tls'],
+      ['failed to fetch ssl info by ssl id [gone], response code: 404', 'tls.client_cert_id'],
+      ['failed to fetch ssl info by ssl id [server-one], wrong ssl type', 'tls.client_cert_id'],
+    ] as const) {
+      expect(pathOfError(message, 'upstreams'), message).toBe(field);
+      for (const kind of ['routes', 'services', 'stream_routes'] as const) expect(pathOfError(message, kind), `${kind}: ${message}`).toBe(`upstream.${field}`);
+    }
+    expect(pathOfError('failed to parse cert: PEM_read_bio_X509_AUX() failed', 'ssls')).toBe('cert');
+    expect(pathOfError('failed to parse key: PEM_read_bio_PrivateKey() failed', 'ssls')).toBe('key');
   });
 
   it('names no field when it is not sure: a property mentioned anywhere but at the start, two candidate fields, no field at all', () => {

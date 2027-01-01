@@ -1,6 +1,6 @@
 // How APISIX talks to the nodes: scheme, timeouts, retries, the keepalive pool and the Host header.
 // APISIX takes `timeout` only with all three of connect/send/read, so filling one fills the empty
-// others with nginx's 60s and clearing all three removes it. `upstream_host` belongs to
+// others with nginx's defaults and clearing all three removes it. `upstream_host` belongs to
 // pass_host: rewrite and goes when pass_host changes to anything else.
 // For a stream upstream: the L4 schemes, tcp by default; no Host header (pass_host is read on the
 // http path only) and no keepalive pool (apisix/balancer.lua 26: http only) — offered only when one
@@ -10,14 +10,19 @@ import { t } from '../i18n';
 import { useEditingState } from '../ui';
 import { ChoiceSelect, Group, NumberField, StreamNote, TextField } from './fields';
 import { bind, byDefault, num, obj, str, type SectionProps } from './values';
-import { DEFAULT_SCHEME, DEFAULT_STREAM_SCHEME, STREAM_SCHEMES } from './meta';
+import { DEFAULT_SCHEME, DEFAULT_STREAM_SCHEME, servesStream, STREAM_SCHEMES } from './meta';
 
 /** The schema's `scheme` enum, the HTTP ones first. */
 const SCHEMES = ['http', 'https', 'grpc', 'grpcs', 'ws', 'wss', 'tcp', 'tls', 'udp', 'kafka'];
 const PASS_HOST = ['pass', 'node', 'rewrite'];
 const TIMEOUTS = ['connect', 'send', 'read'] as const;
-/** nginx's proxy_*_timeout default, which APISIX keeps when `timeout` is unset. */
-const NGINX_TIMEOUT = 60;
+/** nginx's defaults, which APISIX keeps when `timeout` is unset: proxy_*_timeout. */
+const HTTP_DEFAULTS = { connect: 60, send: 60, read: 60 };
+/**
+ * Those of a stream: proxy_connect_timeout, and proxy_timeout (10 minutes), one limit on how long a
+ * connection is idle both ways, which ngx.balancer sets to the longer of send and read.
+ */
+const STREAM_DEFAULTS = { connect: 60, send: 600, read: 600 };
 
 export function ConnectionSection(p: SectionProps) {
   const { value, onChange } = p;
@@ -28,6 +33,8 @@ export function ConnectionSection(p: SectionProps) {
   const stream = p.subsystem === 'stream';
   const scheme = str(value.scheme);
   const schemes = stream ? STREAM_SCHEMES : SCHEMES;
+  const l4 = servesStream(scheme, p.subsystem);
+  const defaults = l4 ? STREAM_DEFAULTS : HTTP_DEFAULTS;
   // In stream, the http-only parts are there only while stored.
   const showPass = !stream || value.pass_host !== undefined || value.upstream_host !== undefined;
   // A pool stored when editing began stays for the editing session (editing state): clearing a field
@@ -41,7 +48,7 @@ export function ConnectionSection(p: SectionProps) {
       onChange(setPath(value, ['timeout', key], undefined));
       return;
     }
-    const filled = Object.fromEntries(TIMEOUTS.map((k) => [k, timeout[k] ?? NGINX_TIMEOUT]));
+    const filled = Object.fromEntries(TIMEOUTS.map((k) => [k, timeout[k] ?? defaults[k]]));
     onChange(setPath(value, ['timeout'], { ...timeout, ...filled, [key]: v }));
   }
 
@@ -90,13 +97,13 @@ export function ConnectionSection(p: SectionProps) {
         )}
       </div>
 
-      <Group title={t('up.conn.timeouts')} three after={<p className="up-help">{t('up.conn.timeoutsHelp')}</p>}>
+      <Group title={t('up.conn.timeouts')} three after={<p className="up-help">{t(l4 ? 'up.conn.timeoutsHelpStream' : 'up.conn.timeoutsHelp')}</p>}>
           {TIMEOUTS.map((key) => (
             <NumberField
               key={key}
               label={t(`up.conn.${key}`)}
               min={0}
-              byDefault={NGINX_TIMEOUT}
+              byDefault={defaults[key]}
               value={num(timeout[key])}
               error={issue(`timeout.${key}`)}
               onChange={(v) => setTimeoutField(key, v)}

@@ -1,14 +1,15 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
 import type { ArrayNode, Node, ObjectPart } from '../analyze';
-import { holdsPrivateKey, isNeverShownName, isSecretName } from '../../schema/secrets';
+import { holdsPrivateKey, isNeverShownName, isSecretEntry } from '../../schema/secrets';
 import { useFieldError, useFieldId, useLatest } from '../context';
 import { blankOf, joinPath, type Key } from '../model';
 import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import { NodeField } from './NodeField';
 import { ObjectBody } from './ObjectField';
@@ -30,11 +31,16 @@ function useRowKeys(length: number) {
   return { keys, setKeys };
 }
 
+/** The buttons of row `index` of the list whose rows are in `items`: up, down, Remove (not those of a list inside the row). */
+const rowButtons = (items: HTMLElement | null, index: number): HTMLButtonElement[] => [
+  ...(items?.children[index]?.querySelectorAll<HTMLButtonElement>(':scope > .sf-row__actions > button, :scope > .sf-card__head > .sf-row__actions > button') ?? []),
+];
+
 /** The keys an item's form marks secret (its own fields, those of its conditions and of its object forms). */
 function secretKeys(item: Node): Set<string> {
   const keys = new Set<string>();
   const collect = (part: ObjectPart) => {
-    for (const p of part.props) if (p.node.kind === 'string' && p.node.secret) keys.add(p.key);
+    for (const p of part.props) if ((p.node.kind === 'string' || p.node.kind === 'number') && p.node.secret) keys.add(p.key);
     for (const c of part.conditionals) [c.then, c.else].forEach((x) => x && collect(x));
   };
   if (item.kind === 'object') collect(item);
@@ -47,10 +53,10 @@ function secretKeys(item: Node): Set<string> {
  * never what is never shown: a never-shown name's value, or text holding a PEM private key, stored or
  * typed (Codex final pass, fix round 1, Y1).
  */
-function rowSummary(item: unknown, secret: Set<string>): string {
+function rowSummary(item: unknown, node: Node, secret: Set<string>): string {
   if (!isObj(item)) return '';
   return Object.entries(item)
-    .filter(([k, v]) => (v === null || typeof v !== 'object') && !secret.has(k) && !isSecretName(k) && !isNeverShownName(k) && !holdsPrivateKey(v))
+    .filter(([k, v]) => (v === null || typeof v !== 'object') && !secret.has(k) && !isSecretEntry(k, v, node.kind !== 'map') && !isNeverShownName(k) && !holdsPrivateKey(v))
     .slice(0, 3)
     .map(([k, v]) => `${k}=${String(v)}`)
     .join(', ');
@@ -105,7 +111,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
       <div className="sf-card__head">
         <span className="sf-card__title">
           <span className="sf-card__index">{label}</span>
-          <span className="sf-card__summary mono">{rowSummary(value, secrets)}</span>
+          <span className="sf-card__summary mono">{rowSummary(value, item, secrets)}</span>
         </span>
         {actions}
       </div>
@@ -134,6 +140,8 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
   const items: unknown[] = Array.isArray(value) ? (value as unknown[]) : [];
   const { keys, setKeys } = useRowKeys(items.length);
   const latestRef = useLatest({ items, keys, name, onChange, required });
+  const itemsRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const emit = useCallback(
     (next: unknown[], nextKeys: number[]) => {
@@ -164,17 +172,20 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
         [copy[index], copy[to]] = [copy[to] as T, copy[index] as T];
         return copy;
       };
-      emit(swap(cur), swap(ks));
+      // The row takes its buttons along; at an end, one of its arrows goes dead.
+      const arrows = () => {
+        const [up, down] = rowButtons(itemsRef.current, to);
+        return by < 0 ? [up, down] : [down, up];
+      };
+      keepFocus(() => emit(swap(cur), swap(ks)), () => arrows().find((b) => b?.disabled === false));
     },
     [latestRef, emit],
   );
   const onRemove = useCallback(
     (index: number) => {
       const { items: cur, keys: ks } = latestRef.current;
-      emit(
-        cur.filter((_, i) => i !== index),
-        ks.filter((_, i) => i !== index),
-      );
+      const without = <T,>(list: T[]) => list.filter((_, i) => i !== index);
+      keepFocus(() => emit(without(cur), without(ks)), () => rowButtons(itemsRef.current, index)[2] ?? addRef.current);
     },
     [latestRef, emit],
   );
@@ -203,7 +214,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
       {help !== undefined && <p className="sf-help">{help}</p>}
       {error !== undefined && <ErrorLine message={error} />}
       {items.length > 0 && (
-        <div className="sf-list__items">
+        <div className="sf-list__items" ref={itemsRef}>
           {items.map((item, i) => (
             <Row
               key={keys[i] ?? i}
@@ -221,7 +232,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
       )}
       {!locked && (
         <div>
-          <Button variant="secondary" size="sm" icon={<Plus size={14} />} aria-label={t('sf.list.addTo', { key })} onClick={add}>
+          <Button ref={addRef} variant="secondary" size="sm" icon={<Plus size={14} />} aria-label={t('sf.list.addTo', { key })} onClick={add}>
             {t('sf.list.add')}
           </Button>
         </div>

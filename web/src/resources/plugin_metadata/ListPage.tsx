@@ -6,7 +6,7 @@
 import { Pencil, RotateCcw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useAllPlugins, useList } from '../../api/hooks';
+import { useAllPlugins, useList, useRefresh } from '../../api/hooks';
 import type { Item, Kind } from '../../api/types';
 import { useReadOnlyKey } from '../../api/write';
 import { t } from '../../i18n';
@@ -27,6 +27,7 @@ export function MetadataListPage({ kind }: { kind: Kind }) {
   const def = registry[kind];
   const plugins = useAllPlugins();
   const list = useList(kind);
+  const refresh = useRefresh();
   const ctx = useCtx();
   const navigate = useNavigate();
   const readOnly = useReadOnlyKey();
@@ -75,7 +76,8 @@ export function MetadataListPage({ kind }: { kind: Kind }) {
         noNewButton
         loading={rows === undefined && !list.error}
         error={list.data ? undefined : (list.error ?? undefined)}
-        onRetry={() => void list.refetch()}
+        // As Refresh: the plugin list has often failed with it.
+        onRetry={() => void refresh(kind)}
       />
       {resetting && <DeleteResourceDialog open kind={kind} item={resetting} ctx={ctx} onClose={() => setResetting(undefined)} />}
     </div>

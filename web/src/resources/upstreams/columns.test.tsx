@@ -60,7 +60,8 @@ describe('upstream columns', () => {
   it('nodes: the addresses, or the discovery service', () => {
     expect(value('nodes', POOL)).toEqual(['10.0.0.11:8080', '10.0.0.12:8080']);
     expect(value('nodes', API)).toEqual(['backend.internal:443']);
-    expect(value('nodes', DISCO)).toEqual(['consul: billing']);
+    // As the search takes it (node=consul:billing) and the other lists write it.
+    expect(value('nodes', DISCO)).toEqual(['consul:billing']);
     expect(cell('nodes', POOL)).toHaveTextContent('10.0.0.11:808010.0.0.12:8080');
   });
 

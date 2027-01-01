@@ -125,8 +125,9 @@ export function DataTable(props: DataTableProps) {
   const { items: filtered, undecided } = useMemo(() => narrow(items, query, filters, view.selection, env), [items, query, view.selection, filters, env]);
   const sorted = useMemo(() => sortItems(filtered, state.sort, allColumns, ctx), [filtered, state.sort, allColumns, ctx]);
 
-  // The page is in memory, and back to the first one whenever what is listed, or how, changes.
-  const pageKey = JSON.stringify([view, state.sort, state.pageSize]);
+  // The page is in memory, and back to the first one whenever what is listed, or how, changes. Of the
+  // grouping only whether there is one: its function is new with every reload of a list it reads.
+  const pageKey = JSON.stringify([view, state.sort, state.pageSize, groupBy !== undefined]);
   const [paging, setPaging] = useState({ key: pageKey, page: 0 });
   const model = useMemo(
     () => buildPage(sorted, paging.key === pageKey ? paging.page : 0, state.pageSize, groupBy),
@@ -228,7 +229,7 @@ export function DataTable(props: DataTableProps) {
     body = props.emptyState ?? <EmptyState kind={kind} parent={parent} />;
   } else if (!props.loading && filtered.length === 0) {
     const waiting = searchingPlugins ? t('table.search.plugins') : undecided.loading ? t('table.search.waiting') : undefined;
-    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} unknownFields={query.unknownFields} fields={def.searchFields} />;
+    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} undecided={undecided.count > 0 || pluginsFailed !== undefined} unknownFields={query.unknownFields} fields={def.searchFields} />;
   } else {
     body = (
       <Grid

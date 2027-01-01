@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import { MASK } from '../../schema/secrets';
 import { resetApp } from '../../test/app';
 import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
-import { json, type FakeAdminOptions } from '../../test/fakeAdmin';
+import { json, type FakeAdminOptions, type FakeRequest } from '../../test/fakeAdmin';
 import { pluginFixture } from '../../test/pluginFixture';
 import { pluginReplies } from '../../test/plugins';
 import { editableControls } from '../../test/schemaForm';
@@ -32,6 +32,13 @@ const LOGGER: Obj = { id: 'http-logger', log_format: { host: '$host' }, x_future
 const CUSTOM: Obj = { id: 'my-custom', anything: 'opaque-value' };
 const KEYAUTH: Obj = { id: 'key-auth', note: 'free-form' };
 const WITH_METADATA = Object.entries(pluginFixture().http).filter(([, info]) => info.metadata_schema).map(([name]) => name);
+/** The plugin list after an entry was stored for key-auth, which has no metadata schema: APISIX made one up (admin/plugin_metadata.lua 38–46). */
+const INJECTED = {
+  plugins: () => {
+    const { http } = pluginFixture();
+    return json(200, { ...http, 'key-auth': { ...http['key-auth'], metadata_schema: { type: 'object', $comment: 'injected metadata_schema', properties: {} } } });
+  },
+};
 
 async function openList(stored: Obj[], opts: FakeAdminOptions = {}) {
   const app = await openEditor('#/plugin_metadata', { objects: { plugin_metadata: stored }, replies: { ...pluginReplies(), ...opts.replies } });
@@ -85,6 +92,20 @@ describe('the plugin metadata list', () => {
     expect(within(await rowOf('http-logger')).queryByText(t('pm.state.unknown'))).not.toBeInTheDocument();
   });
 
+  it('an entry is flagged as without a metadata schema also once APISIX has made one up for its plugin, and its values stay masked', async () => {
+    await openList([KEYAUTH], { replies: INJECTED });
+    const row = await rowOf('key-auth');
+    expect(within(row).getByText(t('pm.state.noSchema'))).toBeInTheDocument();
+    await waitFor(() => expect(row).toHaveTextContent(MASK));
+    expect(row).not.toHaveTextContent('free-form');
+  });
+
+  it('a plugin with only the schema APISIX made up is not listed as "Not set"', async () => {
+    await openList([], { replies: INJECTED });
+    await rowOf('kafka-logger');
+    expect(main().queryByRole('link', { name: 'key-auth' })).toBeNull();
+  });
+
   it('the title counts the stored entries, as the sidebar does, out of the rows listed (Task 16b, item 121)', async () => {
     await openList([AZURE, LOGGER, CUSTOM, KEYAUTH]);
     await rowOf('kafka-logger');
@@ -123,6 +144,23 @@ describe('the plugin metadata list', () => {
     await user.click(main().getByRole('link', { name: 'azure-functions' }));
     await main().findByRole('heading', { level: 1, name: 'azure-functions' });
     expect(await main().findByText(/edit the entry on the JSON tab/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Refresh, the plugin list alone', t('table.refresh'), {}],
+    ['Try again, the stored entries with it', t('table.retry'), { plugin_metadata: () => json(500, { error_msg: 'boom' }) }],
+  ])('a plugin list that failed is asked for again by %s', async (_, button, also) => {
+    let down = true;
+    const failing = { plugins: () => json(500, { error_msg: 'boom' }), ...also };
+    const whileDown = Object.entries(failing).map(([path, reply]) => [path, (req: FakeRequest) => (down ? reply() : pluginReplies()[path]?.(req))] as const);
+    const { user } = await openList([AZURE], { replies: Object.fromEntries(whileDown) });
+    await main().findByText(/The plugin list didn't load/);
+    const again = await main().findByRole('button', { name: button });
+    down = false;
+    await user.click(again);
+    expect(within(await rowOf('http-logger')).getByText(t('pm.state.notSet'))).toBeInTheDocument();
+    expect(within(await rowOf('azure-functions')).getByText(t('pm.state.configured'))).toBeInTheDocument();
+    expect(main().queryByText(/The plugin list didn't load/)).not.toBeInTheDocument();
   });
 
   it('Reset is offered only for a configured plugin, asks first, deletes, and the row is Not set again', async () => {
@@ -274,6 +312,18 @@ describe("a plugin's metadata page", () => {
     await user.type(await main().findByLabelText(/^master_apikey/), 'again');
     await create(user);
     await waitFor(() => expect(writesOf(admin).at(-1)).toEqual({ method: 'PUT', path: 'plugin_metadata/azure-functions', body: { master_apikey: 'again' } }));
+  });
+
+  it('an entry whose plugin has only the schema APISIX made up is edited as JSON, and New does not offer the plugin', async () => {
+    const { user } = await open([KEYAUTH], '#/plugin_metadata/key-auth', INJECTED);
+    expect(await main().findByText(t('pm.config.noSchema', { name: 'key-auth' }))).toBeInTheDocument();
+    window.location.hash = `#${newPathFor('plugin_metadata')}`;
+    const picker = await main().findByRole('combobox', { name: /^Plugin/ });
+    await waitFor(() => expect(picker).toBeEnabled());
+    await user.click(picker);
+    const names = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(names).toContain('http-logger');
+    expect(names).not.toContain('key-auth');
   });
 
   it('New when the stored entries fail to load: every plugin with metadata settings is offered, and the page says why', async () => {

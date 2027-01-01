@@ -1,0 +1,53 @@
+// What the page says and does when a save did not simply work: the object changed again or is gone, no
+// answer came, or something other than APISIX answered.
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Obj } from '../api/types';
+import { resetReadOnlyKeys } from '../api/write';
+import { t } from '../i18n';
+import { resetApp } from '../test/app';
+import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
+import type { FakeAdminOptions } from '../test/fakeAdmin';
+
+const undo: (() => void)[] = [];
+afterEach(() => {
+  for (const u of undo.splice(0)) u();
+  resetApp();
+  resetReadOnlyKeys();
+});
+
+const ROUTE: Obj = { id: 'r1', name: 'web', uri: '/a', upstream: { type: 'roundrobin', nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] } };
+const button = (name: string) => main().getByRole('button', { name });
+
+/** Route r1 being edited, with "/mine" typed after its URI. */
+async function edited(opts: Omit<FakeAdminOptions, 'objects'> = {}) {
+  undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
+  const app = await openEditor('#/routes/r1', { objects: { routes: [ROUTE] }, ...opts });
+  await main().findByRole('heading', { level: 1, name: 'web' });
+  await app.user.keyboard('e');
+  await app.user.type(await main().findByRole('textbox', { name: 'URI' }), '/mine');
+  return app;
+}
+
+describe('Overwrite with mine', () => {
+  const dialog = () => screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) });
+  const overwrite = async () => within(await dialog()).getByRole('button', { name: t('editor.conflict.overwrite') });
+
+  it('covers the version shown: changed once more, the newest is shown and asked about', async () => {
+    const { user, admin } = await edited();
+    admin.touch('routes', 'r1', { desc: 'second save' });
+    await user.click(button(t('editor.save')));
+    expect(within(await dialog()).getByText(t('editor.conflict.body'))).toBeInTheDocument();
+
+    admin.touch('routes', 'r1', { desc: 'third save' });
+    await user.click(await overwrite());
+    expect(await screen.findByText(t('editor.conflict.bodyAgain'))).toBeInTheDocument();
+    expect((await dialog()).textContent).toContain('third save');
+    expect(writesOf(admin)).toEqual([]);
+
+    await user.click(await overwrite());
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(admin.stored('routes')[0]).toMatchObject({ uri: '/a/mine' });
+  });
+});

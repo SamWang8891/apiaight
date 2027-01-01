@@ -260,6 +260,37 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(writesOf(admin)[1]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { desc: 'kept key' } });
   });
 
+  it('the certificate changed in the JSON tab without its key: said there, at `key`, and Save still sends it', async () => {
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=json');
+    await user.keyboard('e');
+    const box = await jsonEditor(t('kind.ssls.singular'));
+    expect(main().queryByRole('note')).toBeNull();
+    const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+    await user.click(box);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(JSON.stringify({ ...shown, cert: EC_PAIR.cert }));
+    expect(main().getByRole('note')).toHaveTextContent(`key ${t('ssl.key.stale')}`);
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: EC_PAIR.cert } });
+    // Stored now: nothing tells any more which certificate the key came with.
+    await main().findByRole('button', { name: t('editor.edit') });
+    expect(main().queryByRole('note')).toBeNull();
+  });
+
+  it('a refusal that quotes a private key back: the banner, the field it is about and the page hold none of it', async () => {
+    const error_msg = `invalid configuration: property "snis" validation failed: failed to validate item 1: failed to match pattern "^\\S+$" with "${SEED_KEY.replace(/\n/g, '\\\n')}"`;
+    const { user } = await openSsl('#/ssls/apiaight-test?tab=general', [STORED], { 'ssls/apiaight-test': (req) => (req.method === 'PATCH' ? json(400, { error_msg }) : undefined) });
+    await user.keyboard('e');
+    await user.type(main().getByRole('textbox', { name: t('ssl.general.desc') }), 'x');
+    await save(user);
+    expect(await main().findByRole('alert')).toHaveTextContent(`with "${t('api.quotedKey')}`);
+    await waitFor(() => expect(tab(t('ssl.tab.snis'))).toHaveAttribute('aria-selected', 'true'));
+    await settled();
+    expect(main().getAllByText(new RegExp('failed to validate item 1')).length).toBeGreaterThan(1);
+    expect(document.body.innerHTML).not.toContain(SEED_KEY_TEXT);
+  });
+
   describe('two consecutive edits in the JSON tab after the extra pairs moved (F1)', () => {
     const KA = `-----BEGIN PRIVATE KEY-----\n${'KEYALPHA'.repeat(9)}\n-----END PRIVATE KEY-----\n`;
     const KB = `-----BEGIN PRIVATE KEY-----\n${'KEYBRAVO'.repeat(9)}\n-----END PRIVATE KEY-----\n`;
@@ -419,6 +450,16 @@ describe('creating an SSL', () => {
     await user.click(main().getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.taken.message', { kind: t('kind.ssls.singular'), id: 'apiaight-test' })));
     expect(writesOf(admin)).toEqual([]);
+  });
+
+  it.each([
+    [1, 'the private key and the key of the additional certificate.'],
+    [2, 'the private key and the keys of the 2 additional certificates.'],
+  ])('Duplicate with %i additional certificate(s): the notice names their keys too', async (count, keys) => {
+    const pairs = { certs: Array.from({ length: count }, () => SEED_CERT), keys: Array.from({ length: count }, () => SEED_KEY) };
+    await openEditor(`#${newPathFor('ssls')}?from=apiaight-test&tab=snis`, { objects: { ssls: [{ ...STORED, ...pairs }], routes: [], services: [] } });
+    await main().findByRole('button', { name: t('editor.create') });
+    expect(main().getByRole('note', { name: t('editor.copyNotice.title') })).toHaveTextContent(keys);
   });
 
   it('Duplicate: a notice above the tabs (on any tab) names the keys left out and the SNIs still shared; Create waits for a key', async () => {

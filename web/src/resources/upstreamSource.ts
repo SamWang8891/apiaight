@@ -4,7 +4,7 @@ import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import type { Ctx, Waiting } from './ctx';
-import { ownUpstream, upstreamSummary, type Subsystem } from './resolve';
+import { ownUpstream, superiorOf, upstreamSummary, type Subsystem } from './resolve';
 
 export type UpstreamSource = 'service' | 'existing' | 'inline' | 'none';
 
@@ -13,8 +13,10 @@ const hasId = (v: unknown): boolean => (typeof v === 'string' && v !== '') || ty
 /**
  * The source the draft says: `upstream_id` wins over an inline `upstream` (as APISIX proxies to the
  * upstream_id when both are set), then the inline one, then the service's; 'none' when there is none.
+ * Of a subordinate stream route the inline one comes first, as in upstreamSummary.
  */
 export function sourceOf(draft: Obj): UpstreamSource {
+  if (isObj(draft.upstream) && superiorOf(draft) !== undefined) return 'inline';
   if (hasId(draft.upstream_id)) return 'existing';
   if (isObj(draft.upstream)) return 'inline';
   if (hasId(draft.service_id)) return 'service';

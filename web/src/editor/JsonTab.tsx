@@ -8,7 +8,7 @@ import { scopeOfKind, subsystemOf } from '../plugins/scope';
 import type { Kind, Obj } from '../api/types';
 import { copiedWithout, copiedWithoutKey, newKeyNotes, redactObject, unveilKeys, veilKeys, veilTypedKeys, type KeyNotes } from '../plugins/secrets';
 import { registry, type TabProps } from '../resources/registry';
-import { Button, CodeEditor, toast, useEditingState, useLocked, usePending, useReveal } from '../ui';
+import { Button, CodeEditor, copyText, toast, useEditingState, useLocked, usePending, useReveal } from '../ui';
 import { parseLoss } from '../ui/jsonText';
 import { holdsKeyMaterial, mayHoldKeys, mayHoldNotes } from '../schema/keyNotes';
 import { deepEqual } from './draft';
@@ -75,9 +75,10 @@ function draftOf(kind: Kind, text: string, notes: KeyNotes, before: Obj): Obj | 
  * no key, is used twice or is left damaged holds Save. A key typed or pasted here shows as typed until
  * the editor is left, and is a note from then on. The text and its notes are editing state: they start
  * over when the editing session ends.
- * `issues` (those no form tab owns) are listed under it.
+ * `issues` (those no form tab owns) are listed under it, and above them what the save would break
+ * without being refused (ResourceDef.warnings).
  */
-export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
+export function JsonTab({ draft, setDraft, kind, issues, id, original }: TabProps) {
   const locked = useLocked();
   const hostRef = useRef<HTMLDivElement>(null);
   const maxLines = useFitLines(hostRef, locked ? BELOW : BELOW + ERROR_LINE);
@@ -106,7 +107,7 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
 
   /** `text` from the editor (`notes`: those it was written with, new ones on leaving); taken when it parses and says a draft. */
   function change(text: string, notes: KeyNotes = current.notes) {
-    if (!sawKey.current && holdsKeyMaterial(text)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(text) || veilTypedKeys(kind, text, notes).veiled)) sawKey.current = true;
     const field = t('editor.json.tab');
     const parsed = parse(text);
     if (!parsed.ok) {
@@ -133,8 +134,7 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
 
   async function copy() {
     try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(shown);
+      await copyText(shown);
       // The masked text says so: the clipboard has the mask characters, not the secrets.
       // The toast says what the clipboard lacks: secrets Show secrets would add, or a never-shown key.
       // While editing that is read from the text copied: notes for keys, and no key typed in.
@@ -146,6 +146,7 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
   }
 
   const singular = registry[kind].singular;
+  const warnings = locked ? [] : (registry[kind].warnings?.(draft, original?.value) ?? []);
   // Whether Format would change anything: once per draft and text, and without walking a draft whose
   // text can hold nothing to veil (an SSL's key slots are veiled whatever their text).
   const formatted = useMemo(() => {
@@ -202,6 +203,11 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
       </div>
       <div className={locked ? undefined : 'ed-json__status'} aria-live="polite">
         {current.error !== undefined && <p className="ed-json__error mono">{current.error}</p>}
+        {warnings.map(({ path, message }) => (
+          <p key={path} className="ed-json__warn" role="note">
+            <code className="ed-issues__path mono">{path}</code> {message}
+          </p>
+        ))}
       </div>
       {issues.length > 0 && (
         <section className="ed-issues" aria-label={t('editor.issues')}>

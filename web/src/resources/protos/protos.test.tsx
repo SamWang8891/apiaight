@@ -400,6 +400,13 @@ describe('the protos list columns', () => {
     expect(col('used_by').accessor(SMALL, ctxOf({ ...ctx, loaded: { services: false } }))).toBeUndefined();
   });
 
+  it('size: a compiled descriptor set counts its own bytes, as the Content tab does, not its base64 text', () => {
+    const set = itemOf('set', { content: toBase64(DESCRIPTOR) });
+    expect(col('size').accessor(set, ctxOf())).toBe(DESCRIPTOR.length);
+    renderWithProviders(<>{col('size').cell?.(set, ctxOf())}</>);
+    expect(screen.getByTitle(`${DESCRIPTOR.length} B`)).toHaveTextContent(`${formatBytes(DESCRIPTOR.length)} · ${t('pr.content.binary')}`);
+  });
+
   it('used by: a list that failed to load says so (which one), never "loading" for ever, and has no sort value', () => {
     const ctx = ctxOf({ loaded: { globalRules: false, consumers: false }, failed: { globalRules: true } });
     expect(col('used_by').accessor(SMALL, ctx)).toBeUndefined();

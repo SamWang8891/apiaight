@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { Segmented, useLocked, useSessionViewState } from '../ui';
 import { Discovery } from './Discovery';
 import { IssueLine } from './fields';
+import { portByScheme } from './meta';
 import type { SectionProps } from './values';
 import { rowsOf, usesDiscovery } from './nodes';
 import { NodesTable } from './NodesTable';
@@ -57,7 +58,11 @@ export function NodesSection(p: SectionProps) {
         .map((issue) => (
           <IssueLine key={issue.message} message={issue.message} />
         ))}
-      {mode === 'nodes' && !locked && <p className="up-help">{t('up.nodes.help')}</p>}
+      {mode === 'nodes' && !locked && (
+        <p className="up-help">
+          {t('up.nodes.help')} {t(portByScheme(value.scheme, p.subsystem) === undefined ? 'up.nodes.portNeeded' : 'up.nodes.portByScheme')}
+        </p>
+      )}
       {mode === 'nodes' && !locked && isObj(value.nodes) && <p className="up-help">{t('up.nodes.mapNote')}</p>}
     </div>
   );
