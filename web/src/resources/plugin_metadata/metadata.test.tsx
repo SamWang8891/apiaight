@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import { MASK } from '../../schema/secrets';
 import { resetApp } from '../../test/app';
 import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
-import { json, type FakeAdminOptions } from '../../test/fakeAdmin';
+import { json, type FakeAdminOptions, type FakeRequest } from '../../test/fakeAdmin';
 import { pluginFixture } from '../../test/pluginFixture';
 import { pluginReplies } from '../../test/plugins';
 import { editableControls } from '../../test/schemaForm';
@@ -123,6 +123,23 @@ describe('the plugin metadata list', () => {
     await user.click(main().getByRole('link', { name: 'azure-functions' }));
     await main().findByRole('heading', { level: 1, name: 'azure-functions' });
     expect(await main().findByText(/edit the entry on the JSON tab/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Refresh, the plugin list alone', t('table.refresh'), {}],
+    ['Try again, the stored entries with it', t('table.retry'), { plugin_metadata: () => json(500, { error_msg: 'boom' }) }],
+  ])('a plugin list that failed is asked for again by %s', async (_, button, also) => {
+    let down = true;
+    const failing = { plugins: () => json(500, { error_msg: 'boom' }), ...also };
+    const whileDown = Object.entries(failing).map(([path, reply]) => [path, (req: FakeRequest) => (down ? reply() : pluginReplies()[path]?.(req))] as const);
+    const { user } = await openList([AZURE], { replies: Object.fromEntries(whileDown) });
+    await main().findByText(/The plugin list didn't load/);
+    const again = await main().findByRole('button', { name: button });
+    down = false;
+    await user.click(again);
+    expect(within(await rowOf('http-logger')).getByText(t('pm.state.notSet'))).toBeInTheDocument();
+    expect(within(await rowOf('azure-functions')).getByText(t('pm.state.configured'))).toBeInTheDocument();
+    expect(main().queryByText(/The plugin list didn't load/)).not.toBeInTheDocument();
   });
 
   it('Reset is offered only for a configured plugin, asks first, deletes, and the row is Not set again', async () => {
