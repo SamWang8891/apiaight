@@ -84,8 +84,8 @@ export interface Address {
 
 /**
  * An address with the port its host holds moved to its port, as parseAddr reads it: `10.0.0.5:8080`,
- * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a paste
- * of several), never on leaving a field. Anything else is left as it is.
+ * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a pasted
+ * list) and for a new node, never on leaving the host of one already there. Anything else is left as it is.
  */
 export function committed(address: Address): Address {
   const parsed = parseAddr(address.host);

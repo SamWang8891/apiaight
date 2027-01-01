@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
@@ -133,9 +134,10 @@ describe('the node list', () => {
   });
 });
 
-// Task 16b item 45, as ruled in fix round 1 (F3/F4): leaving a host field changes nothing; a host
-// holding a port says so and offers to move it; "Add a node" takes host:port on Enter; a map can't hold a
-// stray colon, so it is held until changed or its port moved; a bare IPv6 address is taken, shown as typed.
+// Task 16b item 45, as ruled in fix round 1 (F3/F4): leaving a node's host field changes nothing; a host
+// holding a port says so and offers to move it; a map can't hold a stray colon, so it is held until changed
+// or its port moved; a bare IPv6 address is taken, shown as typed. "Add a node" takes host:port however it is
+// committed (EXPLORE-6).
 describe('host:port typed by hand', () => {
   const move = (n: number, port: number) => screen.getByRole('button', { name: t('up.nodes.movePortN', { port, n }) });
 
@@ -219,16 +221,97 @@ describe('host:port typed by hand', () => {
     expect(host(1)).toHaveValue('fe80::1');
   });
 
-  it('"Add a node" of a map: Enter adds host:port as a paste reads it; leaving keeps it held', async () => {
+  // What no row of a map could hold while it was typed (digits, then a stray colon) stays in "Add a node" until then.
+  it.each([
+    ['leaving it', (u: UserEvent) => u.tab()],
+    ['Enter', (u: UserEvent) => u.keyboard('{Enter}')],
+  ])('"Add a node" of a map with 10:9090: %s adds host:port as a paste reads it', async (_, commit) => {
     const h = renderUpstream({ type: 'roundrobin', nodes: { 'a:80': 2 } }, { section: 'nodes' });
     await h.user.type(newHost(), '10:9090');
-    await h.user.tab();
     expect(newHost()).toHaveValue('10:9090');
     expect(h.held()).toEqual([t('up.pending.unsaved', { node: t('up.pending.newNode'), addr: '10:9090' })]);
-    await h.user.click(newHost());
-    await h.user.keyboard('{Enter}');
+    await commit(h.user);
     expect(h.value().nodes).toEqual({ 'a:80': 2, '10:9090': 1 });
     expect(h.held()).toEqual([]);
+  });
+
+  describe.each([
+    ['an array', { nodes: [{ host: 'a', port: 80, weight: 1 }] }, (node: Obj) => [{ host: 'a', port: 80, weight: 1 }, node]],
+    ['a map', { nodes: { 'a:80': 1 } }, ({ host, port }: Obj) => ({ 'a:80': 1, [`${String(host)}:${String(port)}`]: 1 })],
+  ])('host:port typed into "Add a node" (%s)', (_, up, withNode) => {
+    it('reads as being typed until the field is left: no hint, no flag, no button; then the port is in Port, in one change', async () => {
+      const h = renderUpstream(up, { section: 'nodes' });
+      await h.user.type(newHost(), 'web:8080');
+      expect(host(2)).toHaveValue('web:8080');
+      expect(host(2)).not.toHaveAccessibleDescription();
+      expect(host(2)).not.toHaveAttribute('aria-invalid');
+      expect(screen.queryByRole('button', { name: t('up.nodes.movePortN', { port: 8080, n: 2 }) })).not.toBeInTheDocument();
+      const writes = h.changes.mock.calls.length;
+      await h.user.tab();
+      expect(h.changes.mock.calls.length).toBe(writes + 1);
+      expect(h.value().nodes).toEqual(withNode({ host: 'web', port: 8080, weight: 1 }));
+      expect(h.held()).toEqual([]);
+      expect(host(2)).toHaveValue('web');
+      expect(port(2)).toHaveValue('8080');
+      expect(port(2)).toHaveFocus();
+    });
+
+    it('a window that loses focus does not leave the field: the port may be half typed', async () => {
+      const h = renderUpstream(up, { section: 'nodes' });
+      await h.user.type(newHost(), 'web:80');
+      const writes = h.changes.mock.calls.length;
+      fireEvent.blur(host(2));
+      expect(host(2)).toHaveValue('web:80');
+      expect(h.changes.mock.calls.length).toBe(writes);
+      await h.user.keyboard('80');
+      await h.user.tab();
+      expect(h.value().nodes).toEqual(withNode({ host: 'web', port: 8080, weight: 1 }));
+    });
+
+    it('once left, it is a node like the others: a port typed into its host again gets the hint, and leaving changes nothing', async () => {
+      const h = renderUpstream(up, { section: 'nodes' });
+      await h.user.type(newHost(), 'web:8080');
+      await h.user.tab();
+      await h.user.type(host(2), ':90');
+      await h.user.tab();
+      expect(host(2)).toHaveValue('web:90');
+      expect(port(2)).toHaveValue('8080');
+      expect(host(2)).toHaveAccessibleDescription();
+      await h.user.click(move(2, 90));
+      expect(h.value().nodes).toEqual(withNode({ host: 'web', port: 90, weight: 1 }));
+    });
+
+    it('one host:port pasted there is read at once, the field keeping focus', async () => {
+      const h = renderUpstream(up, { section: 'nodes' });
+      await h.user.click(newHost());
+      await h.user.paste(' web:8080\n');
+      expect(h.changes).toHaveBeenCalledTimes(1);
+      expect(h.value().nodes).toEqual(withNode({ host: 'web', port: 8080, weight: 1 }));
+      expect(host(2)).toHaveValue('web');
+      expect(host(2)).toHaveFocus();
+      expect(newHost()).toHaveValue('');
+    });
+  });
+
+  it('"Add a node": a bare IPv6 address is no host with a port, a bracketed one may be', async () => {
+    const h = renderUpstream({ nodes: { 'a:80': 1 } }, { section: 'nodes' });
+    await h.user.type(newHost(), 'fe80::1:8080');
+    await h.user.tab();
+    await h.user.type(newHost(), '[[::1]:9000');
+    await h.user.tab();
+    expect(h.value().nodes).toEqual({ 'a:80': 1, 'fe80::1:8080': 1, '[::1]:9000': 1 });
+    expect(host(2)).toHaveValue('fe80::1:8080');
+    expect(h.held()).toEqual([]);
+  });
+
+  it('"Add a node" of an array: a stray colon that is no port gets its hint once the field is left', async () => {
+    const h = renderUpstream({ nodes: [] }, { section: 'nodes' });
+    await h.user.type(newHost(), 'web:');
+    expect(host(1)).not.toHaveAccessibleDescription();
+    await h.user.type(host(1), 'http');
+    await h.user.tab();
+    expect(h.value().nodes).toEqual([{ host: 'web:http', weight: 1 }]);
+    expect(host(1)).toHaveAccessibleDescription(t('up.nodes.hostColon'));
   });
 
   // Fix round 2, ruling point 2: Enter in a host field holding `host:port` does what "Move <port> to Port" does.
