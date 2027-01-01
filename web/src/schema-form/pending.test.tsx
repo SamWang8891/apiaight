@@ -351,6 +351,22 @@ describe('map rows equal their value after an outside change too (fix round 3)',
     expect(page.value()).toEqual({ limits: { a: 20 } });
   });
 
+  it('removing a kept row gives back the entry of the new value it stood for; removing that takes it out', async () => {
+    const page = renderWithOutside({ limits: { a: 1, b: 2 } }, () => ({ limits: { a: 1, b: 9 } }));
+    const key = (n: number) => group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n }) });
+    await page.user.clear(key(1));
+    await page.user.type(key(1), 'b');
+    await page.user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(page.held()).toEqual([t('ui.pending.kept', { field: 'limits', n: 1 })]);
+    const first = () => group('limits').getAllByRole('button', { name: new RegExp(`^${t('sf.map.remove', { key: '' })}`) })[0] as HTMLElement;
+    await page.user.click(first());
+    expect(key(1)).toHaveValue('a');
+    expect(page.value()).toEqual({ limits: { a: 1, b: 9 } });
+    expect(page.held()).toEqual([]);
+    await page.user.click(first());
+    expect(page.value()).toEqual({ limits: { b: 9 } });
+  });
+
   it('a key edit and leaving the row, or two row edits, in one task all land (no stale rows)', () => {
     const form = renderSchemaForm(SCHEMA, { limits: { a: 1, b: 2 } });
     const key = (n: number) => group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n }) });

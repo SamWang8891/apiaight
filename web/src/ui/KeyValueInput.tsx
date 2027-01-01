@@ -6,7 +6,7 @@ import { Field, type FieldProps } from './Field';
 import { errorId, helpId, nameOfField } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
 import { usePending } from './PendingContext';
-import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from './entryRows';
+import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from './entryRows';
 import { ReadOnlyValue } from './ReadOnly';
 import './collection.css';
 
@@ -222,7 +222,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
                 icon={<X size={15} />}
                 aria-label={t('ui.kv.remove', { n: i + 1 })}
                 onClick={() => {
-                  const rest = current().filter((r) => r.id !== row.id);
+                  const rest = removeRow(current(), row.id, RULES, (entry) => newRow(entry.key, entry.value, true));
                   if (rest.length > 0) {
                     update(rest);
                     setFocus({ removedAt: i });

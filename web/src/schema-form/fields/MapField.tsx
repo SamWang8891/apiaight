@@ -4,7 +4,7 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
-import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from '../../ui/entryRows';
+import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, type Key, type MapMode } from '../model';
@@ -48,7 +48,9 @@ function rulesOf(node: MapNode): EntryRules<unknown> {
 }
 
 let lastRow = 0;
-const toRows = (map: Obj): Row[] => Object.entries(map).map(([key, value]) => ({ id: ++lastRow, key, value, last: { key, value } }));
+/** The row of an entry of the map. */
+const rowOf = (entry: { key: string; value: unknown }): Row => ({ id: ++lastRow, ...entry, last: entry });
+const toRows = (map: Obj): Row[] => Object.entries(map).map(([key, value]) => rowOf({ key, value }));
 
 /** The map the rows stand for: each row's entry, or while it holds input, its last committed one. */
 const toMap = (node: MapNode, rows: Row[]): Obj => entriesOf(rows, rulesOf(node));
@@ -231,7 +233,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                     variant="ghost"
                     icon={<X size={15} />}
                     aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
-                    onClick={() => update(latestRef.current.rows.filter((r) => r.id !== row.id))}
+                    onClick={() => update(removeRow(latestRef.current.rows, row.id, rules, rowOf))}
                   />
                 )}
               </div>

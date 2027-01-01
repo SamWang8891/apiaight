@@ -30,10 +30,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
-- In a key/value list (labels, headers and the like), a row you were editing when the object changed
-  in APISIX is kept, with the advice "Edit it to keep it, or remove it". If that row has taken the
-  place of an entry the newer version has, removing it deletes that entry too. Check the JSON tab
-  before saving.
 
 ### Private keys
 
