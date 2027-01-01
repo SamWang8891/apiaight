@@ -157,6 +157,8 @@ export interface SignIn {
   state: 'on' | 'stillSignsIn' | 'signsNobodyIn' | 'offIgnored';
   /** The field the entry is looked up by (SIGN_IN_FIELD), when known: the one to change to revoke it. */
   field?: string;
+  /** The field a found entry is then checked against (verifierOf), when there is one: the lookup field alone signs nobody in. */
+  checked?: string;
   /** For 'signsNobodyIn': the field it lacks (the lookup field, or the one a found entry is checked against). */
   missing?: string;
   /** For 'signsNobodyIn' with both fields: what is wrong with the one a found entry is checked against. */
@@ -167,13 +169,14 @@ export interface SignIn {
 export function signInOf(name: string, conf: unknown): SignIn {
   const field = SIGN_IN_FIELD[name];
   if (!field) return { state: isDisabled(conf) ? 'offIgnored' : 'on' };
-  if (!isDisabled(conf)) return { state: 'on', field };
   const config = isObj(conf) ? conf : {};
   const verifier = verifierOf(name, config);
+  const used = { field, ...(verifier && { checked: verifier }) };
+  if (!isDisabled(conf)) return { state: 'on', ...used };
   const missing = config[field] === undefined ? field : verifier !== undefined && config[verifier] === undefined ? verifier : undefined;
   if (missing) return { state: 'signsNobodyIn', field, missing };
   const wrong = verifier && unusable(name, config, verifier);
-  return wrong ? { state: 'signsNobodyIn', field, unusable: wrong } : { state: 'stillSignsIn', field };
+  return wrong ? { state: 'signsNobodyIn', field, unusable: wrong } : { state: 'stillSignsIn', ...used };
 }
 
 /** The lookup fields (SIGN_IN_FIELD) a copy's `plugins` still hold: the same as the original's, so they must change. */

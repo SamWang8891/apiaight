@@ -31,14 +31,15 @@ export function signInBadge(name: string, state: SignIn['state'] | 'unused', cus
 export const noEffectNote = (name: string): string => t(name === 'multi-auth' ? 'pl.card.signIn.multiAuthNote' : 'pl.card.instanceNote', { name });
 
 /** The card's note: what the entry is used for, and what revokes it. `custom` as for signInBadge. */
-export function signInNote(name: string, { state, field, missing, unusable }: SignIn, custom = false): string {
+export function signInNote(name: string, { state, field, checked, missing, unusable }: SignIn, custom = false): string {
   const decrypts = decryptsOnly(name);
   if (unusable) return t(`pl.card.signIn.unusable.${unusable}`);
   if (state === 'signsNobodyIn') return t(decrypts ? 'pl.card.signIn.incompleteNoteDecrypt' : 'pl.card.signIn.incompleteNote', { missing: missing ?? '' });
   if (custom) return t(state === 'on' ? 'pl.card.signIn.noteCustom' : 'pl.card.signIn.offNoteCustom');
   if (field === undefined) return t(state === 'on' ? 'pl.card.signIn.noteNeutral' : 'pl.card.signIn.offIgnoredNote');
-  if (state === 'on') return t(decrypts ? 'pl.card.signIn.noteDecrypt' : 'pl.card.signIn.note', { field });
-  return t(decrypts ? 'pl.card.signIn.offNoteDecrypt' : 'pl.card.signIn.offNote', { field });
+  if (decrypts) return t(state === 'on' ? 'pl.card.signIn.noteDecrypt' : 'pl.card.signIn.offNoteDecrypt', { field });
+  if (checked) return t(state === 'on' ? 'pl.card.signIn.noteChecked' : 'pl.card.signIn.offNoteChecked', { field, checked });
+  return t(state === 'on' ? 'pl.card.signIn.note' : 'pl.card.signIn.offNote', { field });
 }
 
 /** What the run options of an auth plugin of a consumer or credential do (onlyLookedUp; multi-auth is not even looked up). */

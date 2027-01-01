@@ -224,9 +224,10 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
         expect(within(card).getByText(t('pl.card.signIn.always'))).toBeInTheDocument();
       }
       if (within(card).getByRole('button', { name: plugin }).getAttribute('aria-expanded') !== 'true') await user.click(within(card).getByRole('button', { name: plugin }));
-      // The note names the field this plugin is looked up by, as what to change.
+      // The note names the field this plugin is looked up by, as what to change, and the one a request is then checked against.
       const field = SIGN_IN_FIELD[plugin] ?? '';
-      const note = t(plugin === 'jwe-decrypt' ? 'pl.card.signIn.noteDecrypt' : 'pl.card.signIn.note', { field });
+      const checked = { 'basic-auth': 'password', 'hmac-auth': 'secret_key', 'jwt-auth': 'secret' }[plugin];
+      const note = plugin === 'jwe-decrypt' ? t('pl.card.signIn.noteDecrypt', { field }) : checked ? t('pl.card.signIn.noteChecked', { field, checked }) : t('pl.card.signIn.note', { field });
       expect(within(card).getAllByRole('note')[0]).toHaveTextContent(note);
       expect(signInNote(plugin, signInOf(plugin, {}))).toBe(note);
       await user.click(within(card).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
@@ -283,7 +284,7 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
     const card = await main().findByRole('group', { name: 'jwt-auth' });
     await user.click(within(card).getByRole('button', { name: 'jwt-auth' }));
     const note = within(card).getAllByRole('note')[0];
-    expect(note).toHaveTextContent(t('pl.card.signIn.note', { field: 'key' }));
+    expect(note).toHaveTextContent(t('pl.card.signIn.noteChecked', { field: 'key', checked: 'public_key' }));
     expect(note?.textContent).not.toMatch(/\bsecret\b/);
   });
 

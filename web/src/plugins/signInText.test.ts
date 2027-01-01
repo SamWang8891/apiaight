@@ -11,13 +11,22 @@ import { AUTH_PLUGINS } from './subsystems';
 const off = { _meta: { disable: true } };
 
 describe('signInNote', () => {
-  it('jwt-auth names its key as what to change, whatever the algorithm: never secret (RS256 checks public_key)', () => {
-    for (const conf of [{ key: 'k', algorithm: 'RS256', public_key: 'P' }, { key: 'k', algorithm: 'HS256', secret: 's' }]) {
+  it('jwt-auth names its key as what to change, whatever the algorithm, and what a token is checked against as its algorithm has it', () => {
+    for (const [checked, conf] of [['public_key', { key: 'k', algorithm: 'RS256', public_key: 'P' }], ['secret', { key: 'k', algorithm: 'HS256', secret: 's' }]] as const) {
       for (const state of [conf, { ...conf, ...off }]) {
         const note = signInNote('jwt-auth', signInOf('jwt-auth', state));
         expect(note, JSON.stringify(state)).toContain('or change its key.');
-        expect(note).not.toMatch(/\bsecret\b|public_key/);
+        expect(note).toContain(`names its key and passes the check against its ${checked}`);
+        expect(note).not.toMatch(checked === 'secret' ? /public_key/ : /\bsecret\b/);
       }
+    }
+  });
+
+  it('basic-auth and hmac-auth too: matching the lookup field alone signs nobody in; for key-auth it does', () => {
+    for (const meta of [{}, off]) {
+      expect(signInNote('basic-auth', signInOf('basic-auth', { username: 'u', password: 'p', ...meta }))).toContain('names its username and passes the check against its password');
+      expect(signInNote('hmac-auth', signInOf('hmac-auth', { key_id: 'i', secret_key: 's', ...meta }))).toContain('names its key_id and passes the check against its secret_key');
+      expect(signInNote('key-auth', signInOf('key-auth', { key: 'k', ...meta }))).toContain('a request that matches its key');
     }
   });
 
