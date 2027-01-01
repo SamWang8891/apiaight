@@ -997,6 +997,20 @@ describe('the Client mTLS tab', () => {
   });
 });
 
+describe('the skip-mTLS patterns', () => {
+  const box = () => screen.getByRole('textbox', { name: t('ssl.client.skip') });
+  const CLIENT: Obj = { ...STORED, client: { ca: SEED_CERT } };
+
+  it('a pattern with a comma is saved whole, typed or pasted: split, "}$" alone would let any path ending so in without a certificate', async () => {
+    const { user, value } = renderSsl(ClientTab, CLIENT);
+    await user.type(box(), '^/public/[[a-z]{{2,}$');
+    await user.tab();
+    await user.click(box());
+    await user.paste('^/v[0-9]{1,3}/docs\n^/status$');
+    expect(value()).toMatchObject({ client: { skip_mtls_uri_regex: ['^/public/[a-z]{2,}$', '^/v[0-9]{1,3}/docs', '^/status$'] } });
+  });
+});
+
 describe('the General tab', () => {
   it('type, and the TLS protocols as boxes: none checked removes the key (APISIX default)', async () => {
     const { user, value } = renderSsl(GeneralTab, STORED);

@@ -26,7 +26,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts
   one (for example an SSL's `type`, or an item of `ssl_protocols`). Enter the reference in the JSON
   tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
-  a reference there but never looks it up, so the route matches nothing.
+  a reference there but never looks it up, so the route matches nothing. A plugin's form
+  takes references in its text fields and lists.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
@@ -343,8 +344,8 @@ Paths are relative to the repository root.
   `PRIVATE KEY-----`, which a PGP block's first line lacks, and runs a block with no END line to
   the end of the text, so a half key in a form field is masked and saved as typed
   (`web/src/schema-form/fields/StringField.tsx`, `SecretText.tsx`) and quoted prose is masked from
-  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas before
-  anything looks for a key; the SSL boxes' `keyBlocks`
+  its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas (a list of
+  free text: at its line ends) before anything looks for a key; the SSL boxes' `keyBlocks`
   (`web/src/resources/ssls/pemBox.ts`) ends a block without its own END line at the next
   `-----BEGIN` line, which leaves the tail of a key after a pasted certificate.
 - Text typed and kept as it is, refused or not, is never masked on leaving in

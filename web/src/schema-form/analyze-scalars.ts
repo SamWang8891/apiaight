@@ -21,6 +21,11 @@ const MONO_KEY = /(^|_)(uri|uris|url|urls|host|hosts|endpoint|addr|address|addre
 /** Multi-line text that is code or data. */
 const MONO_TEXT = /pem|cert|key|lua|function|script|spec|example/i;
 const MONO_FORMATS = new Set(['ipv4', 'ipv6', 'uri', 'hostname', 'uri-reference', 'email']);
+/** Names of lists whose items are one word each: names, addresses, header names, methods … */
+const ONE_WORD_KEY = /(^|_)(uris?|urls?|hosts?|addrs?|address|addresses|domains?|nodes?|servers?|nameserver|origins?|ips?|cidrs?|ports?|ids?|names?|users?|roles?|groups?|whitelist|blacklist|headers?|remove|methods?|types?|scopes?|issuers?|audiences?|labels?|tags?|vars?|variables?|paths?|keys?|cache)(_|$)/i;
+/** Names, and words of a description, that say the items are patterns all the same; `req_headers` are header lines ("Name: value"). */
+const PATTERN_KEY = /(^|_)(regexp?|patterns?|req_headers)(_|$)/i;
+const PATTERN_DESCRIPTION = /\b(regexp?|regular expressions?)\b/i;
 
 export function enumNode(values: unknown[], s: Obj, ctx: Ctx): Node {
   if (values.every((v): v is string => typeof v === 'string')) return stringNode({ ...s, type: 'string' }, ctx, [...new Set(values)]);
@@ -56,6 +61,17 @@ export function stringNode(s: Obj, ctx: Ctx, enumValues?: string[]): StringNode 
   if (num(s.minLength) !== undefined) node.minLength = num(s.minLength);
   if (maxLength !== undefined) node.maxLength = maxLength;
   return node;
+}
+
+/**
+ * Whether a list's items are text that may hold commas and spaces, which typing and pasting must then not
+ * split: one pattern split at its comma is two others (SSL-2). Not when an item can only be a fixed value,
+ * an address or a number, nor when the list is named after things of one word (hosts, scopes) and nothing
+ * says they are patterns. In doubt it is text: what is typed is then what is saved.
+ */
+export function isFreeText(item: Node, { key, description }: Ctx): boolean {
+  const text = item.kind === 'string' ? !item.enum && !item.accepts : item.kind === 'number' && item.orText === true;
+  return text && (!ONE_WORD_KEY.test(key) || PATTERN_KEY.test(key) || PATTERN_DESCRIPTION.test(description));
 }
 
 export function numberNode(s: Obj, integer: boolean, orText: boolean): NumberNode {
