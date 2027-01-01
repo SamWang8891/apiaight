@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { ColumnDef } from '../resources/registry';
 import { Button, escapeFallback } from '../ui';
+import { useTapTrigger } from '../ui/tapTrigger';
 import { turnSort, type SortRule } from './sort';
 import { useRoomBelow } from './useRoomBelow';
 
@@ -25,13 +26,14 @@ export function SortMenu({ columns, sort, onSort }: SortMenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   useRoomBelow(button, open);
+  const tap = useTapTrigger(() => setOpen(!open));
   const [rule] = sort;
   const by = rule && columns.find((column) => column.id === rule.id);
   const Arrow = rule?.desc ? ArrowDown : ArrowUp;
   const direction = t(rule?.desc ? 'table.sort.descending' : 'table.sort.ascending');
   return (
     <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger asChild>
+      <DropdownMenu.Trigger asChild {...tap}>
         <Button ref={button} variant="ghost" className={by ? 'tbl-sortby tbl-sortby--on' : 'tbl-sortby'} icon={by ? <Arrow size={16} /> : <ArrowUpDown size={16} />} aria-label={by ? t('table.sort.by', { column: by.header, direction }) : undefined}>
           {by ? by.header : t('table.sort')}
         </Button>
