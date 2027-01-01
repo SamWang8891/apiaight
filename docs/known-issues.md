@@ -8,7 +8,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ## Things you may notice
 
-
 ### Editing in general
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts

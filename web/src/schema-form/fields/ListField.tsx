@@ -34,7 +34,7 @@ function useRowKeys(length: number) {
 function secretKeys(item: Node): Set<string> {
   const keys = new Set<string>();
   const collect = (part: ObjectPart) => {
-    for (const p of part.props) if (p.node.kind === 'string' && p.node.secret) keys.add(p.key);
+    for (const p of part.props) if ((p.node.kind === 'string' || p.node.kind === 'number') && p.node.secret) keys.add(p.key);
     for (const c of part.conditionals) [c.then, c.else].forEach((x) => x && collect(x));
   };
   if (item.kind === 'object') collect(item);

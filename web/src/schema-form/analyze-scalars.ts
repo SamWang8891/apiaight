@@ -33,15 +33,17 @@ export function enumNode(values: unknown[], s: Obj, ctx: Ctx): Node {
   return json(s, ctx);
 }
 
+/** Whether the schema's encrypt_fields (or the caller's) list the field, or its name says it holds a secret. */
+const isSecretField = (ctx: Ctx): boolean => ctx.encrypt.has(ctx.path.join('.')) || isSecretTextName(ctx.key);
+
 export function stringNode(s: Obj, ctx: Ctx, enumValues?: string[]): StringNode {
   const { key, description } = ctx;
   const format = typeof s.format === 'string' ? s.format : undefined;
   const maxLength = num(s.maxLength);
   const at = ctx.path.join('.');
-  const encrypted = ctx.encrypt.has(at);
   // A private key no view shows (a plugin's own upstream's tls.client_key): a multi-line secret, never revealed.
   const neverShown = !enumValues && isNeverShownName(key);
-  const secret = !enumValues && (encrypted || isSecretTextName(key) || neverShown);
+  const secret = !enumValues && (isSecretField(ctx) || neverShown);
   const beside = Object.hasOwn(MULTILINE_BESIDE, at) && ctx.beside.has(MULTILINE_BESIDE[at] ?? '');
   const oneLine = ONE_LINE_KEY.test(key) || (format !== undefined && MONO_FORMATS.has(format));
   const multiline =
@@ -74,7 +76,7 @@ export function isFreeText(item: Node, { key, description }: Ctx): boolean {
   return text && (!ONE_WORD_KEY.test(key) || PATTERN_KEY.test(key) || PATTERN_DESCRIPTION.test(description));
 }
 
-export function numberNode(s: Obj, integer: boolean, orText: boolean): NumberNode {
+export function numberNode(s: Obj, integer: boolean, orText: boolean, ctx: Ctx): NumberNode {
   const node: NumberNode = { kind: 'number', integer };
   const min = num(s.minimum);
   const max = num(s.maximum);
@@ -94,6 +96,7 @@ export function numberNode(s: Obj, integer: boolean, orText: boolean): NumberNod
     if (s.exclusiveMaximum === true) node.exclusiveMax = true;
   }
   if (orText) node.orText = true;
+  if (orText && isSecretField(ctx)) node.secret = true;
   return node;
 }
 

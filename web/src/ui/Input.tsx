@@ -59,7 +59,7 @@ export function Input({ label, help, error, required, htmlFor, mono, secret: sec
       type={secret ? (revealed ? 'text' : 'password') : type}
       required={required}
       aria-invalid={error ? true : undefined}
-      aria-describedby={ids.describedBy}
+      aria-describedby={ids.describedBy ?? native['aria-describedby']}
       spellCheck={mono || secret ? false : native.spellCheck}
       autoComplete={secret ? 'off' : native.autoComplete}
       className={[secret ? 'ui-input__bare' : 'ui-input', mono && 'mono', !secret && className].filter(Boolean).join(' ')}

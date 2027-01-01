@@ -34,6 +34,7 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
         name={prop?.key ?? ariaLabel ?? ''}
         value={value}
         integer={node.integer}
+        secret={node.secret === true}
         locked={locked}
         onChange={(v) => onChange(name, v)}
       />
@@ -64,9 +65,11 @@ const textOf = (value: unknown): string => (typeof value === 'number' || typeof 
  * and holds Save (as the kit NumberInput does), the value keeping its last good number meanwhile.
  * Text that holds a PEM private key, stored or entered, is never shown, as in a plain text field
  * (StringField, SecretText): a key typed or pasted into the box shows until the box is left (Codex
- * final pass, X1). Text with line breaks gets a text area, which keeps them (ui/lineBreaks.ts).
+ * final pass, X1). Text with line breaks gets a text area, which keeps them (ui/lineBreaks.ts). A secret
+ * (a header's value under Authorization) is masked like any other, and stays the text it is typed as: an
+ * API key of digits only is no number.
  */
-function NumberOrText({ common, fieldName, path, name, value, integer, locked, onChange }: {
+function NumberOrText({ common, fieldName, path, name, value, integer, secret, locked, onChange }: {
   common: KitFieldProps & { id: string; placeholder?: string; 'aria-label'?: string };
   fieldName: string;
   path: string;
@@ -74,6 +77,7 @@ function NumberOrText({ common, fieldName, path, name, value, integer, locked, o
   name: string;
   value: unknown;
   integer: boolean;
+  secret: boolean;
   locked: boolean;
   onChange: (v: number | string | undefined) => void;
 }) {
@@ -83,13 +87,14 @@ function NumberOrText({ common, fieldName, path, name, value, integer, locked, o
   const [typed, setTyped] = useEditingState<string | undefined>(undefined);
   /** Focus is in the box: a key being typed or pasted there shows until the box is left. */
   const [typing, setTyping] = useState(false);
-  const parsed = typed === undefined ? undefined : parseNumberOrText(typed, integer);
+  const read = (text: string) => (secret ? text || undefined : parseNumberOrText(text, integer));
+  const parsed = typed === undefined ? undefined : read(typed);
   const inexact = !locked && typed !== undefined && parsed === INEXACT;
   usePending(inexact ? t('ui.pending.inexact', { field: fieldName, text: typed.trim() }) : undefined);
   const error = common.error ?? (inexact ? t('ui.number.inexact') : undefined);
   const take = (next: string) => {
     setTyped(next);
-    const v = parseNumberOrText(next, integer);
+    const v = read(next);
     if (v !== INEXACT) onChange(v);
   };
   const storedText = textOf(stored) === '' ? undefined : textOf(stored);
@@ -100,7 +105,8 @@ function NumberOrText({ common, fieldName, path, name, value, integer, locked, o
     setTyped(undefined);
     onChange(stored as number | string);
   };
-  if ((holdsPrivateKey(storedText) || holdsPrivateKey(value)) && !typing) {
+  const neverShown = holdsPrivateKey(storedText) || holdsPrivateKey(value);
+  if ((neverShown && !typing) || (secret && withBreaks)) {
     return (
       <SecretText
         common={{ ...common, error }}
@@ -110,12 +116,12 @@ function NumberOrText({ common, fieldName, path, name, value, integer, locked, o
         storedKnown={storedKnown}
         mono={false}
         rows={3}
-        neverShown
+        neverShown={neverShown}
         onText={fromBox}
       />
     );
   }
   const text = !locked && typed !== undefined && (inexact || Object.is(parsed, value)) ? typed : textOf(value);
   const box = { ...common, error, spellCheck: false, autoComplete: 'off', value: text, onFocus: () => setTyping(true), onBlur: () => setTyping(false) };
-  return withBreaks ? <Textarea {...box} rows={3} onChange={take} /> : <Input {...box} onChange={(e) => take(e.target.value)} />;
+  return withBreaks ? <Textarea {...box} rows={3} onChange={take} /> : <Input {...box} secret={secret} onChange={(e) => take(e.target.value)} />;
 }
