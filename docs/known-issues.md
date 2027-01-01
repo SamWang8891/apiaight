@@ -415,8 +415,7 @@ Paths are relative to the repository root.
   stream-route tab files,
   `web/src/resources/MetaFields.tsx`, `web/src/resources/routes/GeneralTab.tsx`), the labels rule
   repeated in `web/src/upstream/validate.ts` instead of `labelsRefused`, `servicePlugins as
-  ownPlugins` imported across folders, `encryptOf` in `web/src/plugins/secrets.ts` and
-  `web/src/plugins/PluginCard.tsx`, and the Show/Hide secrets button in four places
+  ownPlugins` imported across folders, and the Show/Hide secrets button in four places
   (`web/src/editor/JsonTab.tsx`, `web/src/plugins/ConfigJson.tsx`, `web/src/pages/RowActions.tsx`,
   `web/src/editor/ConflictDialog.tsx`).
 - `web/src/resources/plugin_configs/UsedByTab.tsx` copies the embedded users table of

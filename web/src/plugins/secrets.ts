@@ -4,8 +4,9 @@
 //   at any depth;
 // - every plugin-bearing kind: each plugin's `encrypt_fields` (APISIX stores them encrypted and its
 //   GET returns them in clear), read from the schema the kind's scope uses (a consumer's and a
-//   credential's auth plugins: their consumer schema); every value of a plugin the list doesn't
-//   know (removed, or a custom one not loaded) or while the list loads: which are secret is unknown;
+//   credential's auth plugins: their consumer schema), and the credentials a built-in one leaves out
+//   of them (UNLISTED); every value of a plugin the list doesn't know (removed, or a custom one not
+//   loaded) or while the list loads: which are secret is unknown;
 // - plugin metadata: its plugin's metadata `encrypt_fields` (azure-functions' master_apikey); every
 //   value but the id while the plugin's metadata schema is not known (the list loads, the plugin is
 //   not loaded or has none);
@@ -64,10 +65,23 @@ function maskSslKeys(value: Obj): { value: Obj; redacted: boolean } {
   return { value: out, redacted };
 }
 
-/** The schema's own top-level encrypt_fields. */
-function encryptOf(schema: Obj | undefined): string[] {
+/**
+ * Credentials of built-in plugins that their own schemas leave out of `encrypt_fields`, so APISIX
+ * stores and returns them in clear, as the same dotted paths: the LLM provider's API key in
+ * ai-request-rewrite's `auth` (ai-request-rewrite.lua 30–47; ai-proxy lists the same two fields), and
+ * what openid-connect signs in to an HTTP proxy with (openid-connect.lua 504–511: "Basic [base64
+ * username:password]").
+ */
+const UNLISTED: Readonly<Record<string, readonly string[]>> = {
+  'ai-request-rewrite': ['auth.header', 'auth.query'],
+  'openid-connect': ['proxy_opts.http_proxy_authorization', 'proxy_opts.https_proxy_authorization'],
+};
+
+/** The secret fields of a schema, as dotted paths: its own top-level `encrypt_fields`, and those `plugin`'s leaves out (UNLISTED). */
+export function encryptOf(schema: Obj | undefined, plugin?: string): string[] {
   const list: unknown = schema?.encrypt_fields;
-  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+  const own = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+  return plugin !== undefined && Object.hasOwn(UNLISTED, plugin) ? [...own, ...(UNLISTED[plugin] ?? [])] : own;
 }
 
 /**
@@ -102,7 +116,7 @@ function maskPlugins(plugins: Obj, kind: Kind, all: Record<string, PluginInfo> |
     Object.entries(plugins).map(([name, conf]) => {
       const info = all?.[name];
       const schema = info && scope ? schemaFor(info, scope) : undefined;
-      const masked = schema ? redactSecrets(conf, '', encryptOf(schema), schema) : maskConfig(conf);
+      const masked = schema ? redactSecrets(conf, '', encryptOf(schema, name), schema) : maskConfig(conf);
       redacted ||= masked.redacted;
       return [name, masked.value];
     }),

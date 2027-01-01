@@ -469,6 +469,33 @@ describe('locked', () => {
   });
 });
 
+describe("a credential APISIX's schema does not list as secret (ai-request-rewrite's provider key)", () => {
+  const value = { 'ai-request-rewrite': { provider: 'openai', prompt: 'p', auth: { header: { Authorization: 'Bearer sk-live-1' } } } };
+  /** On screen: as text, or in a box that does not hide what it holds. */
+  const readable = (el: HTMLElement) => (el.textContent ?? '').includes('sk-live-1') || [...el.querySelectorAll<HTMLInputElement>('input, textarea')].some((box) => box.type !== 'password' && box.value.includes('sk-live-1'));
+
+  it('locked: masked in the form and in the JSON, until Show secrets', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value, locked: true });
+    const el = await card('ai-request-rewrite');
+    await user.click(toggle(el, 'ai-request-rewrite'));
+    expect(readable(el)).toBe(false);
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    expect(readable(el)).toBe(false);
+    await user.click(within(el).getByRole('button', { name: t('pl.card.secrets.show') }));
+    expect(el.textContent).toContain('sk-live-1');
+  });
+
+  it('editing: the form holds it as the secret it is, like the other plugins that sign in to a provider', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value: { ...value, 'ai-proxy': { provider: 'openai', auth: { header: { Authorization: 'Bearer sk-live-1' } } } }, validate: false });
+    const shown = async (name: string) => {
+      const el = await card(name);
+      await user.click(toggle(el, name));
+      return readable(el);
+    };
+    expect({ proxy: await shown('ai-proxy'), rewrite: await shown('ai-request-rewrite') }).toEqual({ proxy: false, rewrite: false });
+  });
+});
+
 describe('inherited plugins', () => {
   it('list their origin and off state, say when this object overrides one, and are not editable', async () => {
     renderPluginsTab({
