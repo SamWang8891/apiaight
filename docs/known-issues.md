@@ -87,8 +87,6 @@ known gaps:
 
 ### Routes
 
-- `methods` written as a single string (`"GET"`), or an empty `hosts` or `remote_addrs` list, typed
-  in the JSON tab, is not caught before saving; APISIX refuses it and its message is shown.
 - Grouped by host, the routes list can say "No certificate is served for" an IP address. That holds
   only when APISIX has no `apisix.ssl.fallback_sni`, which the dashboard cannot read.
 
