@@ -9,6 +9,7 @@ docs
 dev
 bin
 dist
+secrets
 web/dist
 web/dist-single
 server/dist

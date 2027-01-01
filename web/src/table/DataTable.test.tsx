@@ -149,6 +149,31 @@ describe('paging', () => {
   });
 });
 
+describe('the page, when the list is grouped or no longer', () => {
+  it('goes back to the first one; not when the same grouping is only computed anew (the lists it reads reloaded)', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}`, team: `t${i % 7}` }));
+    let group: (groupBy: DataTableProps['groupBy']) => void = () => {};
+    function Live() {
+      const [groupBy, setGroupBy] = useState<DataTableProps['groupBy']>();
+      group = (next) => setGroupBy(() => next);
+      return <DataTable kind="upstreams" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={many} groupBy={groupBy} />;
+    }
+    const user = userEvent.setup();
+    renderWithProviders(<Live />, { path: '/routes', counts: {} });
+    const next = () => user.click(screen.getByRole('button', { name: t('table.page.next') }));
+    const onPage = (page: number) => expect(screen.getByText(t('table.page.of', { page, count: 3 }))).toBeInTheDocument();
+    await next();
+    onPage(2);
+    act(() => group((item) => [String(item.value.team)]));
+    onPage(1);
+    await next();
+    act(() => group((item) => [String(item.value.team)]));
+    onPage(2);
+    act(() => group(undefined));
+    onPage(1);
+  });
+});
+
 // Rows rebuilt with a list would drop the focus in one of them and close its open menu.
 describe('a list that reloads', () => {
   const [a, b, c] = ['a', 'b', 'c'].map((name) => itemOf(name, { name, team: name === 'c' ? 'web' : 'ops' })) as [Item, Item, Item];
@@ -369,6 +394,17 @@ describe('columns menu', () => {
     expect(headerNames()).toEqual(['Host', 'Name', 'Priority', 'Tags', 'WebSocket', 'ID']);
   });
 
+  it('Alt+↑ on the first column moves nothing, and a later change keeps the focus where it is', async () => {
+    const { user } = renderTable({ items });
+    const menu = await openColumns(user);
+    menu.getByRole('checkbox', { name: 'Name' }).focus();
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    menu.getByRole('checkbox', { name: 'Host' }).focus();
+    await user.keyboard(' ');
+    expect(headerNames()).toEqual(['Name', 'Priority', 'Tags', 'WebSocket']);
+    expect(menu.getByRole('checkbox', { name: 'Host' })).toHaveFocus();
+  });
+
   it('reorders by dragging', async () => {
     const { user } = renderTable({ items });
     const menu = await openColumns(user);
@@ -536,6 +572,22 @@ describe('search and filters', () => {
     await user.keyboard('{Escape}');
     expect(search).toHaveValue('');
     expect(names()).toHaveLength(4);
+  });
+
+  it('"/" is left to an open filter or row menu, which it would close', async () => {
+    const { user } = renderTable({ items, filters: [TEAM], rowActions: () => [{ id: 'edit', label: 'Edit', onSelect: () => {} }] });
+    await user.click(screen.getByRole('button', { name: t('table.filter.label', { label: 'Team' }) }));
+    await screen.findByRole('dialog', { name: 'Team' });
+    await user.keyboard('/');
+    expect(screen.getByRole('dialog', { name: 'Team' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: t('table.actionsFor', { name: 'shop' }) }));
+    await screen.findByRole('menu');
+    await user.keyboard('/');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.keyboard('/');
+    expect(screen.getByRole('searchbox')).toHaveFocus();
   });
 
   // Task 16b item 163: the active chip is brought into view as the list opens, not after the user has used the row.

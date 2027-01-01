@@ -114,9 +114,10 @@ describe('sslIssues: additional pairs, as APISIX counts them after the save (ssl
     expect(issues({ cert: CERT, snis: ['a.test'], certs: [RSA_LEAF, RSA_LEAF] }, { original: STORED.value })).toEqual([
       { path: 'keys', message: t('ssl.issue.reenterKeys') },
     ]);
-    // All pairs removed: certs goes as null but the stored keys stay (checked live: 400), unless keys: [] goes too.
-    expect(paths({ cert: CERT, snis: ['a.test'] }, { original: STORED.value })).toEqual(['keys']);
-    expect(issues({ cert: CERT, snis: ['a.test'], keys: [] }, { original: STORED.value })).toEqual([]);
+  });
+
+  it('all pairs removed: nothing to enter, as the save drops the stored keys (editor/save.ts)', () => {
+    for (const none of [{}, { certs: [] }, { keys: [] }]) expect(issues({ cert: CERT, snis: ['a.test'], ...none }, { original: STORED.value })).toEqual([]);
   });
 
   it('a replaced main pair on an object with extra pairs keeps their stored keys (PATCH {cert, key}: APISIX merges)', () => {

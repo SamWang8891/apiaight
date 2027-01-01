@@ -381,17 +381,47 @@ describe('what a copy left out is shown where it cannot be missed', () => {
 });
 
 describe("a consumer's custom auth plugin: its run options may matter (other phases), so they don't say \"never runs\"", () => {
-  it('the note says its sign-in step does not run here, and other phases may', async () => {
-    const myAuth = { schema: { type: 'object' }, type: 'auth', consumer_schema: { type: 'object' } };
-    const replies = { plugins: () => json(200, { ...pluginFixture().http, 'my-auth': myAuth }) };
-    const { user } = await openEditor('#/consumers/cu?tab=plugins', { objects: { consumers: [{ username: 'cu', plugins: { 'my-auth': { token: 't' } } }] }, replies });
+  const myAuth = { schema: { type: 'object' }, type: 'auth', consumer_schema: { type: 'object' } };
+  const replies = { plugins: () => json(200, { ...pluginFixture().http, 'my-auth': myAuth }) };
+
+  /** The card of cu's my-auth, its run options open. */
+  async function openCustom() {
+    const { user, admin } = await openEditor('#/consumers/cu?tab=plugins', { objects: { consumers: [{ username: 'cu', plugins: { 'my-auth': { token: 't' } } }] }, replies });
     await main().findByRole('heading', { level: 1, name: 'cu' });
     await settled();
     const card = await main().findByRole('group', { name: 'my-auth' });
     await user.click(within(card).getByRole('button', { name: 'my-auth' }));
     await user.click(within(card).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
+    return { user, admin, card };
+  }
+
+  it('the note says its sign-in step does not run here, and other phases may', async () => {
+    const { card } = await openCustom();
     expect(within(card).getByText(t('pl.meta.signInCustom', { name: 'my-auth' }))).toBeInTheDocument();
     expect(card.textContent).not.toContain('never runs');
+  });
+
+  // plugin.filter leaves out what `_meta.disable` marks (plugin.lua 595–597); plugin_consumer doesn't look at it (consumer.lua 150–193).
+  it('disable is offered there, as what stops those phases; the badge and the note speak of the sign-in only', async () => {
+    const { user, admin, card } = await openCustom();
+    await user.keyboard('e');
+    expect(within(card).getByText(t('pl.card.signIn.alwaysCustom'))).toBeInTheDocument();
+    expect(within(card).getByText(t('pl.card.signIn.noteCustom'))).toBeInTheDocument();
+    const disable = within(card).getByRole('switch', { name: 'disable' });
+    expect(disable).toHaveAccessibleDescription(t('pl.meta.disableCustomHelp'));
+    await user.click(disable);
+    expect(within(card).getByText(t('pl.card.signIn.offIgnoredCustom'))).toBeInTheDocument();
+    expect(within(card).getByText(t('pl.card.signIn.offNoteCustom'))).toBeInTheDocument();
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(writesOf(admin)[0]?.body).toMatchObject({ plugins: { 'my-auth': { token: 't', _meta: { disable: true } } } });
+  });
+
+  it('error_response is offered with what it does, not as ignored: those phases may reject a request', async () => {
+    const { user, card } = await openCustom();
+    await user.keyboard('e');
+    expect(within(card).getByRole('textbox', { name: 'error_response' })).toHaveAccessibleDescription(t('pl.meta.errorHelp'));
+    expect(card.textContent).not.toContain(t('pl.meta.errorIgnored.signIn'));
   });
 });
 

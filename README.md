@@ -176,8 +176,8 @@ plugins of its service and plugin config, but not those of global rules. `servic
 upstream of their own. A host is compared as it is written: `host=a.example.com` does not find
 `*.example.com`. Secrets are never searched or suggested.
 
-When something a condition needs could not be loaded (the services, say), the rows it can't decide on
-are left out, and a line above the list says how many and why.
+When something a condition or a quick filter needs could not be loaded (the services, say), the rows it
+can't decide on are left out, and a line above the list says how many and why.
 
 ## Quick start: Docker
 
@@ -291,7 +291,8 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   with a passphrase), a password (`SSH_PASSWORD` or `SSH_PASSWORD_FILE`), or both. With both, the
   key is tried first; the password also answers keyboard-interactive prompts. The key file must be
   readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
-  `0400`).
+  `0400`). A PKCS#8 key with a passphrase (`BEGIN ENCRYPTED PRIVATE KEY`) cannot be read:
+  `ssh-keygen -p -f <key file>` saves it in OpenSSH's form, with the same passphrase or a new one.
 - **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
   then `SSH_USER`, a way to sign in, and the host key are all required.
 
@@ -362,9 +363,9 @@ A settings mistake stops the server at start (exit 2) with a message naming the 
 machine that is down does not: the server tries the tunnel at start and logs the outcome (the
 start-up line names the tunnel with `ssh=` and `ssh_host_keys=`, and a second line says whether it
 connected), and connects again when a request needs it. One SSH connection serves every request; a
-dropped one is replaced on the next request. When the tunnel cannot be used, proxied requests answer
-`502`, and the app says "APISIX can't be reached from the apiaight server" followed by the server's
-sentence, such as:
+dropped one is replaced on the next request, and so is one that stays silent for 10 seconds while a
+request needs it. When the tunnel cannot be used, proxied requests answer `502`, and the app says
+"APISIX can't be reached from the apiaight server" followed by the server's sentence, such as:
 
 ```
 apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to

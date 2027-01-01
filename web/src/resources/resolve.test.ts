@@ -15,6 +15,13 @@ describe('nameOfValue', () => {
     expect(nameOfValue({ name: 3 })).toBeUndefined();
     expect(nameOfValue({})).toBeUndefined();
   });
+
+  // EXPLORE-28: APISIX stores a name of spaces, and a link of one can't be seen or clicked.
+  it('skips a name of nothing but spaces, and shows any other as it is', () => {
+    expect(nameOfValue({ name: '   ', desc: 'd' })).toBe('d');
+    expect(nameOfValue({ name: ' ', username: '\t', desc: '\u3000\n' })).toBeUndefined();
+    expect(nameOfValue({ name: ' n ' })).toBe(' n ');
+  });
 });
 
 describe('routeHosts', () => {
@@ -88,6 +95,15 @@ describe('upstreamSummary', () => {
       itemOf('empty', { name: 'empty' }),
       itemOf('broken', { name: 'broken', upstream_id: 'gone' }),
     ],
+  });
+
+  it('an upstream or a service with a name of spaces is called what one without a name is', () => {
+    const blank = ctxOf({
+      upstreams: [itemOf('u', { name: '  ', nodes: { '10.0.9.1:80': 1 } })],
+      services: [itemOf('s', { name: '  ', upstream_id: 'u' })],
+    });
+    expect(upstreamSummary({ upstream_id: 'u' }, blank).label).toBe('10.0.9.1:80');
+    expect(upstreamSummary({ service_id: 's' }, blank).label).toBe('10.0.9.1:80');
   });
 
   it('gives the same nodes for the map and the array shape', () => {
@@ -233,6 +249,19 @@ describe('upstreamSummary', () => {
     expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
     // Not while the services load: then it may well be there.
     expect(upstreamSummary(inline, ctxOf({ loaded: { services: false } }))).toMatchObject({ source: 'inline' });
+  });
+
+  // By reading: APISIX never matches such a route itself (stream/router/ip_port.lua 102–106), and a protocol
+  // that routes a request to it looks in the route alone, the inline one first (stream/xrpc/sdk.lua 165–177).
+  it("a subordinate stream route (xRPC) has its inline upstream, else its upstream_id, never its service's", () => {
+    const protocol = { name: 'redis', superior_id: 'sup' };
+    const upstream = { nodes: { 'own.test:80': 1 } };
+    expect(upstreamSummary({ protocol, upstream, upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'inline', nodes: ['own.test:80'] });
+    expect(upstreamSummary({ protocol, upstream_id: 'web-pool', service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    expect(upstreamSummary({ protocol, service_id: 'billing' }, ctx, 'stream')).toEqual({ label: t('ui.empty'), nodes: [], source: 'none' });
+    expect(upstreamSummary({ protocol, upstream, service_id: 'gone' }, ctx, 'stream')).toMatchObject({ source: 'inline' });
+    // Its superior is a stream route like any other.
+    expect(upstreamSummary({ protocol: { name: 'redis' }, service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'service', refId: 'billing' });
   });
 
   it('has none when nothing gives an upstream', () => {
@@ -842,7 +871,7 @@ describe('every exported resolver, on odd shapes', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
       'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
       'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslEnd', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
-      'streamEffectivePlugins', 'upstreamSortText', 'upstreamSummary',
+      'streamEffectivePlugins', 'superiorOf', 'upstreamSortText', 'upstreamSummary',
     ]);
   });
 

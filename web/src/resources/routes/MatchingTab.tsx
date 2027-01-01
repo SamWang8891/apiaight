@@ -9,7 +9,7 @@ import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Badge, Button, Checkbox, CodeEditor, Field, TagInput, useLocked } from '../../ui';
 import type { TabProps } from '../registry';
-import { resolveRef, routeHosts } from '../resolve';
+import { nameOfValue, resolveRef, routeHosts } from '../resolve';
 import { Section } from '../Section';
 import { readPair, writePair } from './pairs';
 import { addrProblem, hostProblem, METHODS, uriProblem } from './validate';
@@ -20,12 +20,12 @@ import './routes.css';
 const pairIssue = (issues: Issue[], single: string, plural: string): string | undefined =>
   [...issuesUnder(issues, single), ...issuesUnder(issues, plural)][0]?.message;
 
-/** A locked list of values as mono chips, or what an empty list means. */
-function LockedList({ label, values, empty, note }: { label: string; values: string[]; empty: string; note?: string }) {
+/** A locked list of values as mono chips, or what an empty list means; and what is wrong with it. */
+function LockedList({ label, values, empty, note, error }: { label: string; values: string[]; empty: string; note?: string; error?: string }) {
   const id = useId();
   return (
     <div role="group" aria-labelledby={id} className="rt-list">
-      <Field label={<span id={id}>{label}</span>}>
+      <Field label={<span id={id}>{label}</span>} error={error}>
         <span className="ro-value ro-value--chips">
           {values.length === 0 ? (
             <span className="rt-list__empty">{empty}</span>
@@ -48,9 +48,9 @@ function PairField(p: { draft: Obj; setDraft: (d: Obj) => void; issues: Issue[];
   const values = readPair(p.draft, p.single, p.plural);
   const error = pairIssue(p.issues, p.single, p.plural);
   if (locked && values.length === 0) {
-    return <LockedList label={p.label} values={p.note?.values ?? []} empty={p.empty} note={p.note && p.note.values.length > 0 ? p.note.text : undefined} />;
+    return <LockedList label={p.label} values={p.note?.values ?? []} empty={p.empty} note={p.note && p.note.values.length > 0 ? p.note.text : undefined} error={error} />;
   }
-  if (locked) return <LockedList label={p.label} values={values} empty={p.empty} />;
+  if (locked) return <LockedList label={p.label} values={values} empty={p.empty} error={error} />;
   return (
     <TagInput
       label={p.label}
@@ -137,7 +137,7 @@ export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
   const inherited = routeHosts({ service_id: draft.service_id }, ctx);
   const waiting = resolveRef('services', draft.service_id, ctx)?.waiting;
   const service = ctx.services.find((s) => String(s.id) === String(draft.service_id));
-  const serviceName = service ? (typeof service.value.name === 'string' ? service.value.name : service.id) : '';
+  const serviceName = service ? (nameOfValue(service.value) ?? service.id) : '';
   const filter = typeof draft.filter_func === 'string' ? draft.filter_func : '';
   const filterIssues = issuesUnder(issues, 'filter_func');
   return (

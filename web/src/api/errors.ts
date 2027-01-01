@@ -26,7 +26,7 @@ export interface Refusal {
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
   readonly status?: number;
-  /** APISIX's own message (`error_msg`, plus `description` when given); show it verbatim. */
+  /** APISIX's own message (`error_msg`, plus `description` when given), to show as it is: client.ts has taken out a private key it quoted. */
   readonly errorMsg?: string;
   /** Set when apiaight's own server made this answer, not APISIX. */
   readonly refusal?: Refusal;

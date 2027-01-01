@@ -180,9 +180,9 @@ describe('registry', () => {
     );
     expect(def.columns).toBe(streamRouteColumns);
     expect(def.prefill).toEqual(['service_id', 'upstream_id']);
-    // APISIX takes a stream route with nothing in it, an upstream included.
-    expect(def.validate?.({}, { isNew: true, ctx: ctxOf() })).toEqual([]);
-    expect(def.validate?.({ server_port: 0 }, { isNew: true, ctx: ctxOf() }).map((i) => i.path)).toEqual(['server_port']);
+    // APISIX takes a stream route with nothing in it, which closes every connection; the editor asks where they go.
+    expect(def.validate?.({}, { isNew: true, ctx: ctxOf() }).map((i) => i.message)).toEqual([t('sr.issue.nothing')]);
+    expect(def.validate?.({ server_port: 0, upstream: { nodes: [] } }, { isNew: true, ctx: ctxOf() }).map((i) => i.path)).toEqual(['server_port']);
   });
 
   it('gives consumers their own tabs, columns, filters, checks, id and prefill', () => {

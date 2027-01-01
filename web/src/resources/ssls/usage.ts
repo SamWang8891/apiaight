@@ -1,7 +1,7 @@
 // What an SSL is used for, as APISIX uses it: a server certificate is presented to TLS clients for
 // its SNIs (the route hosts below are the ones it is presented for), a client certificate only by
 // the upstreams that name it in tls.client_cert_id (upstream.lua 646–665, init.lua 683–700). Pure.
-import type { Item, Obj } from '../../api/types';
+import type { Item, Kind, Obj } from '../../api/types';
 import type { Ctx } from '../ctx';
 import { referenceUse, routeHosts, sslsForHost, type Reference } from '../resolve';
 import { parseCert, type CertInfo } from './parseCert';
@@ -63,8 +63,8 @@ export function servedHosts(item: Item, ctx: Ctx): ServedHost[] | undefined {
   return servedMap(ctx).get(item.id) ?? [];
 }
 
-/** What uses it; `unknown` when a list it depends on could not be read. */
-export type Usage = { type: 'server'; hosts: ServedHost[] } | { type: 'client'; refs: Reference[] } | { type: 'unknown' };
+/** What uses it; `unknown` when lists it depends on could not be read (the kinds that `failed`). */
+export type Usage = { type: 'server'; hosts: ServedHost[] } | { type: 'client'; refs: Reference[] } | { type: 'unknown'; failed: Kind[] };
 
 /**
  * What uses the SSL (see the head comment); undefined while a list it depends on loads. A client
@@ -72,12 +72,13 @@ export type Usage = { type: 'server'; hosts: ServedHost[] } | { type: 'client'; 
  */
 export function usageOf(item: Item, ctx: Ctx): Usage | undefined {
   if (typeOf(item.value) === 'server') {
-    if (ctx.failed.routes || ctx.failed.services) return { type: 'unknown' };
+    const failed = (['routes', 'services'] as const).filter((kind) => ctx.failed[kind]);
+    if (failed.length > 0) return { type: 'unknown', failed };
     const hosts = servedHosts(item, ctx);
     return hosts && { type: 'server', hosts };
   }
   const use = referenceUse('ssls', item.id, ctx);
-  if ('failed' in use) return { type: 'unknown' };
+  if ('failed' in use) return { type: 'unknown', failed: use.failed };
   return 'refs' in use ? { type: 'client', refs: use.refs } : undefined;
 }
 
@@ -86,11 +87,4 @@ export function usageCount(item: Item, ctx: Ctx): number | undefined {
   const usage = usageOf(item, ctx);
   if (!usage || usage.type === 'unknown') return undefined;
   return usage.type === 'server' ? usage.hosts.length : usage.refs.length;
-}
-
-/** A distinguished name's CN, else its O (`C=US, O=Let's Encrypt, CN=R3` → `R3`); the whole name when it has neither. */
-export function shortName(dn: string | undefined): string | undefined {
-  if (dn === undefined) return undefined;
-  const part = (attr: string) => dn.split(', ').find((p) => p.startsWith(`${attr}=`))?.slice(attr.length + 1);
-  return part('CN') ?? part('O') ?? dn;
 }

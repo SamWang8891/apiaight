@@ -10,7 +10,7 @@ import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
 import { labelPairs, sslEnd, sslNotAfter } from '../resolve';
 import { NameText, SnisCell, UsageCell } from './cells';
-import { certOf, shortName, sniNames, typeOf, usageCount } from './usage';
+import { certOf, sniNames, typeOf, usageCount } from './usage';
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
@@ -49,10 +49,10 @@ export const sslColumns: ColumnDef[] = [
     get header() {
       return t('column.issuer');
     },
-    accessor: (item) => shortName(certOf(item.value)?.issuer),
+    accessor: (item) => certOf(item.value)?.issuerName,
     cell: (item) => {
-      const issuer = certOf(item.value)?.issuer;
-      return issuer === undefined ? <Empty /> : <span className="tbl-line" title={issuer}>{shortName(issuer)}</span>;
+      const cert = certOf(item.value);
+      return cert ? <span className="tbl-line" title={cert.issuer}>{cert.issuerName}</span> : <Empty />;
     },
     defaultVisible: true,
     width: 150,
@@ -115,7 +115,7 @@ export const sslColumns: ColumnDef[] = [
     accessor: (item) => certOf(item.value)?.notBefore,
     cell: (item) => {
       const from = certOf(item.value)?.notBefore;
-      return from === undefined ? <Empty /> : <TimeCell epoch={from / 1000} />;
+      return from === undefined ? <Empty /> : <TimeCell epoch={from / 1000} ahead />;
     },
     defaultVisible: false,
     width: 100,

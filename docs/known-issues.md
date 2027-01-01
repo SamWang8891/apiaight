@@ -8,13 +8,6 @@ masked), or by reloading the page, which reads everything from APISIX again.
 
 ## Things you may notice
 
-### Lists and search
-
-- With the Usage filter on, the services, upstreams, plugin configs and SSL lists say that nothing
-  matches while the lists they are checked against are still loading. Wait for loading to finish.
-  If one of those lists failed to load, the services, plugin configs and SSL lists go on saying
-  that nothing matches (the upstreams list offers Unknown instead): reload the page.
-
 ### Editing in general
 
 - The dashboard's own checks can refuse a `$env://` or `$secret://` reference where APISIX accepts
@@ -89,16 +82,9 @@ known gaps:
 - When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
   `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
   plugins' `_meta.filter`.
-- In the Plugins column of the services, plugin configs, global rules, routes and stream routes
-  lists, a plugin that is not built into APISIX but that APISIX runs for the whole instance shows as
-  an ordinary plugin, or as off when it is marked off. Such an entry has no effect on that object;
-  its card in the editor says so.
 
 ### Upstreams
 
-- Where no TLS client private key is set yet, one cannot be typed by hand: after the first
-  character the box closes and reads "A new private key was entered, not shown". Paste the whole key
-  or upload the file, or press Replace key and type in the box it opens.
 - In the map form of the node list (`{"host:port": weight}`), a node whose host you clear is not
   flagged as missing a host, and a second one cleared at the same port is flagged as having the same
   address as the first. Enter every host before saving.
@@ -111,19 +97,13 @@ known gaps:
 ### SSL certificates
 
 - "Presented for N route hosts" counts HTTP route hosts only, not a stream route's `sni`.
-- The SSL list sorts client certificates as enabled or disabled although APISIX ignores their
-  status, and its mTLS column reads "Yes" for a client certificate with a `client` block, which
+- The SSL list's mTLS column reads "Yes" for a client certificate with a `client` block, which
   APISIX never applies to one.
 - Removing an additional certificate pair asks for no confirmation, although every other additional
   pair's private key must then be entered again.
-- If you change the main certificate in the JSON tab without a new key, the key still reads "Stored
-  in APISIX, not shown", although it belongs to the old certificate. Enter the new key too.
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
-- Deleting `certs` in the JSON tab of a stored certificate with additional pairs is refused with
-  "enter the private key of each again", although there is nothing to enter. Remove the pairs with
-  their Remove buttons instead, or also set `keys` to `[]` in the JSON tab.
 - While a `$secret://` or `$env://` reference is being typed, the bare prefix is described as "no
   spaces, nothing after it" rather than as not complete yet.
 - On a new certificate, a private key given as a `$secret://` or `$env://` reference is called a
@@ -150,9 +130,6 @@ known gaps:
   also check the password or signature.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
-- For an auth plugin not built into APISIX, the consumer's card hides `_meta.disable`, the one
-  option APISIX honours for its other phases, and its "Always on" / "Off ignored" badges do not say
-  they concern sign-in only. Set `_meta.disable` in the JSON tab.
 - After Duplicate, the notice calls APISIX's duplicate check best effort; for wolf-rbac's `appid`
   there is no check at all. Change the copied `appid` before Create.
 
@@ -220,8 +197,6 @@ known gaps:
 Paths are relative to the repository root.
 
 **API client, connection, shell**
-- `web/src/api/client.ts` `AdminClient.list()` stops after the first page when a response has no
-  `total` and the page is full; it should page until a page comes back short.
 - `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
   the credentials path.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
@@ -255,12 +230,6 @@ Paths are relative to the repository root.
   which can bring back an older value; the most recently committed should win.
 - `web/src/editor/Editor.tsx`: `env` depends on the typed id, so every keystroke in an ID field
   reruns the whole validation, Ajv plugin checks included.
-- `web/src/ui/TagInput.tsx` decides "typed over the whole text" in `onKeyDown` (`key.length === 1`
-  without Ctrl, Alt or Meta), so an IME composition or an AltGr character typed over what a paste
-  left keeps that text's split, and Enter splits it at spaces. Decide in `onBeforeInput` instead
-  (`insertText` / `insertCompositionText` with the whole value selected). The component's doc
-  ("Text typed is one tag, spaces and all") also says more than it does: text typed inside a
-  paste's leftover is split with it.
 - `asLuaTables` (`web/src/schema/ajv.ts`) turns together the empty-table places whose error lies
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty
@@ -274,11 +243,6 @@ Paths are relative to the repository root.
 - `web/src/table/Toolbar.tsx`: the `data-view-control` marker covers the whole toolbar, including
   the `toolbarExtra` slot, so the locked-controls test helper would skip a write control added
   there.
-- The plain Plugins cells of the services, plugin configs and global rules lists (`servicePlugins`,
-  `web/src/resources/services/columns.tsx`) and of the routes and stream routes lists
-  (`effectivePlugins` / `streamEffectivePlugins`, `web/src/resources/resolve.ts`) get no plugin
-  list, so `entryEffect` decides by the built-in names only: a custom plugin reported as
-  `scope: "global"` reads as an ordinary chip, or "off".
 
 **Editor frame**
 - `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result
@@ -372,7 +336,7 @@ Paths are relative to the repository root.
   `web/src/editor/ConflictDialog.tsx`).
 - `web/src/resources/plugin_configs/UsedByTab.tsx` copies the embedded users table of
   `web/src/resources/services/RoutesTab.tsx`.
-- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/Toolbar.tsx`,
+- Three "is the user typing" tests (`web/src/shell/usePaletteHotkey.ts`, `web/src/table/SearchBox.tsx`,
   `web/src/editor/useEditorKeys.ts`) and two lists of Ctx kinds (`CTX_LIST` in
   `web/src/shell/CommandPalette.tsx`, `CTX_LISTS` in `web/src/resources/resolve.ts`).
 

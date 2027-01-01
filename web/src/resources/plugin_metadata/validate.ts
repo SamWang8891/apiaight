@@ -7,6 +7,7 @@
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
+import { metadataSchemaOf } from '../../plugins/scope';
 import { fieldErrors } from '../../schema/ajv';
 import type { ValidateEnv } from '../registry';
 import { withoutId } from '../withoutId';
@@ -18,7 +19,7 @@ export function metadataIdProblem(id: string): string | undefined {
 
 /** Problems in a plugin metadata draft, at their paths, on the Settings tab. */
 export function metadataIssues(draft: Obj, env: ValidateEnv): Issue[] {
-  const schema = env.id === undefined ? undefined : env.plugins?.[env.id]?.metadata_schema;
+  const schema = env.id === undefined ? undefined : metadataSchemaOf(env.plugins?.[env.id]);
   if (!schema) return [];
   return (fieldErrors(schema, withoutId(draft), { luaTables: true }) ?? []).map((error) => ({ ...error, tab: 'config' }));
 }

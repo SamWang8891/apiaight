@@ -1,11 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
-import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { json, type FakeAdminOptions, type FakeRequest } from '../test/fakeAdmin';
 import { pluginFixture } from '../test/pluginFixture';
 import { pluginReplies } from '../test/plugins';
 
@@ -204,6 +204,26 @@ describe('status', () => {
     await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
   });
 
+  it('shows what is stored once the list is back, also when someone else has switched it again meanwhile', async () => {
+    const alpha = { ...ROUTES[0], status: 1, update_time: 1 };
+    let stored = alpha;
+    const { user, admin } = await open('#/routes', {
+      replies: {
+        routes: () => json(200, { total: 1, list: [{ key: '/apisix/routes/r1', value: stored }] }),
+        'routes/r1': (req) => {
+          if (req.method !== 'PATCH') return undefined;
+          // Enabled again, right after this write switched it off.
+          stored = { ...alpha, update_time: 2 };
+          return json(200, { key: '/apisix/routes/r1', value: { ...alpha, status: 0, update_time: 2 } });
+        },
+      },
+    });
+    await user.click(await toggle('alpha'));
+    await waitFor(async () => expect(await toggle('alpha')).not.toHaveAttribute('aria-busy'));
+    expect(requestsTo(admin, 'PATCH')).toEqual([{ path: 'routes/r1', body: { status: 0 } }]);
+    await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
+  });
+
   it('rolls back and shows the error when the write is rejected', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -306,6 +326,51 @@ describe('status', () => {
     expect(main().getByRole('link', { name: 'beta' })).toBeInTheDocument();
   });
 
+  it('bulk Delete that fails for several says whose reason it shows: each has one of its own', async () => {
+    const inUse = (by: string) => (req: FakeRequest) => (req.method === 'DELETE' ? json(400, { error_msg: `route [${by}] is still using it now` }) : undefined);
+    const { user } = await open('#/upstreams', {
+      objects: { upstreams: [{ id: 'u1', name: 'pool' }, { id: 'u2', name: 'spare' }] },
+      replies: { 'upstreams/u1': inUse('r1'), 'upstreams/u2': inUse('r2') },
+    });
+    await main().findByRole('link', { name: 'spare' });
+    await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }));
+    await user.click(main().getByRole('button', { name: t('action.delete') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('bulk.delete.confirm', { count: 2 }) }));
+    expect(
+      await screen.findByText(t('bulk.someFailed', { action: t('action.delete'), done: 0, failed: 2, names: 'pool, spare', error: 'pool: route [r1] is still using it now' })),
+    ).toBeInTheDocument();
+  });
+
+  it('bulk Delete that fails for many names the first ten: a toast with every name filled the window', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `u${i + 1}`, name: `pool-${i + 1}` }));
+    const { user } = await open('#/upstreams', {
+      objects: { upstreams: many },
+      replies: Object.fromEntries(many.map((u) => [`upstreams/${u.id}`, (req: FakeRequest) => (req.method === 'DELETE' ? json(400, { error_msg: 'in use' }) : undefined)])),
+    });
+    await main().findByRole('link', { name: 'pool-1' });
+    await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 12 }) }));
+    await user.click(main().getByRole('button', { name: t('action.delete') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('bulk.delete.confirm', { count: 12 }) }));
+    const first = many.slice(0, 10).map((u) => u.name).join(', ');
+    expect(
+      await screen.findByText(t('bulk.someFailed', { action: t('action.delete'), done: 0, failed: 12, names: t('bulk.names', { names: first, count: 2 }), error: 'pool-1: in use' })),
+    ).toBeInTheDocument();
+  });
+
+  it('deleting an object that someone else deleted first: it is gone, as asked, and the list is read again', async () => {
+    const { user, admin } = await open('#/routes');
+    const beta = await rowOf('beta');
+    // Another user deletes it, and adds a route.
+    await admin.fetch(`${DEV_CONN.baseUrl}/apisix/admin/routes/r2`, { method: 'DELETE' });
+    await admin.fetch(`${DEV_CONN.baseUrl}/apisix/admin/routes/r4`, { method: 'PUT', body: '{"name":"delta","uri":"/d"}' });
+    expect(beta).toBeInTheDocument();
+    await rowAction(user, 'beta', t('action.delete'));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('delete.confirm', { kind: t('kind.routes.singular') }) }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(main().queryByRole('link', { name: 'beta' })).toBeNull());
+    expect(main().getByRole('link', { name: 'delta' })).toBeInTheDocument();
+  });
+
   // Final wave G2: the bulk confirmation shows what uses each selected object, as the single dialog does.
   describe('bulk Delete names what uses each selected object', () => {
     const UPSTREAMS = [{ id: 'u1', name: 'backend' }, { id: 'u2', name: 'spare' }, { id: 'u3', name: 'split-target' }];
@@ -362,13 +427,39 @@ describe('status', () => {
     await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
     await user.click(main().getByRole('button', { name: t('action.disable') }));
     expect(
-      await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, error: 'invalid method for role viewer' })),
+      await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, why: t('bulk.stopped.key'), error: 'invalid method for role viewer' })),
     ).toBeInTheDocument();
     expect(requestsTo(admin, 'PATCH')).toEqual([
       { path: 'routes/r1', body: { status: 0 } },
       { path: 'routes/r2', body: { status: 0 } },
     ]);
     expect(await screen.findByText(t('readOnly.banner'))).toBeInTheDocument();
+  });
+
+  it('a bulk action stops when APISIX stops answering: each further write would wait as long', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveConnections([DEV_CONN], DEV_CONN.id);
+      const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+      const { admin } = renderApp({ hash: '#/routes', counts: {}, objects: { routes: ROUTES } });
+      await screen.findByRole('main');
+      await main().findByRole('link', { name: 'gamma' });
+      // From the second write on: silence, until the client gives the request up.
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+        init?.method === 'PATCH' && !input.endsWith('/r1')
+          ? (void admin.requests.push({ url: new URL(input), method: 'PATCH', key: null }), new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))))
+          : admin.fetch(input, init),
+      );
+      await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
+      await user.click(main().getByRole('button', { name: t('action.disable') }));
+      await waitFor(() => expect(requestsTo(admin, 'PATCH')).toHaveLength(2));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      const reason = t('api.noAnswerToWrite', { seconds: 60 });
+      expect(await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, why: t('bulk.stopped.noAnswer'), error: reason }))).toBeInTheDocument();
+      expect(requestsTo(admin, 'PATCH')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // Fix round 1, R3.1: an item that failed for another reason before the key was refused is named too.
@@ -384,7 +475,7 @@ describe('status', () => {
     await user.click(main().getByRole('button', { name: t('action.disable') }));
     expect(
       await screen.findByText(
-        t('bulk.stoppedAfterFailures', { action: t('action.disable'), done: 0, total: 3, failed: 1, names: 'alpha', reason: 'in use', error: 'invalid method for role viewer' }),
+        t('bulk.stoppedAfterFailures', { action: t('action.disable'), done: 0, total: 3, failed: 1, names: 'alpha', reason: 'in use', why: t('bulk.stopped.key'), error: 'invalid method for role viewer' }),
       ),
     ).toBeInTheDocument();
   });
@@ -443,9 +534,11 @@ describe('rows of odd shapes', () => {
       { id: 'o2', name: 'two', labels: 'x' },
       { id: 'o3', name: 'three', plugins: null },
       { id: 'o4', name: 'four', methods: 'GET', hosts: 'a', uris: 7 },
+      // In microseconds: past the last date a Date holds.
+      { id: 'o5', name: 'five', update_time: 1.7e15 },
     ];
     const { user } = await open('#/routes', { objects: { routes: odd, upstreams: [] } });
-    for (const name of ['one', 'two', 'three', 'four']) expect(await main().findByRole('link', { name })).toBeInTheDocument();
+    for (const name of ['one', 'two', 'three', 'four', 'five']) expect(await main().findByRole('link', { name })).toBeInTheDocument();
     expect(screen.queryByText(t('error.title'))).not.toBeInTheDocument();
     await user.type(main().getByRole('searchbox'), 'GET');
     await waitFor(() => expect(main().queryByRole('link', { name: 'one' })).not.toBeInTheDocument());
@@ -659,6 +752,22 @@ describe('read-only key', () => {
   async function toggle(name: string) {
     return main().findByRole('switch', { name: t('table.status.toggle', { name }) });
   }
+});
+
+describe('the Usage filter', () => {
+  it('says it is loading, not "no match", until the lists that tell are in', async () => {
+    let answer: () => void = () => {};
+    const held = new Promise<undefined>((resolve) => (answer = () => resolve(undefined)));
+    await open('#/upstreams?f.unused=unused', {
+      objects: { routes: ROUTES, upstreams: [{ id: 'u1', name: 'backend' }, { id: 'u2', name: 'spare' }] },
+      replies: { routes: () => held },
+    });
+    expect(await main().findByRole('heading', { name: t('table.search.waiting') })).toBeInTheDocument();
+    expect(main().getByText(t('table.search.undecided.loading', { count: 2 }))).toBeInTheDocument();
+    answer();
+    expect(await main().findByRole('link', { name: 'spare' })).toBeInTheDocument();
+    expect(main().queryByRole('link', { name: 'backend' })).not.toBeInTheDocument();
+  });
 });
 
 describe('group by host', () => {

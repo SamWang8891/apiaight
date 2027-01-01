@@ -75,9 +75,10 @@ function draftOf(kind: Kind, text: string, notes: KeyNotes, before: Obj): Obj | 
  * no key, is used twice or is left damaged holds Save. A key typed or pasted here shows as typed until
  * the editor is left, and is a note from then on. The text and its notes are editing state: they start
  * over when the editing session ends.
- * `issues` (those no form tab owns) are listed under it.
+ * `issues` (those no form tab owns) are listed under it, and above them what the save would break
+ * without being refused (ResourceDef.warnings).
  */
-export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
+export function JsonTab({ draft, setDraft, kind, issues, id, original }: TabProps) {
   const locked = useLocked();
   const hostRef = useRef<HTMLDivElement>(null);
   const maxLines = useFitLines(hostRef, locked ? BELOW : BELOW + ERROR_LINE);
@@ -146,6 +147,7 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
   }
 
   const singular = registry[kind].singular;
+  const warnings = locked ? [] : (registry[kind].warnings?.(draft, original?.value) ?? []);
   // Whether Format would change anything: once per draft and text, and without walking a draft whose
   // text can hold nothing to veil (an SSL's key slots are veiled whatever their text).
   const formatted = useMemo(() => {
@@ -202,6 +204,11 @@ export function JsonTab({ draft, setDraft, kind, issues, id }: TabProps) {
       </div>
       <div className={locked ? undefined : 'ed-json__status'} aria-live="polite">
         {current.error !== undefined && <p className="ed-json__error mono">{current.error}</p>}
+        {warnings.map(({ path, message }) => (
+          <p key={path} className="ed-json__warn" role="note">
+            <code className="ed-issues__path mono">{path}</code> {message}
+          </p>
+        ))}
       </div>
       {issues.length > 0 && (
         <section className="ed-issues" aria-label={t('editor.issues')}>

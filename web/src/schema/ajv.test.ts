@@ -184,6 +184,17 @@ describe('withDefaults', () => {
     expect(value).toEqual({ redis: {}, rules: [{}, { n: 5 }], given: 'mine' });
   });
 
+  // jsonschema.lua 685-727: an object asks for each property it requires before it puts the default in;
+  // its allOf parts are checked after that, in their order.
+  it('not that of a property the same object requires: APISIX refuses it missing, default or not', () => {
+    const a = { properties: { a: { default: 1 } } };
+    expect(withDefaults({ ...a, required: ['a'] }, {})).toEqual({});
+    expect(withDefaults({ ...a, allOf: [{ required: ['a'] }] }, {})).toEqual({ a: 1 });
+    expect(withDefaults({ required: ['a'], allOf: [a] }, {})).toEqual({});
+    expect(withDefaults({ allOf: [a, { required: ['a'] }] }, {})).toEqual({ a: 1 });
+    expect(withDefaults({ allOf: [{ required: ['a'] }, a] }, {})).toEqual({});
+  });
+
   it('leaves non-objects alone', () => {
     expect(withDefaults({ properties: { a: { default: 1 } } }, 'text')).toBe('text');
   });
@@ -204,6 +215,15 @@ describe('schemaErrors', () => {
 });
 
 describe('fieldErrors', () => {
+  it.each<[string, Obj, string[]]>([
+    ['jwe-decrypt', {}, ['forward_header', 'header']],
+    ['google-cloud-logging', { auth_config: { client_email: 'a', private_key: 'k', project_id: 'p' } }, ['auth_config.token_uri']],
+    ['ai-cache', { layers: ['semantic'], semantic: { embedding: { openai: { model: 'm', api_key: 'k' } }, vector_search: {} }, policy: 'redis', redis_host: 'r' }, ['semantic.vector_search.redis']],
+  ])('%s: a required field left out is required, though the schema has a default for it', (plugin, value, paths) => {
+    const missing = (fieldErrors(schemaOf(plugin), value, { luaTables: true }) ?? []).filter((e) => e.message === t('schema.required'));
+    expect(missing.map((e) => e.path).sort()).toEqual(paths);
+  });
+
   const limitCount = schemaOf('limit-count');
 
   it('gives [] for a valid value and null for a schema that does not compile', () => {

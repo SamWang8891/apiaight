@@ -3,11 +3,12 @@ import { use, useCallback, useEffect, useRef, useState, type FocusEvent, type Re
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
+import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
-import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, type Key, type MapMode } from '../model';
+import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
 import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
 import { useFieldHelp } from './help';
 import { JsonField } from './JsonField';
@@ -94,6 +95,29 @@ function sameMap(a: Obj, b: Obj): boolean {
   const ak = Object.keys(a);
   const bk = Object.keys(b);
   return ak.length === bk.length && ak.every((k, i) => k === bk[i] && Object.is(a[k], b[k]));
+}
+
+/** Whether an entry holds a secret by its key (an Authorization header), as the JSON views judge it. */
+const isSecret = (key: string, value: unknown): boolean => isSecretEntry(key, value, false);
+
+/**
+ * A row's value: the map's field, as a secret one under a key that says so. Which of the two is settled as
+ * the field is entered, so it is not swapped under the cursor as its text changes.
+ */
+function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row: Row }) {
+  const [entered, setEntered] = useState<boolean>();
+  const secret = entered ?? isSecret(row.key, row.value);
+  return (
+    <div
+      className="sf-map__value"
+      onFocus={() => setEntered(secret)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setEntered(undefined);
+      }}
+    >
+      <NodeField {...field} node={secret ? secretForm(field.node) : field.node} name={row.id} value={row.value} />
+    </div>
+  );
 }
 
 /**
@@ -216,10 +240,9 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                 )}
                 {/* A row without a key is named by its place in messages, never by its internal path; a keyed one, as around it. */}
                 <RowNameContext value={row.key === '' ? { at: joinPath(path, `~${row.id}`), name: t('sf.map.rowName', { field: fieldName, n }) } : outerRow}>
-                  <NodeField
+                  <RowValue
+                    row={row}
                     node={node.value}
-                    value={row.value}
-                    name={row.id}
                     path={joinPath(path, row.key === '' ? `~${row.id}` : row.key)}
                     onChange={onValue}
                     required
@@ -401,6 +424,7 @@ export function MapField(props: FieldProps<MapNode>) {
           mono
           fieldName={fieldName}
           onRows={onRows}
+          secret={isSecret}
           value={text}
           onChange={(next) => {
             // Entries left as they were keep their stored type (a number stays a number).

@@ -8,8 +8,10 @@ export interface Prop {
   required: boolean;
   title?: string;
   description?: string;
-  /** Present only when the schema has a default (which may itself be falsy). */
+  /** Present only when the schema has a default (which may itself be falsy) that APISIX fills in. */
   default?: unknown;
+  /** The default of one that is refused when it is missing all the same (schema/ajv.ts propertiesOf): what is usual there, no more. */
+  usual?: unknown;
 }
 
 /** `oneOf`/`anyOf` lists of `required` sets on an object: "count + time_window, or rules". */
@@ -59,6 +61,8 @@ export interface NumberNode {
   exclusiveMax?: boolean;
   /** Also takes a string (`["string","integer"]`, or `oneOf` integer | string): numeric text is emitted as a number. */
   orText?: boolean;
+  /** One that takes a string too and is a secret (a header's value under Authorization): masked, and what is typed stays text. */
+  secret?: boolean;
 }
 
 export interface ArrayBounds {

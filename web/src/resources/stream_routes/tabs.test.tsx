@@ -63,6 +63,12 @@ describe('Matching', () => {
     expect(screen.getByText(t('sr.match.help'))).toBeInTheDocument();
   });
 
+  it.each([false, true])('a subordinate route (xRPC): says that its fields match nothing (locked: %s)', (locked) => {
+    tab(MatchingTab, { protocol: { name: 'redis', superior_id: 'redis-main' } }, { locked });
+    expect(screen.getByText(t('sr.match.subordinate'))).toBeInTheDocument();
+    expect(screen.queryByText(t('sr.match.help'))).toBeNull();
+  });
+
   it('server_port is written as a number; cleared, it is removed', async () => {
     const h = tab(MatchingTab, {});
     const port = screen.getByRole('spinbutton', { name: t('sr.match.serverPort') });
@@ -197,7 +203,7 @@ describe('General', () => {
   });
 
   it('the overview: what it matches, where it goes, its plugins (not the service\'s: it has its own upstream_id), the rest', () => {
-    tab(GeneralTab, FULL, { locked: true });
+    tab(GeneralTab, { ...FULL, protocol: { name: 'redis' } }, { locked: true });
     const overview = screen.getByRole('region', { name: t('sr.overview') });
     expect(overview).toHaveTextContent('127.0.0.1:9100');
     expect(overview).toHaveTextContent('10.0.0.0/8');
@@ -209,6 +215,17 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent('ip-restriction');
     expect(overview).toHaveTextContent('redis');
     expect(within(overview).getByRole('link', { name: t('sr.tab.matching') })).toHaveAttribute('href', '/?tab=matching');
+  });
+
+  // By reading: apisix/stream/router/ip_port.lua 102–106 leaves such a route out, whatever it matches on.
+  it('the overview of a subordinate route (xRPC): only what its superior hands to it, never "any connection" or its own fields', () => {
+    tab(GeneralTab, FULL, { locked: true });
+    tab(GeneralTab, { protocol: { name: 'redis', superior_id: 'gone' } }, { locked: true });
+    const [full, bare] = screen.getAllByRole('region', { name: t('sr.overview') }) as [HTMLElement, HTMLElement];
+    expect(full).toHaveTextContent(t('sr.overview.subordinate', { name: 'redis-main' }));
+    expect(full).not.toHaveTextContent('9100');
+    expect(bare).toHaveTextContent(t('sr.overview.subordinate', { name: 'gone' }));
+    expect(bare).not.toHaveTextContent(t('sr.overview.anyConnection'));
   });
 
   it('the overview lists only the service plugins that can run on a stream route, as the list does (plugin.stream_filter; Ruling 3)', () => {

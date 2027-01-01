@@ -85,6 +85,9 @@ function sslToStore(draft: Obj, loaded: Obj, current: Obj): { value: Obj } | { n
     if (current[certs] === undefined) delete value[certs];
     else value[certs] = current[certs];
   }
+  // With no additional certificate left the stored keys, which no GET shows, go too: APISIX counts them
+  // against the certificates (ssl.lua 205–208).
+  if (draft.keys === undefined && isEmptyValue(value.certs) && !isEmptyValue(current.certs)) value.keys = [];
   return { value };
 }
 

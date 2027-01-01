@@ -26,6 +26,12 @@ describe('ui CSS', () => {
     expect(files.length).toBeGreaterThan(0);
   });
 
+  it('wraps a long tag instead of cutting it, its ✕ with it (UI-9)', () => {
+    const [, body = ''] = files.flatMap((f) => rules(f.css)).find(([sel]) => sel === '.ui-chip') ?? [];
+    expect(body).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(body).not.toMatch(/nowrap|overflow:\s*hidden|(^|[;\s])height:/);
+  });
+
   it('gives .ro-value the body text colour', () => {
     const roValue = files.flatMap((f) => rules(f.css)).filter(([sel]) => sel.split(',').some((s) => s.trim() === '.ro-value'));
     expect(roValue.length).toBeGreaterThan(0);

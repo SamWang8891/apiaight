@@ -24,7 +24,7 @@ import { isObj } from '../api/sanitize';
 import type { Kind, Obj, PluginInfo } from '../api/types';
 import { unveilValue, veilTypedText, veilValue, type KeyNotes, type PlaceGroup, type WholeKey } from '../schema/keyNotes';
 import { hideNeverShown, holdsPrivateKey, MASK, redactSecrets, withoutPrivateKeys } from '../schema/secrets';
-import { schemaFor, scopeOfKind } from './scope';
+import { metadataSchemaOf, schemaFor, scopeOfKind } from './scope';
 import { managerOf, SCHEMAS, SECRET_FIELDS } from '../resources/secrets/schemas';
 
 export interface Redacted {
@@ -144,7 +144,7 @@ export function redactObject(value: Obj, kind: Kind, all: Record<string, PluginI
   // not a secret for its name alone.
   const pluginsApart = scopeOfKind[kind] !== undefined && isObj(revealed.plugins);
   const manager = kind === 'secrets' ? managerOf(ownId) : undefined;
-  const ownSchema = kind === 'plugin_metadata' ? (ownId === undefined ? undefined : all?.[ownId]?.metadata_schema) : manager ? SCHEMAS[manager] : undefined;
+  const ownSchema = kind === 'plugin_metadata' ? (ownId === undefined ? undefined : metadataSchemaOf(all?.[ownId])) : manager ? SCHEMAS[manager] : undefined;
   const others = pluginsApart ? Object.fromEntries(Object.entries(revealed).filter(([key]) => key !== 'plugins')) : revealed;
   const named = redactSecrets(others, '', [], ownSchema).value as Obj;
   // The keys in their order, the plugins left to maskPlugins.
@@ -158,8 +158,7 @@ export function redactObject(value: Obj, kind: Kind, all: Record<string, PluginI
     secrets ||= plugins.redacted;
   }
   if (kind === 'plugin_metadata') {
-    const schema = ownId === undefined ? undefined : all?.[ownId]?.metadata_schema;
-    const meta = schema ? redactSecrets(masked, '', encryptOf(schema), schema) : maskMetadata(masked);
+    const meta = ownSchema ? redactSecrets(masked, '', encryptOf(ownSchema), ownSchema) : maskMetadata(masked);
     masked = meta.value as Obj;
     secrets ||= meta.redacted;
   }

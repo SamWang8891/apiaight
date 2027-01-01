@@ -12,15 +12,13 @@ const off = { _meta: { disable: true } };
 const myAuth = { schema: {}, type: 'auth', consumer_schema: { type: 'object' } };
 
 describe('scopedPlugins', () => {
-  // Fix round 2, item 2: entryEffect gets the plugin's info where the list is in hand, so a custom plugin
-  // this APISIX reports as `scope: "global"` reads "no effect here", never "off".
-  it('a custom plugin the list reports as scope global has no effect here, stored off or not; without the list the built-in names decide', () => {
+  it('a built-in plugin run for the whole instance has no effect here, stored off or not; a custom one reported as scope global is an ordinary one, and off', () => {
     const all = { ...pluginFixture().http, 'my-global': { schema: {}, scope: 'global' } };
-    const value = { plugins: { 'my-global': { ...off }, cors: { ...off } } };
-    expect(scopedPlugins(value, 'consumer', all)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', noEffect: true }]);
-    expect(scopedPlugins(value, 'consumer_group', all)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', noEffect: true }]);
-    expect(servicePlugins(value, all)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', noEffect: true }]);
-    expect(servicePlugins(value)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', disabled: true }]);
+    const value = { plugins: { 'my-global': { ...off }, inspect: { ...off } } };
+    const expected = [{ name: 'inspect', noEffect: true }, { name: 'my-global', disabled: true }];
+    expect(scopedPlugins(value, 'consumer', all)).toEqual(expected);
+    expect(scopedPlugins(value, 'consumer_group', all)).toEqual(expected);
+    expect(servicePlugins(value)).toEqual(expected);
   });
 
   it("a credential's built-in auth plugin needs no lookup; a custom one is an auth plugin APISIX may not know: nothing definite before the list loads, \"not used\" if it doesn't know it (consumer.lua 166–167)", () => {

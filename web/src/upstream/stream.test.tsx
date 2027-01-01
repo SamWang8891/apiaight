@@ -51,6 +51,70 @@ describe('Connection, stream', () => {
   });
 });
 
+// nginx's stream module has one idle timeout for both ways, 10 minutes by default (proxy_timeout), and APISIX's template sets
+// none; ngx.balancer takes the longer of send and read for it. Live: 75 s without traffic, the connection still answers; with
+// 60 in both, APISIX closes it.
+describe('Connection, stream: the timeouts', () => {
+  const field = (key: string) => screen.getByRole('spinbutton', { name: t(`up.conn.${key}`) });
+
+  it.each([
+    ["a stream route's upstream", NODES, 'stream'],
+    ['an upstream of its own with an L4 scheme, which only stream routes can use', { ...NODES, scheme: 'udp' }, undefined],
+  ] as const)('%s: filling one never shortens the others to 60 seconds', async (_, up, subsystem) => {
+    const h = renderUpstream(up, { section: 'connection', subsystem });
+    expect(['connect', 'send', 'read'].map((key) => field(key).getAttribute('placeholder'))).toEqual(['60', '600', '600']);
+    await h.user.type(field('connect'), '5');
+    expect(h.value()).toEqual({ ...up, timeout: { connect: 5, send: 600, read: 600 } });
+    expect(screen.getByText(t('up.conn.timeoutsHelpStream'))).toBeInTheDocument();
+    expect(screen.queryByText(t('up.conn.timeoutsHelp'))).not.toBeInTheDocument();
+  });
+
+  it('locked, an unset one reads as the default there', () => {
+    renderUpstream({ ...NODES, timeout: { connect: 5 } }, { section: 'connection', subsystem: 'stream', locked: true });
+    expect(screen.getAllByText(t('up.default', { value: 600 }))).toHaveLength(2);
+  });
+});
+
+// APISIX fills in a node's port for the schemes scheme_to_port knows (apisix/upstream.lua 188–195), on the http path only
+// (fill_node_info, 232). Live: a stream route to a node without one connects to port 0, or fails in the balancer with two nodes.
+describe('Nodes without a port, where APISIX fills none in', () => {
+  const port = (n: number) => screen.getByRole('spinbutton', { name: t('up.nodes.portN', { n }) });
+  const warning = () => screen.queryByText(t('up.nodes.noPort'));
+  const NO_PORT: Obj = { nodes: [{ host: '10.0.0.1', port: 9000, weight: 1 }, { host: '10.0.0.2', weight: 1 }] };
+
+  it.each([
+    ["a stream route's upstream", NO_PORT, 'stream'],
+    ["a stream route's upstream, its nodes a map", { nodes: { '10.0.0.1:9000': 1, '10.0.0.2': 1 } }, 'stream'],
+    ['scheme tcp', { ...NO_PORT, scheme: 'tcp' }, undefined],
+    ['scheme tls', { ...NO_PORT, scheme: 'tls' }, undefined],
+    ['scheme udp', { ...NO_PORT, scheme: 'udp' }, undefined],
+    ['scheme kafka', { ...NO_PORT, scheme: 'kafka' }, undefined],
+  ] as const)('%s: the help asks for one; the node without it is marked, with what happens to it, and nothing waits for it', async (_, up, subsystem) => {
+    const h = renderUpstream(up, { section: 'nodes', subsystem });
+    expect(screen.getByText(t('up.nodes.portNeeded'), { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(t('up.nodes.portByScheme'), { exact: false })).not.toBeInTheDocument();
+    expect(port(1)).not.toHaveAccessibleDescription();
+    expect(port(2)).toHaveAccessibleDescription(t('up.nodes.needsPort'));
+    expect(port(2)).not.toHaveAttribute('aria-invalid');
+    expect(warning()).toHaveClass('up-warn');
+    expect(h.held()).toEqual([]);
+    h.update({ locked: true });
+    expect(warning()).toBeInTheDocument();
+    h.update({ locked: false });
+    await h.user.type(port(2), '9001');
+    expect(port(2)).not.toHaveAccessibleDescription();
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it.each([undefined, 'http', 'https', 'grpc', 'grpcs', 'ws', 'wss'])('scheme %s: the help says what an empty one means; no mark, no warning', (scheme) => {
+    renderUpstream({ ...NO_PORT, scheme }, { section: 'nodes' });
+    expect(screen.getByText(t('up.nodes.portByScheme'), { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(t('up.nodes.portNeeded'), { exact: false })).not.toBeInTheDocument();
+    expect(port(2)).not.toHaveAccessibleDescription();
+    expect(warning()).not.toBeInTheDocument();
+  });
+});
+
 describe('a stored keepalive pool stays for the editing session (fix round 1, B2)', () => {
   const pool = (name: string) => screen.getByRole('spinbutton', { name: t(name) });
 
