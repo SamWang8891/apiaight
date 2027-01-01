@@ -4,9 +4,10 @@
 //  1. Only the user changes the text (typing, pasting, dropping text, an accepted file). Every path
 //     that sets it, the initial text included, goes through one function (`shown`): while the box
 //     has focus the text is shown as given; otherwise each private-key block in text that was not
-//     taken is a marker line at once (keyBlocks), and when the box loses focus the same happens. So
-//     no key rests on the page outside the focused box, whether or not a focus event ever arrives (a
-//     drop gives none). Nothing else changes the text; a whole key taken in a key box closes it.
+//     taken is a marker line at once (keyBlocks), and so is the end of a key whose BEGIN line is not
+//     with it (keyEnds); when the box loses focus the same happens. So no key rests on the page
+//     outside the focused box, whether or not a focus event ever arrives (a drop gives none). Nothing
+//     else changes the text; a whole key taken in a key box closes it.
 //  2. Text that was not taken is held while it is in the box (heldWhy: the box holds Save, names the
 //     field, turns a dialog's primary action off). Leaving never ends a hold; only an acceptable text
 //     (taken) or an empty box does.
@@ -32,7 +33,7 @@
 //     one action; only that action puts the certificates in the certificate box and gives the key to
 //     the key box, each through its own path (so 1–9 hold for both). Not for the CA box.
 import { t } from '../../i18n';
-import { holdsPrivateKey, keyMaterialIn } from '../../schema/secrets';
+import { keyMaterialIn } from '../../schema/secrets';
 import { certProblem, keyProblem, laidOut } from './pem';
 
 export type BoxKind = 'cert' | 'key';
@@ -50,6 +51,10 @@ const REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)\S+$/;
 export const isReference = (text: string): boolean => REF.test(text.trim());
 
 const KEY_BEGIN = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----/g;
+/** The first or last line of a private key: text with either holds a key, or a part of one. */
+const KEY_LINE = /-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/;
+/** The first or last line of any PEM block. */
+const PEM_LINE = /-----(BEGIN|END) ([A-Z0-9 ]+)-----/g;
 /** A certificate block of any label (CERTIFICATE, TRUSTED CERTIFICATE, CERTIFICATE REQUEST). */
 const CERT_BLOCK = /-----BEGIN [A-Z0-9 ]*CERTIFICATE[A-Z0-9 ]*-----/;
 /** The labels APISIX's OpenSSL reads a key under (PKCS#8, PKCS#1 RSA, SEC1 EC, DSA). */
@@ -84,13 +89,34 @@ function keyBlocks(text: string): KeyBlock[] {
   return blocks;
 }
 
-/** `text` with each private-key block a marker line; the rest as it was. */
+/**
+ * The ends of private keys in `text` outside its `blocks` (rule 1): each from after the PEM line
+ * before it, or the start, to an END line whose BEGIN line is not there, or is of a block that another
+ * one cut short (a certificate pasted into the middle of a key). An RSA key's last lines are enough to
+ * work out the rest.
+ */
+function keyEnds(text: string, blocks: KeyBlock[]): { start: number; end: number }[] {
+  const ends: { start: number; end: number }[] = [];
+  let from = 0;
+  for (const line of text.matchAll(PEM_LINE)) {
+    const at = line.index;
+    const end = at + line[0].length;
+    if (line[1] === 'END' && line[2]?.endsWith('PRIVATE KEY') && !blocks.some((block) => at >= block.start && at < block.end)) {
+      ends.push({ start: from + text.slice(from, at).search(/\S|$/), end });
+    }
+    from = end;
+  }
+  return ends;
+}
+
+/** `text` with each private-key block, and each end of one (keyEnds), a marker line; the rest as it was. */
 function masked(text: string): string {
+  const blocks = keyBlocks(text);
   let out = '';
   let at = 0;
-  for (const block of keyBlocks(text)) {
-    out += text.slice(at, block.start) + t('ssl.pem.marker');
-    at = block.end;
+  for (const { start, end } of [...blocks, ...keyEnds(text, blocks)].sort((a, b) => a.start - b.start)) {
+    out += text.slice(at, start) + t('ssl.pem.marker');
+    at = end;
   }
   return out + text.slice(at);
 }
@@ -111,9 +137,8 @@ function keyWhy(text: string): string | undefined {
 export function heldWhy(kind: BoxKind, text: string): string | undefined {
   const trimmed = text.trim();
   if (trimmed === '') return undefined;
-  const material = keyMaterialIn(text);
-  if (material === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
-  if (kind === 'cert' && material === 'key') return t('ssl.pem.hasKey');
+  if (keyMaterialIn(text) === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
+  if (kind === 'cert' && KEY_LINE.test(text)) return t('ssl.pem.hasKey');
   if (LIKE_REF.test(trimmed)) return REF.test(trimmed) ? undefined : t('ssl.pem.refNotAlone');
   return kind === 'cert' ? certProblem(text) : keyWhy(text);
 }
@@ -214,7 +239,7 @@ const bareOf = (problem: string): string => t(BARE.find(([key]) => t(key) === pr
 
 /** Why a file's text is refused by a box of this kind (rule 5), or undefined: it is put in the box (a certificate) or taken (a key). */
 export function fileRefusal(kind: BoxKind, text: string): FileReason | undefined {
-  if (kind === 'cert' && holdsPrivateKey(text)) return { full: t('ssl.pem.fileHasKey'), bare: t('ssl.pem.bare.hasKey') };
+  if (kind === 'cert' && KEY_LINE.test(text)) return { full: t('ssl.pem.fileHasKey'), bare: t('ssl.pem.bare.hasKey') };
   const why = text.trim() === '' ? t(kind === 'cert' ? 'ssl.pem.noCertLabel' : 'ssl.pem.noKeyLabel') : heldWhy(kind, text);
   return why === undefined ? undefined : { full: t('ssl.pem.fileRefused', { problem: why }), bare: bareOf(why) };
 }
