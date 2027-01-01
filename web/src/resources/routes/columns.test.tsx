@@ -509,8 +509,11 @@ describe('the other optional columns', () => {
   });
 
   it('timeout: connect/send/read seconds', () => {
-    expect(value('timeout', route({ timeout: { connect: 2, send: 5, read: 30 } }))).toBe('2/5/30');
+    expect(cell('timeout', route({ timeout: { connect: 0.5, send: 30 } })).el).toHaveTextContent('0.5/30/?');
     expect(value('timeout', route({}))).toBeUndefined();
+    // By the seconds, fractions too.
+    const items = [0.5, 10, 0.25, 2].map((connect) => itemOf(String(connect), { timeout: { connect, send: 1, read: 1 } }));
+    expect(sortItems(items, [{ id: 'timeout', desc: false }], routeColumns, ctxOf()).map((i) => i.id)).toEqual(['0.25', '0.5', '2', '10']);
   });
 
   it('websocket: Yes or No', () => {

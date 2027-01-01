@@ -46,10 +46,10 @@ function timeoutParts(timeout: unknown): { connect: string; send: string; read: 
   return { connect: part('connect'), send: part('send'), read: part('read') };
 }
 
-/** `connect/send/read` in seconds. */
-function timeoutOf(timeout: unknown): string | undefined {
-  const parts = timeoutParts(timeout);
-  return parts && `${parts.connect}/${parts.send}/${parts.read}`;
+/** What the Timeout column sorts by: connect, send, read, all to the millisecond. Text order goes by whole numbers: 0.5 would come before 0.25, as 5 before 25. */
+function timeoutKey(timeout: unknown): string | undefined {
+  if (!isObj(timeout)) return undefined;
+  return ['connect', 'send', 'read'].map((key) => (typeof timeout[key] === 'number' ? timeout[key].toFixed(3) : '?')).join('/');
 }
 
 /**
@@ -305,7 +305,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.timeout');
     },
-    accessor: (item) => timeoutOf(item.value.timeout),
+    accessor: (item) => timeoutKey(item.value.timeout),
     cell: (item) => {
       const parts = timeoutParts(item.value.timeout);
       if (!parts) return <Empty />;
