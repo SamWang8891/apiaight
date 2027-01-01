@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
-import { applyFilters, type FilterSelection } from '../../table/filter';
+import { applyFilters, narrow, type FilterSelection } from '../../table/filter';
+import { parseQuery } from '../../table/query';
 import { ctxOf, itemOf } from '../../test/ctx';
+import type { Ctx } from '../ctx';
 import { ANY_HOST, NO_SERVICE, routeFilters, UNKNOWN_HOST } from './filters';
 
 const filter = (id: string) => {
@@ -105,6 +107,27 @@ describe('routeFilters', () => {
     expect(pick([UNKNOWN_HOST])).toEqual(['via']);
     expect(pick([ANY_HOST])).toEqual(['anywhere']);
     expect(pick(['a.example', UNKNOWN_HOST])).toEqual(['own', 'via']);
+  });
+
+  it('plugin and host, while a list they need loads or once it failed: a route that may match is counted as undecided, not left out unsaid', () => {
+    const items = [
+      itemOf('p1', { name: 'own', host: 'a.example', plugins: { 'key-auth': {} }, service_id: 's1', plugin_config_id: 'pc1' }),
+      itemOf('p2', { name: 'via', service_id: 's1' }),
+      itemOf('p3', { name: 'config', host: 'b.example', plugin_config_id: 'pc1' }),
+      itemOf('p4', { name: 'none', host: 'b.example' }),
+    ];
+    const pick = (selection: FilterSelection, ctx: Ctx) => {
+      const { items: found, undecided } = narrow(items, parseQuery('', []), routeFilters, selection, { ctx });
+      return { names: found.map((i) => i.value.name), undecided };
+    };
+    const loaded = { services: false, pluginConfigs: false };
+    const loading = ctxOf({ loaded });
+    expect(pick({ plugin: ['key-auth'] }, loading)).toEqual({ names: ['own'], undecided: { count: 2, loading: true, plugins: false, failed: [] } });
+    expect(pick({ host: ['a.example'] }, loading)).toEqual({ names: ['own'], undecided: { count: 1, loading: true, plugins: false, failed: [] } });
+    const failed = ctxOf({ loaded, failed: { services: true, pluginConfigs: true } });
+    expect(pick({ plugin: ['key-auth'] }, failed)).toEqual({ names: ['own'], undecided: { count: 2, loading: false, plugins: false, failed: ['services', 'plugin_configs'] } });
+    expect(pick({ host: ['a.example'] }, failed)).toEqual({ names: ['own'], undecided: { count: 1, loading: false, plugins: false, failed: ['services'] } });
+    expect(pick({ host: ['a.example', UNKNOWN_HOST] }, failed)).toEqual({ names: ['own', 'via'], undecided: { count: 0, loading: false, plugins: false, failed: [] } });
   });
 
   it('method: each method in use, ANY for routes that set none (acceptance: filter by method)', () => {

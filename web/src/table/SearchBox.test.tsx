@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { routeColumns } from '../resources/routes/columns';
+import { routeFilters } from '../resources/routes/filters';
 import type { Ctx } from '../resources/ctx';
 import { ctxOf, itemOf } from '../test/ctx';
 import { renderWithProviders } from '../test/providers';
@@ -20,7 +21,7 @@ const CTX = ctxOf({ routes: ITEMS, services: [itemOf('s1', { name: 'web', plugin
 
 function show({ items = ITEMS, ctx = CTX, path = '/routes' }: { items?: Item[]; ctx?: Ctx; path?: string } = {}) {
   const user = userEvent.setup();
-  return { user, ...renderWithProviders(<DataTable kind="routes" items={items} columns={routeColumns} ctx={ctx} rowActions={() => []} />, { path, counts: {} }) };
+  return { user, ...renderWithProviders(<DataTable kind="routes" items={items} columns={routeColumns} filters={routeFilters} ctx={ctx} rowActions={() => []} />, { path, counts: {} }) };
 }
 
 const box = () => screen.getByRole<HTMLInputElement>('searchbox');
@@ -67,6 +68,12 @@ describe('conditions in the list', () => {
     expect(screen.getByRole('heading', { name: t('table.search.waiting') })).toBeInTheDocument();
     loading.unmount();
     show({ path: '/routes?q=-plugin%3Dgzip', ctx: ctxOf({ routes: ITEMS, loaded: { services: false }, failed: { services: true } }) });
+    expect(names()).toEqual(['one', 'two']);
+    expect(screen.getByText(t('table.search.undecided.failed', { count: 1, lists: t('kind.services.plural') }))).toBeInTheDocument();
+  });
+
+  it('a quick filter says it the same way', () => {
+    show({ path: '/routes?f.plugin=key-auth', ctx: ctxOf({ routes: ITEMS, loaded: { services: false }, failed: { services: true } }) });
     expect(names()).toEqual(['one', 'two']);
     expect(screen.getByText(t('table.search.undecided.failed', { count: 1, lists: t('kind.services.plural') }))).toBeInTheDocument();
   });

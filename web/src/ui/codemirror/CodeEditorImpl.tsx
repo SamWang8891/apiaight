@@ -55,6 +55,7 @@ export default function CodeEditorImpl({
   readOnly = false,
   'aria-label': ariaLabel,
   'aria-invalid': invalid = false,
+  'aria-describedby': describedBy,
   historyEpoch = 0,
   takeFocus,
 }: CodeEditorProps & { takeFocus?: () => boolean }) {
@@ -142,8 +143,9 @@ export default function CodeEditorImpl({
     const attributes: Record<string, string> = { tabindex: '0' };
     if (ariaLabel) attributes['aria-label'] = ariaLabel;
     if (invalid) attributes['aria-invalid'] = 'true';
+    if (describedBy) attributes['aria-describedby'] = describedBy;
     viewRef.current?.dispatch({ effects: labelSlot.reconfigure(EditorView.contentAttributes.of(attributes)) });
-  }, [ariaLabel, invalid]);
+  }, [ariaLabel, invalid, describedBy]);
 
   return <div ref={hostRef} className="ui-code__host" />;
 }

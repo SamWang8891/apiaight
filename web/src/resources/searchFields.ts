@@ -10,7 +10,6 @@ import type { Ctx, CtxList } from './ctx';
 import {
   asStreamRoute,
   discoveryOf,
-  effectivePlugins,
   isEnabled,
   labelPairs,
   LIST_KINDS,
@@ -21,10 +20,10 @@ import {
   referenceUse,
   resolveRef,
   routeHosts,
-  routeScript,
   streamEffectivePlugins,
 } from './resolve';
-import { oneOrMany, pluginChips } from './routes/columns';
+import { certainPlugins, oneOrMany, pluginChips } from './routes/columns';
+import { inheritMissing } from './routes/inherit';
 import { methodsOf } from './routes/methods';
 import { scopedPlugins, type PluginOwner } from './scopedPlugins';
 import { managerName } from './secrets/columns';
@@ -150,20 +149,11 @@ function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPl
   return [field('plugin', hint, having(true), more), field('plugin-off', 'field.pluginOff', having(false), more)];
 }
 
-const routePlugins: PluginsOf = ({ value }, ctx) => {
-  // Until the service is known, so is not whether its script runs instead of every plugin.
-  const script = routeScript(value, ctx);
-  if (script === 'loading' || script === 'unknown') return { chips: [], missing: missingList('services', ctx) };
-  const plugins = effectivePlugins(value, ctx);
-  const service = resolveRef('services', value.service_id, ctx) ? missingList('services', ctx) : undefined;
-  // A plugin config not read may set any plugin over the service's: only the route's own are certain.
-  const config = resolveRef('plugin_configs', value.plugin_config_id, ctx) ? missingList('pluginConfigs', ctx) : undefined;
-  return { chips: pluginChips(value, ctx, config ? plugins.filter((p) => p.from === 'route') : plugins, script), missing: config ?? service };
-};
+const routePlugins: PluginsOf = ({ value }, ctx) => ({ chips: certainPlugins(value, ctx), missing: inheritMissing(value, ctx) });
 
 const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({
   chips: pluginChips(value, ctx, streamEffectivePlugins(value, ctx)),
-  missing: resolveRef('services', asStreamRoute(value).service_id, ctx) ? missingList('services', ctx) : undefined,
+  missing: inheritMissing(asStreamRoute(value), ctx),
 });
 
 const ownPlugins: PluginsOf = ({ value }) => ({ chips: servicePlugins(value) });

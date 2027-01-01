@@ -18,6 +18,8 @@ export interface CodeEditorProps {
   'aria-label'?: string;
   /** The text is not accepted (it doesn't parse): marked for assistive tech, and found by a refused Save. */
   'aria-invalid'?: boolean;
+  /** The id of what says more of the text, such as what is wrong with it. */
+  'aria-describedby'?: string;
   /**
    * Each change empties the undo history (what undo and redo could bring back), the text staying as it
    * is: a JSON view drops it once a private key that was typed or pasted has left the page.

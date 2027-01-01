@@ -220,11 +220,25 @@ describe('upstreamSummary', () => {
     });
   });
 
+  // APISIX answers 404 for such a route (apisix/init.lua 1031–1036) and ends such a stream route's connection
+  // (1907–1912) before it looks at an upstream of their own.
+  it('reports a service that is missing, not the upstream of its own that is never reached', () => {
+    const missing = { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: 'gone' };
+    const inline = { service_id: 'gone', upstream: { nodes: { 'own.test:80': 1 } } };
+    expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(missing);
+    expect(upstreamSummary(inline, ctx)).toEqual(missing);
+    expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx)).toEqual(missing);
+    expect(upstreamSummary(inline, ctx, 'stream')).toEqual(missing);
+    // A stream route with an upstream_id never asks for its service (asStreamRoute).
+    expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    // Not while the services load: then it may well be there.
+    expect(upstreamSummary(inline, ctxOf({ loaded: { services: false } }))).toMatchObject({ source: 'inline' });
+  });
+
   it('has none when nothing gives an upstream', () => {
     const none = { label: t('ui.empty'), nodes: [], source: 'none' };
     expect(upstreamSummary({ uri: '/healthz', plugins: { mocking: {} } }, ctx)).toEqual(none);
     expect(upstreamSummary({ service_id: 'empty' }, ctx)).toEqual(none);
-    expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(none);
     expect(upstreamSummary({ upstream: { nodes: [] } }, ctx)).toEqual({ ...none, source: 'inline' });
   });
 });
@@ -265,6 +279,7 @@ describe('a reference whose list is not there', () => {
     expect(sorted({ upstream_id: 'u1' }, failed('upstreams'))).toBe('u1');
     expect(sorted({ service_id: 'web' }, loading('services'))).toBeUndefined();
     expect(sorted({ upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.upstreams', { id: 'u1' }));
+    expect(sorted({ service_id: 'web', upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.services', { id: 'web' }));
     expect(sorted({}, ctxOf())).toBeUndefined();
     expect(sorted({ service_id: 'web' }, ctxOf({ services: ctxServices, upstreams: [itemOf('u1', { name: 'pool' })] }))).toBe('web');
   });
@@ -636,6 +651,19 @@ describe('referencesTo', () => {
   it("finds a global rule whose traffic-split names an upstream", () => {
     const withRule = ctxOf({ globalRules: [itemOf('g-split', { plugins: { 'traffic-split': { rules: [{ weighted_upstreams: [{ upstream_id: 'u9' }] }] } } })] });
     expect(referencesTo('upstreams', 'u9', withRule)).toEqual([{ kind: 'global_rules', id: 'g-split', name: 'g-split' }]);
+  });
+
+  // APISIX does not look at stream routes before it deletes an upstream (apisix/admin/upstreams.lua 90–129), so nothing but
+  // this answer warns; without the upstream the plugin refuses the connection (apisix/plugins/traffic-split.lua 252–263).
+  it('finds a stream route whose traffic-split names an upstream, once when it also proxies to it', () => {
+    const split = (id: string) => ({ 'traffic-split': { rules: [{ weighted_upstreams: [{ upstream_id: id, weight: 1 }] }] } });
+    const streams = ctxOf({
+      streamRoutes: [itemOf('sr-split', { server_port: 9100, plugins: split('u9') }), itemOf('sr-both', { upstream_id: 'u9', plugins: split('u9') }), itemOf('sr-other', { plugins: split('u8') })],
+    });
+    expect(referencesTo('upstreams', 'u9', streams)).toEqual([
+      { kind: 'stream_routes', id: 'sr-both', name: 'sr-both' },
+      { kind: 'stream_routes', id: 'sr-split', name: 'sr-split' },
+    ]);
   });
 
   // Final wave F5: APISIX refuses to delete a stream route another names as protocol.superior_id (apisix/admin/stream_routes.lua 150–152).

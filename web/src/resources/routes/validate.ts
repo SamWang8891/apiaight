@@ -4,11 +4,11 @@
 // apisix/admin/routes.lua (host with hosts, remote_addr with remote_addrs, references that must
 // exist). Nothing stricter: `routeIssues` runs on the whole draft, so a check APISIX doesn't make
 // would lock a stored route out of this editor. Advice that is stricter than APISIX (a URI must start
-// with /, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and addrProblem,
-// the Matching tab's tag boxes. Pure; the registry composes it into the route's `validate`, with the
-// inline upstream's and the plugins' checks.
+// with / or *, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and
+// addrProblem, the Matching tab's tag boxes. Pure; the registry composes it into the route's
+// `validate`, with the inline upstream's and the plugins' checks.
 import { isObj } from '../../api/sanitize';
-import { isLuaArray, isLuaObject } from '../../api/lua';
+import { isLuaArray } from '../../api/lua';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
@@ -18,7 +18,10 @@ import type { ValidateEnv } from '../registry';
 import { resolveRef, type CtxKind } from '../resolve';
 import type { CtxList } from '../ctx';
 import { IPV4, IPV4_CIDR, isIPv6 } from '../ip';
+import { labelsRefused } from '../labels';
 import { readPair } from './pairs';
+
+export { labelsRefused };
 
 /** The methods a route can match, in the schema's order (method_schema in schema_def.lua). */
 export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'PURGE'] as const;
@@ -49,23 +52,19 @@ export function hostProblem(host: string): string | undefined {
 
 /**
  * Why a URI is refused as it is typed: it must start with / (APISIX takes any text, but request
- * paths start with /, so it would never match) and fit the schema's 4096 characters.
+ * paths start with /, so it would never match) or with * (any path, or with more after a /, any that
+ * ends so), and fit the schema's 4096 characters. Text right after that * only names it (resty.radixtree
+ * fetch_pat), so *.php would match every path.
  */
 export function uriProblem(uri: string): string | undefined {
-  if (!uri.startsWith('/')) return t('rt.issue.uriSlash', { uri });
+  if (/^\*[^/]+$/.test(uri)) return t('rt.issue.uriStar', { uri });
+  if (!/^[/*]/.test(uri)) return t('rt.issue.uriSlash', { uri });
   return uri.length > 4096 ? t('rt.issue.uriLong') : undefined;
 }
 
 /** Why a client address is refused as it is typed: stricter than the schema's loose IPv6/CIDR pattern. */
 export function addrProblem(addr: string): string | undefined {
   return soundAddress(addr) ? undefined : t('rt.issue.addr', { addr });
-}
-
-/** Whether APISIX refuses these labels: labels_def (schema_def.lua 108–115), each value a label_value_def (98–105): text without spaces, 1–256 characters. */
-export function labelsRefused(labels: unknown): boolean {
-  if (labels === undefined) return false;
-  // An empty table is an object to APISIX (`labels: []` is stored): isLuaObject.
-  return !(isLuaObject(labels) && Object.values(labels as object).every((v) => typeof v === 'string' && /^\S+$/.test(v) && v.length <= 256));
 }
 
 type Add = (path: string, message: string) => void;

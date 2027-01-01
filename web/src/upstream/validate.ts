@@ -17,6 +17,7 @@ import { getPath } from '../editor/draft';
 import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { isIPv6 } from '../resources/ip';
+import { labelsRefused } from '../resources/labels';
 import { parseAddr } from './nodes';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -218,9 +219,6 @@ export function upstreamIssues(up: Obj, pathPrefix?: string, { checkConf = true 
     if (list !== undefined && !(Array.isArray(list) && list.length > 0 && list.every((s) => isWhole(s) && s >= 200 && s <= 599))) add(path, t('up.issue.statuses'));
   }
   checkWarmUp(up, add, checkConf);
-  // labels_def (schema_def.lua 108–115, 466); an empty table is an object to APISIX.
-  if (up.labels !== undefined && !(isLuaObject(up.labels) && Object.values(up.labels as object).every((v) => typeof v === 'string' && /^\S+$/.test(v) && v.length <= 256))) {
-    add('labels', t('up.issue.labels'));
-  }
+  if (labelsRefused(up.labels)) add('labels', t('up.issue.labels'));
   return issues;
 }

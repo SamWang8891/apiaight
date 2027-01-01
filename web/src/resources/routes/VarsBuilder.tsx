@@ -13,7 +13,7 @@ import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, us
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { addrProblem } from './validate';
 import {
-  blankRow, conditionOf, describeCondition, edited, heldMessage, LISTS, OPERATORS, representable, resultOf, rowsFor, rowsOf, valueOfRows, type Row,
+  blankRow, conditionOf, describeCondition, edited, heldMessage, LISTS, OPERATORS, representable, resultOf, rowsFor, rowsOf, valueOfRows, variableOf, type Row,
 } from './vars';
 import './routes.css';
 
@@ -59,6 +59,15 @@ export const VarsBuilder: FC<VarsBuilderProps> = ({ value, onChange, error }) =>
   if (mode !== chosen) setMode(mode);
   const held = useHeld();
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The button that switches the view goes with it: focus goes on to the first condition (Add without one) or the JSON.
+  const [switches, setSwitches] = useState(0);
+  useEffect(() => {
+    if (switches > 0) bodyRef.current?.querySelector<HTMLElement>('.rt-vars__variable, .rt-vars__add, .cm-content, .ui-code__fallback')?.focus();
+  }, [switches]);
+  const show = (next: 'rows' | 'json') => {
+    setMode(next);
+    setSwitches((n) => n + 1);
+  };
 
   if (locked) return <LockedVars value={value} error={error} />;
 
@@ -67,9 +76,9 @@ export const VarsBuilder: FC<VarsBuilderProps> = ({ value, onChange, error }) =>
       <div ref={bodyRef} className="rt-vars">
         <PendingScope onChange={held.track}>
           {mode === 'rows' ? (
-            <Rows value={value} onChange={onChange} onJson={() => !held.refuse(bodyRef.current) && setMode('json')} />
+            <Rows value={value} onChange={onChange} onJson={() => !held.refuse(bodyRef.current) && show('json')} />
           ) : (
-            <JsonVars value={value} onChange={onChange} onRows={() => setMode('rows')} />
+            <JsonVars value={value} onChange={onChange} onRows={() => show('rows')} />
           )}
         </PendingScope>
       </div>
@@ -90,9 +99,15 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
   usePending(heldMessage(rows));
   const listId = useId();
   const groupRef = useRef<HTMLDivElement>(null);
-  const [focus, setFocus] = useState<{ row: number }>();
+  const [focus, setFocus] = useState<{ row: number } | { removedAt: number }>();
   useEffect(() => {
-    if (focus) groupRef.current?.querySelector<HTMLElement>(`[data-row="${focus.row}"] .rt-vars__variable`)?.focus();
+    const group = groupRef.current;
+    if (!focus || !group) return;
+    const target =
+      'row' in focus
+        ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .rt-vars__variable`)
+        : (group.querySelectorAll<HTMLElement>('.rt-vars__remove')[focus.removedAt] ?? group.querySelector<HTMLElement>('.rt-vars__add'));
+    target?.focus();
   }, [focus]);
 
   function update(next: Row[]) {
@@ -111,6 +126,10 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
     const row = blankRow();
     setRows([...rows, row]);
     setFocus({ row: row.id });
+  };
+  const remove = (at: number) => {
+    update(rows.filter((_, i) => i !== at));
+    setFocus({ removedAt: at });
   };
 
   return (
@@ -142,6 +161,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
               spellCheck={false}
               autoComplete="off"
               onChange={(e) => edit(row.id, { variable: e.target.value })}
+              onBlur={() => variableOf(row) !== row.variable && edit(row.id, { variable: variableOf(row) })}
             />
             <span className="rt-vars__not">
               <Checkbox aria-label={t('rt.vars.notN', { n })} checked={row.not} onChange={(not) => edit(row.id, { not })}>
@@ -176,9 +196,10 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
               />
             )}
             <span className="rt-vars__tools">
-              <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} disabled={i === 0} onClick={() => move(i, i - 1)} />
-              <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} disabled={i === rows.length - 1} onClick={() => move(i, i + 1)} />
-              <Button variant="ghost" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={() => update(rows.filter((r) => r.id !== row.id))} />
+              {/* aria-disabled, not disabled: a row moved to an end leaves the user on a button that is unavailable there. */}
+              <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} aria-disabled={i === 0 || undefined} onClick={() => move(i, i - 1)} />
+              <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} aria-disabled={i === rows.length - 1 || undefined} onClick={() => move(i, i + 1)} />
+              <Button variant="ghost" className="rt-vars__remove" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={() => remove(i)} />
             </span>
             {problem && !(list && problem.on === 'value') && (
               <p className="rt-vars__problem" id={messageId}>
@@ -194,7 +215,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
         ))}
       </datalist>
       <div className="rt-vars__foot">
-        <Button variant="secondary" size="sm" icon={<Plus size={13} />} onClick={add}>
+        <Button variant="secondary" size="sm" className="rt-vars__add" icon={<Plus size={13} />} onClick={add}>
           {t('rt.vars.add')}
         </Button>
         <Button variant="ghost" size="sm" icon={<Braces size={13} />} onClick={onJson}>
@@ -215,6 +236,7 @@ function JsonVars({ value, onChange, onRows }: { value: unknown; onChange: (v: u
     setState({ text: replace ? format(value) : state.text, synced: value });
   }
   usePending(parsed.ok ? undefined : parsed.message);
+  const problemId = useId();
   // Back to rows only while the text is a value the rows can show.
   const canRows = parsed.ok && representable(parsed.value);
   const note = representable(value) ? undefined : t('rt.vars.jsonNote');
@@ -226,6 +248,7 @@ function JsonVars({ value, onChange, onRows }: { value: unknown; onChange: (v: u
         language="json"
         aria-label={t('rt.vars.json')}
         aria-invalid={!parsed.ok || undefined}
+        aria-describedby={parsed.ok ? undefined : problemId}
         minLines={3}
         maxLines={16}
         value={state.text}
@@ -235,7 +258,11 @@ function JsonVars({ value, onChange, onRows }: { value: unknown; onChange: (v: u
           if (next.ok && !deepEqual(next.value, value)) onChange(next.value);
         }}
       />
-      {!parsed.ok && <p className="rt-vars__problem">{parsed.message}</p>}
+      {!parsed.ok && (
+        <p className="rt-vars__problem" id={problemId}>
+          {parsed.message}
+        </p>
+      )}
       {canRows && (
         <div className="rt-vars__foot">
           <Button variant="ghost" size="sm" icon={<List size={13} />} onClick={onRows}>
