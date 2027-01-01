@@ -9,10 +9,12 @@ import { t } from '../i18n';
 import { kindFromSegment, NEW_SEGMENT, pathFor } from '../router/paths';
 import { Toaster, TooltipProvider } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
+import { usePhone } from '../ui/phone';
 import { setToastPage } from '../ui/toast';
 import { Header, SearchTrigger } from './Header';
 import { lazyPalette } from './PaletteLoader';
 import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
 import { UnreachableBanner } from './UnreachableBanner';
 import { usePalette } from './usePalette';
 import './shell.css';
@@ -47,14 +49,16 @@ function Frame({ conn }: { conn: SavedConnection }) {
 function Body({ connId }: { connId: string }) {
   const main = useRef<HTMLElement>(null);
   const palette = usePalette(main);
+  const phone = usePhone();
   // Before the new page's effects run, so what it raises belongs to it; a refusal from the last page goes.
   const { pathname } = useLocation();
   useLayoutEffect(() => setToastPage(pathname), [pathname]);
   return (
     <>
       <div className="shell">
-        <Sidebar />
-        <Header title={<Breadcrumb />} search={<SearchTrigger onOpen={palette.show} />} />
+        {/* Two parts in the same places, so that the page below them is the same one when the phone is turned. */}
+        {!phone && <Sidebar />}
+        {phone ? <TopBar onSearch={palette.show} /> : <Header title={<Breadcrumb />} search={<SearchTrigger onOpen={palette.show} />} />}
         <div className="shell-banners">
           <UnreachableBanner />
           <ReadOnlyBanner />

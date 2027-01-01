@@ -131,4 +131,7 @@
   --radius-lg: 10px;
   --control-h: 44px;
   --control-h-sm: 44px;
+
+  /* The shell's bar at the top (shell.css): what stays in view as the page scrolls goes under it, or over it. */
+  --bar-h: 52px;
 }

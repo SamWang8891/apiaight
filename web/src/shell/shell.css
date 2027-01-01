@@ -582,7 +582,8 @@
 
 /* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
  * The window scrolls, not the main area: the browser's bars fold away, and Back returns to where a
- * page was. The header stays at the top.
+ * page was. A bar stays at the top in place of the header, and a menu holds what the sidebar does
+ * (TopBar.tsx).
  */
 
 :root[data-layout='phone'] .shell {
@@ -593,19 +594,190 @@
   overflow: visible;
 }
 
-:root[data-layout='phone'] .shell-sidebar {
-  display: none;
-}
-
-:root[data-layout='phone'] .shell-header {
+/* No padding at its sides: the icons of its 44px buttons then line up with the page's text. */
+.shell-bar {
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 52px;
+  display: flex;
+  align-items: center;
+  height: var(--bar-h);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.shell-bar :focus-visible {
+  outline-offset: -2px;
+}
+
+.shell-bar__where {
+  flex: 1 0 auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.shell-bar__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--control-h);
+  padding-right: var(--s2);
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+
+.shell-bar__back > svg {
+  flex: none;
+}
+
+/* The connection's name gives way to where the user is; its menu has the whole. */
+.shell-bar .shell-conn {
+  flex: 0 1 auto;
+  min-width: 72px;
+}
+
+.shell-bar .shell-conn__label {
+  min-width: 0;
+}
+
+.shell-bar .shell-conn__label > .mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--scrim);
+}
+
+/* One scroller from top to bottom, so that the kinds keep their room on a phone on its side. The page
+   beside it is always wide enough to tap. */
+.shell-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 56px));
+  border-right: 1px solid var(--border);
+  background: var(--bg-sunken);
+  box-shadow: var(--shadow);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+
+.shell-drawer__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--bar-h);
+  padding-right: var(--s1);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+
+.shell-drawer .shell-brand {
+  height: 100%;
+  border-bottom: 0;
+}
+
+.shell-drawer .shell-nav {
+  flex: none;
+  overflow: visible;
+}
+
+.shell-drawer .shell-nav__link {
+  height: var(--control-h);
+}
+
+.shell-drawer .shell-nav__link[aria-current='page']::before {
+  top: 10px;
+  bottom: 10px;
+}
+
+/* At the foot when there is room to spare. */
+.shell-drawer__theme {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+.shell-drawer .shell-theme svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Motion only answers an action: the menu opening (ui/overlay.css). */
+.shell-drawer[data-state='open'] {
+  animation: shell-drawer-in 180ms ease-out;
+}
+
+.shell-scrim[data-state='open'] {
+  animation: shell-scrim-in 180ms ease-out;
+}
+
+@keyframes shell-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes shell-scrim-in {
+  from {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-drawer[data-state='open'],
+  .shell-scrim[data-state='open'] {
+    animation: none;
+  }
+}
+
+/* A finger leaves no pointer behind: the look a tap brought would stay, and read as the current kind. */
+@media (hover: none) {
+  .shell-drawer .shell-nav__link:hover:not([aria-current='page'], :active) {
+    background: transparent;
+  }
+}
+
+/* The pressed theme keeps its look under the finger that pressed it. */
+.shell-drawer .shell-theme > .shell-theme__option[aria-pressed='true'] {
+  background: var(--accent-bg);
+}
+
+:root[data-layout='phone'] .shell-unreachable {
+  padding: var(--s2) var(--s2) var(--s2) var(--s3);
+}
+
+:root[data-layout='phone'] .shell-readonly {
+  padding: var(--s2) var(--s3);
 }
 
 :root[data-layout='phone'] .shell-main {
   overflow: visible;
+
+  /* How much of the window's top is covered by what stays in view there. A bar of a page's own that does
+     so too sets it to 0 for what is in it, and a page whose bar is higher to that height. */
+  --covered-top: calc(var(--bar-h) + var(--s2));
+}
+
+/* What takes focus stops under the bar, not behind it. Not by the window's scroll-padding: that counts for
+   the bar's own buttons as well, and the page would go to its top each time one of them takes focus. */
+:root[data-layout='phone'] .shell-main :is(a, button, input, select, textarea, [tabindex], [contenteditable='true']) {
+  scroll-margin-top: var(--covered-top);
 }
 
 :root[data-layout='phone'] .shell-page {
@@ -615,4 +787,9 @@
 :root[data-layout='phone'] .shell-page--fill {
   display: block;
   height: auto;
+}
+
+:root[data-layout='phone'] .shell-state__link {
+  min-height: var(--control-h);
+  margin-top: var(--s2);
 }
