@@ -149,6 +149,39 @@ function textKinds(node: Node): Set<string> {
   return new Set();
 }
 
+const secretForms = new WeakMap<Node, Node>();
+
+/**
+ * The form of a map's entry under a name that says it holds a secret (isSecretEntry: an Authorization
+ * header): its text fields as secret ones, a list of texts as a list of such fields. The same node for the
+ * same node, as fields are memoised by it.
+ */
+export function secretForm(node: Node): Node {
+  const known = secretForms.get(node);
+  if (known) return known;
+  const text: Node = { kind: 'string', multiline: false, mono: false, secret: true };
+  const make = (): Node => {
+    switch (node.kind) {
+      case 'string':
+        return node.enum ? node : { ...node, secret: true };
+      case 'number':
+        return node.orText ? { ...node, secret: true } : node;
+      case 'array-scalar': {
+        // Tags show their text: one field per value instead, for text only (a list that holds a number is JSON then).
+        if (node.item.kind === 'number' && node.item.orText) return { ...node, kind: 'array-object', item: text };
+        return node.item.kind === 'string' && !node.item.enum ? { ...node, kind: 'array-object', item: { ...node.item, secret: true } } : node;
+      }
+      case 'variant':
+        return { ...node, options: node.options.map((o) => ({ ...o, node: secretForm(o.node) })) };
+      default:
+        return node;
+    }
+  };
+  const made = make();
+  secretForms.set(node, made);
+  return made;
+}
+
 export type MapMode = 'kv' | 'rows' | 'json';
 
 /** Whether a map edited as `mode` can show `value` (JSON shows anything). */

@@ -424,6 +424,10 @@
   overflow-wrap: anywhere;
 }
 
+.sf-map__value {
+  min-width: 0;
+}
+
 .sf-map__empty {
   color: var(--text);
   font-size: 13px;
