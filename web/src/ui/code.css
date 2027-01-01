@@ -37,6 +37,7 @@
 }
 
 .ui-code__fallback {
+  position: relative;
   min-height: calc(var(--code-min-lines) * var(--code-line) + 12px);
   max-height: calc(var(--code-max-lines) * var(--code-line) + 12px);
   margin: 0;
