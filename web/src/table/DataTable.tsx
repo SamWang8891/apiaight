@@ -20,6 +20,7 @@ import { nextSort, sortItems } from './sort';
 import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
+import { usePage } from './usePage';
 import { useView } from './useView';
 import './table.css';
 import './toolbar.css';
@@ -123,13 +124,9 @@ export function DataTable(props: DataTableProps) {
   const { items: filtered, undecided } = useMemo(() => narrow(items, query, filters, view.selection, env), [items, query, view.selection, filters, env]);
   const sorted = useMemo(() => sortItems(filtered, state.sort, allColumns, ctx), [filtered, state.sort, allColumns, ctx]);
 
-  // The page is in memory, and back to the first one whenever what is listed, or how, changes.
-  const pageKey = JSON.stringify([view, state.sort, state.pageSize]);
-  const [paging, setPaging] = useState({ key: pageKey, page: 0 });
-  const model = useMemo(
-    () => buildPage(sorted, paging.key === pageKey ? paging.page : 0, state.pageSize, groupBy),
-    [sorted, paging, pageKey, state.pageSize, groupBy],
-  );
+  // Back to the first page whenever what is listed, or how, changes.
+  const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize]));
+  const model = useMemo(() => buildPage(sorted, page, state.pageSize, groupBy), [sorted, page, state.pageSize, groupBy]);
 
   // Selected ids; a row the search or filters no longer show drops out of the selection.
   const [selected, setSelected] = useState(NO_SELECTION);
@@ -304,7 +301,7 @@ export function DataTable(props: DataTableProps) {
           <Pager
             model={model}
             pageSize={state.pageSize}
-            onPage={(page) => setPaging({ key: pageKey, page })}
+            onPage={setPage}
             onPageSize={(pageSize) => patch({ pageSize })}
           />
         </div>
