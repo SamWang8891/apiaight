@@ -69,6 +69,20 @@ describe('routes', () => {
     expect(routes(text)).toEqual({ ids: expected, undecided: { count: 0, loading: false, plugins: false, failed: [] } });
   });
 
+  it('upstream: an inline one taken from the service is not the route’s own; the service finds it, as the column names it', () => {
+    const ctx = ctxOf({ services: [itemOf('s1', { name: 'web', upstream: { nodes: { 'a.test:80': 1 } } })] });
+    const own = { nodes: { 'b.test:80': 1 } };
+    for (const kind of ['routes', 'stream_routes'] as const) {
+      const items = [itemOf('own', { upstream: own }), itemOf('inherits', { service_id: 's1' }), itemOf('both', { service_id: 's1', upstream: own }), itemOf('none')];
+      const found = (text: string) => ids(kind, items, text, { ctx });
+      expect(found('upstream=inline'), kind).toEqual(['own', 'both']);
+      expect(found('upstream=web'), kind).toEqual(['inherits']);
+      expect(found('upstream=s1'), kind).toEqual(['inherits']);
+      expect(found('upstream=""'), kind).toEqual(['none']);
+      expect(found('node=a.test:80'), kind).toEqual(['inherits']);
+    }
+  });
+
   it('plugin: what runs, inherited ones included, in the order APISIX lays them; plugin-off: what is set and does not run', () => {
     expect(routes('plugin=key-auth').ids).toEqual(['r1']);
     expect(routes('-plugin=key-auth').ids).toEqual(['r2', 'r3', 'r4']);
