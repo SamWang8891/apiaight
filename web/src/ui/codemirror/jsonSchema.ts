@@ -14,7 +14,7 @@ import type { EditorView } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import type { ErrorObject } from 'ajv';
 import type { Obj } from '../../api/types';
-import { errorMessage, schemaErrors, specificErrors, withDefaults } from '../../schema/ajv';
+import { errorMessage, shownErrors } from '../../schema/ajv';
 import { expand, isObj, testPattern } from '../../schema/refs';
 
 type Segment = string | number;
@@ -110,15 +110,16 @@ export function schemaDiagnostics(state: EditorState, schema: Obj): Diagnostic[]
   } catch {
     return [];
   }
-  // Defaults are applied first, as APISIX does; a schema that does not compile gives null (syntax only).
-  const errors = schemaErrors(schema, data);
+  // Read as APISIX reads it: defaults applied first, an empty table taken for a list or an object
+  // (forward-auth's own defaults hold a {} for a list). A schema that does not compile gives null (syntax only).
+  const errors = shownErrors(schema, data, { luaTables: true });
   if (!errors || errors.length === 0) return [];
   const tree = ensureSyntaxTree(state, state.doc.length, 1000) ?? syntaxTree(state);
   const root = tree.topNode.firstChild;
   if (!root) return [];
   const seen = new Set<string>();
   const out: Diagnostic[] = [];
-  for (const error of specificErrors(schema, withDefaults(schema, data), errors)) {
+  for (const error of errors) {
     const { from, to } = rangeOf(state, root, error);
     const message = describe(error);
     const id = `${from}:${to}:${message}`;
