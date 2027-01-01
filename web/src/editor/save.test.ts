@@ -333,7 +333,7 @@ describe('when the read after a write fails, what was sent stands in: never a va
       return json(503, { error_msg: 'etcd busy' });
     };
   }
-  /** The saved item (or a failure), and the item's next save (force: the stand-in has no modifiedIndex). */
+  /** The item a save gave back; fails on any other outcome. */
   function saved(result: Awaited<ReturnType<typeof saveResource>>) {
     if (!result.ok || !('item' in result)) throw new Error('expected a saved item');
     return result.item;

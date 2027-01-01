@@ -116,6 +116,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('the Task 15 kinds against a live APISI
     }
     expect(((await api.get('global_rules', id)).value.plugins as Obj)['http-logger']).toMatchObject({ auth_header: secret, uri: 'http://127.0.0.1:1980/b' });
 
+    undo.push(() => api.remove('global_rules', `${tag}-gr2`));
     const message = await refusal(() => api.replace('global_rules', `${tag}-gr2`, { plugins: { 'http-logger': { uri: 'http://x' } } }));
     expect(message).toBe(`plugin 'http-logger' already exists in global rule with id '${id}'`);
     expect(pathOfError(message)).toBe('plugins.http-logger');
@@ -211,6 +212,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('the Task 15 kinds against a live APISI
     const id = `vault/${tag}-bad`;
     const draft = { uri: 'http://127.0.0.1:8200', prefix: 'p' };
     expect(secretIssues(draft, await check(id)).map((i) => i.path)).toEqual(['token']);
+    undo.push(() => api.remove('secrets', id));
     expect(await refusal(() => api.replace('secrets', id, draft))).toMatch(/^invalid configuration: property "token" is required/);
   });
 });
