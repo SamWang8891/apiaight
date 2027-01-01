@@ -1,7 +1,7 @@
 import { Copy, Eye, EyeOff, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useAllPlugins } from '../api/hooks';
+import { useAllPlugins, useSupports } from '../api/hooks';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { useWrite, useWriteRefusal } from '../api/write';
 import { t } from '../i18n';
@@ -132,6 +132,11 @@ export function References({ kind, id, ctx, use: given }: { kind: Kind; id: stri
   );
 }
 
+/** In the delete dialog of consumers: APISIX deletes their credentials with them (admin/resource.lua 373–378). Nothing where it has none. */
+export function CredentialsToo() {
+  return useSupports('credentials') === false ? null : <p>{t('delete.credentials')}</p>;
+}
+
 export interface DeleteResourceDialogProps {
   open: boolean;
   kind: Kind;
@@ -195,6 +200,7 @@ export function DeleteResourceDialog({ open, kind, item, parent, ctx, onClose, o
       body={
         <div className="list-delete">
           <p>{def.resets ? t('delete.reset.body', { name }) : t('delete.body')}</p>
+          {kind === 'consumers' && <CredentialsToo />}
           <References kind={kind} id={item.id} ctx={ctx} />
           {error && (
             <p className="list-error mono" role="alert">
