@@ -49,3 +49,27 @@
   width: 12px;
   height: 12px;
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .ui-badge {
+  height: 24px;
+}
+
+/* One that says why with a tap (Badge `title`): underlined like a "+3", its target taller than it looks.
+   Among text (a card's values) the lines around it keep theirs. */
+:root[data-layout='phone'] .ui-badge--tap {
+  position: relative;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+:root[data-layout='phone'] .ui-badge--tap::after {
+  position: absolute;
+  inset: -10px 0;
+  content: '';
+}
+
+:root[data-layout='phone'] :is(p, dd) .ui-badge--tap::after {
+  inset: -2px 0;
+}

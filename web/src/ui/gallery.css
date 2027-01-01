@@ -78,6 +78,17 @@
   gap: var(--s2);
 }
 
+/* A "+3" as the lists draw it (table.css .tbl-more). */
+.ui-gallery__more {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline dotted;
+}
+
 /* The state matrix: one row per control, one column per state. */
 .ui-gallery__matrix {
   display: grid;

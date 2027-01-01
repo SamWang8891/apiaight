@@ -92,7 +92,7 @@ export function Segmented({ label, help, error, required, value, onChange, optio
             </button>
           );
           return option.disabled && option.reason && tooltips ? (
-            <Tooltip key={option.value} content={option.reason}>
+            <Tooltip key={option.value} content={option.reason} tap>
               {button}
             </Tooltip>
           ) : (
