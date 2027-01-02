@@ -1941,6 +1941,7 @@ export const en: Record<string, string> = {
   'sc.id.noManager': 'ID: choose a secret manager (vault, aws or gcp).',
   'sc.id.empty': 'ID: enter the ID after the manager.',
   'sc.id.slash': 'ID: "{id}" has a slash; APISIX would store only the part before it.',
+  'sc.id.escapedSlash': 'ID: "{id}" has %2F in it, which an address here reads as a slash: once created, it could not be opened.',
   'sc.tab.config': 'Settings',
   'sc.config.choose': 'Choose a secret manager above to fill in its settings.',
   'sc.config.unknown': 'APISIX has no secret manager named "{manager}": edit the entry on the JSON tab.',

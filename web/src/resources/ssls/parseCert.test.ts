@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, STRINGS, UUID_OID, V1 } from '../../test/certs';
-import { Malformed, oid } from './der';
+import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, SEED_TRUSTED, STRINGS, UUID_OID, V1 } from '../../test/certs';
+import { children, Malformed, oid, root, type Node } from './der';
 import { fingerprintOf, knownFingerprint } from './fingerprint';
 import { fingerprintSha256, parseCert } from './parseCert';
 
@@ -25,6 +25,18 @@ function derOf(pem: string): Uint8Array {
 function pemOf(der: Uint8Array): string {
   const body = btoa(String.fromCharCode(...der)).replace(/.{64}/g, '$&\n');
   return `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
+}
+
+/** SEED with another serial number: the contents of its INTEGER. */
+function withSerial(...bytes: number[]): string {
+  const der = derOf(SEED);
+  const [tbs] = children(der, root(der)) as [Node];
+  const [version, serial] = children(der, tbs) as [Node, Node];
+  const sequence = (...parts: Uint8Array[]) => {
+    const body = parts.flatMap((part) => [...part]);
+    return Uint8Array.of(0x30, 0x82, body.length >> 8, body.length & 0xff, ...body);
+  };
+  return pemOf(sequence(sequence(der.subarray(tbs.start, version.end), Uint8Array.of(0x02, bytes.length, ...bytes), der.subarray(serial.end, tbs.end)), der.subarray(tbs.end)));
 }
 
 describe('parseCert', () => {
@@ -119,6 +131,29 @@ describe('parseCert', () => {
     expect(() => oid(number(587))).toThrow(Malformed);
   });
 
+  // What `openssl x509 -serial` prints for each: DER writes a negative number as its two's complement.
+  it.each<[number[], string]>([
+    [[0x01], '01'],
+    [[0x00], '00'],
+    [[0x7f], '7F'],
+    [[0x00, 0x80], '80'],
+    [[0x01, 0x00], '0100'],
+    [[0xff], '-01'],
+    [[0xfe], '-02'],
+    [[0x80], '-80'],
+    [[0xff, 0x7f], '-81'],
+    [[0xff, 0x01], '-FF'],
+    [[0xff, 0x00], '-0100'],
+    [[0x80, 0x00], '-8000'],
+    [[0x8f, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08], '-70FEFDFCFBFAF9F8F8'],
+  ])('writes the serial number %j as openssl does: %s', (bytes, printed) => {
+    expect(parseCert(withSerial(...bytes))?.serial).toBe(printed);
+  });
+
+  it('gives undefined for a certificate whose serial number is empty', () => {
+    expect(parseCert(withSerial())).toBeUndefined();
+  });
+
   it.each([
     ['00500101000000Z', new Date('0050-01-01T00:00:00Z').getTime()],
     ['20280229000000Z', Date.UTC(2028, 1, 29)],
@@ -158,6 +193,25 @@ describe('parseCert', () => {
       serial: '493512B66094780277105F6C6F37DA5ED26CC0DE',
       publicKey: 'ec:P-256:F3F77D268572016E40B9C9900F2B78D276B89F5E9F010704AF0D92E0DDB5E754:0',
     });
+  });
+
+  // As APISIX takes them (checked live): OpenSSL reads the trust settings under any of the labels.
+  it.each([
+    ['its old name', SEED.replaceAll('CERTIFICATE', 'X509 CERTIFICATE')],
+    ['the one of `openssl x509 -trustout`, its trust settings after the certificate', SEED_TRUSTED],
+    ['the usual one, with trust settings all the same', SEED_TRUSTED.replaceAll('TRUSTED ', '')],
+  ])('reads a certificate under each label OpenSSL takes: %s', async (_, pem) => {
+    expect(parseCert(pem)).toEqual(parseCert(SEED));
+    expect(parseCert(pem + RSA_CA)).toBe(parseCert(pem));
+    expect(parseCert(RSA_CA + pem)).toBe(parseCert(RSA_CA));
+    expect(await fingerprintSha256(pem)).toBe(await fingerprintSha256(SEED));
+  });
+
+  it('gives undefined for another label, for marks that do not agree, and for anything else after the certificate', () => {
+    expect(parseCert(SEED.replaceAll('CERTIFICATE', 'CERTIFICATE REQUEST'))).toBeUndefined();
+    expect(parseCert(SEED.replace('BEGIN CERTIFICATE', 'BEGIN X509 CERTIFICATE'))).toBeUndefined();
+    const der = derOf(SEED);
+    for (const after of [[0x00], [0x04, 0x01, 0x00], [0x30, 0x05, 0x00], [0x30, 0x00, 0x00]]) expect(parseCert(pemOf(new Uint8Array([...der, ...after]))), after.join()).toBeUndefined();
   });
 
   it('accepts CRLF line endings and text around the block', () => {
