@@ -188,6 +188,24 @@ test.describe('the frame fits', () => {
   }
 });
 
+// How wide the names in the bar are goes by the system's font.
+test('the bar fits at its narrowest in a wide font too', async ({ page }) => {
+  await page.setViewportSize(NARROWEST);
+  await frame(page, 'consumer_groups');
+  for (const size of [112, 125, 140]) {
+    await page.addStyleTag({ content: `@font-face { font-family: wide${size}; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: ${size}% } :root { --font-sans: wide${size}, system-ui }` });
+    await page.evaluate((font) => document.fonts.load(`16px ${font}`), `wide${size}`);
+    for (const kind of ['consumer_groups', 'plugin_metadata', 'ssls'] as const) {
+      await page.evaluate((to) => void (window.location.hash = to), `#/${kind}/no/such/page`);
+      const where = bar(page).getByRole('link', { name: t(`kind.${kind}.plural`), exact: true });
+      await expect(where).toBeVisible();
+      const reach = await bar(page).evaluate((el) => Math.max(...[...el.querySelectorAll('*')].map((part) => part.getBoundingClientRect().right)));
+      expect(reach, `${kind}, ${size}%`).toBeLessThanOrEqual(NARROWEST.width);
+      expect(await bar(page).evaluate((el) => [...el.querySelectorAll('a, .shell-conn__name')].filter((part) => part.scrollWidth > part.clientWidth).map((part) => part.textContent)), `${kind}, ${size}%: cut off`).toEqual([]);
+    }
+  }
+});
+
 const searchButton = (page: Page) => bar(page).getByRole('button', { name: t('palette.open'), exact: true });
 const search = (page: Page) => page.getByRole('dialog', { name: t('palette.title'), exact: true });
 const searchBox = (page: Page) => search(page).getByRole('combobox', { name: t('palette.input') });
@@ -202,9 +220,10 @@ test.describe('the search', () => {
       await expect(searchBox(page)).toBeFocused();
       await still(page);
       expect(await search(page).boundingBox()).toEqual({ x: 0, y: 0, ...size });
-      // The button that closes it is where the one was that opened it.
+      // The button that closes it is where the one was that opened it, to the pixel.
       const close = search(page).getByRole('button', { name: t('ui.close'), exact: true });
-      expect(await close.boundingBox()).toEqual(opener);
+      const pixels = ({ x, y, width, height }: typeof opener) => [x, y, width, height].map(Math.round);
+      expect(pixels((await close.boundingBox())!)).toEqual(pixels(opener));
       await expectFits(page, `the search, nothing typed, ${how}`);
 
       await searchBox(page).fill('apiaight.test');

@@ -608,6 +608,8 @@
   height: var(--bar-h);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
+  /* Room for the first letters of the connection's name, in any font. */
+  --conn-min: calc(34px + 5ch);
 }
 
 .shell-bar :focus-visible {
@@ -619,10 +621,12 @@
   z-index: 5;
 }
 
+/* A long name takes a second line before it would push the buttons after it out of the window. */
 .shell-bar__where {
   flex: 1 0 auto;
+  max-width: calc(100% - 2 * var(--control-h) - var(--conn-min));
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .shell-bar__back {
@@ -642,7 +646,7 @@
 /* The connection's name gives way to where the user is; its menu has the whole. */
 .shell-bar .shell-conn {
   flex: 0 1 auto;
-  min-width: 72px;
+  min-width: var(--conn-min);
 }
 
 .shell-bar .shell-conn__label {
