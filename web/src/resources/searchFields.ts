@@ -2,10 +2,12 @@
 // values are those its columns and filters show, from the same functions (resolve.ts, each kind's
 // columns), so a condition never contradicts the row it finds. Where a value comes from a list that
 // has not loaded, the field says so (FieldValues.missing) instead of guessing.
+import { isObj } from '../api/sanitize';
 import type { Item, Kind, Obj, PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { runsForInstance } from '../plugins/scope';
 import type { FieldValues, Missing, SearchField } from '../table/query';
+import { servedBy } from '../upstream/servedBy';
 import type { PluginChip } from './cells';
 import type { Ctx, CtxList } from './ctx';
 import {
@@ -106,7 +108,33 @@ function nodeValues(upstream: Obj): string[] {
   return discovery === undefined ? nodesOf(upstream) : [discovery];
 }
 
-const upstreamFields = (subsystem: Subsystem = 'http'): SearchField[] => [
+/** Of its own inline one only: an upstream object's are found in the upstreams, a service's in the services. */
+const inlineHealth = (subsystem: Subsystem): SearchField =>
+  field('health', 'field.health.inline', (item, ctx) => {
+    const { upstream, id, service } = usedUpstream(item.value, ctx, subsystem);
+    return { values: upstream && id === undefined && service === undefined ? [healthOf(upstream, subsystem)] : [] };
+  });
+
+/**
+ * A service's, as the routes that use its inline upstream run the checks: its stream routes take it beside an
+ * `upstream_id` too (ownUpstream), and where no HTTP route does, passive checks count whatever is stored in them.
+ */
+const serviceHealth = field('health', 'field.health.inline', (item, ctx) => {
+  const { upstream, upstream_id } = item.value;
+  if (!isObj(upstream)) return { values: [] };
+  const beside = resolveRef('upstreams', upstream_id, ctx) !== undefined;
+  const states = { http: healthOf(upstream), stream: healthOf(upstream, 'stream') };
+  if (!beside && states.http === states.stream) return { values: [states.http] };
+  const by = servedBy({ kind: 'services', id: item.id }, ctx);
+  if (!by) {
+    const use = referenceUse('services', item.id, ctx);
+    return { values: [], missing: 'failed' in use ? use.failed : 'loading' };
+  }
+  if (beside) return { values: by.stream ? [states.stream] : [] };
+  return { values: [by.stream && !by.http ? states.stream : states.http] };
+});
+
+const upstreamFields = (subsystem: Subsystem = 'http', health = inlineHealth(subsystem)): SearchField[] => [
   field('upstream', 'field.upstream', (item, ctx) => {
     const used = usedUpstream(item.value, ctx, subsystem);
     if (used.id !== undefined) return refValues('upstreams', used.id, ctx);
@@ -119,11 +147,7 @@ const upstreamFields = (subsystem: Subsystem = 'http'): SearchField[] => [
     const { upstream, missing } = usedUpstream(item.value, ctx, subsystem);
     return { values: upstream ? nodeValues(upstream) : [], missing };
   }),
-  // Of its own inline one only: an upstream object's are found in the upstreams, a service's in the services.
-  field('health', 'field.health.inline', (item, ctx) => {
-    const { upstream, id, service } = usedUpstream(item.value, ctx, subsystem);
-    return { values: upstream && id === undefined && service === undefined ? [healthOf(upstream, subsystem)] : [] };
-  }),
+  health,
 ];
 
 // --- plugins -----------------------------------------------------------------------------------
@@ -222,7 +246,7 @@ export const searchFields: Record<Kind, SearchField[]> = {
     desc,
     id,
   ],
-  services: [own('host', 'field.host.own', (value) => texts(value.hosts)), ...pluginFields(ofService), name, ...upstreamFields(), used('services'), label, desc, id],
+  services: [own('host', 'field.host.own', (value) => texts(value.hosts)), ...pluginFields(ofService), name, ...upstreamFields('http', serviceHealth), used('services'), label, desc, id],
   upstreams: [
     own('node', 'field.node', nodeValues),
     own('type', 'field.type.upstream', (value) => [upstreamTypeOf(value)]),

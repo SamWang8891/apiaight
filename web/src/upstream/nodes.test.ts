@@ -144,10 +144,11 @@ describe('pasted text', () => {
   const addresses = (text: string) => readNodeList(text).nodes.map(({ host, port, weight }) => [host, port, weight]);
 
   it('reads the addresses on its lines, separated by commas or spaces too', () => {
-    expect(readNodeList('10.0.0.1:80\n10.0.0.2:8080, b.example\r\n\r\n[::1]:81 fe80::1')).toEqual({
+    expect(readNodeList('10.0.0.1:80\n10.0.0.2:8080, 10.0.0.3\n b.example\r\n\r\n[::1]:81 fe80::1')).toEqual({
       nodes: [
         { host: '10.0.0.1', port: 80, text: '10.0.0.1:80' },
         { host: '10.0.0.2', port: 8080, text: '10.0.0.2:8080' },
+        { host: '10.0.0.3', port: undefined, text: '10.0.0.3' },
         { host: 'b.example', port: undefined, text: 'b.example' },
         { host: '[::1]', port: 81, text: '[::1]:81' },
         { host: 'fe80::1', port: undefined, text: 'fe80::1' },
@@ -170,7 +171,8 @@ describe('pasted text', () => {
   });
 
   it('commas and lines list names without a port too; an all-digit name is one', () => {
-    expect(addresses('web1,web2, my_svc:80 1\nweb3\n7')).toEqual([['web1', undefined, undefined], ['web2', undefined, undefined], ['my_svc', 80, 1], ['web3', undefined, undefined], ['7', undefined, undefined]]);
+    expect(addresses('web1,web2, my_svc\nweb3\n7')).toEqual(['web1', 'web2', 'my_svc', 'web3', '7'].map((host) => [host, undefined, undefined]));
+    expect(addresses('web1:80, web2 81 3, 10.0.0.5')).toEqual([['web1', 80, undefined], ['web2', 81, 3], ['10.0.0.5', undefined, undefined]]);
   });
 
   it.each([
@@ -198,6 +200,13 @@ describe('pasted text', () => {
     ['a fraction after a comma', '10.0.0.9:80, 1.5'],
     ['a rule', '---'],
     ['a * alone', '10.0.0.9:80, *'],
+    // A line is a list of one kind: of addresses that say where they lead, or of names.
+    ['a CSV row with a name first', 'web1,10.0.0.9,80'],
+    ['a CSV row with a number first', '1,10.0.0.9,80'],
+    ['a CSV row with a state last', '10.0.0.9:8080,up'],
+    ['a CSV row of a name, an address, a port and a weight', 'web-1, 10.0.0.9, 8080, 5'],
+    ['a name without a port beside one with a port', 'web1, web2:80'],
+    ['a name without a port beside an address', 'web-1.internal, 10.0.0.9'],
   ])('%s: nothing of that line is taken, and the line is named', (_, line) => {
     expect(readNodeList(`10.0.0.1:80\n ${line} \n10.0.0.2:80`)).toEqual({
       nodes: [
