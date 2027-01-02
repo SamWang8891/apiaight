@@ -1,7 +1,7 @@
 // The app's frame on a phone, with real touch: the bar at the top, the menu, the questions and the lists
 // that open over a page. What the pages themselves look like there is in the other phone specs.
-import AxeBuilder from '@axe-core/playwright';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
+import { scan, still } from './axe';
 import { echoRoute, env, expect, goto, saveConnections, t, tabNamed, test, toast, uid, unlock } from './fixtures';
 import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
@@ -33,24 +33,11 @@ async function scrolledFrame(page: Page, of: string): Promise<void> {
   await expect.poll(() => scrolled(page)).toBe(200);
 }
 
-/** Waits for what is sliding in. */
-async function still(page: Page): Promise<void> {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
-}
-
 /** Nothing of a closed dialog is left on the page: it scrolls, takes touches, and is there for a screen reader. */
 async function expectFree(page: Page, what: string): Promise<void> {
   await expect
     .poll(() => page.evaluate(() => [getComputedStyle(document.body).pointerEvents, getComputedStyle(document.body).overflowY, document.getElementById('root')?.closest('[aria-hidden="true"]') === null]), { message: `${what}: the page is free` })
     .toEqual(['auto', 'visible', true]);
-}
-
-/** What a11y.spec.ts asks of the desktop: no colour-contrast violation, and no serious or critical one of any rule. */
-async function scan(page: Page, what: string): Promise<void> {
-  await still(page);
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  const found = violations.filter((v) => v.id === 'color-contrast' || v.impact === 'serious' || v.impact === 'critical');
-  expect.soft(found.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`)), `axe on ${what}`).toEqual([]);
 }
 
 /** How high an on-screen keyboard is, of 844px. */

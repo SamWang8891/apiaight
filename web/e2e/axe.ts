@@ -1,4 +1,4 @@
-// The accessibility scan with axe-core (a11y.spec.ts on the desktop, phone-editors.spec.ts on a phone): no
+// The accessibility scan with axe-core (a11y.spec.ts on the desktop, phone-*.spec.ts on a phone): no
 // colour-contrast violation, and no serious or critical violation of any rule.
 //
 // One exclusion, for one rule on three controls (NAMED_BY_TITLE, which every scan checks matches
