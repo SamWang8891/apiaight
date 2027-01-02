@@ -53,8 +53,8 @@ const CASES: [kind: Kind, body: Obj, issues: (d: Obj) => Issue[]][] = [
   ['services', { hosts: {} }, (d) => serviceIssues(d, check)],
   ['upstreams', { ...NODES, labels: [], checks: { active: [] } }, (d) => upstreamIssues(d)],
   ['upstreams', { ...NODES, checks: { active: ['x'] } }, (d) => upstreamIssues(d)],
-  ['stream_routes', { server_port: 9199, labels: [] }, (d) => streamRouteIssues(d, check)],
-  ['stream_routes', { server_port: 9199, labels: ['a'] }, (d) => streamRouteIssues(d, check)],
+  ['stream_routes', { server_port: 9199, upstream: NODES, labels: [] }, (d) => streamRouteIssues(d, check)],
+  ['stream_routes', { server_port: 9199, upstream: NODES, labels: ['a'] }, (d) => streamRouteIssues(d, check)],
 ];
 
 // Task 16b item 64: plugin configs with an empty table of the other type, checked as the editor checks
@@ -109,7 +109,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('empty tables: the checks agree with a 
   });
 
   it.each(PROTOCOLS)('stream route protocol %j (the schema)', async (protocol) => {
-    const body = { server_port: 9199, protocol };
+    const body = { server_port: 9199, upstream: NODES, protocol };
     expect(await schemaTakes(body)).toBe(streamRouteIssues(body, check).length === 0);
   });
 });
