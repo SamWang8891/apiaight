@@ -10,7 +10,7 @@ import { HostsCell, IdCell, LabelChips, MethodChips, MissingRef, NameDescCell, N
 import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
-import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSortText, upstreamSummary, type EffectivePlugin } from '../resolve';
+import { certainPlugins, effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSortText, upstreamSummary, type EffectivePlugin } from '../resolve';
 import { inheritWaiting } from './inherit';
 import { methodsOf } from './methods';
 import { conditionCount } from './vars';
@@ -99,14 +99,9 @@ export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = e
 }
 
 /** A route's plugins as far as they are certain, for the column and the search alike; inheritWaiting says why there may be others. */
-export function certainPlugins(route: Obj, ctx: Ctx): PluginChip[] {
-  // Until the service is known, so is not whether its script runs instead of every plugin.
+export function certainChips(route: Obj, ctx: Ctx): PluginChip[] {
   const script = routeScript(route, ctx);
-  if (script === 'loading' || script === 'unknown') return [];
-  const plugins = effectivePlugins(route, ctx);
-  // A plugin config not read may set any plugin over the service's: only the route's own are certain.
-  const certain = resolveRef('plugin_configs', route.plugin_config_id, ctx)?.waiting ? plugins.filter((p) => p.from === 'route') : plugins;
-  return pluginChips(route, ctx, certain, script);
+  return pluginChips(route, ctx, certainPlugins(route, ctx), script === 'route' || script === 'service' ? script : undefined);
 }
 
 /** The plugins cell: the chips, then on a line of its own what else there is to say (`note`). */
@@ -195,7 +190,7 @@ export const routeColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item, ctx) => effectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(certainPlugins(item.value, ctx), pluginsNote(item.value, ctx)),
+    cell: (item, ctx) => pluginsCell(certainChips(item.value, ctx), pluginsNote(item.value, ctx)),
     defaultVisible: true,
     width: 124,
   },

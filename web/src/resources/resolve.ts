@@ -301,6 +301,18 @@ export function routeScript(route: Obj, ctx: Ctx): 'route' | 'service' | 'loadin
 }
 
 /**
+ * Of effectivePlugins, those that are certain. None until the service is known, whose script may run instead
+ * of them all (routeScript). While the plugin config is not, which may set any plugin over the service's,
+ * only the route's own.
+ */
+export function certainPlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
+  const script = routeScript(route, ctx);
+  if (script === 'loading' || script === 'unknown') return [];
+  const plugins = effectivePlugins(route, ctx);
+  return resolveRef('plugin_configs', route.plugin_config_id, ctx)?.waiting ? plugins.filter((p) => p.from === 'route') : plugins;
+}
+
+/**
  * A stream route with only what the stream subsystem merges into it. stream_preread_phase merges a
  * route with its service (merge_service_stream_route: the service's plugins it doesn't set, and the
  * service's upstream when it has none) only when the route has no upstream_id of its own; with one,

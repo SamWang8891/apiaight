@@ -22,7 +22,7 @@ import {
   routeHosts,
   streamEffectivePlugins,
 } from './resolve';
-import { certainPlugins, oneOrMany, pluginChips } from './routes/columns';
+import { certainChips, oneOrMany, pluginChips } from './routes/columns';
 import { inheritMissing } from './routes/inherit';
 import { methodsOf } from './routes/methods';
 import { scopedPlugins, type PluginOwner } from './scopedPlugins';
@@ -154,7 +154,7 @@ function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPl
   return [field('plugin', hint, having(true), more), field('plugin-off', 'field.pluginOff', having(false), more)];
 }
 
-const routePlugins: PluginsOf = ({ value }, ctx) => ({ chips: certainPlugins(value, ctx), missing: inheritMissing(value, ctx) });
+const routePlugins: PluginsOf = ({ value }, ctx) => ({ chips: certainChips(value, ctx), missing: inheritMissing(value, ctx) });
 
 const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({
   chips: pluginChips(value, ctx, streamEffectivePlugins(value, ctx)),

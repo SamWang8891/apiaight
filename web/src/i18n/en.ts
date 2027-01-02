@@ -1444,6 +1444,7 @@ export const en: Record<string, string> = {
   'rt.pl.config': 'Plugin config',
   'rt.pl.configHelp': "Its plugins run on this route too; a plugin configured here wins over the plugin config's.",
   'rt.pl.noConfig': 'No plugin config',
+  'rt.pl.configMissingNote': "This route's plugin config is missing, so APISIX answers every request with 503 and runs none of its plugins.",
   'rt.pl.inheritedLoading': 'Plugins from the service and plugin config: loading…',
   'rt.pl.inheritedUnknown': "Plugins from the service and plugin config: unknown, {lists} didn't load.",
   'rt.pl.scriptNote': 'This route runs a script (Advanced), so APISIX runs none of its plugins.',
