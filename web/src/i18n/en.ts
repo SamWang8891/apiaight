@@ -668,6 +668,8 @@ export const en: Record<string, string> = {
   'connect.thisTab': 'Key for this tab only',
   'connect.note':
     'Connections and keys are kept in this browser only. Requests go straight from this browser to the Admin API.',
+  // A toast, once connected.
+  'connect.notSaved': "{name} couldn't be saved: this browser's storage is full or blocked. It works until you close or reload this tab.",
   'connect.retry': 'Try again',
   'connect.serverKeyRejected.title': "The server's Admin API key was rejected",
   'connect.serverKeyRejected.body':
@@ -783,6 +785,8 @@ export const en: Record<string, string> = {
   'sf.or': ' or ',
   'sf.and': ' + ',
   'sf.number.invalid': 'Enter a number',
+  'sf.id.number': 'This ID is stored as a number: APISIX may not find the object by it, and zeros in front of an ID are lost.',
+  'sf.id.toText': 'Store {key} as text',
   'sf.enum.invalid': 'Must be one of: {values}',
   'sf.pattern.invalid': "Doesn't match {pattern}",
   'sf.group.set': '{count} set: {keys}',

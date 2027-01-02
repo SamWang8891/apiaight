@@ -153,18 +153,20 @@ describe('Header', () => {
     await waitFor(() => expect(localStorage.getItem(STORAGE_KEYS.server)).toBeNull());
   });
 
-  it('"Disconnect" happens once: Back to its page later does not end the next connection', async () => {
+  it('"Disconnect" happens once: neither a reload of its page nor Back ends the next connection', async () => {
     saveConnections([DEV_CONN, PROD], DEV_CONN.id);
     const user = userEvent.setup();
-    renderApp({ hash: '#/routes' });
-    const header = await banner();
-    await user.click(header.getByRole('button', { name: /^Connection: dev/ }));
+    renderApp({ hash: '#/upstreams' });
+    await user.click((await banner()).getByRole('button', { name: /^Connection: dev/ }));
     await user.click(await screen.findByRole('menuitem', { name: t('header.disconnect') }));
-    await user.click(await screen.findByRole('button', { name: t('connect.useNamed', { name: 'prod' }) }));
+    const connect = await screen.findByRole('button', { name: t('connect.useNamed', { name: 'prod' }) });
+    // What a reload would find in the history entry.
+    expect(window.history.state).toMatchObject({ usr: null });
+    await user.click(connect);
     await waitFor(() => expect(window.location.hash).toBe('#/routes'));
     window.history.back();
-    await waitFor(() => expect(window.location.hash).toBe('#/connect'));
-    expect(await screen.findByRole('button', { name: t('connect.back', { name: 'prod' }) })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    expect(await screen.findByRole('button', { name: /^Connection: prod/ })).toBeInTheDocument();
   });
 
   it('picking a connection whose key is not in this tab asks for the key', async () => {

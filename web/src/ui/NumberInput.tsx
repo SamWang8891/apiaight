@@ -68,7 +68,7 @@ export function NumberInput({
   // Text that is not a number is shown but not emitted: Save waits until it is one, or is cleared. The
   // message never quotes a private key (fix round 1, Y2): its words stand in for it, as once the box is left.
   const named = nameOfField(fieldName, label, native['aria-label']);
-  usePending(locked || parsed.ok ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }));
+  usePending(locked || parsed.ok ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }), error);
   const rangeError =
     parsed.ok && parsed.value !== undefined
       ? min !== undefined && parsed.value < min
