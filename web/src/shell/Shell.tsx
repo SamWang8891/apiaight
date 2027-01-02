@@ -62,13 +62,12 @@ function Body({ connId }: { connId: string }) {
   const main = useRef<HTMLElement>(null);
   const palette = usePalette(main);
   const phone = usePhone();
-  // A phone may be on a slow network, and its keyboard waits for the search box (PaletteLoader.tsx): the
-  // palette's code comes ahead there, once the page has had its turn.
+  // The palette's code comes ahead, once the page has had its turn: what is typed right after Cmd/Ctrl-K is
+  // lost until it is there, and a phone's keyboard waits for the search box (PaletteLoader.tsx).
   useEffect(() => {
-    if (!phone) return;
     const timer = setTimeout(() => void CommandPalette.preload(), 2000);
     return () => clearTimeout(timer);
-  }, [phone]);
+  }, []);
   // Before the new page's effects run, so what it raises belongs to it; a refusal from the last page goes.
   const { pathname } = useLocation();
   useLayoutEffect(() => setToastPage(pathname), [pathname]);
