@@ -79,6 +79,14 @@ known gaps:
 - APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
   and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
   can't tell which one it is: check each.
+- Secrets are masked by field: those APISIX encrypts, and text whose name says it is one, also as a
+  header (`Authorization`, `Cookie`, `X-Api-Key`, a password, a token). One that is only part of a
+  longer text is shown like the rest of it: a header written as one line (`Authorization: Basic …`
+  among an active check's request headers), a password or key in a URL, a value inside an external
+  plugin's configuration or a script.
+- In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
+  is stored reads as not set. Where empty text does something of its own (`body` in
+  `response-rewrite` empties the response), set it in the plugin's JSON view.
 
 ### Upstreams
 
@@ -190,6 +198,8 @@ Paths are relative to the repository root.
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty
   tables under a failing combinator therefore costs one check per place.
+- `web/src/schema-form/fields/MapField.tsx` is 455 lines; the rows (`MapRows` and what only it uses)
+  would fit a file of their own.
 
 **Lists and tables**
 - `useTableState` (`web/src/table/tableState.ts`) writes `localStorage` inside a state updater.

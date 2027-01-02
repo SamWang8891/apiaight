@@ -42,10 +42,12 @@ describe('a secret by its name', () => {
     ['max_tokens', 1024, false, false],
     ['llm_prompt_tokens', ['route_id'], false, false],
     ['max_completion_tokens', 1024, false, false],
-    ['maxOutputTokens', 1024, false, false],
+    ['max_new_tokens', 1024, false, false],
     // Not every plural is a count, and a count beside a secret word saves nothing.
     ['tokens', ['x'], true, true],
     ['api_tokens', ['x'], true, true],
+    ['admin_tokens', ['x'], true, true],
+    ['new_tokens', ['x'], true, true],
     ['max_tokens_secret', 'x', true, true],
   ])('%s: %j', (key, value, field, entry) => {
     expect({ field: isSecretEntry(key, value, true), entry: isSecretEntry(key, value, false) }).toEqual({ field, entry });

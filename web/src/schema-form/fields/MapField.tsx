@@ -221,7 +221,7 @@ function MapRows({ id, node, value, path, emit, label, labelId, help, error, fro
       </div>
       {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
       {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
-      {locked && rows.length === 0 && <span className="sf-map__empty">{t('ui.empty')}</span>}
+      {locked && rows.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
         <div className="sf-map__rows" ref={rowsRef}>
           {rows.map((row, i) => {
