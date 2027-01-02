@@ -23,6 +23,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
+- When the answer to a save with a new private key is lost (a network error, a proxy's timeout), the next
+  save may say that someone else changed the object, or that the ID of a new one is taken. The change may
+  be your own: APISIX never shows a stored key as it was sent, so the dashboard can't tell. If the
+  rest of what it shows is yours, overwrite it. For a new object, open the one that has the ID.
 
 ### Private keys
 
@@ -188,6 +192,9 @@ Paths are relative to the repository root.
   another client stored under such an id is listed, but its page says that it was not found.
 - The client does not read `X-API-VERSION`; it recognises the v2 format from the response's shape
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
+- The client has five reads out at a time (`READS_AT_ONCE`, `web/src/api/client.ts`), but a browser
+  shares its six connections to a host among all tabs. While several tabs load long lists on a slow
+  line, a request can still wait in the browser, where its 60 seconds run.
 
 **Kit, schema form, plugin forms**
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and

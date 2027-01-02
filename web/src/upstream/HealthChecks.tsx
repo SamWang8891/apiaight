@@ -16,7 +16,7 @@ import { t } from '../i18n';
 import { Section } from '../resources/Section';
 import { Switch } from '../ui';
 import { ActionWarning } from './ActionWarning';
-import { hasPart, lackOf, MAX_NUMBER, outOfRange, withParts, type CheckBlock, type CheckPart } from './checkParts';
+import { checksRunIn, hasPart, lackOf, MAX_NUMBER, outOfRange, withParts, type CheckBlock, type CheckPart } from './checkParts';
 import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
 import { hostUnused, rewrittenHost } from './probeHost';
@@ -71,7 +71,8 @@ function Part({ title, summary, issues, open, three, children }: { title: string
   );
 }
 
-export function HealthChecks({ value, onChange, issues, subsystem }: SectionProps) {
+export function HealthChecks({ value, onChange, issues, subsystem: serves }: SectionProps) {
+  const subsystem = checksRunIn(value, serves);
   const checks = obj(value.checks);
   const active = checks.active === undefined ? undefined : obj(checks.active);
   const activeType = str(active?.type) ?? 'http';

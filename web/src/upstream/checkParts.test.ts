@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { Obj } from '../api/types';
+import type { Subsystem } from '../resources/resolve';
 import { schemaErrors } from '../schema/ajv';
 import { upstreamSchema } from '../test/upstreamSchema';
-import { gapOf, hasPart, withParts } from './checkParts';
+import { gapOf, hasPart, withParts, type CheckBlock } from './checkParts';
+
+const gap = (which: CheckBlock, block: Obj, subsystem?: Subsystem) => gapOf({ checks: { [which]: block } }, which, subsystem);
 
 describe('the parts of a health check block', () => {
   it('a new block has both, as {}, and APISIX takes it', () => {
@@ -23,18 +27,18 @@ describe('the parts of a health check block', () => {
   });
 
   it('says what a block that lacks a part does not do', () => {
-    expect(gapOf('active', { http_path: '/h' })).toBe('no node is probed');
-    expect(gapOf('active', { unhealthy: {} })).toBe('healthy nodes are not probed');
-    expect(gapOf('active', { healthy: {} })).toBe('nodes that are down are not probed');
-    expect(gapOf('passive', {})).toBe('responses are not counted');
-    expect(gapOf('passive', { unhealthy: {} })).toBe('good responses are not counted');
-    expect(gapOf('passive', { healthy: {} })).toBe('error responses are not counted');
-    for (const which of ['active', 'passive'] as const) expect(gapOf(which, withParts({}))).toBeUndefined();
+    expect(gap('active', { http_path: '/h' })).toBe('no node is probed');
+    expect(gap('active', { unhealthy: {} })).toBe('healthy nodes are not probed');
+    expect(gap('active', { healthy: {} })).toBe('nodes that are down are not probed');
+    expect(gap('passive', {})).toBe('responses are not counted');
+    expect(gap('passive', { unhealthy: {} })).toBe('good responses are not counted');
+    expect(gap('passive', { healthy: {} })).toBe('error responses are not counted');
+    for (const which of ['active', 'passive'] as const) expect(gap(which, withParts({}))).toBeUndefined();
   });
 
   // apisix/init.lua 1496–1503: a stream route's passive check counts failed connections only, whatever is stored in it.
   it("a stream route's passive check lacks nothing", () => {
-    expect(gapOf('passive', {}, 'stream')).toBeUndefined();
-    expect(gapOf('active', {}, 'stream')).toBe('no node is probed');
+    expect(gap('passive', {}, 'stream')).toBeUndefined();
+    expect(gap('active', {}, 'stream')).toBe('no node is probed');
   });
 });

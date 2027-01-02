@@ -123,6 +123,9 @@ describe('upstream columns', () => {
       [{ active: { http_path: '/h' } }, 'no node is probed'],
       [{ active: { healthy: {} } }, 'nodes that are down are not probed'],
       [{ active: WHOLE, passive: {} }, 'responses are not counted'],
+      // An empty table is an object to APISIX: on, and lacking both parts.
+      [{ active: [] }, 'no node is probed'],
+      [{ active: WHOLE, passive: [] }, 'responses are not counted'],
       [{ active: { ...WHOLE, timeout: -1 } }, t('up.hc.gap.active.range')],
       [{ active: { unhealthy: {} }, passive: { unhealthy: {} } }, 'healthy nodes are not probed; good responses are not counted'],
     ] as const) {
@@ -130,6 +133,13 @@ describe('upstream columns', () => {
       expect(cell('health', with_(checks))).toHaveTextContent(`${t('up.health.incomplete')}${text}`);
       cleanup();
     }
+  });
+
+  // init.lua `if not is_http`, counted live: with one dead node of two, 200 of 200 connections were fine.
+  it('health: the passive checks of a tcp, tls or udp upstream count whatever is stored in them, so they lack nothing', () => {
+    const checks = { active: { healthy: {}, unhealthy: {} }, passive: {} };
+    for (const scheme of ['tcp', 'tls', 'udp']) expect(value('health', itemOf('u9', { nodes: [], scheme, checks })), scheme).toBe(t('up.health.both'));
+    expect(value('health', itemOf('u9', { nodes: [], scheme: 'https', checks }))).toBe(t('up.health.incomplete'));
   });
 
   it('the optional columns read their fields', () => {
