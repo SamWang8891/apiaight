@@ -1,6 +1,9 @@
-// IP address text as APISIX reads it, shared by the route, stream route and upstream checks: IPv4 as
-// the schema's `ipv4` format takes it (no leading zeros), IPv6 as inet_pton(AF_INET6) does (the
-// `ipv6` format, and core.utils.parse_ipv6). Pure.
+// Host and IP address text as APISIX reads it, shared by the route, stream route and upstream checks: a
+// host by the schema's pattern, IPv4 as the schema's `ipv4` format takes it (no leading zeros), IPv6 as
+// inet_pton(AF_INET6) does (the `ipv6` format, and core.utils.parse_ipv6). Pure.
+
+/** A host as the schema takes it (host_def_pat in schema_def.lua): `*`, or an optional leading `*` and host characters. */
+export const HOST = /^\*$|^\*?[0-9a-zA-Z\-._[\]:]+$/;
 
 const OCTET = '(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
 /** A dotted IPv4 address. */

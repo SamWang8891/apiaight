@@ -2,7 +2,9 @@
 import { t } from '../../i18n';
 import type { FilterDef } from '../../table/filter';
 import type { Option } from '../../ui';
-import { effectivePlugins, isEnabled, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown } from '../resolve';
+import { effectivePlugins, isEnabled, labelPairs, nameOfValue, resolveRef, routeHostsLoading, routeHostsUnknown } from '../resolve';
+import { matchedHosts } from './hosts';
+import { inheritMissing } from './inherit';
 import { methodsOf } from './methods';
 
 export { ANY_METHOD } from './methods';
@@ -30,9 +32,9 @@ export const routeFilters: FilterDef[] = [
     matches: (item, selected) => selected.includes(isEnabled(item.value) ? 'enabled' : 'disabled'),
   },
   {
-    // The hosts it matches, its service's when it sets none (routeHosts, as the Hosts column). While the
+    // The hosts it matches, its service's when it sets none (matchedHosts, as the grouping). While the
     // services have not loaded, a route that takes its hosts from one has hosts unknown: it is neither
-    // offered nor matched as Any host (addendum rule 12), and matches no host until they are known.
+    // offered nor matched as Any host (addendum rule 12), and is undecided until they are known.
     // When the services could not be read, such a route has an option of its own (item 162).
     id: 'host',
     get label() {
@@ -48,7 +50,7 @@ export const routeFilters: FilterDef[] = [
           unknown = true;
           continue;
         }
-        const own = routeHosts(item.value, ctx).hosts;
+        const own = matchedHosts(item.value, ctx);
         if (own.length === 0) anyHost = true;
         for (const host of own) hosts.add(host);
       }
@@ -56,10 +58,10 @@ export const routeFilters: FilterDef[] = [
       return [...options, ...(anyHost ? [{ value: ANY_HOST, label: t('filter.anyHost') }] : []), ...(unknown ? [{ value: UNKNOWN_HOST, label: t('filter.hostUnknown') }] : [])];
     },
     matches: (item, selected, ctx) => {
-      if (routeHostsLoading(item.value, ctx)) return false;
-      if (routeHostsUnknown(item.value, ctx)) return selected.includes(UNKNOWN_HOST);
-      const hosts = routeHosts(item.value, ctx).hosts;
-      return hosts.length === 0 ? selected.includes(ANY_HOST) : hosts.some((host) => selected.includes(host));
+      if (routeHostsLoading(item.value, ctx)) return 'loading';
+      if (routeHostsUnknown(item.value, ctx)) return selected.includes(UNKNOWN_HOST) || ['services'];
+      const hosts = matchedHosts(item.value, ctx);
+      return hosts.length === 0 ? selected.includes(ANY_HOST) : selected.some((host) => hosts.includes(host.toLowerCase()));
     },
   },
   {
@@ -82,7 +84,8 @@ export const routeFilters: FilterDef[] = [
       const names = new Set(items.flatMap((item) => effectivePlugins(item.value, ctx).map((p) => p.name)));
       return [...names].sort(collator.compare).map((name) => ({ value: name, label: name }));
     },
-    matches: (item, selected, ctx) => effectivePlugins(item.value, ctx).some((p) => selected.includes(p.name)),
+    // A list not read can only add plugins to the ones known, so one of those is a match already.
+    matches: (item, selected, ctx) => effectivePlugins(item.value, ctx).some((p) => selected.includes(p.name)) || (inheritMissing(item.value, ctx) ?? false),
   },
   {
     id: 'service',

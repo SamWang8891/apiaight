@@ -5,6 +5,7 @@ import type { Item } from '../../api/types';
 import { t } from '../../i18n';
 import { pathFor } from '../../router/paths';
 import { Empty } from '../../table/cells';
+import { TapTitle } from '../../table/TapTitle';
 import { Tooltip } from '../../ui';
 import { UsedByCell } from '../cells';
 import type { Ctx } from '../ctx';
@@ -27,20 +28,21 @@ export function SnisCell({ item }: { item: Item }) {
         </span>
       ))}
       {hidden.length > 0 && (
-        <span className="cell-sub" title={hidden.join('\n')}>
-          {t('cell.more', { count: hidden.length })}
-        </span>
+        <TapTitle title={hidden.join('\n')}>
+          <span className="cell-sub">{t('cell.more', { count: hidden.length })}</span>
+        </TapTitle>
       )}
     </>
   );
 }
 
-/** Route hosts listed in the tooltip before "and N more". */
+/** Hosts listed in the tooltip before "and N more". */
 const SHOWN_HOSTS = 8;
 
 /**
- * What uses the certificate: for a server one, how many route hosts it is presented for, listed in
- * a tooltip (a host another certificate shares marked so); for a client one, the objects naming it.
+ * What uses the certificate: for a server one, how many route hosts and stream route SNIs it is
+ * presented for, listed in a tooltip (an SNI only stream routes name, and a host another certificate
+ * shares, marked so); for a client one, the objects naming it.
  */
 export function UsageCell({ item, ctx }: { item: Item; ctx: Ctx }) {
   const usage = usageOf(item, ctx);
@@ -52,11 +54,13 @@ export function UsageCell({ item, ctx }: { item: Item; ctx: Ctx }) {
   const more = hosts.length - SHOWN_HOSTS;
   return (
     <Tooltip
+      tap
       content={
         <span className="cell-tip-list">
-          {hosts.slice(0, SHOWN_HOSTS).map(({ host, others }) => (
+          {hosts.slice(0, SHOWN_HOSTS).map(({ host, others, stream }) => (
             <span key={host}>
               <span className="mono">{host}</span>
+              {stream && <span className="cell-tip-note"> {t('ssl.usedBy.stream')}</span>}
               {others > 0 && <span className="cell-tip-note"> {others === 1 ? t('ssl.usedBy.sharedOne') : t('ssl.usedBy.shared', { count: others })}</span>}
             </span>
           ))}

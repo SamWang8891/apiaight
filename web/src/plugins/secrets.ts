@@ -1,11 +1,12 @@
 // A whole stored object with its secrets masked, for the views that show it as JSON while it is not
 // being edited (the editor's locked JSON tab, View JSON) and for the conflict diff. Per kind:
-// - every kind: any key named like a secret (isSecretName: password, token, secret, private_key …),
-//   at any depth;
+// - every kind: any key named like a secret (isSecretEntry: password, token, secret, private_key …, and
+//   for a text an authorization, an API key, a Cookie header …), at any depth;
 // - every plugin-bearing kind: each plugin's `encrypt_fields` (APISIX stores them encrypted and its
 //   GET returns them in clear), read from the schema the kind's scope uses (a consumer's and a
-//   credential's auth plugins: their consumer schema); every value of a plugin the list doesn't
-//   know (removed, or a custom one not loaded) or while the list loads: which are secret is unknown;
+//   credential's auth plugins: their consumer schema), and the credentials a built-in one leaves out
+//   of them (UNLISTED); every value of a plugin the list doesn't know (removed, or a custom one not
+//   loaded) or while the list loads: which are secret is unknown;
 // - plugin metadata: its plugin's metadata `encrypt_fields` (azure-functions' master_apikey); every
 //   value but the id while the plugin's metadata schema is not known (the list loads, the plugin is
 //   not loaded or has none);
@@ -23,7 +24,7 @@ import { isObj } from '../api/sanitize';
 import type { Kind, Obj, PluginInfo } from '../api/types';
 import { unveilValue, veilTypedText, veilValue, type KeyNotes, type PlaceGroup, type WholeKey } from '../schema/keyNotes';
 import { hideNeverShown, holdsPrivateKey, MASK, redactSecrets, withoutPrivateKeys } from '../schema/secrets';
-import { schemaFor, scopeOfKind } from './scope';
+import { infoOf, metadataSchemaOf, schemaFor, scopeOfKind } from './scope';
 import { managerOf, SCHEMAS, SECRET_FIELDS } from '../resources/secrets/schemas';
 
 export interface Redacted {
@@ -46,7 +47,7 @@ function maskSslKeys(value: Obj): { value: Obj; redacted: boolean } {
   let redacted = false;
   const out: Obj = { ...value };
   const hide = (v: unknown): unknown => {
-    if (typeof v !== 'string') return v;
+    if (typeof v !== 'string' || v === '') return v;
     redacted = true;
     return MASK;
   };
@@ -64,22 +65,35 @@ function maskSslKeys(value: Obj): { value: Obj; redacted: boolean } {
   return { value: out, redacted };
 }
 
-/** The schema's own top-level encrypt_fields. */
-function encryptOf(schema: Obj | undefined): string[] {
+/**
+ * Credentials of built-in plugins that their own schemas leave out of `encrypt_fields`, so APISIX
+ * stores and returns them in clear, as the same dotted paths: the LLM provider's API key in
+ * ai-request-rewrite's `auth` (ai-request-rewrite.lua 30–47; ai-proxy lists the same two fields), and
+ * what openid-connect signs in to an HTTP proxy with (openid-connect.lua 504–511: "Basic [base64
+ * username:password]").
+ */
+const UNLISTED: Readonly<Record<string, readonly string[]>> = {
+  'ai-request-rewrite': ['auth.header', 'auth.query'],
+  'openid-connect': ['proxy_opts.http_proxy_authorization', 'proxy_opts.https_proxy_authorization'],
+};
+
+/** The secret fields of a schema, as dotted paths: its own top-level `encrypt_fields`, and those `plugin`'s leaves out (UNLISTED). */
+export function encryptOf(schema: Obj | undefined, plugin?: string): string[] {
   const list: unknown = schema?.encrypt_fields;
-  return Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+  const own = Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : [];
+  return plugin !== undefined && Object.hasOwn(UNLISTED, plugin) ? [...own, ...(UNLISTED[plugin] ?? [])] : own;
 }
 
 /**
- * Every value in a plugin config masked, scalars of every type (a key may be a number), for a plugin
- * whose secret fields are not known. Still revealable.
+ * Every value in a plugin config masked, scalars of every type (a key may be a number) but empty text, for
+ * a plugin whose secret fields are not known. Still revealable.
  */
 export function maskConfig(conf: unknown): { value: unknown; redacted: boolean } {
   let redacted = false;
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
-    if (v === null || v === undefined) return v;
+    if (v === null || v === undefined || v === '') return v;
     redacted = true;
     return MASK;
   };
@@ -100,9 +114,9 @@ function maskPlugins(plugins: Obj, kind: Kind, all: Record<string, PluginInfo> |
   let redacted = false;
   const value = Object.fromEntries(
     Object.entries(plugins).map(([name, conf]) => {
-      const info = all?.[name];
+      const info = infoOf(all, name);
       const schema = info && scope ? schemaFor(info, scope) : undefined;
-      const masked = schema ? redactSecrets(conf, '', encryptOf(schema), schema) : maskConfig(conf);
+      const masked = schema ? redactSecrets(conf, '', encryptOf(schema, name), schema) : maskConfig(conf);
       redacted ||= masked.redacted;
       return [name, masked.value];
     }),
@@ -130,7 +144,7 @@ export function redactObject(value: Obj, kind: Kind, all: Record<string, PluginI
   // not a secret for its name alone.
   const pluginsApart = scopeOfKind[kind] !== undefined && isObj(revealed.plugins);
   const manager = kind === 'secrets' ? managerOf(ownId) : undefined;
-  const ownSchema = kind === 'plugin_metadata' ? (ownId === undefined ? undefined : all?.[ownId]?.metadata_schema) : manager ? SCHEMAS[manager] : undefined;
+  const ownSchema = kind === 'plugin_metadata' ? (ownId === undefined ? undefined : metadataSchemaOf(infoOf(all, ownId))) : manager ? SCHEMAS[manager] : undefined;
   const others = pluginsApart ? Object.fromEntries(Object.entries(revealed).filter(([key]) => key !== 'plugins')) : revealed;
   const named = redactSecrets(others, '', [], ownSchema).value as Obj;
   // The keys in their order, the plugins left to maskPlugins.
@@ -144,8 +158,7 @@ export function redactObject(value: Obj, kind: Kind, all: Record<string, PluginI
     secrets ||= plugins.redacted;
   }
   if (kind === 'plugin_metadata') {
-    const schema = ownId === undefined ? undefined : all?.[ownId]?.metadata_schema;
-    const meta = schema ? redactSecrets(masked, '', encryptOf(schema), schema) : maskMetadata(masked);
+    const meta = ownSchema ? redactSecrets(masked, '', encryptOf(ownSchema), ownSchema) : maskMetadata(masked);
     masked = meta.value as Obj;
     secrets ||= meta.redacted;
   }
@@ -186,7 +199,8 @@ export function redactPair(
   const l = redactObject(loaded, kind, all, id);
   const r = redactObject(theirs, kind, all, id);
   const marked = (shown: unknown, real: unknown, other: unknown): unknown => {
-    if (shown === MASK && (typeof real === 'string' || typeof real === 'number')) return real === other ? MASK : MASK_CHANGED;
+    // Whatever its type: where a plugin's secrets are not known, its flags are masked too (maskConfig).
+    if (shown === MASK && !Array.isArray(real) && !isObj(real)) return real === other ? MASK : MASK_CHANGED;
     // A text masked in place (a private-key block in it): changed when the real texts differ.
     if (typeof shown === 'string' && typeof real === 'string' && shown !== real && real !== other) return `${shown} ${MASK_CHANGED.slice(MASK.length + 1)}`;
     if (Array.isArray(shown) && Array.isArray(real)) return shown.map((s, i) => marked(s, real[i], Array.isArray(other) ? other[i] : undefined));

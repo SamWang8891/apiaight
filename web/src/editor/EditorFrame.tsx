@@ -3,7 +3,7 @@
 // does the rest. Tabs come from the registry, plus the frame's own JSON tab (id JSON_TAB in json.ts).
 import { Info } from 'lucide-react';
 import { useCallback, useState, type FC } from 'react';
-import type { ApiError } from '../api/errors';
+import { isAbsent } from '../api/errors';
 import { useAllPlugins, useItem } from '../api/hooks';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { t } from '../i18n';
@@ -45,9 +45,6 @@ function NewEditor({ kind, parent, duplicateFrom, initial }: { kind: Kind; paren
   return <Editor kind={kind} parent={parent} start={start} copyOf={duplicateFrom} />;
 }
 
-/** APISIX said the object is not stored: its 404, never the client's refusal of an id no path can hold (also 404; Task 16b, item 142). */
-const absent = (error: ApiError | null): boolean => error?.status === 404 && error.kind !== 'refused';
-
 /**
  * Loads the object, then edits it; the loading, not-found and failed states in between. For a kind
  * whose pages exist whether or not anything is stored (ResourceDef.createWhenMissing), nothing stored
@@ -62,23 +59,32 @@ const absent = (error: ApiError | null): boolean => error?.status === 404 && err
  */
 function StoredEditor({ kind, id, parent }: { kind: Kind; id: string; parent?: Parent }) {
   const query = useItem(kind, id, parent);
+  const { createWhenMissing } = registry[kind];
   const [creating, setCreating] = useState(false);
-  // The locked editor gave way to what the page is now that the object is gone.
-  const [left, setLeft] = useState(false);
-  // The query keeps the deleted object's data; its 404 is newer (a success clears the error).
-  const removed = query.data !== undefined && absent(query.error);
-  const onRemoved = useCallback(() => {
-    if (registry[kind].createWhenMissing) setCreating(true);
-    else setLeft(true);
-  }, [kind]);
-  if (!creating && registry[kind].createWhenMissing && absent(query.error) && !query.data) setCreating(true);
-  if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={removed ? undefined : query.data} onStored={() => setCreating(false)} />;
-  if (query.data && !(left && removed)) {
-    const notice = removed && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
-    return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={removed} onRemoved={onRemoved} />;
+  // APISIX's last word on the object was that it is not stored. A read that fails for another reason says
+  // nothing of it, and the query's data may be from before it was deleted.
+  const [gone, setGone] = useState(() => isAbsent(query.error));
+  // And the page shows that: an earlier visit found it so, or the locked editor gave way.
+  const [left, setLeft] = useState(gone);
+  const onRemoved = useCallback(() => setLeft(true), []);
+  // All there is comes from an earlier visit and is being asked for again: a 404 among it may be out of date.
+  const earlier = query.isFetching && !query.isFetchedAfterMount;
+  const absent = isAbsent(query.error) && !earlier;
+  if (absent && !gone) setGone(true);
+  // Found again: what is typed from now on stays when it is deleted once more.
+  if (query.isSuccess && gone) {
+    setGone(false);
+    setLeft(false);
   }
-  if (query.error?.status === 404) return <NotFoundState kind={kind} id={id} parent={parent} />;
-  if (query.error) return <LoadErrorState kind={kind} id={id} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
+  if (!creating && createWhenMissing && absent && (left || !query.data)) setCreating(true);
+  if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={gone ? undefined : query.data} onStored={() => setCreating(false)} />;
+  if (query.data && !left) {
+    const notice = gone && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
+    return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={gone} onRemoved={onRemoved} />;
+  }
+  // An id no path can hold (kind refused, api/segments.ts) names no object either.
+  if (absent || query.error?.kind === 'refused') return <NotFoundState kind={kind} id={id} parent={parent} />;
+  if (query.error && !earlier) return <LoadErrorState kind={kind} id={id} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
   return <EditorSkeleton kind={kind} id={id} />;
 }
 

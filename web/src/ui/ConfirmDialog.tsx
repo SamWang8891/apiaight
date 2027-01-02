@@ -2,8 +2,10 @@ import { AlertDialog } from 'radix-ui';
 import { useId, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { Button } from './Button';
+import { composing } from './composing';
 import { ModalMark } from './Dialog';
 import { useReturnFocus } from './dialogFocus';
+import { isSecondTap } from './doubleTap';
 import { escapeFallback } from './escape';
 import { PendingProvider, type PendingEntry } from './PendingContext';
 import './overlay.css';
@@ -45,7 +47,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, cancelLabel, da
           <AlertDialog.Content
             className="ui-dialog ui-dialog--sm"
             {...(body === undefined && unavailable === undefined ? { 'aria-describedby': undefined } : {})}
-            onEscapeKeyDown={(e) => busy && e.preventDefault()}
+            onEscapeKeyDown={(e) => (busy || composing(e)) && e.preventDefault()}
             onKeyDown={escapeFallback(() => !busy && onCancel())}
             onOpenAutoFocus={returnFocus.onOpenAutoFocus}
             onFocusCapture={returnFocus.onFocusCapture}
@@ -93,7 +95,8 @@ function BodyAndActions({ body, confirmLabel, cancelLabel, danger, busy, unavail
           disabled={held.length > 0}
           aria-disabled={unavailable !== undefined || undefined}
           aria-describedby={unavailable !== undefined ? whyId : undefined}
-          onClick={onConfirm}
+          // On a phone the question comes up at the bottom, where the button that asked it may be (the bar of the selected rows).
+          onClick={(e) => !isSecondTap(e) && onConfirm()}
         >
           {confirmLabel}
         </Button>

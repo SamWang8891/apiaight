@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Item, Kind, PluginInfo } from '../api/types';
+import type { Item, Kind, Obj, PluginInfo } from '../api/types';
 import { redactObject } from '../plugins/secrets';
 import { MASK } from '../schema/secrets';
 import { complete, parseQuery } from '../table/query';
@@ -69,6 +69,84 @@ describe('routes', () => {
     expect(routes(text)).toEqual({ ids: expected, undecided: { count: 0, loading: false, plugins: false, failed: [] } });
   });
 
+  it('upstream: an inline one taken from the service is not the route’s own; the service finds it, as the column names it', () => {
+    const ctx = ctxOf({ services: [itemOf('s1', { name: 'web', upstream: { nodes: { 'a.test:80': 1 } } })] });
+    const own = { nodes: { 'b.test:80': 1 } };
+    for (const kind of ['routes', 'stream_routes'] as const) {
+      const items = [itemOf('own', { upstream: own }), itemOf('inherits', { service_id: 's1' }), itemOf('both', { service_id: 's1', upstream: own }), itemOf('none')];
+      const found = (text: string) => ids(kind, items, text, { ctx });
+      expect(found('upstream=inline'), kind).toEqual(['own', 'both']);
+      expect(found('upstream=web'), kind).toEqual(['inherits']);
+      expect(found('upstream=s1'), kind).toEqual(['inherits']);
+      expect(found('upstream=""'), kind).toEqual(['none']);
+      expect(found('node=a.test:80'), kind).toEqual(['inherits']);
+    }
+  });
+
+  it.each(['routes', 'stream_routes', 'services'] as const)('%s: health, of the upstream of its own that is used; not of an upstream object or the service’s', (kind) => {
+    const WHOLE = { healthy: {}, unhealthy: {} };
+    const dead = { nodes: {}, checks: { active: {} } };
+    const ctx = ctxOf({ services: [itemOf('s1', { upstream: dead })], upstreams: [itemOf('u1', dead)] });
+    const items = [
+      itemOf('dead', { upstream: dead }),
+      itemOf('whole', { upstream: { nodes: {}, checks: { active: WHOLE } } }),
+      itemOf('both', { upstream: { nodes: {}, checks: { active: WHOLE, passive: WHOLE } } }),
+      itemOf('unchecked', { upstream: { nodes: {} } }),
+      itemOf('points', { upstream_id: 'u1' }),
+      itemOf('ignored', { upstream_id: 'u1', upstream: dead }),
+      ...(kind === 'services' ? [] : [itemOf('inherits', { service_id: 's1' })]),
+    ];
+    const found = (text: string, env = ctx) => find(kind, items, text, { ctx: env });
+    for (const [text, expected] of [
+      ['health=incomplete', ['dead']],
+      ['health=active', ['whole']],
+      ['health=both', ['both']],
+      ['health=off', ['unchecked']],
+    ] as const) expect(found(text).ids, text).toEqual(expected);
+    // What decides is the object's own: no list has to be there, but for a service with both, whose stream routes may use the inline one.
+    const none = ctxOf({ loaded: { services: false, upstreams: false } });
+    expect(found('health=incomplete', none)).toMatchObject({ ids: ['dead'], undecided: { count: kind === 'services' ? 1 : 0 } });
+  });
+
+  describe('health of a service whose stream routes use its inline upstream', () => {
+    const WHOLE = { healthy: {}, unhealthy: {} };
+    const service = (checks: Obj, more: Obj = {}) => [itemOf('s1', { upstream: { nodes: {}, checks }, ...more })];
+    const streamRoutes = [itemOf('sr', { service_id: 's1' })];
+    const routes = [itemOf('r', { service_id: 's1' })];
+    const states = (items: Item[], lists: Parameters<typeof ctxOf>[0]) => {
+      const ctx = ctxOf({ upstreams: [itemOf('u1', { nodes: {} })], services: items, ...lists });
+      return ['active', 'both', 'incomplete', 'off'].filter((state) => ids('services', items, `health=${state}`, { ctx }).length > 0);
+    };
+
+    // Counted live: with both, 200 of 200 connections reached the inline one's node, and its bare checks sent no probe.
+    it('beside an upstream_id, which its routes take: as its stream routes use it, and not at all without one', () => {
+      const both = service({ active: {} }, { upstream_id: 'u1' });
+      expect(states(both, { streamRoutes, routes })).toEqual(['incomplete']);
+      expect(states(both, { routes })).toEqual([]);
+      expect(states(service({ active: WHOLE, passive: {} }, { upstream_id: 'u1' }), { streamRoutes, routes })).toEqual(['both']);
+    });
+
+    it('bare passive checks count where only stream routes use it', () => {
+      const bare = service({ active: WHOLE, passive: {} });
+      expect(states(bare, { streamRoutes })).toEqual(['both']);
+      expect(states(bare, { streamRoutes, routes })).toEqual(['incomplete']);
+      expect(states(bare, {})).toEqual(['incomplete']);
+    });
+
+    it('undecided only where who uses it matters, while that is not known', () => {
+      const undecided = (items: Item[], failed: boolean) => find('services', items, 'health=incomplete', { ctx: ctxOf({ loaded: { streamRoutes: false }, failed: { streamRoutes: failed } }) });
+      expect(undecided(service({ active: {} }), false)).toMatchObject({ ids: ['s1'], undecided: { count: 0 } });
+      expect(undecided(service({ active: WHOLE, passive: {} }), false)).toMatchObject({ ids: [], undecided: { count: 1, loading: true } });
+      expect(undecided(service({ active: {} }, { upstream_id: 'u1' }), true)).toMatchObject({ ids: [], undecided: { count: 1, failed: ['stream_routes'] } });
+    });
+  });
+
+  it('health of a stream route: its passive checks count failed connections whatever is stored in them', () => {
+    const upstream = { nodes: {}, checks: { active: { healthy: {}, unhealthy: {} }, passive: {} } };
+    expect(ids('stream_routes', [itemOf('a', { upstream })], 'health=both')).toEqual(['a']);
+    expect(ids('routes', [itemOf('a', { upstream })], 'health=incomplete')).toEqual(['a']);
+  });
+
   it('plugin: what runs, inherited ones included, in the order APISIX lays them; plugin-off: what is set and does not run', () => {
     expect(routes('plugin=key-auth').ids).toEqual(['r1']);
     expect(routes('-plugin=key-auth').ids).toEqual(['r2', 'r3', 'r4']);
@@ -85,6 +163,12 @@ describe('routes', () => {
     expect(routes('plugin-off=ip-restriction').ids).toEqual(['r4']);
     expect(routes('plugin=""').ids).toEqual(['r4']);
     expect(routes('plugin=gzip plugin=limit-count').ids).toEqual(['r2']);
+  });
+
+  it('a service that stores a script runs none of its plugins for its HTTP routes, as its chips say', () => {
+    const items = [itemOf('plain', { plugins: { 'limit-count': {} } }), itemOf('scripted', { script: 'local _M = {} return _M', plugins: { 'limit-count': {} } })];
+    expect(ids('services', items, 'plugin=limit-count')).toEqual(['plain']);
+    expect(ids('services', items, 'plugin-off=limit-count')).toEqual(['scripted']);
   });
 
   it('a plugin that runs for the whole instance runs whatever the route’s entry says ("no effect" on its chip)', () => {
@@ -122,9 +206,21 @@ describe('routes', () => {
   });
 
   it('a reference to nothing is known to give nothing', () => {
-    const dangling = [itemOf('x', { service_id: 'gone', upstream_id: 'gone' })];
+    const dangling = [itemOf('x', { upstream_id: 'gone', plugin_config_id: 'gone' })];
     expect(find('routes', dangling, '-plugin=a')).toMatchObject({ ids: ['x'], undecided: { count: 0 } });
-    expect(ids('routes', dangling, 'service=gone upstream=gone node=""')).toEqual(['x']);
+    expect(ids('routes', dangling, 'plugin-config=gone upstream=gone node=""')).toEqual(['x']);
+  });
+
+  // LISTS-7. APISIX never gets to an upstream then, and the Upstream column names the missing service in its place.
+  it('a service that is missing: not found by an upstream of the route’s own', () => {
+    const items = [itemOf('inline', { service_id: 'gone', upstream: { nodes: { 'a.test:80': 1 } } }), itemOf('ref', { service_id: 'gone', upstream_id: 'u1' })];
+    for (const text of ['upstream=inline', 'node=a.test:80', 'upstream=pool', 'node=10.0.1.1:80']) expect(ids('routes', items, text, { ctx: CTX }), text).toEqual([]);
+    expect(find('routes', items, 'service=gone upstream="" node=""', { ctx: CTX })).toMatchObject({ ids: ['inline', 'ref'], undecided: { count: 0 } });
+    // A stream route with an upstream_id of its own never asks for its service.
+    expect(ids('stream_routes', items, 'upstream=pool', { ctx: CTX })).toEqual(['ref']);
+    expect(ids('stream_routes', items, 'upstream=""', { ctx: CTX })).toEqual(['inline']);
+    // While the services load it may well be there: then its own upstream is what it goes to.
+    expect(ids('routes', items, 'node=a.test:80', { ctx: ctxOf({ loaded: { services: false } }) })).toEqual(['inline']);
   });
 });
 
@@ -146,6 +242,32 @@ describe('stream routes', () => {
     ['node=x:1', ['b']],
     ['service=s', ['a', 'b']],
   ])('%s', (text, expected) => expect(ids('stream_routes', items, text, { ctx })).toEqual(expected));
+
+  // LISTS-8. By reading (stream/xrpc/sdk.lua, stream/router/ip_port.lua): xRPC takes the inline upstream first, never merges
+  // a service into such a route, and runs only the plugins of the route above it.
+  describe('one below another (xRPC)', () => {
+    const below = { protocol: { name: 'custom', superior_id: 'a' }, service_id: 's', plugins: { 'limit-conn': {} } };
+    const subordinates = [itemOf('both', { ...below, upstream: { nodes: { 'own:1': 1 } }, upstream_id: 'u' }), itemOf('neither', below)];
+    it.each([
+      ['upstream=inline', ['both']],
+      ['node=own:1', ['both']],
+      ['upstream=u', []],
+      ['node=x:1', []],
+      ['upstream="" node=""', ['neither']],
+      ['upstream=s', []],
+      ['node=etcd:2379', []],
+      ['service=s', ['both', 'neither']],
+      ['plugin=limit-conn', []],
+      ['plugin-off=limit-conn', ['both', 'neither']],
+      ['plugin=ip-restriction', []],
+      ['plugin-off=ip-restriction', []],
+    ])('%s', (text, expected) => expect(ids('stream_routes', subordinates, text, { ctx })).toEqual(expected));
+
+    it('nothing is undecided while the services load, as it takes nothing from one', () => {
+      const loading = ctxOf({ upstreams: ctx.upstreams, loaded: { services: false } });
+      for (const text of ['node=x:1', 'plugin=ip-restriction']) expect(find('stream_routes', subordinates, text, { ctx: loading }), text).toMatchObject({ ids: [], undecided: { count: 0 } });
+    });
+  });
 });
 
 describe('the other kinds', () => {
@@ -168,7 +290,7 @@ describe('the other kinds', () => {
   });
 
   it('upstreams', () => {
-    const items = [itemOf('u1', { nodes: { 'a:80': 1 }, checks: { active: {} } }), itemOf('u2', { type: 'chash', scheme: 'grpc', discovery_type: 'dns', service_name: 'x' })];
+    const items = [itemOf('u1', { nodes: { 'a:80': 1 }, checks: { active: { healthy: {}, unhealthy: {} } } }), itemOf('u2', { type: 'chash', scheme: 'grpc', discovery_type: 'dns', service_name: 'x' })];
     for (const [text, expected] of [
       ['node=a:80', ['u1']],
       ['node=dns:x', ['u2']],
@@ -179,6 +301,8 @@ describe('the other kinds', () => {
       ['health=off', ['u2']],
       ['used=no', ['u1', 'u2']],
     ] as const) expect(ids('upstreams', items, text), text).toEqual(expected);
+    // Stored without the parts APISIX probes by (upstream/checkParts.ts).
+    expect(ids('upstreams', [...items, itemOf('u3', { checks: { active: {} } })], 'health=incomplete')).toEqual(['u3']);
   });
 
   it('consumers: an auth plugin stored as off still signs in, as its chip says; a custom one waits for the plugin list', () => {
@@ -195,6 +319,12 @@ describe('the other kinds', () => {
     expect(ids('consumers', items, 'plugin-off=limit-count', { ctx, plugins })).toEqual(['al']);
     expect(ids('consumers', items, 'plugin=mine', { ctx, plugins })).toEqual(['al']);
     expect(find('consumers', items, '-plugin=mine', { ctx })).toEqual({ ids: ['jo'], undecided: { count: 1, loading: false, plugins: true, failed: [] } });
+  });
+
+  it('a consumer’s multi-auth is set and does nothing ("no effect" on its chip)', () => {
+    const items = [itemOf('jo', { username: 'jo', plugins: { 'multi-auth': {}, 'key-auth': { key: 'k' } } })];
+    expect(ids('consumers', items, 'plugin-off=multi-auth')).toEqual(['jo']);
+    expect(ids('consumers', items, 'plugin=multi-auth')).toEqual([]);
   });
 
   it('a consumer group’s auth plugin never runs', () => {

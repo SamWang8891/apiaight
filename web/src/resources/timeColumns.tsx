@@ -2,10 +2,9 @@
 // (on demand), sorted as numbers.
 import type { Item } from '../api/types';
 import { t } from '../i18n';
+import { epochOf } from '../table/format';
 import { TimeCell } from './cells';
 import type { ColumnDef } from './registry';
-
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 /** Fresh columns on every call (their headers are getters: never spread one). */
 export function timeColumns(): ColumnDef[] {
@@ -15,7 +14,7 @@ export function timeColumns(): ColumnDef[] {
       get header() {
         return t('column.updated');
       },
-      accessor: (item: Item) => time(item.value.update_time),
+      accessor: (item: Item) => epochOf(item.value.update_time),
       cell: (item: Item) => <TimeCell epoch={item.value.update_time} />,
       defaultVisible: true,
       width: 88,
@@ -25,7 +24,7 @@ export function timeColumns(): ColumnDef[] {
       get header() {
         return t('column.created');
       },
-      accessor: (item: Item) => time(item.value.create_time),
+      accessor: (item: Item) => epochOf(item.value.create_time),
       cell: (item: Item) => <TimeCell epoch={item.value.create_time} />,
       defaultVisible: false,
       width: 88,

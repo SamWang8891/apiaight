@@ -1,5 +1,5 @@
 // The consumer editor's tabs, each rendered as the frame renders it (controlled by the draft).
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
@@ -20,6 +20,7 @@ beforeAll(async () => {
 
 const PARTNERS = itemOf('partners', { name: 'Partners', plugins: { 'limit-count': { count: 1000, time_window: 3600 }, cors: { _meta: { disable: true } } } });
 const CTX = ctxOf({ consumerGroups: [PARTNERS, itemOf('staff', { name: 'staff', plugins: {} })] });
+const GROUPS_FAILED = ctxOf({ loaded: { consumerGroups: false }, failed: { consumerGroups: true } });
 const JO: Obj = { username: 'jo', desc: 'Jo', labels: { team: 'a' }, group_id: 'partners', plugins: { 'key-auth': { key: 'jo-key' }, 'limit-count': { count: 5, time_window: 60 } } };
 const CREDS = { jo: [{ id: 'c1', name: 'first', plugins: { 'key-auth': { key: 'c1-key' } } }, { id: 'c2', plugins: { 'basic-auth': { username: 'u', password: 'pw' } } }] };
 
@@ -102,20 +103,19 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent(t('rt.overview.pluginOff', { name: 'key-auth' }));
   });
 
-  it('at a glance, an auth plugin stored as off says only what is true: without its key it signs nobody in ("(off)"); multi-auth (no match field) "off ignored"', () => {
+  it('at a glance, an auth plugin stored as off says only what is true: without its key it signs nobody in ("(off)"); multi-auth does nothing there', () => {
     tab(GeneralTab, { username: 'jo', plugins: { 'key-auth': { _meta: { disable: true } }, 'multi-auth': { _meta: { disable: true } } } }, { locked: true });
     const overview = screen.getByRole('region', { name: t('cs.overview') });
-    expect(overview).toHaveTextContent(`${t('rt.overview.pluginOff', { name: 'key-auth' })}, ${t('cs.overview.offIgnored', { name: 'multi-auth' })}`);
+    expect(overview).toHaveTextContent(`${t('rt.overview.pluginOff', { name: 'key-auth' })}, ${t('rt.overview.pluginNoEffect', { name: 'multi-auth' })}`);
     expect(overview).not.toHaveTextContent(t('cs.overview.stillSignsIn'));
   });
 
-  // Fix round 2, item 2: with the plugin list in hand, a custom plugin it reports as scope global has no effect here.
-  it('at a glance, a custom plugin the list reports as scope global reads "no effect here", not "(off)"', async () => {
+  it('at a glance, a built-in plugin run for the whole instance reads "no effect here"; a custom one reported as scope global, "(off)"', async () => {
     const replies = { plugins: () => json(200, { ...pluginFixture().http, 'my-global': { schema: {}, scope: 'global' } }) };
-    tab(GeneralTab, { username: 'jo', plugins: { 'my-global': { _meta: { disable: true } } } }, { locked: true, admin: { replies } });
+    const off = { _meta: { disable: true } };
+    tab(GeneralTab, { username: 'jo', plugins: { 'my-global': off, inspect: off } }, { locked: true, admin: { replies } });
     const overview = screen.getByRole('region', { name: t('cs.overview') });
-    await waitFor(() => expect(overview).toHaveTextContent(t('rt.overview.pluginNoEffect', { name: 'my-global' })));
-    expect(overview).not.toHaveTextContent(t('rt.overview.pluginOff', { name: 'my-global' }));
+    await waitFor(() => expect(overview).toHaveTextContent(`${t('rt.overview.pluginNoEffect', { name: 'inspect' })}, ${t('rt.overview.pluginOff', { name: 'my-global' })}`));
   });
 
   it("at a glance, a group's auth plugin reads as not applied", () => {
@@ -130,6 +130,14 @@ describe('General', () => {
     const overview = screen.getByRole('region', { name: t('cs.overview') });
     expect(overview).toHaveTextContent(t('picker.loading'));
     expect(overview).not.toHaveTextContent(t('cs.overview.fromGroup', { names: '' }).trim());
+  });
+
+  it("at a glance says the group's plugins are unknown, naming the list, once the groups could not be read: neither loading nor none", () => {
+    tab(GeneralTab, { username: 'jo', group_id: 'partners' }, { locked: true, ctx: GROUPS_FAILED });
+    const overview = screen.getByRole('region', { name: t('cs.overview') });
+    const row = within(overview).getByRole('link', { name: t('pl.tab') }).closest('div');
+    expect(row).toHaveTextContent(`${t('pl.tab')}${t('cs.overview.groupUnknown', { lists: t('kind.consumer_groups.plural') })}`);
+    expect(row).not.toHaveTextContent(t('picker.loading'));
   });
 });
 
@@ -152,10 +160,83 @@ describe('Plugins', () => {
     ]);
   });
 
+  // merge_consumer_route marks only the first to bring a name (the group), and the rewrite phase run for a
+  // consumer skips what has no mark (apisix/plugin.lua 612–614, 818–867): seen live, neither redirect ran.
+  it('a plugin that works in the rewrite phase, set here and in the group: may not run, with what to do; not "overridden here"', async () => {
+    const both = { 'proxy-rewrite': { uri: '/a' }, 'response-rewrite': { body: 'a' }, 'my-plugin': {}, redirect: { uri: '/b' } };
+    const ctx = ctxOf({ consumerGroups: [itemOf('both', { plugins: both })] });
+    const admin = { replies: { plugins: () => json(200, { ...pluginFixture().http, 'my-plugin': { schema: {} } }) } };
+    tab(Plugins, { username: 'jo', group_id: 'both', plugins: { ...both, redirect: { uri: '/b', _meta: { disable: true } } } }, { locked: true, ctx, admin });
+    const inherited = await screen.findByRole('list', { name: t('pl.inherited.title') });
+    const rows = within(inherited).getAllByRole('listitem').map((li) => li.textContent);
+    const from = t('pl.inherited.fromConsumerGroup');
+    const may = `${t('pl.inherited.mayNotRun')}${t('pl.inherited.mayNotRunWhy')}`;
+    expect(rows).toEqual([
+      // Not built in: APISIX does not say in which phases it works.
+      `my-plugin${from}${may}`,
+      `proxy-rewrite${from}${may}`,
+      // Switched off here: that is what the consumer's own entry does.
+      `redirect${from}${t('pl.inherited.overridden')}`,
+      `response-rewrite${from}${t('pl.inherited.overridden')}`,
+    ]);
+    cleanup();
+    tab(GeneralTab, { username: 'jo', group_id: 'both', plugins: { 'proxy-rewrite': {}, 'response-rewrite': {} } }, { locked: true, ctx, admin });
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: t('cs.overview') })).toHaveTextContent(
+        t('cs.overview.fromGroup', { names: `my-plugin, ${t('cs.overview.mayNotRun', { name: 'proxy-rewrite' })}, redirect, ${t('cs.overview.overridden', { name: 'response-rewrite' })}` }),
+      ),
+    );
+  });
+
+  // A custom auth plugin's sign-in step is skipped there too, and only the plugin list says which plugin is one, or that there is none of the name.
+  describe("a plugin of the group that is not built in says what the plugin list makes of it", () => {
+    const ctx = ctxOf({ consumerGroups: [itemOf('custom', { plugins: { cors: {}, 'my-auth': {} } })] });
+    const listed = (info: Obj) => () => json(200, { ...pluginFixture().http, 'my-auth': { schema: {}, ...info } });
+    it.each([
+      ['loading', () => new Promise<Response>(() => {}), 'mayBeSkipped'],
+      ['failed', () => json(503, { error_msg: 'down' }), 'mayBeSkipped'],
+      ['an auth plugin', listed({ type: 'auth' }), 'notApplied'],
+      ['another plugin', listed({}), undefined],
+      ['not loaded', () => json(200, pluginFixture().http), 'notUsed'],
+    ] as const)('%s', async (_, plugins, says) => {
+      const opts = { locked: true, ctx, admin: { replies: { plugins } } };
+      const from = t('pl.inherited.fromConsumerGroup');
+      tab(Plugins, { username: 'jo', group_id: 'custom' }, opts);
+      const list = await screen.findByRole('list', { name: t('pl.inherited.title') });
+      await waitFor(() =>
+        expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+          `cors${from}`,
+          `my-auth${from}${says ? `${t(`pl.inherited.${says}`)}${t(`pl.inherited.${says}Why`)}` : ''}`,
+        ]),
+      );
+      cleanup();
+      tab(GeneralTab, { username: 'jo', group_id: 'custom' }, opts);
+      const names = `cors, ${says ? t(`cs.overview.${says}`, { name: 'my-auth' }) : 'my-auth'}`;
+      await waitFor(() => expect(screen.getByRole('link', { name: t('pl.tab') }).closest('div')?.textContent).toBe(`${t('pl.tab')}${t('cs.overview.fromGroup', { names })}`));
+    });
+
+    it('switched off, it runs neither way: only "off", with the list not loaded too', async () => {
+      const off = ctxOf({ consumerGroups: [itemOf('custom', { plugins: { 'my-auth': { _meta: { disable: true } } } })] });
+      const opts = { locked: true, ctx: off, admin: { replies: { plugins: () => json(503, { error_msg: 'down' }) } } };
+      tab(Plugins, { username: 'jo', group_id: 'custom' }, opts);
+      const list = await screen.findByRole('list', { name: t('pl.inherited.title') });
+      expect(list.textContent).toBe(`my-auth${t('pl.inherited.fromConsumerGroup')}${t('pl.inherited.off')}`);
+      cleanup();
+      tab(GeneralTab, { username: 'jo', group_id: 'custom' }, opts);
+      expect(screen.getByRole('region', { name: t('cs.overview') })).toHaveTextContent(t('cs.overview.fromGroup', { names: t('rt.overview.pluginOff', { name: 'my-auth' }) }));
+    });
+  });
+
   it('says "loading…" while the groups load, and lists nothing as inherited meanwhile', async () => {
     tab(Plugins, JO, { locked: true, ctx: ctxOf({ loaded: { consumerGroups: false } }) });
     expect(await screen.findByText(t('pl.inherited.groupLoading'))).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: t('pl.inherited.title') })).not.toBeInTheDocument();
+  });
+
+  it('once the groups could not be read, says the inherited plugins are unknown, naming the list', async () => {
+    tab(Plugins, JO, { locked: true, ctx: GROUPS_FAILED });
+    expect(await screen.findByText(t('pl.inherited.groupUnknown', { lists: t('kind.consumer_groups.plural') }))).toBeInTheDocument();
+    expect(screen.queryByText(t('pl.inherited.groupLoading'))).not.toBeInTheDocument();
   });
 
   it('without a group, nothing is inherited and nothing loads', async () => {

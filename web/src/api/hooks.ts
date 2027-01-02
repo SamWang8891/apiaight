@@ -41,12 +41,13 @@ export function useList(kind: Kind, parent?: Parent, opts: { enabled?: boolean; 
   });
 }
 
-/** Idle (no request) while `id` is undefined. */
-export function useItem(kind: Kind, id: string | undefined, parent?: Parent): UseQueryResult<Item, ApiError> {
+/** Idle (no request) while `id` is undefined. `refetchOnMount: 'always'` asks also when the cache has a recent answer. */
+export function useItem(kind: Kind, id: string | undefined, parent?: Parent, opts: { refetchOnMount?: 'always' } = {}): UseQueryResult<Item, ApiError> {
   const client = useClient();
   return useQuery<Item, ApiError>({
     queryKey: scopedKey(client.conn.id, queryKeys.item(kind, id ?? '', parent)),
     queryFn: id === undefined ? skipToken : () => client.get(kind, id, parent),
+    ...opts,
   });
 }
 
@@ -123,6 +124,26 @@ export function useInvalidate(): (kind: Kind, parent?: Parent) => Promise<void> 
   return useCallback(
     (kind: Kind, parent?: Parent) =>
       queryClient.invalidateQueries({ queryKey: scopedKey(connId, parent ? [kind, parent.consumer] : [kind]) }),
+    [queryClient, connId],
+  );
+}
+
+/**
+ * Returns a function that reloads what a kind's list shows: every list in use on the active connection,
+ * as its rows read from others too (a route's hosts come from its service), a plugin list that failed
+ * (one that loaded is the client's for its lifetime), and what is cached of the kind itself. Not another
+ * kind's items: the list may be a table in an editor that has one open.
+ */
+export function useRefresh(): (kind: Kind, parent?: Parent) => Promise<void> {
+  const connId = useClient().conn.id;
+  const queryClient = useQueryClient();
+  return useCallback(
+    (kind: Kind, parent?: Parent) =>
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey: [conn, ofKind, consumer, what], state }) =>
+          conn === connId &&
+          (what === 'list' || (ofKind === 'plugins' && state.status === 'error') || (ofKind === kind && (!parent || consumer === parent.consumer))),
+      }),
     [queryClient, connId],
   );
 }

@@ -42,7 +42,7 @@ export function serviceIssues(draft: Obj, env: ValidateEnv): Issue[] {
   const upstream = resolveRef('upstreams', draft.upstream_id, env.ctx);
   if (upstream && !upstream.item && env.ctx.loaded.upstreams) add('upstream_id', t('rt.issue.missing.upstream', { id: upstream.id }));
   // admin/services.lua 40–46: check_upstream_conf, whenever an inline upstream is there.
-  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream'));
+  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { stored: env.original?.value.upstream }));
   // admin/services.lua 65–70: the plugins against the http set.
   issues.push(...pluginIssues(draft, env, 'service'));
   return issues;

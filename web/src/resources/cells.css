@@ -10,8 +10,8 @@
   display: block;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-m);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -93,8 +93,8 @@
   border: 1px solid transparent;
   border-radius: 3px;
   color: var(--text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   white-space: nowrap;
 }
 
@@ -115,7 +115,7 @@
   border: 0;
   background: var(--neutral-bg);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
@@ -142,7 +142,7 @@
   padding-left: 5px;
   border-left: 1px solid var(--border-strong);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
@@ -152,7 +152,7 @@
   padding-left: 5px;
   border-left: 1px solid var(--border-strong);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
@@ -219,7 +219,7 @@
 
 .cell-group__host {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -233,7 +233,7 @@
 
 /* A count with its list in a tooltip ("used by"): the number at body size, tabular. */
 .cell-count {
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-variant-numeric: tabular-nums;
 }
 
@@ -241,4 +241,78 @@
 .cell-count--error {
   color: var(--danger);
   font-weight: 600;
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/*
+ * On a phone these are the values of cards (table/Cards.tsx): shown whole, on as many lines as they take.
+ * Lines step 25px there, which is what a finger needs of a link or a "+3" among them: such a target is its
+ * line and the gap around it.
+ */
+:root[data-layout='phone'] :is(.cell-sub, .cell-link, .cell-chip, .cell-chip__text, .cell-id__text) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .cell-under {
+  margin-top: 0;
+}
+
+/* Beside the host or on a line of its own: the heading's gap sets it apart. */
+:root[data-layout='phone'] .cell-group__cert {
+  margin-left: 0;
+}
+
+:root[data-layout='phone'] .cell-chips {
+  gap: 4px 6px;
+}
+
+:root[data-layout='phone'] .cell-chip {
+  height: auto;
+  min-height: 21px;
+  padding-inline: 6px;
+  line-height: 19px;
+}
+
+:root[data-layout='phone'] .cell-method {
+  line-height: 21px;
+}
+
+:root[data-layout='phone'] :is(.cell-link, .cell-time, .cell-copy, .cell-plugin--inherited) {
+  position: relative;
+}
+
+:root[data-layout='phone'] :is(.cell-link, .cell-time, .cell-copy, .cell-plugin--inherited)::after {
+  position: absolute;
+  inset: -2px -3px;
+  content: '';
+}
+
+/* The exact time opens with a tap, like a "+3". */
+:root[data-layout='phone'] .cell-time {
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+:root[data-layout='phone'] .cell-id {
+  height: auto;
+  gap: 0 8px;
+}
+
+:root[data-layout='phone'] .cell-copy::after {
+  inset: -12px;
+}
+
+:root[data-layout='phone'] dd .cell-copy::after {
+  inset: -2px -12px;
+}
+
+/* A finger leaves no pointer behind (ui/button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .cell-copy:hover {
+    background: transparent;
+    color: var(--text-2);
+  }
 }

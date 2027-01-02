@@ -4,11 +4,11 @@
 // apisix/admin/routes.lua (host with hosts, remote_addr with remote_addrs, references that must
 // exist). Nothing stricter: `routeIssues` runs on the whole draft, so a check APISIX doesn't make
 // would lock a stored route out of this editor. Advice that is stricter than APISIX (a URI must start
-// with /, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and addrProblem,
-// the Matching tab's tag boxes. Pure; the registry composes it into the route's `validate`, with the
-// inline upstream's and the plugins' checks.
+// with / or *, an IPv6 prefix of at most 128) applies where a value is typed: uriProblem and
+// addrProblem, the Matching tab's tag boxes. Pure; the registry composes it into the route's
+// `validate`, with the inline upstream's and the plugins' checks.
 import { isObj } from '../../api/sanitize';
-import { isLuaArray, isLuaObject } from '../../api/lua';
+import { isLuaArray } from '../../api/lua';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
@@ -17,14 +17,15 @@ import { upstreamIssues } from '../../upstream/validate';
 import type { ValidateEnv } from '../registry';
 import { resolveRef, type CtxKind } from '../resolve';
 import type { CtxList } from '../ctx';
-import { IPV4, IPV4_CIDR, isIPv6 } from '../ip';
+import { HOST, IPV4, IPV4_CIDR, isIPv6 } from '../ip';
+import { labelsRefused } from '../labels';
 import { readPair } from './pairs';
+
+export { labelsRefused };
 
 /** The methods a route can match, in the schema's order (method_schema in schema_def.lua). */
 export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'PURGE'] as const;
 
-// host_def_pat in schema_def.lua: `*`, or an optional leading `*` and host characters.
-const HOST = /^\*$|^\*?[0-9a-zA-Z\-._[\]:]+$/;
 // ip_def's IPv6/CIDR pattern, as schema_def.lua writes it: a loose IPv6 form (the source says so)
 // with any 1–3 digit prefix. Its IPv4 forms are ../ip's.
 const IPV6_CIDR = /^([a-fA-F0-9]{0,4}:){1,8}(:[a-fA-F0-9]{0,4}){0,8}([a-fA-F0-9]{0,4})?\/[0-9]{1,3}$/;
@@ -49,10 +50,13 @@ export function hostProblem(host: string): string | undefined {
 
 /**
  * Why a URI is refused as it is typed: it must start with / (APISIX takes any text, but request
- * paths start with /, so it would never match) and fit the schema's 4096 characters.
+ * paths start with /, so it would never match) or with * (any path, or with more after a /, any that
+ * ends so), and fit the schema's 4096 characters. Text right after that * only names it (resty.radixtree
+ * fetch_pat), so *.php would match every path.
  */
 export function uriProblem(uri: string): string | undefined {
-  if (!uri.startsWith('/')) return t('rt.issue.uriSlash', { uri });
+  if (/^\*[^/]+$/.test(uri)) return t('rt.issue.uriStar', { uri });
+  if (!/^[/*]/.test(uri)) return t('rt.issue.uriSlash', { uri });
   return uri.length > 4096 ? t('rt.issue.uriLong') : undefined;
 }
 
@@ -61,33 +65,88 @@ export function addrProblem(addr: string): string | undefined {
   return soundAddress(addr) ? undefined : t('rt.issue.addr', { addr });
 }
 
-/** Whether APISIX refuses these labels: labels_def (schema_def.lua 108–115), each value a label_value_def (98–105): text without spaces, 1–256 characters. */
-export function labelsRefused(labels: unknown): boolean {
-  if (labels === undefined) return false;
-  // An empty table is an object to APISIX (`labels: []` is stored): isLuaObject.
-  return !(isLuaObject(labels) && Object.values(labels as object).every((v) => typeof v === 'string' && /^\S+$/.test(v) && v.length <= 256));
+// Notes on values APISIX takes that do not do what they look like, shown beside the field (Noted): never a problem.
+
+/** What APISIX compares with a URI: the path alone, decoded (nginx's $uri). A % that encodes nothing stays. */
+function comparedPath(uri: string): string {
+  const [path = ''] = uri.split('?');
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
 }
+
+/**
+ * `uri` without the text after a * that APISIX does not compare (resty.radixtree: fetch_pat, compare_param). A
+ * part of the path that starts with * takes anything, and the rest of it is only a name. Where no part
+ * starts with * or :, nothing after the first * is compared.
+ */
+function comparedStars(uri: string): string {
+  const parts = uri.split('/');
+  if (parts.some((part) => /^[*:]/.test(part))) return parts.map((part) => (part.startsWith('*') ? '*' : part)).join('/');
+  const star = uri.indexOf('*');
+  return star < 0 ? uri : uri.slice(0, star + 1);
+}
+
+/** Of a URI that matches every path beside others, and of each that holds what APISIX does not compare as it stands: text right after a *, a query, encoded characters. */
+export function uriNotes(uris: string[]): string[] {
+  const all = uris.length > 1 ? uris.find((uri) => /^\/?\*$/.test(comparedStars(uri))) : undefined;
+  const each = uris.flatMap((uri) => {
+    const same = comparedStars(uri);
+    const path = comparedPath(same);
+    const [bare = ''] = uri.split('?');
+    const star = comparedStars(bare) === bare ? [] : [t('rt.match.note.star', { uri, same })];
+    if (uri.includes('?')) return [...star, t('rt.match.note.query', { uri, path })];
+    return path === same ? star : [...star, t('rt.match.note.encoded', { uri, path })];
+  });
+  return [...(all === undefined ? [] : [t('rt.match.note.all', { uri: all })]), ...each];
+}
+
+/** `host` without its port; undefined when it has none. An IPv6 address is in brackets, its port after them. */
+export const withoutPort = (host: string): string | undefined => /^([^:]+|\*?\[.*\]):\d+$/.exec(host)?.[1];
+
+const portNotes = (hosts: string[], note: 'rt.match.note.port' | 'sr.match.note.port'): string[] =>
+  hosts.flatMap((host) => {
+    const bare = withoutPort(host);
+    return bare === undefined ? [] : [t(note, { host, bare })];
+  });
+
+/** Of each host with a port: APISIX compares nginx's $host, which has none. */
+export const hostNotes = (hosts: string[]): string[] => portNotes(hosts, 'rt.match.note.port');
+
+/** Of each SNI with a port, a stream route's or a certificate's: a TLS client sends the name alone (RFC 6066 section 3). */
+export const sniNotes = (snis: string[]): string[] => portNotes(snis, 'sr.match.note.port');
 
 type Add = (path: string, message: string) => void;
 
 type Problem = (v: string) => string | undefined;
 
 /**
- * One of a single/plural pair: both set (check_conf / the schema's oneOf), then each value (at
- * `single`, or `plural.<i>`), and repeats in the plural list (uniqueItems).
+ * A single/plural pair, each key as its schema has it: not both (check_conf / the schema's oneOf), the
+ * single one text, the plural one a list of at least one text (at `plural.<i>`) without repeats.
  */
-function checkPair(draft: Obj, single: string, plural: string, problems: { single: Problem; item: Problem }, add: Add): string[] {
-  if (draft[single] !== undefined && draft[plural] !== undefined) add(plural, t('rt.issue.both', { single, plural }));
-  const values = readPair(draft, single, plural);
-  const one = typeof draft[single] === 'string' && draft[single] !== '';
-  const seen = new Set<string>();
-  values.forEach((value, i) => {
-    const path = one ? single : `${plural}.${i}`;
-    const message = (one ? problems.single : problems.item)(value) ?? (seen.has(value) ? t('rt.issue.twice', { value }) : undefined);
+function checkPair(draft: Obj, single: string, plural: string, problems: { single: Problem; item: Problem }, add: Add): void {
+  const one = draft[single];
+  const many = draft[plural];
+  if (one !== undefined && many !== undefined) add(plural, t('rt.issue.both', { single, plural }));
+  if (one !== undefined) {
+    const message = typeof one === 'string' ? problems.single(one) : t('rt.issue.text');
+    if (message) add(single, message);
+  }
+  if (many === undefined) return;
+  if (!Array.isArray(many) || many.length === 0) {
+    // `{}` is an empty table, so an empty list to APISIX (isLuaArray).
+    add(plural, t(isLuaArray(many) ? 'rt.issue.listEmpty' : 'rt.issue.list'));
+    return;
+  }
+  const seen = new Set<unknown>();
+  many.forEach((value: unknown, i) => {
+    const problem = typeof value === 'string' ? problems.item(value) : t('rt.issue.text');
+    const message = problem ?? (seen.has(value) ? t('rt.issue.twice', { value: String(value) }) : undefined);
     seen.add(value);
-    if (message) add(path, message);
+    if (message) add(`${plural}.${i}`, message);
   });
-  return values;
 }
 
 const REFERENCES: [field: string, kind: CtxKind, list: CtxList, message: string][] = [
@@ -109,15 +168,16 @@ export function routeIssues(draft: Obj, env: ValidateEnv): Issue[] {
 
   // uri: a string of 1–4096 characters; uris: strings, no length set, no repeats.
   const uriLength: Problem = (v) => (v.length > 4096 ? t('rt.issue.uriLong') : undefined);
-  const uris = checkPair(draft, 'uri', 'uris', { single: uriLength, item: () => undefined }, add);
-  if (uris.length === 0) add('uri', t('rt.issue.noUri'));
+  if (readPair(draft, 'uri', 'uris').length === 0) add('uri', t('rt.issue.noUri'));
+  else checkPair(draft, 'uri', 'uris', { single: uriLength, item: () => undefined }, add);
   checkPair(draft, 'host', 'hosts', { single: hostProblem, item: hostProblem }, add);
   const address: Problem = (v) => (schemaAddress(v) ? undefined : t('rt.issue.addr', { addr: v }));
   checkPair(draft, 'remote_addr', 'remote_addrs', { single: address, item: address }, add);
 
-  if (draft.methods !== undefined) {
-    // `methods: {}` is an empty table, so an empty list to APISIX (isLuaArray).
-    const methods: unknown[] = Array.isArray(draft.methods) ? draft.methods : isLuaArray(draft.methods) ? [] : [draft.methods];
+  // `methods: {}` is an empty table, so an empty list to APISIX (isLuaArray): any method.
+  if (draft.methods !== undefined && !isLuaArray(draft.methods)) add('methods', t('rt.issue.list'));
+  else if (Array.isArray(draft.methods)) {
+    const methods: unknown[] = draft.methods;
     const bad = methods.find((m) => !(METHODS as readonly unknown[]).includes(m));
     const twice = methods.find((m, i) => methods.indexOf(m) !== i);
     if (bad !== undefined) add('methods', t('rt.issue.method', { method: typeof bad === 'string' ? bad : JSON.stringify(bad) }));
@@ -155,7 +215,7 @@ export function routeIssues(draft: Obj, env: ValidateEnv): Issue[] {
   }
 
   // APISIX checks an inline upstream whenever it is there, also beside an upstream_id (which wins).
-  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream'));
+  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { stored: env.original?.value.upstream }));
   issues.push(...pluginIssues(draft, env, 'route'));
   return issues;
 }

@@ -3,7 +3,7 @@
 #   docker compose up -d
 #   docker compose pull && docker compose up -d     (to update to the latest release)
 # Every release publishes ghcr.io/samwang8891/apiaight for linux/amd64 and linux/arm64, tagged with
-# its version (1.2.0), its minor (1.2) and major (1) version, and latest. Pin a version to update on
+# its version (1.3.0), its minor (1.3) and major (1) version, and latest. Pin a version to update on
 # your own schedule. To run this checkout's own build instead, see compose.dev.yaml.
 # APISIX itself is not here: point APISIX_ADMIN_URL at yours. For a local APISIX to try it with,
 # see dev/compose.yaml.
@@ -97,6 +97,7 @@ services:
     #   - apiaight_password
     #   - ssh_key
     #   - ssh_password
+    #   - ssh_host_key
     # Without secrets: mount the SSH key (read by UID 65532 like the files above) as a volume:
     # volumes:
     #   - ./secrets/ssh_key:/run/secrets/ssh_key:ro
@@ -119,6 +120,8 @@ services:
 #     file: ./secrets/ssh_key
 #   ssh_password:
 #     file: ./secrets/ssh_password.txt
+#   ssh_host_key:
+#     file: ./secrets/ssh_host_key
 
 # networks:
 #   apisix:

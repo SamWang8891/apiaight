@@ -11,12 +11,12 @@
   border-radius: var(--radius);
   background: var(--bg-raised);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-field);
+  line-height: var(--lh-m);
 }
 
 .ui-input.mono {
-  font-size: 12px;
+  font-size: var(--fs-field-mono);
 }
 
 .ui-input::placeholder,
@@ -80,12 +80,12 @@
   border-radius: var(--radius) 0 0 var(--radius);
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   outline: none;
 }
 
 .ui-input__bare.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-input__bare:disabled {
@@ -130,4 +130,65 @@
   height: 24px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .ui-input {
+  padding: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ui-input--group {
+  padding: 0;
+}
+
+:root[data-layout='phone'] .ui-textarea {
+  max-height: calc(12 * var(--lh-m) + 22px);
+  padding: 10px var(--s3);
+}
+
+/* The field and its button reach over the group's border: a tap on the edge is a tap on them. */
+:root[data-layout='phone'] .ui-input__bare {
+  height: var(--control-h);
+  margin: -1px 0;
+  padding: 0 var(--s3);
+  font-size: var(--fs-field);
+}
+
+:root[data-layout='phone'] .ui-input__bare.mono {
+  font-size: var(--fs-field-mono);
+}
+
+:root[data-layout='phone'] .ui-input__affix {
+  position: relative;
+  width: var(--control-h);
+}
+
+:root[data-layout='phone'] .ui-input__affix::after {
+  position: absolute;
+  inset: -1px -1px -1px 0;
+  content: '';
+}
+
+:root[data-layout='phone'] .ui-input__affix > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-secret-ro .ui-input__affix {
+  flex: none;
+  width: var(--control-h);
+  height: var(--control-h);
+}
+
+/* A finger leaves no pointer behind (button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .ui-input:hover:not(:focus, :focus-within, :disabled, [aria-invalid='true'], [data-disabled], :has([aria-invalid='true'])) {
+    border-color: var(--border-strong);
+  }
+
+  :root[data-layout='phone'] .ui-input__affix:hover:not(:active) {
+    background: transparent;
+    color: var(--text-2);
+  }
 }

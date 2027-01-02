@@ -1,20 +1,26 @@
+import { useQueryClient, type Query } from '@tanstack/react-query';
 import { LockKeyhole } from 'lucide-react';
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AdminClient } from '../api/client';
+import { ApiError } from '../api/errors';
 import { ClientProvider } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
+import type { ConnectState } from '../connection/ConnectPage';
 import { needsKey, useConnections, type SavedConnection } from '../connection/store';
 import { t } from '../i18n';
 import { kindFromSegment, NEW_SEGMENT, pathFor } from '../router/paths';
 import { Toaster, TooltipProvider } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
+import { usePhone } from '../ui/phone';
 import { setToastPage } from '../ui/toast';
 import { Header, SearchTrigger } from './Header';
 import { lazyPalette } from './PaletteLoader';
 import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
 import { UnreachableBanner } from './UnreachableBanner';
 import { usePalette } from './usePalette';
+import { useTurnedFocus } from './useTurnedFocus';
 import './shell.css';
 
 // The palette and its search load on first open; the hotkey, the header button and the load boundary
@@ -23,22 +29,31 @@ const CommandPalette = lazyPalette(() => import('./CommandPalette'));
 
 /**
  * The frame of every page that talks to APISIX: sidebar, header, and the page in a scrolling main
- * area. Without a usable connection it sends the user to Connect.
+ * area. Without a usable connection it sends the user to Connect, and from there on to this page.
  */
 export function Shell() {
   const { active } = useConnections();
-  if (!active || needsKey(active)) return <Navigate to="/connect" replace />;
-  return <Frame conn={active} />;
+  const { pathname, search } = useLocation();
+  if (active && !needsKey(active)) return <Frame conn={active} />;
+  const state: ConnectState = { connId: active?.id, to: pathname + search };
+  return <Navigate to="/connect" replace state={state} />;
 }
 
 function Frame({ conn }: { conn: SavedConnection }) {
+  const { keyOf } = useConnections();
   // One client per connection; its cache (plugin schemas) and the query keys are scoped to it.
-  const client = useMemo(() => new AdminClient(conn), [conn]);
+  const client = useMemo(() => new AdminClient(conn, undefined, () => keyOf(conn)), [conn, keyOf]);
+  // A new key for it, entered here or in another tab: what was refused with the last one is read again (what is being read already is not).
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const refused = { queryKey: [client.conn.id], type: 'active', predicate: ({ state: { error } }: Query) => error instanceof ApiError && error.kind === 'auth' } as const;
+    void queryClient.refetchQueries(refused, { cancelRefetch: false });
+  }, [queryClient, client]);
   return (
     <ClientProvider client={client}>
       <TooltipProvider>
         <Body connId={conn.id} />
-        <Toaster />
+        <Toaster link={Link} />
       </TooltipProvider>
     </ClientProvider>
   );
@@ -47,14 +62,23 @@ function Frame({ conn }: { conn: SavedConnection }) {
 function Body({ connId }: { connId: string }) {
   const main = useRef<HTMLElement>(null);
   const palette = usePalette(main);
+  const phone = usePhone();
+  useTurnedFocus();
+  // The palette's code comes ahead, once the page has had its turn: what is typed right after Cmd/Ctrl-K is
+  // lost until it is there, and a phone's keyboard waits for the search box (PaletteLoader.tsx).
+  useEffect(() => {
+    const timer = setTimeout(() => void CommandPalette.preload(), 2000);
+    return () => clearTimeout(timer);
+  }, []);
   // Before the new page's effects run, so what it raises belongs to it; a refusal from the last page goes.
   const { pathname } = useLocation();
   useLayoutEffect(() => setToastPage(pathname), [pathname]);
   return (
     <>
       <div className="shell">
-        <Sidebar />
-        <Header title={<Breadcrumb />} search={<SearchTrigger onOpen={palette.show} />} />
+        {/* Two parts in the same places, so that the page below them is the same one when the phone is turned. */}
+        {!phone && <Sidebar />}
+        {phone ? <TopBar onSearch={palette.show} /> : <Header title={<Breadcrumb />} search={<SearchTrigger onOpen={palette.show} />} />}
         <div className="shell-banners">
           <UnreachableBanner />
           <ReadOnlyBanner />

@@ -23,8 +23,8 @@
   display: flex;
   align-items: baseline;
   gap: 3px;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   font-weight: 500;
   color: var(--text-2);
 }
@@ -37,8 +37,8 @@
 .ui-field__help,
 .ui-field__error {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .ui-field__help {
@@ -77,16 +77,17 @@
   margin: 0;
   padding: 7px 0;
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   overflow-wrap: anywhere;
 }
 
 .ro-value.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ro-value--block {
+  position: relative;
   white-space: pre-wrap;
   max-height: calc(12 * 18px + 14px);
   overflow-y: auto;
@@ -140,4 +141,38 @@
   min-height: 32px;
   padding-bottom: 0;
   border-bottom: 0;
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* A locked value stays on its control's line, now 44px high. */
+:root[data-layout='phone'] .ro-value {
+  padding: calc((var(--control-h) - var(--lh-m)) / 2) 0;
+}
+
+:root[data-layout='phone'] .ro-value--block {
+  max-height: calc(12 * var(--lh-m) + 22px);
+}
+
+:root[data-layout='phone'] .ro-value--chips {
+  padding: 8px 0;
+}
+
+:root[data-layout='phone'] .ro-value--badge {
+  padding: 0;
+}
+
+/* Long keys leave their values room, and wrap. */
+:root[data-layout='phone'] .ro-value--kv {
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  padding: 0;
+}
+
+:root[data-layout='phone'] .ro-value--kv :is(dt, dd) {
+  min-height: var(--control-h);
+  padding-block: var(--s2);
+}
+
+:root[data-layout='phone'] .ro-value--kv dt {
+  padding-right: var(--s4);
 }

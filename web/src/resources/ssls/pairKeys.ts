@@ -6,19 +6,40 @@
 // null where a key is still to be entered (sslIssues refuses those). A change that ends where it began
 // (the stored certs, no key entered) is no change: `keys` goes again (settled). Checked live: a PATCH
 // of certs + keys with every key works; certs alone that changes their number is refused; removing
-// them all needs `keys: []` (`keys: null` crashes APISIX's PATCH, a 500); `{cert, key}` keeps them.
+// them all needs `keys: []`, which the save adds (`keys: null` crashes APISIX's PATCH, a 500);
+// `{cert, key}` keeps them.
 import { deepEqual } from '../../editor/draft';
+import type { Issue } from '../../editor/issues';
 import type { Obj } from '../../api/types';
+import { t } from '../../i18n';
+import { parseCert } from './parseCert';
 
 /**
  * A pair's key, as the next save treats it: `stored` (APISIX keeps it), `entered` (in the draft,
  * never shown), `needed` (the save would leave this cert without its key), or `stale` (APISIX keeps
- * the stored key in this place, but it was stored for another certificate: the certs changed in the
- * JSON without their keys, which APISIX accepts as long as their number stays).
+ * the stored key in this place, but it was stored for another certificate (fits): the certs changed
+ * in the JSON without their keys, which APISIX accepts as long as their number stays).
  */
 export type KeyState = 'stored' | 'entered' | 'needed' | 'stale';
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The public key of a certificate of any kind, to tell whether another one is for the same key; undefined when it can't be read. */
+function publicKeyOf(pem: unknown): string | undefined {
+  const info = typeof pem === 'string' ? parseCert(pem) : undefined;
+  return info?.publicKey ?? info?.otherKey;
+}
+
+/**
+ * Whether the key stored with the certificate `stored` is the key of `cert` as well: the same text, or
+ * a certificate for the same public key (renewed without a new key). One that can't be read, or a
+ * reference, is taken for another certificate.
+ */
+function fits(cert: unknown, stored: unknown): boolean {
+  if (cert === stored) return true;
+  const of = publicKeyOf(cert);
+  return of !== undefined && of === publicKeyOf(stored);
+}
 
 /** Whether the save keeps the stored extra keys: a stored object (always a PATCH) that sends no `keys`. */
 const keepsStoredKeys = (draft: Obj, isNew: boolean): boolean => !isNew && draft.keys === undefined;
@@ -33,7 +54,26 @@ export function keyStates(draft: Obj, isNew: boolean, original?: Obj): KeyState[
   if (!keepsStoredKeys(draft, isNew)) return certs.map(() => 'needed');
   const stored = list(original?.certs);
   if (stored.length !== certs.length) return certs.map(() => 'needed');
-  return certs.map((cert, i) => (stored[i] === cert ? 'stored' : 'stale'));
+  return certs.map((cert, i) => (fits(cert, stored[i]) ? 'stored' : 'stale'));
+}
+
+/**
+ * `stale` for the main pair: the certificate changed (in the JSON tab: everywhere else it comes with
+ * its key) and no key came with it, so the save leaves it beside the key of the one before.
+ */
+export function mainKeyStale(draft: Obj, original?: Obj): boolean {
+  if (!original || draft.key !== undefined || typeof draft.cert !== 'string' || draft.cert.trim() === '') return false;
+  return !fits(draft.cert, original.cert);
+}
+
+/**
+ * The stale keys of a stored SSL's draft, for the JSON tab, which shows no key and could save without
+ * a word (the Certificate tab says it at each pair). APISIX takes such a save, so this is no issue.
+ */
+export function keyWarnings(draft: Obj, original?: Obj): Issue[] {
+  if (!original) return [];
+  const extra = keyStates(draft, false, original).flatMap((state, i) => (state === 'stale' ? [{ path: `keys.${i}`, message: t('ssl.extra.stale') }] : []));
+  return mainKeyStale(draft, original) ? [{ path: 'key', message: t('ssl.key.stale') }, ...extra] : extra;
 }
 
 /** The keys lined up with the certs: what the draft has, null where a key is still to be entered. */
@@ -65,8 +105,8 @@ export function withPairAdded(draft: Obj, cert: string, key: string): Obj {
 
 /**
  * `draft` without pair `index`; the others' keys are to be entered again (unless they already are,
- * or the pairs are back as stored: settled). With none left, both lists go, except that a stored
- * object sends `keys: []` so that APISIX drops the stored keys too (mergePatch sends `certs: null`).
+ * or the pairs are back as stored: settled). With none left, both lists go, and the save of a stored
+ * object drops the stored keys with them (editor/save.ts).
  */
 export function withPairRemoved(draft: Obj, index: number, isNew: boolean, original?: Obj): Obj {
   const certs = list(draft.certs).filter((_, i) => i !== index);
@@ -75,8 +115,6 @@ export function withPairRemoved(draft: Obj, index: number, isNew: boolean, origi
   if (certs.length > 0) return settled(next, isNew, original);
   delete next.certs;
   delete next.keys;
-  const storedPairs = list(original?.certs).length > 0;
-  if (!isNew && storedPairs) next.keys = [];
   return next;
 }
 

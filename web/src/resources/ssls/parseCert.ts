@@ -7,6 +7,8 @@ import { spkiPublicKey } from './publicKey';
 export interface CertInfo {
   subject: string;
   issuer: string;
+  /** The issuer in short: its CN, else its O, else all of it. */
+  issuerName: string;
   /** dNSName and iPAddress entries of subjectAltName, in certificate order. */
   sans: string[];
   /** The dNSName entries alone, in order: the names a client can send as SNI (an address is not one). */
@@ -16,10 +18,12 @@ export interface CertInfo {
   /** Milliseconds since the epoch. */
   notBefore: number;
   notAfter: number;
-  /** Uppercase hex, without DER's sign byte (as `openssl x509 -serial` prints it). */
+  /** As `openssl x509 -serial` prints it: uppercase hex, with a minus sign before a negative one. */
   serial: string;
   /** Its public key as publicKey.ts writes one (keyMatch compares it); undefined for a kind not compared (DSA, RSA-PSS…). */
   publicKey: string | undefined;
+  /** A public key of such a kind: its SubjectPublicKeyInfo in hex, which tells whether another certificate is for the same key. */
+  otherKey: string | undefined;
 }
 
 const UTC_TIME = 0x17;
@@ -70,18 +74,21 @@ const ATTRIBUTES: Record<string, string> = {
   '2.5.4.11': 'OU',
 };
 
-/** `CN=…, O=…` in certificate order; unknown attribute types by their dotted OID. */
-function name(der: Uint8Array, node: Node): string {
-  const parts: string[] = [];
+/** A name's attributes in certificate order, each type by its short form, or its dotted OID when it has none. */
+function name(der: Uint8Array, node: Node): { type: string; value: string }[] {
+  const parts: { type: string; value: string }[] = [];
   for (const rdn of children(der, ofTag(node, SEQUENCE))) {
     for (const atv of children(der, ofTag(rdn, SET))) {
       const [type, value] = children(der, ofTag(atv, SEQUENCE));
       const id = oid(bytesOf(der, ofTag(type, OID)));
-      parts.push(`${ATTRIBUTES[id] ?? id}=${text(der, value ?? fail())}`);
+      parts.push({ type: ATTRIBUTES[id] ?? id, value: text(der, value ?? fail()) });
     }
   }
-  return parts.join(', ');
+  return parts;
 }
+
+/** `CN=…, O=…`. */
+const written = (parts: { type: string; value: string }[]): string => parts.map(({ type, value }) => `${type}=${value}`).join(', ');
 
 /** UTCTime (two-digit year: 50–99 → 19xx, else 20xx, RFC 5280) or GeneralizedTime, in UTC. */
 function time(der: Uint8Array, node: Node): number {
@@ -95,8 +102,12 @@ function time(der: Uint8Array, node: Node): number {
   if (!match) fail();
   const [y, mo, d, h, mi, s] = match.slice(1).map(Number) as [number, number, number, number, number, number];
   const year = node.tag === UTC_TIME ? (y >= 50 ? 1900 + y : 2000 + y) : y;
-  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) fail();
-  return Date.UTC(year, mo - 1, d, h, mi, s);
+  // Not Date.UTC, which reads the years 0–99 as 1900–1999. A day its month doesn't have (31 February)
+  // lands in another month, on another day.
+  const date = new Date(0);
+  date.setUTCFullYear(year, mo - 1, d);
+  if (mo < 1 || mo > 12 || date.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) fail();
+  return date.setUTCHours(h, mi, s);
 }
 
 function ip(bytes: Uint8Array): string | undefined {
@@ -140,6 +151,14 @@ function subjectAltNames(der: Uint8Array, extensions: Node | undefined): { sans:
   return none;
 }
 
+/** An INTEGER's contents, a two's complement, as `openssl x509 -serial` prints them: the number in whole bytes of hex, its sign before it. */
+function serialOf(bytes: Uint8Array): string {
+  if (bytes.length === 0) fail();
+  const value = BigInt.asIntN(8 * bytes.length, BigInt(`0x${hex(bytes)}`));
+  const digits = (value < 0n ? -value : value).toString(16).toUpperCase();
+  return `${value < 0n ? '-' : ''}${digits.length % 2 === 0 ? '' : '0'}${digits}`;
+}
+
 /** The certificate's public key; a key it can't read leaves the rest of the certificate readable. */
 function publicKeyOf(der: Uint8Array, spki: Node): string | undefined {
   try {
@@ -152,51 +171,71 @@ function publicKeyOf(der: Uint8Array, spki: Node): string | undefined {
 
 function parseDer(der: Uint8Array): CertInfo {
   const certificate = ofTag(readNode(der, 0, der.length), SEQUENCE);
-  if (certificate.end !== der.length) fail();
+  // Only trust settings may follow it, one element: what a TRUSTED CERTIFICATE has, and OpenSSL reads under any label.
+  if (certificate.end !== der.length && ofTag(readNode(der, certificate.end, der.length), SEQUENCE).end !== der.length) fail();
   const [tbs] = children(der, certificate);
   const fields = children(der, ofTag(tbs, SEQUENCE));
   // v1 certificates have no version field.
   const rest = fields[0]?.tag === VERSION ? fields.slice(1) : fields;
   const [serialNode, signature, issuerNode, validityNode, subjectNode, publicKey, ...optional] = rest;
   ofTag(signature, SEQUENCE);
-  ofTag(publicKey, SEQUENCE);
+  const spki = ofTag(publicKey, SEQUENCE);
+  const comparable = publicKeyOf(der, spki);
   const [notBefore, notAfter] = children(der, ofTag(validityNode, SEQUENCE));
 
-  let serial = bytesOf(der, ofTag(serialNode, INTEGER));
-  if (serial.length === 0) fail();
-  // A positive integer whose top bit is set carries a leading 00 sign byte.
-  if (serial.length > 1 && serial[0] === 0 && (serial[1] ?? 0) & 0x80) serial = serial.subarray(1);
-
   const { sans, dns, ips } = subjectAltNames(der, optional.find((node) => node.tag === EXTENSIONS));
+  const issuer = name(der, issuerNode ?? fail());
+  const issuerPart = (type: string) => issuer.find((part) => part.type === type)?.value;
   return {
-    publicKey: publicKeyOf(der, publicKey ?? fail()),
-    subject: name(der, subjectNode ?? fail()),
-    issuer: name(der, issuerNode ?? fail()),
+    publicKey: comparable,
+    otherKey: comparable === undefined ? hex(bytesOf(der, spki)) : undefined,
+    subject: written(name(der, subjectNode ?? fail())),
+    issuer: written(issuer),
+    issuerName: issuerPart('CN') ?? issuerPart('O') ?? written(issuer),
     sans,
     dns,
     ips,
     notBefore: time(der, notBefore ?? fail()),
     notAfter: time(der, notAfter ?? fail()),
-    serial: hex(serial),
+    serial: serialOf(bytesOf(der, ofTag(serialNode, INTEGER))),
   };
 }
 
-const PEM_BLOCK = /-----BEGIN CERTIFICATE-----([^-]*)-----END CERTIFICATE-----/;
+/**
+ * The labels OpenSSL reads a certificate under where APISIX does (PEM_read_bio_X509_AUX; checked live),
+ * as a regular expression: the usual one, its old name, and the one `openssl x509 -trustout` writes.
+ */
+export const CERT_LABEL = '(?:X509 |TRUSTED )?CERTIFICATE';
+
+const CERT_BEGINS = new RegExp(`-----BEGIN ${CERT_LABEL}-----`, 'g');
+
+/**
+ * Whether APISIX leaves a certificate of this text out without a word: OpenSSL reads the TRUSTED label on
+ * the first one alone, so a later one is neither served in the chain nor a CA for clients (checked live).
+ */
+export const leavesOutTrusted = (pem: string): boolean => (pem.match(CERT_BEGINS) ?? []).slice(1).some((line) => line.includes('TRUSTED'));
+
+const PEM_BLOCK = new RegExp(`-----BEGIN (${CERT_LABEL})-----([^-]*)-----END \\1-----`);
 
 /**
  * The base64 of the first certificate block in `pem`, without its white space, or undefined when
- * there is none: all that the readers here read of a text, and so the key their caches use. Never the
- * text around the block, which may hold a private key (a combined PEM): a module cache outlives the
- * field and the draft (final wave M3).
+ * there is none: all that the readers here read of a text, whatever the block's label, and so the key
+ * their caches use. Never the text around the block, which may hold a private key (a combined PEM): a
+ * module cache outlives the field and the draft (final wave M3).
  */
 export function certBlockOf(pem: string): string | undefined {
-  return PEM_BLOCK.exec(pem)?.[1]?.replace(/\s+/g, '');
+  return PEM_BLOCK.exec(pem)?.[2]?.replace(/\s+/g, '');
 }
 
 /** The DER bytes of a certificate block's base64, or undefined when it is missing or broken. */
 function derOf(body: string | undefined): Uint8Array<ArrayBuffer> | undefined {
   if (!body || body.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return undefined;
-  return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  // A loop: Uint8Array.from over the text takes longer than all the rest of a parse, and a list of
+  // certificates is sorted and filtered by what they say.
+  const text = atob(body);
+  const der = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) der[i] = text.charCodeAt(i);
+  return der;
 }
 
 const CACHE_SIZE = 200;
@@ -231,10 +270,10 @@ export function parseCert(pem: string): CertInfo | undefined {
 }
 
 /**
- * SHA-256 of the first certificate's DER, as uppercase hex pairs joined by `:` (openssl's
- * `-fingerprint -sha256`). Undefined without a readable block, or where the browser offers no
- * crypto.subtle (it does only in secure contexts: https or localhost). Only the block's bytes wait
- * for the digest, not the text they came from.
+ * SHA-256 of the first certificate's DER, without trust settings after it, as uppercase hex pairs
+ * joined by `:` (openssl's `-fingerprint -sha256`). Undefined without a readable block, or where the
+ * browser offers no crypto.subtle (it does only in secure contexts: https or localhost). Only the
+ * block's bytes wait for the digest, not the text they came from.
  */
 export function fingerprintSha256(pem: string): Promise<string | undefined> {
   return sha256Of(derOf(certBlockOf(pem)));
@@ -244,7 +283,7 @@ async function sha256Of(der: Uint8Array<ArrayBuffer> | undefined): Promise<strin
   const subtle = globalThis.crypto?.subtle as SubtleCrypto | undefined;
   if (!der || !subtle) return undefined;
   try {
-    const digest = new Uint8Array(await subtle.digest('SHA-256', der));
+    const digest = new Uint8Array(await subtle.digest('SHA-256', der.subarray(0, readNode(der, 0, der.length).end)));
     return hex(digest).replace(/(..)(?!$)/g, '$1:');
   } catch {
     return undefined;

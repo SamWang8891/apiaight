@@ -102,8 +102,8 @@
 .ui-switch__text {
   min-width: 2.2em;
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .ui-checkbox {
@@ -143,8 +143,8 @@
 
 .ui-checkbox__label {
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   cursor: pointer;
 }
 
@@ -188,7 +188,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 500;
   line-height: 26px;
   white-space: nowrap;
@@ -218,4 +218,90 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: not-allowed;
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .ui-switch {
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+}
+
+:root[data-layout='phone'] .ui-switch__thumb {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-switch[data-state='checked'] .ui-switch__thumb {
+  transform: translateX(20px);
+}
+
+:root[data-layout='phone'] .ui-switch__busy {
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-layout='phone'] .ui-checkbox {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+:root[data-layout='phone'] .ui-checkbox__indicator > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A finger's size around the two, 44px: the inset counts from inside their border. */
+:root[data-layout='phone'] :is(.ui-switch, .ui-checkbox)::before {
+  position: absolute;
+  inset: -12px;
+  content: '';
+}
+
+:root[data-layout='phone'] .ui-switch::before {
+  inset: -11px -2px;
+}
+
+:root[data-layout='phone'] .ui-checkbox__label {
+  padding: var(--s2) 0;
+}
+
+/* The row is a finger's size high: what is said about it moves up to its words. */
+:root[data-layout='phone'] .ui-toggle-row:has(.ui-checkbox__label) + p {
+  margin-top: -6px;
+}
+
+/* As wide as the fields around it, in equal parts as far as the words allow; they wrap in their part. */
+:root[data-layout='phone'] .ui-segmented {
+  display: flex;
+  align-self: stretch;
+}
+
+:root[data-layout='phone'] .ui-segmented__option {
+  position: relative;
+  flex: 1 1 auto;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--s1);
+  line-height: var(--lh-l);
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .ui-segmented__option::before {
+  position: absolute;
+  inset: -3px 0;
+  content: '';
+}
+
+/* A finger leaves no pointer behind (button.css): one tapped looks like the ones beside it. */
+@media (hover: none) {
+  :root[data-layout='phone'] :is(.ui-switch, .ui-checkbox):hover:not(:disabled, [aria-disabled='true'], [data-state='checked']) {
+    border-color: var(--border-strong);
+  }
+
+  :root[data-layout='phone'] .ui-checkbox[data-state='checked']:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
 }

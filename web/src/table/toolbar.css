@@ -39,6 +39,7 @@
  * keeps a focused chip clear of the faded end and its button.
  */
 .tbl-toolbar__filters {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   align-items: center;
@@ -146,10 +147,25 @@
   background: var(--bg-sunken);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: 1;
   transform: translateY(-50%);
   pointer-events: none;
+}
+
+/* The box again, for the "/" to measure: one too narrow for the placeholder and the "/" shows the placeholder. */
+.tbl-search__hint {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+/* The icons, paddings and the "/" itself take 86px; the placeholder's width goes by the font. */
+@container (max-width: max(184px, 86px + 13.2ch)) {
+  .tbl-search__key {
+    display: none;
+  }
 }
 
 /* Opens the list of fields: at the end of the box, clear of its own clear button. */
@@ -186,6 +202,7 @@
 }
 
 .tbl-suggest__list {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
@@ -196,7 +213,7 @@
   gap: var(--s3);
   padding: 5px 8px;
   border-radius: 3px;
-  line-height: 18px;
+  line-height: var(--lh-m);
   cursor: pointer;
 }
 
@@ -222,7 +239,7 @@
 
 .tbl-suggest__hint {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-variant-numeric: tabular-nums;
 }
 
@@ -239,8 +256,8 @@
   padding: 6px 8px 4px;
   border-top: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-m);
 }
 
 .tbl-suggest__legend .mono {
@@ -269,7 +286,7 @@
   border-radius: 9px;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -306,20 +323,21 @@
 }
 
 .tbl-menu--columns .tbl-menu__list {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
 
 .tbl-menu__title {
   padding: 4px 6px 0;
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .tbl-menu__hint {
   padding: 2px 6px 6px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .tbl-menu__find {
@@ -333,6 +351,7 @@
 }
 
 .tbl-menu__list--scroll {
+  position: relative;
   max-height: 300px;
   overflow-y: auto;
 }
@@ -393,4 +412,165 @@
   margin-top: 4px;
   padding-top: 4px;
   border-top: 1px solid var(--border);
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* The search, the chips and the list's controls in rows of their own; on a phone's side the first two share one. */
+:root[data-layout='phone'] .tbl .tbl-toolbar {
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+:root[data-layout='phone'] .tbl-toolbar__start {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .tbl-search {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__chips {
+  flex: 1 1 280px;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__chips:has(> .tbl-toolbar__filters:empty) {
+  display: none;
+}
+
+/* The row goes on to the screen's edge. */
+:root[data-layout='phone'] .tbl-toolbar__filters {
+  margin-right: calc(-1 * var(--s3));
+  padding-right: var(--s3);
+  scrollbar-width: none;
+}
+
+/* A finger moves the row: the buttons at its ends are a mouse's, in a window this narrow. */
+@media (hover: none) {
+  :root[data-layout='phone'] .tbl-toolbar__scroll {
+    display: none;
+  }
+}
+
+:root[data-layout='phone'] .tbl-toolbar__end {
+  flex: 1 1 100%;
+  gap: 0;
+  min-width: 0;
+}
+
+:root[data-layout='phone'] .tbl-toolbar__count {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+/* --- The search ------------------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .tbl-search__key {
+  display: none;
+}
+
+:root[data-layout='phone'] .tbl-search__input {
+  padding-right: 88px;
+  padding-left: 36px;
+  appearance: none;
+}
+
+:root[data-layout='phone'] .tbl-search__input:placeholder-shown {
+  padding-right: 44px;
+  text-overflow: ellipsis;
+}
+
+:root[data-layout='phone'] .tbl-search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+:root[data-layout='phone'] .tbl-search__icon {
+  left: 12px;
+}
+
+:root[data-layout='phone'] .tbl-search__help,
+:root[data-layout='phone'] .tbl-search__clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  transform: none;
+}
+
+:root[data-layout='phone'] .tbl-search__clear {
+  right: 44px;
+}
+
+:root[data-layout='phone'] .tbl-suggest {
+  width: calc(100vw - 2 * var(--s3));
+}
+
+:root[data-layout='phone'] .tbl-suggest__option {
+  align-items: center;
+  min-height: 44px;
+}
+
+/* --- The menus -------------------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .tbl-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 2 * var(--s3)));
+  max-height: var(--radix-popover-content-available-height);
+}
+
+:root[data-layout='phone'] .tbl-menu > :not(.tbl-menu__list) {
+  flex: none;
+}
+
+:root[data-layout='phone'] .tbl-menu__list--scroll {
+  min-height: 0;
+  max-height: none;
+}
+
+:root[data-layout='phone'] .tbl-menu__item,
+:root[data-layout='phone'] .tbl-menu__label {
+  min-height: 44px;
+}
+
+/* The label reaches as far to the left of its checkbox as to the right of it. */
+:root[data-layout='phone'] .tbl-menu__item {
+  padding: 0;
+}
+
+:root[data-layout='phone'] .tbl-menu__label {
+  gap: var(--s3);
+  padding-left: 14px;
+}
+
+/* A finger leaves no pointer behind (ui/button.css): a row tapped looks like the ones beside it. */
+@media (hover: none) {
+  :root[data-layout='phone'] .tbl-menu__item:hover {
+    background: transparent;
+  }
+}
+
+:root[data-layout='phone'] .tbl-menu__title {
+  padding: 8px 14px 4px;
+}
+
+:root[data-layout='phone'] .tbl-menu__hint {
+  padding: 8px 14px;
+}
+
+:root[data-layout='phone'] .tbl-menu__label > span {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

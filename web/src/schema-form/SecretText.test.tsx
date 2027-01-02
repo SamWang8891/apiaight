@@ -215,6 +215,39 @@ describe('a multi-line secret field: the box', () => {
   });
 });
 
+// Each of these buttons goes as it is pressed: focus moves to what takes its place, or the next Tab would start at the top of the page.
+describe('a multi-line secret field: its buttons keep the keyboard', () => {
+  const press = async (user: ReturnType<typeof userEvent.setup>, action: ActionName) => {
+    button(ACTIONS[action])?.focus();
+    await user.keyboard('{Enter}');
+  };
+
+  it('Show and Hide take turns', async () => {
+    const field = renderField({ private_key: STORED }, { private_key: STORED });
+    await press(field.user, 'Show');
+    expect(button(ACTIONS.Hide)).toHaveFocus();
+    await press(field.user, 'Hide');
+    expect(button(ACTIONS.Show)).toHaveFocus();
+  });
+
+  it('Replace opens the box to type in; Keep goes back to Replace', async () => {
+    const field = renderField({ private_key: STORED }, { private_key: STORED });
+    await press(field.user, 'Replace');
+    expect(screen.getByRole('textbox', { name: 'private_key' })).toHaveFocus();
+    await field.user.keyboard('NEW');
+    expect(field.value()).toBe('NEW');
+    await press(field.user, 'Keep');
+    expect(button(ACTIONS.Replace)).toHaveFocus();
+    expect(field.value()).toBe(STORED);
+  });
+
+  it('Keep beside a new value that is not shown', async () => {
+    const field = renderField({ private_key: STORED }, { private_key: OTHER });
+    await press(field.user, 'Keep');
+    expect(button(ACTIONS.Replace)).toHaveFocus();
+  });
+});
+
 describe('a multi-line secret inside a list or a map (Task 16b, item 129)', () => {
   // A row's stored counterpart can't be found by its place (rows move) or by splitting the path on
   // "." (a map key may hold one): such a field has no stored value, so it offers no Keep (fail safe).

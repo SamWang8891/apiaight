@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { isObj } from '../api/sanitize';
 import { useConnections } from '../connection/store';
+import { rebuilt } from '../ui/dialogFocus';
+import { usePhone } from '../ui/phone';
 import { overlayOpen, usePaletteHotkey } from './usePaletteHotkey';
 
 /** How the palette was left: 'dismiss' (Esc, a theme, a new tab) gives focus back; 'navigate' leaves it to the page opened. */
@@ -75,6 +77,23 @@ export function usePalette(main: RefObject<HTMLElement | null>) {
     after.current = undefined;
     if (nothingFocused()) main.current?.focus({ preventScroll: true });
   }, [location.key, main]);
+
+  // The layout changes under the open palette: the button it was opened with is another element by now.
+  const phone = usePhone();
+  useLayoutEffect(() => {
+    const from = returnTo.current;
+    if (from && !from.isConnected) returnTo.current = rebuilt(from) ?? from;
+  }, [phone]);
+
+  // On a phone the palette covers the page: the browser's Back, which would change only what nobody sees,
+  // closes the palette with it.
+  const byHistory = useNavigationType() === NavigationType.Pop;
+  const at = useRef(location);
+  useEffect(() => {
+    const moved = at.current !== location;
+    at.current = location;
+    if (moved && byHistory && phone) close('dismiss');
+  }, [location, byHistory, phone, close]);
 
   // A palette navigation the leave guard held: its question (a modal, in a portal on body) opens, and
   // when it closes with the page unchanged (Stay), focus goes back where it was before the palette,

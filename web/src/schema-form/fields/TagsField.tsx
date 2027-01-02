@@ -1,9 +1,10 @@
 import { t } from '../../i18n';
 import { TagInput } from '../../ui';
+import { isSecretRef } from '../../schema/prepare';
 import { testPattern } from '../../schema/refs';
 import type { ArrayNode, Node } from '../analyze';
 import { useFieldError, useFieldId, useFieldName } from '../context';
-import { INEXACT, parseNumberOrText } from '../model';
+import { INEXACT, typedNumber } from '../model';
 import { FieldLabel } from './chrome';
 import { useFieldHelp } from './help';
 import { placeholderOf } from './hints';
@@ -13,10 +14,12 @@ const tagOf = (v: unknown): string => (typeof v === 'string' ? v : (JSON.stringi
 
 /** Why a typed item is refused, if it is. */
 function refusal(item: Node, tag: string): string | undefined {
+  // A $secret:// or $env:// reference stands for any text, whatever the schema says of it (schema/prepare.ts).
+  if (item.kind === 'string' && isSecretRef(tag)) return undefined;
+  const parsed = item.kind === 'number' ? typedNumber(item, tag) : undefined;
   // Digits a double would round are refused (ui/decimal.ts): the tag would not be the number sent.
-  if (item.kind === 'number' && parseNumberOrText(tag, item.integer) === INEXACT) return t('ui.number.inexact');
+  if (parsed === INEXACT) return t('ui.number.inexact');
   if (item.kind === 'number' && !item.orText) {
-    const parsed = parseNumberOrText(tag, item.integer);
     if (typeof parsed !== 'number') return item.integer ? t('ui.number.integer') : t('sf.number.invalid');
     if (item.min !== undefined && (item.exclusiveMin ? parsed <= item.min : parsed < item.min)) return t(item.exclusiveMin ? 'sf.above' : 'sf.min', { min: item.min });
     if (item.max !== undefined && (item.exclusiveMax ? parsed >= item.max : parsed > item.max)) return t(item.exclusiveMax ? 'sf.below' : 'sf.max', { max: item.max });
@@ -30,7 +33,7 @@ function refusal(item: Node, tag: string): string | undefined {
 /** The item a tag stands for, typed as the schema wants it (a tag refusal() let through: never inexact). */
 function itemOf(item: Node, tag: string): unknown {
   if (item.kind === 'number') {
-    const parsed = parseNumberOrText(tag, item.integer);
+    const parsed = typedNumber(item, tag);
     return parsed === INEXACT ? tag : parsed;
   }
   if (item.kind === 'enum') return item.values.find((v) => tagOf(v) === tag);
@@ -69,6 +72,8 @@ export function TagsField({ node, value, name, path, onChange, prop, required, a
       fieldName={fieldName}
       placeholder={placeholderOf(prop)}
       mono={mono}
+      freeText={node.freeText}
+      allowRepeats={!node.unique}
       value={items.map(tagOf)}
       onChange={change}
       validate={(tag) => refusal(node.item, tag)}

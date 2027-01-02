@@ -1,6 +1,7 @@
 import { createContext, use, useId, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { t } from '../i18n';
+import { focusInView } from './focusInView';
 import { toast } from './toast';
 
 /** Input a component holds that is NOT in the value it emitted, as the provider's owner sees it. */
@@ -12,17 +13,19 @@ export interface PendingEntry {
    * holds: the field being typed in. Where a refusal puts focus (heldField).
    */
   element?: HTMLElement;
+  /** The field was given a problem of its value too, and shows one of the two: who counts both counts one too many. */
+  doubled?: boolean;
 }
 
 interface PendingRegistry {
-  set(id: string, message: string | undefined, element?: HTMLElement): void;
+  set(id: string, message: string | undefined, doubled?: boolean, element?: HTMLElement): void;
 }
 
 const PendingContext = createContext<PendingRegistry | null>(null);
 
 /** The provider's registry: entries by id, reported to `onChange`, and passed on to `parent` when there is one. */
 function Registry({ onChange, parent, children }: { onChange: (entries: PendingEntry[]) => void; parent: PendingRegistry | null; children: ReactNode }) {
-  const entries = useRef(new Map<string, { message: string; element?: HTMLElement }>());
+  const entries = useRef(new Map<string, Omit<PendingEntry, 'id'>>());
   const latest = useRef(onChange);
   const alive = useRef(false);
   useLayoutEffect(() => {
@@ -30,24 +33,29 @@ function Registry({ onChange, parent, children }: { onChange: (entries: PendingE
   });
   const report = () => latest.current([...entries.current].map(([id, entry]) => ({ id, ...entry })));
   // Children register before this runs on mount (theirs are deeper), so it reports what they hold
-  // then. An unmounting provider tells no one: its owner is going too, or remounting it on purpose.
+  // then. A part (PendingScope) that unmounts holds nothing from then on, which its owner, mostly still
+  // there, is told: it would refuse or ask for input that is gone. An unmounting provider tells no one: its
+  // owner is going too, or remounting it on purpose.
   useLayoutEffect(() => {
+    const held = entries.current;
     alive.current = true;
-    if (entries.current.size > 0) report();
+    if (held.size > 0) report();
     return () => {
       alive.current = false;
+      if (parent && held.size > 0) latest.current([]);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a provider keeps its parent
   }, []);
   const registry = useMemo<PendingRegistry>(
     () => ({
-      set(id, message, element) {
+      set(id, message, doubled, element) {
         // The provider above hears of every change, also while this one unmounts (its entries go then).
-        parent?.set(id, message, element);
+        parent?.set(id, message, doubled, element);
         const map = entries.current;
         const had = map.get(id);
-        if (message === undefined ? !map.delete(id) : had?.message === message) return;
+        if (message === undefined ? !map.delete(id) : had?.message === message && had.doubled === doubled) return;
         // A change made while no text control has focus (a blur, a change from outside) keeps the field it had.
-        if (message !== undefined) map.set(id, { message, element: element ?? had?.element });
+        if (message !== undefined) map.set(id, { message, doubled, element: element ?? had?.element });
         if (alive.current) report();
       },
     }),
@@ -72,7 +80,8 @@ export const PendingProvider: FC<{ onChange: (entries: PendingEntry[]) => void; 
 /**
  * A part of a form that can hide or swap its fields (a collapsible card or group, a Form/JSON
  * switch): what the fields inside hold still reaches the provider above, and `onChange` tells the
- * part, so it can refuse to hide them rather than drop it (see useHeld).
+ * part, so it can refuse to hide them rather than drop it (see useHeld); hidden all the same (its
+ * Remove), they hold nothing, and it is told that too.
  */
 export const PendingScope: FC<{ onChange: (entries: PendingEntry[]) => void; children: ReactNode }> = ({ onChange, children }) => {
   const parent = use(PendingContext);
@@ -88,7 +97,8 @@ export const PendingScope: FC<{ onChange: (entries: PendingEntry[]) => void; chi
  * text that doesn't parse, a row withheld until its key is valid. Pass a short message naming the
  * field and the problem (`Node 2: "10.0.0.1:80" is already in the list`) while that is the case,
  * and undefined otherwise. The entry follows the message and goes when the component unmounts.
- * Without a PendingProvider above, it does nothing.
+ * Without a PendingProvider above, it does nothing. `given`: the problem of its value that the field was
+ * given (`error`), of which and `message` it shows one.
  *
  * The rule the callers keep: a held entry goes only when the user fixed the text, cleared it, or
  * confirmed a discard (Discard, "Discard and switch", removing its row or plugin). Nothing else may
@@ -98,14 +108,15 @@ export const PendingScope: FC<{ onChange: (entries: PendingEntry[]) => void; chi
  * row, never by position.
  */
 // eslint-disable-next-line react-refresh/only-export-components -- the hook belongs beside its provider, as useLocked does
-export function usePending(message: string | undefined): void {
+export function usePending(message: string | undefined, given?: string): void {
   const registry = use(PendingContext);
   const id = useId();
+  const doubled = message !== undefined && given !== undefined;
   // Layout effects, so the provider hears of a change in the same commit: a Save that first lets the
   // focused field commit on blur (inside flushSync) then sees what is still pending.
   useLayoutEffect(() => {
-    registry?.set(id, message, message === undefined ? undefined : typingIn());
-  }, [registry, id, message]);
+    registry?.set(id, message, doubled, message === undefined ? undefined : typingIn());
+  }, [registry, id, message, doubled]);
   useLayoutEffect(() => () => registry?.set(id, undefined), [registry, id]);
 }
 
@@ -147,7 +158,7 @@ let refusing = false;
  */
 // eslint-disable-next-line react-refresh/only-export-components -- a helper of the entries this module reports
 export function refuseHeld(entry: PendingEntry, container: HTMLElement | null): void {
-  heldField(entry, container)?.focus();
+  focusInView(heldField(entry, container));
   if (refusing) return;
   refusing = true;
   setTimeout(() => {

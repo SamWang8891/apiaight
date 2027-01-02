@@ -4,6 +4,7 @@ import { en } from '../i18n/en';
 import { t } from '../i18n';
 import { ctxOf, itemOf } from '../test/ctx';
 import { scopeOfKind } from '../plugins/scope';
+import { sortItems } from '../table/sort';
 import { registry } from './registry';
 import { routeColumns } from './routes/columns';
 import { routeFilters } from './routes/filters';
@@ -180,9 +181,9 @@ describe('registry', () => {
     );
     expect(def.columns).toBe(streamRouteColumns);
     expect(def.prefill).toEqual(['service_id', 'upstream_id']);
-    // APISIX takes a stream route with nothing in it, an upstream included.
-    expect(def.validate?.({}, { isNew: true, ctx: ctxOf() })).toEqual([]);
-    expect(def.validate?.({ server_port: 0 }, { isNew: true, ctx: ctxOf() }).map((i) => i.path)).toEqual(['server_port']);
+    // APISIX takes a stream route with nothing in it, which closes every connection; the editor asks where they go.
+    expect(def.validate?.({}, { isNew: true, ctx: ctxOf() }).map((i) => i.message)).toEqual([t('sr.issue.nothing')]);
+    expect(def.validate?.({ server_port: 0, upstream: { nodes: [] } }, { isNew: true, ctx: ctxOf() }).map((i) => i.path)).toEqual(['server_port']);
   });
 
   it('gives consumers their own tabs, columns, filters, checks, id and prefill', () => {
@@ -253,6 +254,16 @@ describe('registry', () => {
       if (kind === 'plugin_metadata') expect(ids, kind).not.toContain('updated');
       else expect(registry[kind].columns.find((c) => c.id === 'updated')?.defaultVisible, kind).toBe(true);
     }
+  });
+
+  it('sorts a time that is none, shown as —, last both ways in every column of times (LISTS-13)', () => {
+    const sorted = (kind: Kind, id: string, desc: boolean) => {
+      const stamped = Object.entries({ odd: 1.7e15, new: 1_800_000_000, old: 1_700_000_000 }).map(([name, at]) => itemOf(name, { update_time: at, create_time: at }));
+      return sortItems(stamped, [{ id, desc }], registry[kind].columns, ctxOf()).map((item) => item.id);
+    };
+    const times = KINDS.flatMap((kind) => registry[kind].columns.filter((c) => c.id === 'updated' || c.id === 'created').map((c) => [kind, c.id] as const));
+    expect(times.length).toBeGreaterThan(20);
+    for (const [kind, id] of times) expect([sorted(kind, id, true), sorted(kind, id, false)], `${kind} ${id}`).toEqual([['new', 'old', 'odd'], ['old', 'new', 'odd']]);
   });
 
   it('names an object by name, then username, then desc, then its id', () => {

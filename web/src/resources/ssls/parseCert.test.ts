@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, STRINGS, V1 } from '../../test/certs';
+import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, SEED_TRUSTED, STRINGS, UUID_OID, V1 } from '../../test/certs';
+import { children, Malformed, oid, root, type Node } from './der';
 import { fingerprintOf, knownFingerprint } from './fingerprint';
 import { fingerprintSha256, parseCert } from './parseCert';
 
@@ -26,11 +27,24 @@ function pemOf(der: Uint8Array): string {
   return `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
 }
 
+/** SEED with another serial number: the contents of its INTEGER. */
+function withSerial(...bytes: number[]): string {
+  const der = derOf(SEED);
+  const [tbs] = children(der, root(der)) as [Node];
+  const [version, serial] = children(der, tbs) as [Node, Node];
+  const sequence = (...parts: Uint8Array[]) => {
+    const body = parts.flatMap((part) => [...part]);
+    return Uint8Array.of(0x30, 0x82, body.length >> 8, body.length & 0xff, ...body);
+  };
+  return pemOf(sequence(sequence(der.subarray(tbs.start, version.end), Uint8Array.of(0x02, bytes.length, ...bytes), der.subarray(serial.end, tbs.end)), der.subarray(tbs.end)));
+}
+
 describe('parseCert', () => {
   it('reads an RSA certificate signed by a CA', () => {
     expect(parseCert(RSA_LEAF)).toEqual({
       subject: 'C=TW, ST=Taipei, L=Xinyi, O=Example Org, OU=Platform, CN=example.org, 1.2.840.113549.1.9.1=ops@example.org',
       issuer: 'C=TW, O=apiaight test CA, CN=apiaight Test Root',
+      issuerName: 'apiaight Test Root',
       sans: ['example.org', '*.example.org', '10.0.0.1'],
       // The dNSName entries alone, for SNIs: an iPAddress SAN is not a name a client sends.
       dns: ['example.org', '*.example.org'],
@@ -48,6 +62,7 @@ describe('parseCert', () => {
     expect(parseCert(EC_IPV6)).toEqual({
       subject: 'CN=v6.example.org',
       issuer: 'CN=v6.example.org',
+      issuerName: 'v6.example.org',
       sans: ['v6.example.org', '2001:db8:0:0:0:0:0:1', '0:0:0:0:0:0:0:1'],
       dns: ['v6.example.org'],
       ips: ['2001:db8:0:0:0:0:0:1', '0:0:0:0:0:0:0:1'],
@@ -63,6 +78,7 @@ describe('parseCert', () => {
     expect(parseCert(NO_SAN)).toEqual({
       subject: 'O=No SAN Inc, CN=nosan.internal',
       issuer: 'O=No SAN Inc, CN=nosan.internal',
+      issuerName: 'nosan.internal',
       sans: [],
       dns: [],
       ips: [],
@@ -77,6 +93,7 @@ describe('parseCert', () => {
     expect(parseCert(V1)).toEqual({
       subject: 'CN=v1.example.org',
       issuer: 'CN=v1.example.org',
+      issuerName: 'v1.example.org',
       sans: [],
       dns: [],
       ips: [],
@@ -100,6 +117,58 @@ describe('parseCert', () => {
     expect(parseCert(STRINGS)?.subject).toBe('C=DE, O=Müller GmbH, OU=日本チーム, CN=strings.example.org');
   });
 
+  // Anyone may use an OID of their own under 2.25, a UUID as its number (X.667), and APISIX serves such a certificate.
+  it('reads a certificate whose OIDs hold a number of 128 bits, and writes it out as openssl does', () => {
+    expect(parseCert(UUID_OID)).toMatchObject({
+      subject: 'CN=uuid.example.org, 2.25.329800735698586629295641978511506172918=seven',
+      sans: ['uuid.example.org'],
+    });
+  });
+
+  it('gives up on an OID longer than openssl writes out: the work grows with the square of its length', () => {
+    const number = (bytes: number) => new Uint8Array(bytes).fill(0xff).with(-1, 0x7f);
+    expect(oid(number(586))).toMatch(/^2\.\d{1200,}$/);
+    expect(() => oid(number(587))).toThrow(Malformed);
+  });
+
+  // What `openssl x509 -serial` prints for each: DER writes a negative number as its two's complement.
+  it.each<[number[], string]>([
+    [[0x01], '01'],
+    [[0x00], '00'],
+    [[0x7f], '7F'],
+    [[0x00, 0x80], '80'],
+    [[0x01, 0x00], '0100'],
+    [[0xff], '-01'],
+    [[0xfe], '-02'],
+    [[0x80], '-80'],
+    [[0xff, 0x7f], '-81'],
+    [[0xff, 0x01], '-FF'],
+    [[0xff, 0x00], '-0100'],
+    [[0x80, 0x00], '-8000'],
+    [[0x8f, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08], '-70FEFDFCFBFAF9F8F8'],
+  ])('writes the serial number %j as openssl does: %s', (bytes, printed) => {
+    expect(parseCert(withSerial(...bytes))?.serial).toBe(printed);
+  });
+
+  it('gives undefined for a certificate whose serial number is empty', () => {
+    expect(parseCert(withSerial())).toBeUndefined();
+  });
+
+  it.each([
+    ['00500101000000Z', new Date('0050-01-01T00:00:00Z').getTime()],
+    ['20280229000000Z', Date.UTC(2028, 1, 29)],
+    ['20510229000000Z', undefined],
+    ['20510431000000Z', undefined],
+    ['20510600000000Z', undefined],
+    ['20511301000000Z', undefined],
+  ])('reads the year and day of GeneralizedTime %s as written, never another date for one that does not exist', (written, end) => {
+    const der = derOf(FAR);
+    const text = new TextEncoder().encode('20510630235959Z');
+    const at = der.findIndex((_, i) => text.every((b, k) => der[i + k] === b));
+    der.set(new TextEncoder().encode(written), at);
+    expect(parseCert(pemOf(der))?.notAfter).toBe(end);
+  });
+
   it('parses the first certificate of a chain', () => {
     expect(parseCert(RSA_LEAF + RSA_CA)).toEqual(parseCert(RSA_LEAF));
     expect(parseCert(RSA_CA)).toMatchObject({
@@ -115,6 +184,7 @@ describe('parseCert', () => {
     expect(parseCert(SEED)).toEqual({
       subject: 'CN=apiaight.test',
       issuer: 'CN=apiaight.test',
+      issuerName: 'apiaight.test',
       sans: ['apiaight.test', '*.apiaight.test'],
       dns: ['apiaight.test', '*.apiaight.test'],
       ips: [],
@@ -123,6 +193,25 @@ describe('parseCert', () => {
       serial: '493512B66094780277105F6C6F37DA5ED26CC0DE',
       publicKey: 'ec:P-256:F3F77D268572016E40B9C9900F2B78D276B89F5E9F010704AF0D92E0DDB5E754:0',
     });
+  });
+
+  // As APISIX takes them (checked live): OpenSSL reads the trust settings under any of the labels.
+  it.each([
+    ['its old name', SEED.replaceAll('CERTIFICATE', 'X509 CERTIFICATE')],
+    ['the one of `openssl x509 -trustout`, its trust settings after the certificate', SEED_TRUSTED],
+    ['the usual one, with trust settings all the same', SEED_TRUSTED.replaceAll('TRUSTED ', '')],
+  ])('reads a certificate under each label OpenSSL takes: %s', async (_, pem) => {
+    expect(parseCert(pem)).toEqual(parseCert(SEED));
+    expect(parseCert(pem + RSA_CA)).toBe(parseCert(pem));
+    expect(parseCert(RSA_CA + pem)).toBe(parseCert(RSA_CA));
+    expect(await fingerprintSha256(pem)).toBe(await fingerprintSha256(SEED));
+  });
+
+  it('gives undefined for another label, for marks that do not agree, and for anything else after the certificate', () => {
+    expect(parseCert(SEED.replaceAll('CERTIFICATE', 'CERTIFICATE REQUEST'))).toBeUndefined();
+    expect(parseCert(SEED.replace('BEGIN CERTIFICATE', 'BEGIN X509 CERTIFICATE'))).toBeUndefined();
+    const der = derOf(SEED);
+    for (const after of [[0x00], [0x04, 0x01, 0x00], [0x30, 0x05, 0x00], [0x30, 0x00, 0x00]]) expect(parseCert(pemOf(new Uint8Array([...der, ...after]))), after.join()).toBeUndefined();
   });
 
   it('accepts CRLF line endings and text around the block', () => {

@@ -6,12 +6,16 @@ import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
-import { HostsCell, IdCell, LabelChips, MethodChips, NameDescCell, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
-import type { Ctx } from '../ctx';
+import { epochOf } from '../../table/format';
+import { TapTitle } from '../../table/TapTitle';
+import { HostsCell, IdCell, LabelChips, MethodChips, MissingRef, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
+import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
-import { effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSummary, type EffectivePlugin } from '../resolve';
+import { certainPlugins, effectivePlugins, labelPairs, nameOfValue, resolveRef, routeHosts, routeHostsLoading, routeHostsUnknown, routeScript, sslExpiries, sslForHost, upstreamSortText, upstreamSummary, type EffectivePlugin } from '../resolve';
+import { inheritWaiting } from './inherit';
 import { methodsOf } from './methods';
+import { conditionCount } from './vars';
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
@@ -24,21 +28,6 @@ export function oneOrMany(value: Obj, many: string, one: string): string[] {
   return typeof value[one] === 'string' && value[one] !== '' ? [value[one]] : [];
 }
 
-const LOGICAL = new Set(['AND', 'OR', '!AND', '!OR']);
-
-/** Conditions in a `vars` expression: leaves, counting through nested AND / OR (lua-resty-expr). */
-function countConditions(expr: unknown[]): number {
-  const [head, ...rest] = expr;
-  if (typeof head === 'string' && LOGICAL.has(head)) return countConditions(rest);
-  if (expr.every(Array.isArray)) return expr.reduce<number>((sum, sub) => sum + countConditions(sub as unknown[]), 0);
-  return 1;
-}
-
-function varsCount(vars: unknown): number | undefined {
-  if (!Array.isArray(vars) || vars.length === 0) return undefined;
-  return countConditions(vars);
-}
-
 /** The connect, send and read timeouts in seconds (`?` for one not set). */
 function timeoutParts(timeout: unknown): { connect: string; send: string; read: string } | undefined {
   if (!isObj(timeout)) return undefined;
@@ -46,10 +35,10 @@ function timeoutParts(timeout: unknown): { connect: string; send: string; read: 
   return { connect: part('connect'), send: part('send'), read: part('read') };
 }
 
-/** `connect/send/read` in seconds. */
-function timeoutOf(timeout: unknown): string | undefined {
-  const parts = timeoutParts(timeout);
-  return parts && `${parts.connect}/${parts.send}/${parts.read}`;
+/** What the Timeout column sorts by: connect, send, read, all to the millisecond. Text order goes by whole numbers: 0.5 would come before 0.25, as 5 before 25. */
+function timeoutKey(timeout: unknown): string | undefined {
+  if (!isObj(timeout)) return undefined;
+  return ['connect', 'send', 'read'].map((key) => (typeof timeout[key] === 'number' ? timeout[key].toFixed(3) : '?')).join('/');
 }
 
 /**
@@ -66,6 +55,14 @@ function soonestExpiry(route: Obj, ctx: Ctx): number | undefined {
   return soonest;
 }
 
+/** Why the soonest expiry can't be told, and the list that would tell: the service the route takes its hosts from, or the SSLs. */
+function expiryWaiting(route: Obj, ctx: Ctx): { waiting: Waiting; kind: 'services' | 'ssls' } | undefined {
+  if (routeHostsLoading(route, ctx)) return { waiting: 'loading', kind: 'services' };
+  if (routeHostsUnknown(route, ctx)) return { waiting: 'failed', kind: 'services' };
+  const waiting = routeHosts(route, ctx).hosts.length > 0 ? waitingFor(ctx, 'ssls') : undefined;
+  return waiting && { waiting, kind: 'ssls' };
+}
+
 /**
  * Whether APISIX upgrades WebSocket for the route: its own `enable_websocket`, else (unset) its
  * service's, else off (apisix/init.lua 1017, 1046–1047); `loading` / `unknown` while the service's
@@ -80,21 +77,20 @@ function websocketOf(route: Obj, ctx: Ctx): boolean | 'loading' | 'unknown' {
 }
 
 /** A referenced object's name (else its id); undefined when the field is unset. */
-export function refName(kind: 'services' | 'plugin_configs', field: unknown, ctx: Ctx): string | undefined {
+export function refName(kind: 'services' | 'plugin_configs' | 'stream_routes', field: unknown, ctx: Ctx): string | undefined {
   const target = resolveRef(kind, field, ctx);
   return target && (target.item ? (nameOfValue(target.item.value) ?? target.id) : target.id);
 }
 
 /**
  * The plugins that run (by default a route's, effectivePlugins), each saying where an inherited one
- * comes from; every one "not run" when `script` names whose script runs instead (but one APISIX runs
- * for the whole instance, which no script stops). Only an HTTP route can have one (routeScript): the
- * stream list passes none.
+ * comes from; every one "not run" when `instead` names what runs in their place: a script, for an HTTP
+ * route alone (routeScript), or the plugins of a stream route's superior (superiorOf).
  */
-export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = effectivePlugins(route, ctx), script?: 'route' | 'service'): PluginChip[] {
+export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = effectivePlugins(route, ctx), instead?: PluginChip['notRun']): PluginChip[] {
   return plugins.map(({ name, from, disabled, noEffect }): PluginChip => {
-    // A plugin APISIX runs for the whole instance is not stopped by a script either: never "not run".
-    const notRun = noEffect ? undefined : script;
+    // Nothing stops a plugin APISIX runs for the whole instance: never "not run".
+    const notRun = noEffect ? undefined : instead;
     if (from === 'service') return { name, disabled, noEffect, notRun, from: t('cell.plugin.fromService', { name: refName('services', route.service_id, ctx) ?? '' }) };
     if (from === 'plugin_config') {
       return { name, disabled, noEffect, notRun, from: t('cell.plugin.fromPluginConfig', { name: refName('plugin_configs', route.plugin_config_id, ctx) ?? '' }) };
@@ -103,15 +99,31 @@ export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = e
   });
 }
 
-/** The plugins cell: "loading…" while whether a service's script runs instead isn't known yet, "unknown" when it can't be. */
-function pluginsCell(route: Obj, ctx: Ctx): ReactNode {
+/** A route's plugins as far as they are certain, for the column and the search alike; inheritWaiting says why there may be others. */
+export function certainChips(route: Obj, ctx: Ctx): PluginChip[] {
   const script = routeScript(route, ctx);
-  if (script === 'loading') return <span className="cell-muted">{t('picker.loading')}</span>;
-  if (script === 'unknown') return <span className="cell-muted">{t('cell.pluginsUnknown')}</span>;
-  return <PluginChips plugins={pluginChips(route, ctx, undefined, script)} />;
+  return pluginChips(route, ctx, certainPlugins(route, ctx), script === 'route' || script === 'service' ? script : undefined);
 }
 
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+/** The plugins cell: the chips, then on a line of its own what else there is to say (`note`). */
+export function pluginsCell(chips: PluginChip[], note: ReactNode): ReactNode {
+  if (!note) return <PluginChips plugins={chips} />;
+  if (chips.length === 0) return note;
+  return (
+    <>
+      <PluginChips plugins={chips} />
+      <span className="cell-under">{note}</span>
+    </>
+  );
+}
+
+/** Below a route's plugins: why there may be others, or that its plugin config is missing, for which APISIX answers 503 (init.lua 1019–1026). */
+function pluginsNote(route: Obj, ctx: Ctx): ReactNode {
+  const unknown = inheritWaiting(route, ctx);
+  if (unknown) return <NotKnown {...unknown} />;
+  const config = resolveRef('plugin_configs', route.plugin_config_id, ctx);
+  return config && !config.item && <MissingRef kind="plugin_configs" id={config.id} />;
+}
 
 // Headers are getters, so they follow the language table at use (never spread a column). The
 // default columns' widths add up, with the status, checkbox and actions columns, to the 1010px a
@@ -166,11 +178,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.upstream');
     },
-    accessor: (item, ctx) => {
-      const summary = upstreamSummary(item.value, ctx);
-      if (summary.source === 'none') return undefined;
-      return summary.source === 'missing' ? t('cell.missing.upstreams', { id: summary.refId ?? '' }) : summary.label;
-    },
+    accessor: (item, ctx) => upstreamSortText(upstreamSummary(item.value, ctx)),
     cell: (item, ctx) => <UpstreamCell summary={upstreamSummary(item.value, ctx)} />,
     defaultVisible: true,
     width: 122,
@@ -181,7 +189,7 @@ export const routeColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item, ctx) => effectivePlugins(item.value, ctx).map((p) => p.name),
-    cell: (item, ctx) => pluginsCell(item.value, ctx),
+    cell: (item, ctx) => pluginsCell(certainChips(item.value, ctx), pluginsNote(item.value, ctx)),
     defaultVisible: true,
     width: 124,
   },
@@ -190,7 +198,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -269,7 +277,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.vars');
     },
-    accessor: (item) => varsCount(item.value.vars),
+    accessor: (item) => conditionCount(item.value.vars) || undefined,
     defaultVisible: false,
     width: 70,
   },
@@ -278,7 +286,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,
@@ -289,7 +297,10 @@ export const routeColumns: ColumnDef[] = [
       return t('column.ssl_expiry');
     },
     accessor: (item, ctx) => soonestExpiry(item.value, ctx),
-    cell: (item, ctx) => <ExpiryBadge notAfter={soonestExpiry(item.value, ctx)} />,
+    cell: (item, ctx) => {
+      const unknown = expiryWaiting(item.value, ctx);
+      return unknown ? <NotKnown {...unknown} /> : <ExpiryBadge notAfter={soonestExpiry(item.value, ctx)} />;
+    },
     defaultVisible: false,
     width: 160,
   },
@@ -298,14 +309,14 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.timeout');
     },
-    accessor: (item) => timeoutOf(item.value.timeout),
+    accessor: (item) => timeoutKey(item.value.timeout),
     cell: (item) => {
       const parts = timeoutParts(item.value.timeout);
       if (!parts) return <Empty />;
       return (
-        <span className="tbl-line mono" title={t('cell.timeout', parts)}>
-          {`${parts.connect}/${parts.send}/${parts.read}`}
-        </span>
+        <TapTitle title={t('cell.timeout', parts)}>
+          <span className="tbl-line mono">{`${parts.connect}/${parts.send}/${parts.read}`}</span>
+        </TapTitle>
       );
     },
     defaultVisible: false,

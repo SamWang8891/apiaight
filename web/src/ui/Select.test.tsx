@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -94,12 +94,83 @@ describe('Select', () => {
     expect(onChange).toHaveBeenLastCalledWith('least_conn');
   });
 
+  // UI-13: with 60 services the list opened at its top, the chosen one out of sight.
+  it('opens with the selected option in view', async () => {
+    // jsdom has no layout, and no scrollIntoView: record who asks to be shown.
+    const asked: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      asked.push(this.textContent);
+    };
+    try {
+      const { user, trigger } = setup({ initial: 'ewma' });
+      await user.click(trigger);
+      await waitFor(() => expect(asked).toEqual(['EWMA']));
+      await user.keyboard('{ArrowDown}');
+      expect(asked).toEqual(['EWMA', 'Least connections']);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  // UI-6: Enter accepted a candidate and picked the first match of the unfinished text with it.
+  it.each([
+    ['while it composes', { isComposing: true }],
+    ['in Safari, just after it (key code 229)', { keyCode: 229 }],
+  ])('a key that belongs to an input method picks nothing and closes nothing: %s', async (_when, init) => {
+    const { onChange, user, trigger } = setup({ searchable: true, initial: 'chash' });
+    await user.click(trigger);
+    const search = screen.getByRole('textbox', { name: t('ui.select.search') });
+    fireEvent.change(search, { target: { value: 'e' } });
+    fireEvent.keyDown(search, { key: 'Enter', ...init });
+    fireEvent.keyDown(search, { key: 'Escape', ...init });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(search).toHaveValue('e');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it.each<[string, Omit<Parameters<typeof Harness>[0], 'onChange'>, string]>([
+    ['a text label', {}, 'Balancer'],
+    ['a label with markup, as in the plugin forms', { label: <b>policy</b>, required: true }, `policy (${t('ui.required')})`],
+    ['no label of its own', { label: undefined, 'aria-label': 'Operator' }, 'Operator'],
+  ])('with %s, the open list and what holds it are named as the field', async (_how, props, name) => {
+    const user = userEvent.setup();
+    render(<Harness {...props} searchable onChange={() => {}} />);
+    await user.click(screen.getByRole('combobox', { name }));
+    expect(screen.getByRole('dialog', { name })).toContainElement(screen.getByRole('listbox', { name }));
+  });
+
   it('with searchable, says so when nothing matches', async () => {
     const { user, trigger } = setup({ searchable: true });
     await user.click(trigger);
     await user.type(screen.getByRole('textbox', { name: t('ui.select.search') }), 'zzz');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(screen.getByText(t('ui.select.noMatches'))).toBeInTheDocument();
+  });
+
+  // A browser passes a label's click on to the control and gives that the focus: Chromium first, WebKit (not Safari on a
+  // Mac) after it. The focus then left the list just opened, which closed it. Chromium's order: e2e/route-editor.spec.ts.
+  it.each([true, false])('a click on its label opens it, with the focus as from its button, and a second one closes it (searchable: %s)', async (searchable) => {
+    const { trigger } = setup({ searchable });
+    const label = screen.getByText<HTMLLabelElement>('Balancer', { selector: 'label' });
+    const click = () => {
+      fireEvent.pointerDown(label);
+      if (fireEvent.click(label)) act(() => label.control?.focus());
+    };
+    click();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(searchable ? screen.getByRole('textbox', { name: t('ui.select.search') }) : screen.getByRole('listbox')).toHaveFocus();
+    click();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('a click on the label of a disabled one opens nothing', () => {
+    const { trigger } = setup({ disabled: true });
+    fireEvent.click(screen.getByText('Balancer', { selector: 'label' }));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(trigger).not.toHaveFocus();
   });
 
   it('with clearable, emits undefined from the clear button', async () => {

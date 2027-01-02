@@ -9,6 +9,7 @@ import {
   expectNoCredentials,
   gateway,
   gatewayAnswers,
+  openCard,
   openEditor,
   pluginCard,
   save,
@@ -60,6 +61,28 @@ test.describe('auth plugins on consumers and credentials', () => {
     await expect(card.getByRole('switch')).toHaveCount(0);
     await gatewayAnswers(host, 200, { headers: { apikey: key } });
     expect((await gateway(ECHO.path, { host, headers: { apikey: `${key}-wrong` } })).status).toBe(401);
+  });
+
+  test('a basic-auth password with a space is stored and signs nobody in: the card says so, and the gateway agrees', async ({ page, admin }) => {
+    const id = uid();
+    const username = `${PREFIX}${id}`.replace(/-/g, '_');
+    const host = `${PREFIX}${id}.e2e.test`;
+    const signIn = (password: string) => ({ headers: { Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` } });
+    await admin.put('consumers', { username, plugins: { 'basic-auth': { username, password: 'correct' } } });
+    expectNoCredentials(page, username);
+    await admin.put(`routes/${PREFIX}${id}`, echoRoute(`${PREFIX}${id}`, host, { plugins: { 'basic-auth': {} } }));
+    await gatewayAnswers(host, 200, signIn('correct'));
+    await openEditor(page, `consumers/${username}?tab=plugins`);
+    await unlock(page);
+    const card = await openCard(page, 'basic-auth');
+    await expect(card).toContainText(t('pl.card.signIn.always'));
+    await card.getByLabel(/^password/).first().fill('correct horse');
+    await expect(card).toContainText(t('pl.card.signIn.signsNobodyIn'));
+    await expect(card).toContainText(t('pl.card.signIn.unusable.whiteSpace', { field: 'password' }));
+    await save(page);
+    // Once the old password is refused, the new one is in force.
+    await gatewayAnswers(host, 401, signIn('correct'));
+    expect((await gateway(ECHO.path, { host, ...signIn('correct horse') })).status).toBe(401);
   });
 });
 

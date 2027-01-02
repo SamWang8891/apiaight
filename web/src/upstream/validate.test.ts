@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Obj } from '../api/types';
+import type { Kind, Obj } from '../api/types';
+import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
+import { registry } from '../resources/registry';
+import { ctxOf, itemOf } from '../test/ctx';
+import { RSA_PAIR } from '../test/pairs';
 import { upstreamIssues } from './validate';
 
 const NODES = { nodes: [{ host: 'a', port: 80, weight: 1 }] };
@@ -44,6 +48,21 @@ describe('upstreamIssues', () => {
     expect(upstreamIssues({ nodes: [{ host: '::1', port: 80, weight: 1 }] })).toEqual([{ path: 'nodes.0.host', message: t('up.issue.ipv6Brackets', { host: '::1' }) }]);
     expect(upstreamIssues({ nodes: [{ host: '[::1]', port: 80, weight: 1 }] })).toEqual([]);
     expect(upstreamIssues({ nodes: [{ host: 'api:8080', port: 80, weight: 1 }] })).toEqual([]);
+  });
+
+  // Live: APISIX's refusal of such a list is "object matches none of the required", without the node or the reason.
+  it('an array node\'s host is one the schema takes (host_def_pat, schema_def.lua 57, 346): no space, no URL, no path', () => {
+    for (const host of ['10.0.0.5 ', 'bad host', 'https://api.rv.test', 'api.rv.test/v1', 'weight=5;', 'é.rv.test']) {
+      const issue = { path: 'nodes.1.host', message: t('up.issue.hostText', { host }) };
+      expect(upstreamIssues({ nodes: [...NODES.nodes, { host, port: 80, weight: 1 }] }), host).toEqual([issue]);
+    }
+    for (const host of ['10.0.0.5', 'web_1', '*.rv.test', '*', '[::1]', '10.0.0.5:8080', '10.0.0.5:']) {
+      expect(upstreamIssues({ nodes: [{ host, port: 80, weight: 1 }] }), host).toEqual([]);
+    }
+  });
+
+  it('a map\'s key may be any text (patternProperties ".*", schema_def.lua 332–339)', () => {
+    expect(upstreamIssues({ nodes: { 'bad host': 1, 'https://api.rv.test': 1, 'api.rv.test/v1': 1 } })).toEqual([]);
   });
 
   it('checks each node: host, port 1–65535, weight ≥ 0, whole numbers', () => {
@@ -128,6 +147,52 @@ describe('upstreamIssues', () => {
   });
 });
 
+describe('a private key inside a certificate’s text, which APISIX stores in clear and returns in all four kinds (checked live)', () => {
+  const { cert: CERT, key: KEY } = RSA_PAIR;
+  const KEY_END = KEY.trim().split('\n').slice(-2).join('\n');
+  const TEXTS: [string, string][] = [
+    ['a whole key', CERT + KEY],
+    ['the last lines of one', `${CERT}${KEY_END}\n`],
+  ];
+  /** What each kind's own check says of an object holding the upstream `up`, loaded with `loaded` (new without). */
+  const KINDS: [string, string, (up: Obj, loaded?: Obj) => Issue[]][] = (
+    [
+      ['upstreams', '', (up) => up],
+      ['services', 'upstream.', (up) => ({ upstream: up })],
+      ['routes', 'upstream.', (up) => ({ uri: '/a', upstream: up })],
+      ['stream_routes', 'upstream.', (up) => ({ server_port: 9100, upstream: up })],
+    ] as [Kind, string, (up: Obj) => Obj][]
+  ).map(([kind, prefix, holding]) => [
+    kind,
+    prefix,
+    (up, loaded) => registry[kind].validate?.(holding(up), { isNew: !loaded, ctx: ctxOf(), original: loaded && itemOf('o1', holding(loaded)) }) ?? [],
+  ]);
+  const withTls = (tls: Obj): Obj => ({ ...NODES, tls });
+  /** Refused for good: APISIX would take it, so Save anyway would store the key for every reader. */
+  const holdsKey = (path: string) => [{ path, message: t('ssl.cert.holdsKey'), noAnyway: true }];
+
+  describe.each(KINDS)('%s', (_, prefix, issues) => {
+    it.each(TEXTS)('%s: refused in the client certificate and in a CA certificate, new and in a stored object', (_name, text) => {
+      const clean = withTls({ client_cert: CERT, client_key: KEY, ca_certs: [CERT] });
+      const client = withTls({ client_cert: text, client_key: KEY });
+      const ca = withTls({ ca_certs: [CERT, text] });
+      expect(issues(clean)).toEqual([]);
+      for (const loaded of [undefined, clean]) {
+        expect(issues(client, loaded)).toEqual(holdsKey(`${prefix}tls.client_cert`));
+        expect(issues(ca, loaded)).toEqual(holdsKey(`${prefix}tls.ca_certs.1`));
+      }
+    });
+
+    it.each(TEXTS)('%s, loaded with the object (another tool stored it): every other change still saves, a new text holding one does not', (_name, text) => {
+      const loaded = withTls({ client_cert: text, client_key: 'ENCRYPTED', ca_certs: [text, CERT] });
+      expect(issues({ ...loaded, retries: 2 }, loaded)).toEqual([]);
+      // Moved, its text is no newer to APISIX than it was.
+      expect(issues(withTls({ ca_certs: [CERT, text] }), loaded)).toEqual([]);
+      expect(issues(withTls({ ca_certs: [KEY] }), loaded)).toEqual(holdsKey(`${prefix}tls.ca_certs.0`));
+    });
+  });
+});
+
 // A stream route's check_conf (apisix/admin/stream_routes.lua) runs the schema only, never
 // check_upstream_conf: what that adds is not refused there (verified on the dev APISIX 3.20).
 describe('upstreamIssues, schema only (a stream route\'s inline upstream)', () => {
@@ -152,6 +217,7 @@ describe('upstreamIssues, schema only (a stream route\'s inline upstream)', () =
     expect(schemaOnly({})).toEqual(['upstream.nodes']);
     expect(schemaOnly({ ...NODES, discovery_type: 'consul', service_name: 'web' })).toEqual(['upstream.nodes']);
     expect(schemaOnly({ nodes: [{ port: 0, weight: -1 }] })).toEqual(['upstream.nodes.0.host', 'upstream.nodes.0.port', 'upstream.nodes.0.weight']);
+    expect(schemaOnly({ nodes: [{ host: 'bad host', port: 1, weight: 1 }] })).toEqual(['upstream.nodes.0.host']);
     expect(schemaOnly({ nodes: { 'a:80': -1 } })).toEqual(['upstream.nodes.0.weight']);
     expect(schemaOnly({ ...NODES, timeout: { connect: 1 } })).toEqual(['upstream.timeout.send', 'upstream.timeout.read']);
     expect(schemaOnly({ ...NODES, tls: { client_cert: 'c' } })).toEqual(['upstream.tls.client_key']);

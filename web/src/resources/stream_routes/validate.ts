@@ -2,18 +2,20 @@
 // `stream_route` schema in apisix/schema_def.lua (1076–1134; the protocol's 1037–1073), check_conf in
 // apisix/admin/stream_routes.lua (references that must exist, the protocol's superior) and the
 // stream_route_checker it calls (apisix/stream/router/ip_port.lua 234–264: the plugins against the
-// stream set, the addresses through core.ip.validate_cidr_or_ip). Nothing stricter: a stream route
-// needs no field at all, an upstream included, and its inline upstream is checked by the schema only
-// (check_conf never calls check_upstream_conf). Pure; the registry uses it as the kind's `validate`.
+// stream set, the addresses through core.ip.validate_cidr_or_ip). Its inline upstream is checked by
+// the schema only (check_conf never calls check_upstream_conf). Stricter in one thing (goesNowhere):
+// APISIX takes a stream route that could only close its connections, with no field at all even, which
+// then takes every connection no earlier one matched. Pure; the registry uses it as the kind's `validate`.
 import { isObj } from '../../api/sanitize';
 import { isLuaArray, isLuaObject } from '../../api/lua';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
+import { STREAM_PLUGINS } from '../../plugins/subsystems';
 import { pluginIssues } from '../../plugins/validate';
 import { upstreamIssues } from '../../upstream/validate';
 import type { ValidateEnv } from '../registry';
-import { resolveRef } from '../resolve';
+import { resolveRef, streamEffectivePlugins, superiorOf, upstreamSummary } from '../resolve';
 import { isIPv6 } from '../ip';
 import { hostProblem, labelsRefused, schemaAddress } from '../routes/validate';
 
@@ -108,6 +110,26 @@ function checkProtocol(draft: Obj, env: ValidateEnv, add: Add): void {
   }
 }
 
+/** APISIX's own stream plugins but traffic-split: none of them chooses an upstream. */
+const PASSES_ON: ReadonlySet<string> = new Set(STREAM_PLUGINS.filter((name) => name !== 'traffic-split'));
+/** APISIX's own protocols: both connect to the route's upstream (xrpc/protocols/…/init.lua, connect_upstream). */
+const NEEDS_UPSTREAM: readonly unknown[] = ['redis', 'dubbo'];
+
+/**
+ * Whether nothing could handle a connection this route matches. stream_preread_phase connects it to
+ * the upstream of the route, else of its service, else the one a plugin chose (apisix/init.lua
+ * 1894–1971), and closes it without one (1983–1987). A protocol is handed that same upstream
+ * (1973–1976); one APISIX doesn't ship may choose its own, by its subordinate routes
+ * (stream/xrpc/sdk.lua, set_upstream), and so may a custom plugin: those are trusted. A target that
+ * is missing, or not known yet, is not "nothing".
+ */
+function goesNowhere(draft: Obj, env: ValidateEnv): boolean {
+  if (upstreamSummary(draft, env.ctx, 'stream').source !== 'none') return false;
+  const { protocol } = draft;
+  if (protocol !== undefined && !(isObj(protocol) && NEEDS_UPSTREAM.includes(protocol.name))) return false;
+  return streamEffectivePlugins(draft, env.ctx).every((p) => p.disabled || PASSES_ON.has(p.name));
+}
+
 /**
  * Problems in a stream route draft, each at its path, for the editor to show on the right tab:
  * what it matches (Matching), the upstream and references (Upstream), the protocol (Advanced), the
@@ -130,6 +152,10 @@ export function streamRouteIssues(draft: Obj, env: ValidateEnv): Issue[] {
   checkSnis(draft, add);
   if (labelsRefused(draft.labels)) add('labels', t('rt.issue.labels'));
 
+  if (goesNowhere(draft, env)) {
+    const message = superiorOf(draft) === undefined ? t('sr.issue.nothing') : t('sr.issue.nothingBelow');
+    issues.push({ path: '', message, tab: 'upstream', missing: true });
+  }
   // admin/stream_routes.lua 31–63: the service and the upstream must exist (known once loaded).
   const service = resolveRef('services', draft.service_id, env.ctx);
   if (service && !service.item && env.ctx.loaded.services) add('service_id', t('rt.issue.missing.service', { id: service.id }));
@@ -138,7 +164,7 @@ export function streamRouteIssues(draft: Obj, env: ValidateEnv): Issue[] {
   checkProtocol(draft, env, add);
 
   // The schema's upstream_schema (1122) only.
-  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { checkConf: false }));
+  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { checkConf: false, stored: env.original?.value.upstream }));
   // ip_port.lua 235–240: stream_plugin_checker, against the stream set.
   issues.push(...pluginIssues(draft, env, 'stream_route'));
   return issues;

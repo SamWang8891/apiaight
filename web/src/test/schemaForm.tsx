@@ -60,6 +60,18 @@ export function renderSchemaForm(schema: Obj, initial: unknown, extra: Extra = {
   };
 }
 
+/** A locked SchemaForm, and `refresh`: it with another value, as when the object is read again from APISIX. */
+export function renderLocked(schema: Obj, initial: unknown, props: Omit<SchemaFormProps, 'schema' | 'value' | 'onChange'> = {}): RenderResult & { user: UserEvent; refresh: (value: unknown) => void } {
+  const at = (value: unknown) => (
+    <LockProvider locked>
+      <SchemaForm schema={schema} value={value} onChange={() => {}} {...props} />
+    </LockProvider>
+  );
+  const user = userEvent.setup();
+  const result = render(at(initial));
+  return { ...result, user, refresh: (value) => result.rerender(at(value)) };
+}
+
 /** Native inputs, editable text, and the kit's button-based controls (Checkbox, Segmented, Select, Switch, …) by their role. */
 const CONTROLS = [
   'input',

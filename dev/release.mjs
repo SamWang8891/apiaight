@@ -1,4 +1,4 @@
-// What a push to main releases, for .github/workflows/release.yml (tested by dev/release.test.mjs).
+// What a push to main releases, for .github/workflows/ci.yml (tested by dev/release.test.mjs).
 //
 // The version is the "version" of web/package.json, x.y.z; its release is the git tag v<x.y.z>, the
 // GitHub release of that tag and the image tags x.y.z, x.y, x and latest. A version whose tag exists

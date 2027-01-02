@@ -1,16 +1,18 @@
 // The Upstream editor and list as the registry wires them: General + one tab per form section.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { Obj } from '../../api/types';
+import type { Kind, Obj } from '../../api/types';
 import { resetReadOnlyKeys } from '../../api/write';
 import { t } from '../../i18n';
 import { schemaErrors } from '../../schema/ajv';
 import { resetApp } from '../../test/app';
 import { newPathFor } from '../../router/paths';
-import { main, openEditor, writesOf } from '../../test/editor';
+import { RSA_CA, RSA_LEAF } from '../../test/certs';
+import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
+import { json } from '../../test/fakeAdmin';
 import { editableControls } from '../../test/schemaForm';
 import { upstreamSchema } from '../../test/upstreamSchema';
-import { EC_SEC1_KEY, RSA_PKCS1_KEY } from '../../test/pairs';
+import { EC_SEC1_KEY, RSA_PAIR, RSA_PKCS1_KEY } from '../../test/pairs';
 import { getToasts } from '../../ui/toast';
 
 /** The accessible name of a field marked required. */
@@ -88,7 +90,7 @@ describe('the upstream editor', () => {
         { host: '10.0.0.5', port: 8080, weight: 1 },
         { host: '10.0.0.6', port: 8080, weight: 1 },
       ],
-      checks: { active: { http_path: '/healthz' } },
+      checks: { active: { http_path: '/healthz', healthy: {}, unhealthy: {} } },
       timeout: { connect: 3, send: 60, read: 60 },
     });
     expect(schemaErrors(upstreamSchema(), post?.body)).toEqual([]);
@@ -106,6 +108,57 @@ describe('the upstream editor', () => {
     expect(await main().findByRole('radio', { name: t('up.target.discovery') })).toBeChecked();
     await user.click(tab(t('up.section.tls')));
     expect(await main().findByRole('radio', { name: t('up.tls.mode.inline') })).toBeChecked();
+  });
+
+  // UPSTREAM-13: the same for a stored one whose fields are cleared.
+  it('service discovery with its fields cleared is still the choice after a tab switch', async () => {
+    const { user } = await openEditor('#/upstreams/disco?tab=nodes', { objects: { upstreams: [{ id: 'disco', name: 'disco', discovery_type: 'dns', service_name: 'web' }] } });
+    await main().findByRole('heading', { level: 1, name: 'disco' });
+    await user.keyboard('e');
+    await user.clear(await main().findByRole('textbox', { name: t('up.discovery.service') }));
+    await user.clear(main().getByRole('combobox', { name: t('up.discovery.type') }));
+    await user.click(tab(t('up.tab.general')));
+    await user.click(tab(t('up.section.nodes')));
+    expect(await main().findByRole('radio', { name: t('up.target.discovery') })).toBeChecked();
+  });
+
+  // UPSTREAM-12: what a switch removed is editing state too.
+  it('what a switch removed comes back after a tab switch, leaving nothing unsaved; after Discard it is forgotten', async () => {
+    const { user } = await openEditor('#/upstreams/web-pool?tab=nodes', { objects: { upstreams: [POOL] } });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    const target = async (to: string) => user.click(await main().findByRole('radio', { name: t(`up.target.${to}`) }));
+    await user.keyboard('e');
+    await target('discovery');
+    await user.type(await main().findByRole('textbox', { name: t('up.discovery.service') }), 'orders');
+    await user.click(tab(t('up.tab.general')));
+    await user.click(tab(t('up.section.nodes')));
+    await target('nodes');
+    expect(await main().findByRole('textbox', { name: t('up.nodes.hostN', { n: 2 }) })).toHaveValue('10.0.0.12');
+    expect(main().queryByText(t('editor.unsaved'))).not.toBeInTheDocument();
+    await user.click(main().getByRole('button', { name: t('editor.discard') }));
+    await main().findByRole('button', { name: t('editor.edit') });
+    await user.keyboard('e');
+    await target('discovery');
+    expect(await main().findByRole('textbox', { name: t('up.discovery.service') })).toHaveValue('');
+  });
+
+  // A save in flight locks the form, and its refusal is when the old settings are wanted back.
+  it('what a switch removed comes back after a save that APISIX refused, too', async () => {
+    const { user, admin } = await openEditor('#/upstreams/web-pool?tab=nodes', {
+      objects: { upstreams: [POOL] },
+      replies: { 'upstreams/web-pool': (req) => (req.method === 'PUT' ? json(400, { error_msg: 'no such registry' }) : undefined) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    await user.keyboard('e');
+    await user.click(await main().findByRole('radio', { name: t('up.target.discovery') }));
+    await user.type(await main().findByRole('combobox', { name: t('up.discovery.type') }), 'dns');
+    await user.type(main().getByRole('textbox', { name: t('up.discovery.service') }), 'orders');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    await main().findAllByText(/no such registry/);
+    await user.click(await main().findByRole('radio', { name: t('up.target.nodes') }));
+    expect(await main().findByRole('textbox', { name: t('up.nodes.hostN', { n: 2 }) })).toHaveValue('10.0.0.12');
+    expect(main().queryByText(t('editor.unsaved'))).not.toBeInTheDocument();
   });
 
   // Fix round 1, F2: a mode chosen without typing is editing state: it survives a tab switch within the
@@ -143,6 +196,31 @@ describe('the upstream editor', () => {
     expect(main().queryByText(t('up.tls.mode.inline'))).not.toBeInTheDocument();
   });
 
+  // APISIX says of an upstream's certificates what it says of an SSL's own `cert` and `key` (apisix/ssl.lua 111–128); `key` is the hash key here.
+  it.each([
+    ['client key', 'failed to parse key: PEM_read_bio_PrivateKey() failed', 'up.tls.key'],
+    ['CA or client certificate', 'failed to parse cert: PEM_read_bio_X509_AUX() failed', undefined],
+  ])('a %s APISIX refuses: the save leads to TLS, and says why there', async (_, error_msg, field) => {
+    const TLS: Obj = { ...POOL, type: 'chash', key: 'uri', tls: { client_cert: RSA_LEAF, client_key: 'KEY', ca_certs: [RSA_CA] } };
+    const { user } = await openEditor('#/upstreams/web-pool', {
+      objects: { upstreams: [TLS] },
+      replies: { 'upstreams/web-pool': (req) => (req.method === 'PUT' ? json(400, { error_msg }) : undefined) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    await user.keyboard('e');
+    await user.type(await main().findByRole('textbox', { name: t('up.general.name') }), '-2');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(tab(t('up.section.tls'))).toHaveAttribute('aria-selected', 'true'));
+    const panel = within(await main().findByRole('tabpanel'));
+    const why = await panel.findByText(error_msg);
+    if (field) expect(why.closest('.ui-field')).toHaveTextContent(t(field));
+    // The hash key's tab says nothing of it.
+    expect(tab(t('up.section.balancing'))).toHaveTextContent(new RegExp(`^${t('up.section.balancing')}$`));
+    await user.click(tab(t('up.section.balancing')));
+    await main().findByRole('combobox', { name: t('up.balance.type') });
+    expect(within(main().getByRole('tabpanel')).queryByText(error_msg)).not.toBeInTheDocument();
+  });
+
   // Final wave F3: key material where a certificate belongs is never shown, refused when typed, kept when stored.
   it('a CA certificate entry holding a private key: not on the page, kept by a save of another field; key text pasted there holds Cmd/Ctrl-S, naming the field', async () => {
     const KEYED: Obj = { ...POOL, tls: { ca_certs: [RSA_PKCS1_KEY] } };
@@ -166,6 +244,91 @@ describe('the upstream editor', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]?.body?.tls).toEqual({ ca_certs: [RSA_PKCS1_KEY] });
     expect(document.body.innerHTML).not.toContain('BEGIN RSA PRIVATE KEY');
+  });
+
+  // The JSON tab takes any text: APISIX would store such a key in clear, so the check refuses it (validate.ts checkTls).
+  describe('a private key inside a certificate’s text, in the JSON tab', () => {
+    const KEY_LINES = RSA_PKCS1_KEY.trim().split('\n');
+    const holding = (kind: Kind, up: Obj): Obj => (kind === 'upstreams' ? up : { ...(kind === 'stream_routes' ? { server_port: 9100 } : kind === 'routes' ? { uri: '/a' } : {}), upstream: up });
+    const upstreamOf = (kind: Kind, value: Obj): Obj => (kind === 'upstreams' ? value : (value.upstream as Obj));
+    const UP: Obj = { type: 'roundrobin', nodes: POOL.nodes };
+
+    it.each<[Kind, string]>([
+      ['upstreams', t('up.section.tls')],
+      ['routes', t('rt.tab.upstream')],
+      ['services', t('rt.tab.upstream')],
+      ['stream_routes', t('rt.tab.upstream')],
+    ])('%s: Save sends nothing, offers no Save anyway, and its tab says why', async (kind, label) => {
+      const { user, admin } = await openEditor(`#/${kind}/o1?tab=json`, { objects: { [kind]: [{ id: 'o1', ...holding(kind, UP) }] } });
+      const box = await jsonEditor(t(`kind.${kind}.singular`));
+      await user.keyboard('e');
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify({ id: 'o1', ...holding(kind, { ...UP, tls: { client_cert: RSA_LEAF + RSA_PKCS1_KEY, client_key: RSA_PKCS1_KEY } }) }));
+      await user.click(main().getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(tab(label)).toHaveAttribute('aria-selected', 'true'));
+      const certificate = await main().findByRole('textbox', { name: t('up.tls.cert') });
+      expect(certificate).toHaveValue('');
+      expect(certificate).toHaveAttribute('placeholder', t('up.tls.keyInCert'));
+      expect(certificate).toHaveAccessibleDescription(t('ssl.cert.holdsKey'));
+      expect(main().queryByRole('button', { name: t('editor.anyway.action') })).toBeNull();
+      expect(writesOf(admin)).toEqual([]);
+      expect(document.body.innerHTML).not.toContain(KEY_LINES[1]);
+    });
+
+    it.each<Kind>(['upstreams', 'routes', 'services', 'stream_routes'])('%s, stored with one by another tool: another change in the JSON tab is saved, the texts as they were', async (kind) => {
+      const tls = { client_cert: RSA_PAIR.cert + RSA_PAIR.key, client_key: 'ENCRYPTED', ca_certs: [`${RSA_LEAF}${KEY_LINES.slice(-2).join('\n')}\n`] };
+      const { user, admin } = await openEditor(`#/${kind}/o1?tab=json`, { objects: { [kind]: [{ id: 'o1', ...holding(kind, { ...UP, tls }) }] } });
+      const box = await jsonEditor(t(`kind.${kind}.singular`));
+      await user.keyboard('e');
+      const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify({ ...shown, desc: 'changed' }));
+      await user.click(main().getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      const sent = writesOf(admin)[0]?.body as Obj;
+      expect(sent.desc).toBe('changed');
+      expect(upstreamOf(kind, sent).tls).toEqual(tls);
+    });
+
+    // The rule itself, in all four kinds: editor/save.test.ts.
+    describe('taken out by someone else while I edit, then Overwrite with mine', () => {
+      const KEYED = { client_cert: RSA_PAIR.cert + RSA_PAIR.key, client_key: 'ENCRYPTED' };
+      const CLEAN = { client_cert: RSA_LEAF, client_key: 'THEIRS' };
+      const open = (at: string) => openEditor(`#/upstreams/o1?tab=${at}`, { objects: { upstreams: [{ id: 'o1', ...UP, tls: KEYED }] } });
+      /** Saves over their change: what the dialog said before Overwrite. */
+      async function overwrite({ user, admin }: Awaited<ReturnType<typeof open>>): Promise<string> {
+        admin.touch('upstreams', 'o1', { tls: CLEAN });
+        await user.click(main().getByRole('button', { name: t('editor.save') }));
+        const dialog = await screen.findByRole('dialog');
+        const said = dialog.textContent ?? '';
+        await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.overwrite') }));
+        return said;
+      }
+
+      it('only the description changed here: the dialog says that their certificates stay, and they do', async () => {
+        const page = await open('general');
+        await main().findByRole('heading', { level: 1, name: 'o1' });
+        await page.user.keyboard('e');
+        await page.user.type(await main().findByRole('textbox', { name: t('up.general.desc') }), 'mine');
+        expect(await overwrite(page)).toContain(t('editor.conflict.keepsUpstreamCerts'));
+        await waitFor(() => expect(writesOf(page.admin)).toHaveLength(1));
+        expect(writesOf(page.admin)[0]?.body).toMatchObject({ desc: 'mine', tls: CLEAN });
+      });
+
+      it('a new key entered here: nothing is sent, and the certificate says why', async () => {
+        const page = await open('tls');
+        await main().findByText(t('up.tls.keyInCert'));
+        await page.user.keyboard('e');
+        await page.user.click(main().getByRole('button', { name: t('up.tls.replaceKey') }));
+        await page.user.click(main().getByRole('textbox', { name: t('up.tls.key') }));
+        await page.user.paste(RSA_PKCS1_KEY);
+        expect(await overwrite(page)).not.toContain(t('editor.conflict.keepsUpstreamCerts'));
+        await waitFor(() => expect(main().getByRole('textbox', { name: t('up.tls.cert') })).toHaveAccessibleDescription(t('editor.conflict.keyBack')));
+        expect(writesOf(page.admin)).toEqual([]);
+      });
+    });
   });
 
   // Fix round 1, F3/F4: the node table on the page: what a save sends is what the host fields show.
@@ -411,6 +574,24 @@ describe('fields holding input that is not in the draft', () => {
     await user.keyboard('{Control>}s{/Control}');
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]?.body?.nodes).toEqual({ 'a.example': 1, 42: 1 });
+  });
+});
+
+// EXPLORE-21, UPSTREAM-8: a route's Hosts field names such a mistake; here it was sent, and refused without the node or the reason.
+describe('a node host APISIX refuses', () => {
+  it('a URL typed as a node: the host says what is wrong with it, its tab counts it, and Save sends nothing', async () => {
+    const { user, admin } = await openEditor('#/upstreams/web-pool?tab=nodes', { objects: { upstreams: [POOL] } });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    await user.keyboard('e');
+    await user.type(await main().findByRole('textbox', { name: t('up.nodes.new') }), 'https://api.rv.test');
+    const host = main().getByRole('textbox', { name: t('up.nodes.hostN', { n: 3 }) });
+    expect(host).toHaveAttribute('aria-invalid', 'true');
+    expect(host).toHaveAccessibleDescription(t('up.issue.hostText', { host: 'https://api.rv.test' }));
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    expect(getToasts().at(-1)?.message).toContain(t('editor.fixOne'));
+    expect(tab(t('up.section.nodes'))).toHaveAccessibleName(`${t('up.section.nodes')} ${t('ui.tabs.errors', { count: 1 })}`);
+    expect(host).toHaveValue('https://api.rv.test');
+    expect(writesOf(admin)).toEqual([]);
   });
 });
 

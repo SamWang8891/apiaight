@@ -84,6 +84,27 @@ describe('a switched-off plugin with settings APISIX would refuse when on (plugi
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]?.body).toMatchObject({ name: 'web2', plugins: { 'limit-count': { _meta: { disable: true } } } });
   });
+
+  it('a stored fraction in a whole-number field is marked, and asks nothing on leaving the tab; switched on, Save refuses it', async () => {
+    const off = { ...ROUTE, plugins: { 'limit-count': { count: 2, time_window: 60, rejected_code: 502.5, _meta: { disable: true } } } };
+    const { user, admin } = await openEditor('#/routes/r1?tab=plugins', { objects: { routes: [off] }, replies: pluginReplies() });
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    const card = () => within(main().getByRole('group', { name: 'limit-count' }));
+    await user.keyboard('e');
+    await user.click(card().getByRole('button', { name: 'limit-count' }));
+    expect(await card().findByRole('spinbutton', { name: 'rejected_code' })).toHaveAttribute('aria-invalid', 'true');
+
+    await user.click(tab(/^General/));
+    expect(tab(/^General/)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    await user.click(tab(/^Plugins/));
+    await user.click(main().getByRole('switch', { name: 'Enable limit-count' }));
+    await waitFor(() => expect(tab(/^Plugins/)).toHaveAccessibleName(`Plugins ${t('ui.tabs.errors', { count: 1 })}`));
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    expect(getToasts().at(-1)?.message).toBe(t('editor.fixAnyway', { fix: t('editor.fixOne') }));
+    expect(writesOf(admin)).toEqual([]);
+  });
 });
 
 describe('the switched-off rule in the other scopes', () => {

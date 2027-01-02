@@ -1,13 +1,16 @@
 // The search box in a table: conditions narrow the rows, the suggestions and their keyboard, and what
 // the list says of rows a condition can't decide on.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { routeColumns } from '../resources/routes/columns';
+import { routeFilters } from '../resources/routes/filters';
 import type { Ctx } from '../resources/ctx';
 import { ctxOf, itemOf } from '../test/ctx';
+import { pluginReplies } from '../test/plugins';
 import { renderWithProviders } from '../test/providers';
 import { DataTable } from './DataTable';
 
@@ -18,9 +21,11 @@ const ITEMS = [
 ];
 const CTX = ctxOf({ routes: ITEMS, services: [itemOf('s1', { name: 'web', plugins: { 'key-auth': {} } })] });
 
-function show({ items = ITEMS, ctx = CTX, path = '/routes' }: { items?: Item[]; ctx?: Ctx; path?: string } = {}) {
+/** `plugins`: APISIX answers the plugin list, which a search by word reads; without it that list fails to load. */
+function show({ items = ITEMS, ctx = CTX, path = '/routes', plugins = false }: { items?: Item[]; ctx?: Ctx; path?: string; plugins?: boolean } = {}) {
   const user = userEvent.setup();
-  return { user, ...renderWithProviders(<DataTable kind="routes" items={items} columns={routeColumns} ctx={ctx} rowActions={() => []} />, { path, counts: {} }) };
+  const admin = { counts: {}, replies: plugins ? pluginReplies() : {} };
+  return { user, ...renderWithProviders(<DataTable kind="routes" items={items} columns={routeColumns} filters={routeFilters} ctx={ctx} rowActions={() => []} />, { path, ...admin }) };
 }
 
 const box = () => screen.getByRole<HTMLInputElement>('searchbox');
@@ -71,10 +76,71 @@ describe('conditions in the list', () => {
     expect(screen.getByText(t('table.search.undecided.failed', { count: 1, lists: t('kind.services.plural') }))).toBeInTheDocument();
   });
 
+  // Over rows it would push them down and let them go again, and a list just put back at its place with them.
+  describe('over rows it is said that something still loads once that has taken half a second', () => {
+    afterEach(() => vi.useRealTimers());
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const note = () => screen.queryByText(t('table.search.undecided.loading', { count: 1 }));
+    /** The list, loaded or not, and whether the services are, which say whether the third route has the plugin. */
+    function open(loaded: boolean) {
+      let set: (now: { loaded: boolean; services: boolean }) => void = () => {};
+      function Live() {
+        const [now, setNow] = useState({ loaded, services: false });
+        set = setNow;
+        return <DataTable kind="routes" items={now.loaded ? ITEMS : []} loading={!now.loaded} columns={routeColumns} filters={routeFilters} ctx={ctxOf({ routes: ITEMS, loaded: { services: now.services } })} rowActions={() => []} />;
+      }
+      renderWithProviders(<Live />, { path: '/routes?q=-plugin%3Dgzip', counts: {} });
+      return (now: { services: boolean }) => act(() => set({ loaded: true, ...now }));
+    }
+
+    it('not before, nor ever if it has loaded by then', () => {
+      vi.useFakeTimers();
+      const now = open(true);
+      expect(names()).toEqual(['one', 'two']);
+      pass(499);
+      expect(note()).toBeNull();
+      pass(1);
+      expect(note()).toBeInTheDocument();
+      now({ services: true });
+      expect(note()).toBeNull();
+      expect(names()).toEqual(['one', 'two', 'three']);
+      now({ services: false });
+      pass(300);
+      now({ services: true });
+      pass(1000);
+      expect(note()).toBeNull();
+    });
+
+    it('counted from when the rows are there', () => {
+      vi.useFakeTimers();
+      const now = open(false);
+      pass(3000);
+      now({ services: false });
+      pass(499);
+      expect(note()).toBeNull();
+      pass(1);
+      expect(note()).toBeInTheDocument();
+    });
+
+    it('so with the plugin list, which a search by word reads', async () => {
+      const held = { plugins: () => new Promise<undefined>(() => {}) };
+      renderWithProviders(<DataTable kind="routes" items={ITEMS} columns={routeColumns} ctx={CTX} rowActions={() => []} />, { path: '/routes?q=one', counts: {}, replies: held });
+      expect(names()).toEqual(['one']);
+      expect(screen.queryByText(t('table.search.plugins'))).toBeNull();
+      expect(await screen.findByText(t('table.search.plugins'))).toBeInTheDocument();
+    });
+  });
+
+  it('a quick filter says it the same way', () => {
+    show({ path: '/routes?f.plugin=key-auth', ctx: ctxOf({ routes: ITEMS, loaded: { services: false }, failed: { services: true } }) });
+    expect(names()).toEqual(['one', 'two']);
+    expect(screen.getByText(t('table.search.undecided.failed', { count: 1, lists: t('kind.services.plural') }))).toBeInTheDocument();
+  });
+
   it('a field the list doesn’t have is named when nothing matches, with the fields it has', async () => {
-    const { user } = show();
+    const { user } = show({ plugins: true });
     await user.type(box(), 'hots=api.test');
-    const none = screen.getByRole('region', { name: t('table.empty.noMatch', { plural: t('kind.routes.plural') }) });
+    const none = await screen.findByRole('region', { name: t('table.empty.noMatch', { plural: t('kind.routes.plural') }) });
     expect(none).toHaveTextContent('“hots” is not a field here');
     expect(none).toHaveTextContent('host, uri, plugin, plugin-off');
   });
@@ -119,13 +185,13 @@ describe('suggestions', () => {
     await user.click(box());
     expect(options()).toEqual([]);
     await user.keyboard('{ArrowDown}');
-    expect(options()).toEqual(['host', 'uri', 'plugin', 'plugin-off', 'method', 'status', 'name', 'service', 'upstream', 'node', 'plugin-config', 'label', 'addr', 'desc', 'id']);
+    expect(options()).toEqual(['host', 'uri', 'plugin', 'plugin-off', 'method', 'status', 'name', 'service', 'upstream', 'node', 'health', 'plugin-config', 'label', 'addr', 'desc', 'id']);
     expect(activeText()).toBe('host');
     await user.keyboard('{Escape}');
     expect(options()).toEqual([]);
     const button = screen.getByRole('button', { name: t('table.suggest.help') });
     await user.click(button);
-    expect(options()).toHaveLength(15);
+    expect(options()).toHaveLength(16);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     // A popup's trigger, not the toggle of a collapsible part of the page.
     expect(button).toHaveAttribute('aria-haspopup', 'listbox');
@@ -216,5 +282,8 @@ describe('suggestions', () => {
     const list = screen.getByRole('listbox', { name: t('table.suggest.values', { field: 'host' }) });
     expect(box()).toHaveAttribute('aria-controls', list.id);
     expect(screen.getByText(t('table.suggest.count', { count: 3 }))).toBeInTheDocument();
+    await user.type(box(), 'a');
+    expect(options()).toHaveLength(1);
+    expect(screen.getByText(t('table.suggest.count.one'))).toBeInTheDocument();
   });
 });

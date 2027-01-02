@@ -3,6 +3,8 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import type { Subsystem } from '../resources/resolve';
+import { blockOf, gapOf, type CheckBlock } from './checkParts';
 import { addrOf, rowsOf, usesDiscovery } from './nodes';
 import { balancerLabel, DEFAULT_TYPE, type SectionId } from './meta';
 
@@ -35,18 +37,25 @@ export function balancingSummary(up: Obj): string {
   return isObj(up.warm_up_conf) ? `${text}, ${t('up.sum.slowStart', { seconds: warm ?? '?' })}` : text;
 }
 
-/** `Off`, `Active: HTTP GET /health`, `Active: TCP; passive`. */
-export function healthSummary(up: Obj): string {
-  const checks = obj(up.checks);
-  if (!isObj(checks.active)) return isObj(checks.passive) ? t('up.sum.passive') : t('ui.off');
-  const active = checks.active;
+/**
+ * `Off`, `Active: HTTP GET /health`, `Active: TCP; passive`; a check that lacks a part says what does not
+ * run: `Active: TCP (no node is probed)` (checkParts.ts).
+ */
+export function healthSummary(up: Obj, subsystem?: Subsystem): string {
+  const said = (text: string, which: CheckBlock) => {
+    const gap = gapOf(up, which, subsystem);
+    return gap === undefined ? text : t('up.sum.gap', { text, gap });
+  };
+  const passive = blockOf(up, 'passive') && said(t('up.sum.passive'), 'passive');
+  const active = blockOf(up, 'active');
+  if (!active) return passive ?? t('ui.off');
   const type = str(active.type) ?? 'http';
   const probe = type === 'tcp' ? 'TCP' : `${type.toUpperCase()} ${str(active.http_method) ?? 'GET'} ${str(active.http_path) ?? '/'}`;
-  const text = t('up.sum.active', { probe });
-  return isObj(checks.passive) ? `${text}; ${t('up.sum.passive')}` : text;
+  const text = said(t('up.sum.active', { probe }), 'active');
+  return passive === undefined ? text : `${text}; ${passive}`;
 }
 
-/** What is set among scheme, timeouts, retries, pass_host and the keepalive pool; else "Defaults". */
+/** What is set among scheme, timeouts, retries and their time limit, pass_host and the keepalive pool; else "Defaults". */
 export function connectionSummary(up: Obj): string {
   const parts: string[] = [];
   const scheme = str(up.scheme);
@@ -57,6 +66,9 @@ export function connectionSummary(up: Obj): string {
   }
   const retries = num(up.retries);
   if (retries !== undefined) parts.push(retries === 1 ? t('up.sum.retriesOne') : t('up.sum.retriesMany', { count: retries }));
+  // 0 is the default: no limit.
+  const retryTimeout = num(up.retry_timeout);
+  if (retryTimeout) parts.push(t('up.sum.retryTimeout', { seconds: retryTimeout }));
   const pass = str(up.pass_host);
   if (pass) parts.push(t('up.sum.passHost', { value: pass === 'rewrite' ? `${pass} ${str(up.upstream_host) ?? '?'}` : pass }));
   if (isObj(up.keepalive_pool)) parts.push(t('up.sum.pool'));
@@ -77,8 +89,8 @@ export function tlsSummary(up: Obj): string {
   return parts.length > 0 ? parts.join(', ') : t('up.sum.tlsNone');
 }
 
-/** Each section's summary, by section id. */
-export const SUMMARIES: Record<SectionId, (up: Obj) => string> = {
+/** Each section's summary, by section id. `subsystem`: what the upstream serves, where that is known (http by default). */
+export const SUMMARIES: Record<SectionId, (up: Obj, subsystem?: Subsystem) => string> = {
   nodes: nodesSummary,
   balancing: balancingSummary,
   health: healthSummary,

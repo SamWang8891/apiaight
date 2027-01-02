@@ -14,6 +14,7 @@ import { Section } from '../resources/Section';
 import { PendingScope, Tabs, useHeld } from '../ui';
 import { DEFAULT_TYPE } from './meta';
 import { upstreamSections, type UpstreamSection } from './sections';
+import type { SectionProps } from './values';
 import './upstream.css';
 
 export interface UpstreamFormProps {
@@ -25,6 +26,8 @@ export interface UpstreamFormProps {
   layout: 'tabs' | 'sections';
   /** The subsystem the upstream serves: 'stream' for a stream route's (see SectionProps); default http. */
   subsystem?: Subsystem;
+  /** The service the upstream belongs to (SectionProps.owner). */
+  owner?: SectionProps['owner'];
   /** The upstream as stored (SectionProps.stored); undefined for a new one. */
   stored?: Obj;
 }
@@ -54,7 +57,7 @@ function Stray({ issues }: { issues: Issue[] }) {
   );
 }
 
-export const UpstreamForm: FC<UpstreamFormProps> = ({ value, onChange, issues = NONE, ctx, layout, subsystem, stored }) => {
+export const UpstreamForm: FC<UpstreamFormProps> = ({ value, onChange, issues = NONE, ctx, layout, subsystem, owner, stored }) => {
   const [active, setActive] = useState<string>(upstreamSections[0]?.id ?? 'nodes');
   const held = useHeld();
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -74,7 +77,7 @@ export const UpstreamForm: FC<UpstreamFormProps> = ({ value, onChange, issues = 
             id: s.id,
             label: s.label,
             badge: ownIssues(s).length,
-            content: s.id === active ? <PendingScope onChange={held.track}>{s.render({ value, onChange, issues: ownIssues(s), ctx, subsystem, stored })}</PendingScope> : null,
+            content: s.id === active ? <PendingScope onChange={held.track}>{s.render({ value, onChange, issues: ownIssues(s), ctx, subsystem, owner, stored })}</PendingScope> : null,
           }))}
         />
       </div>
@@ -88,8 +91,8 @@ export const UpstreamForm: FC<UpstreamFormProps> = ({ value, onChange, issues = 
         {upstreamSections.map((s) => {
           const own = ownIssues(s);
           return (
-            <Section key={s.id} title={s.label} summary={s.summary(value)} issues={own.length} defaultOpen={s.id === 'nodes' || holdsValue(s, value) || own.length > 0}>
-              {s.render({ value, onChange, issues: own, ctx, subsystem, stored })}
+            <Section key={s.id} title={s.label} summary={s.summary(value, subsystem)} issues={own.length} defaultOpen={s.id === 'nodes' || holdsValue(s, value) || own.length > 0}>
+              {s.render({ value, onChange, issues: own, ctx, subsystem, owner, stored })}
             </Section>
           );
         })}

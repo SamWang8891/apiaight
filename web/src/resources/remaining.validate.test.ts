@@ -1,7 +1,9 @@
 // What the Task 15 kinds' checks block: only what APISIX 3.20 refuses (each case names the line).
+import { matchRoutes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { pathFor } from '../router/paths';
 import { ctxOf } from '../test/ctx';
 import { pluginFixture } from '../test/pluginFixture';
 import { globalRuleIssues } from './global_rules/validate';
@@ -91,6 +93,19 @@ describe('secretIssues (admin/secrets.lua 35–38, apisix/secret/*.lua)', () => 
     expect(secretIdProblem('/a')).toBe(t('sc.id.noManager'));
     expect(secretIdProblem('vault/')).toBe(t('sc.id.empty'));
     expect(secretIdProblem('vault/a/b')).toBe(t('sc.id.slash', { id: 'a/b' }));
+  });
+
+  // APISIX checks no pattern for a secret's id, so it would store any of these. React Router hands %2F back as a slash.
+  it('the id: refused when its page could not be opened, as the link to it gives another id', () => {
+    const opens = (id: string) => matchRoutes([{ path: '/secrets/:id' }], pathFor('secrets', id))?.[0]?.params.id === id;
+    for (const name of ['a%2Fb', '%2F', 'a%2F%2Fb']) {
+      expect(opens(`vault/${name}`), name).toBe(false);
+      expect(secretIdProblem(`vault/${name}`), name).toBe(t('sc.id.escapedSlash', { id: name }));
+    }
+    for (const name of ['a%2fb', 'a%252Fb', '100%', '%', 'a b', 'a+b', 'a?b#c', 'ä', '密鑰', "a'b"]) {
+      expect(opens(`vault/${name}`), name).toBe(true);
+      expect(secretIdProblem(`vault/${name}`), name).toBeUndefined();
+    }
   });
 });
 

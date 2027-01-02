@@ -1,17 +1,17 @@
 // The consumer groups list columns: what a group is, its plugins, and how many consumers are in it.
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
-import { IdCell, LabelChips, NameDescCell, TimeCell } from '../cells';
+import { epochOf } from '../../table/format';
+import { IdCell, LabelChips, NameDescCell, TimeCell, UseCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
-import { labelPairs, nameOfValue } from '../resolve';
+import { labelPairs, nameOfValue, referenceUse } from '../resolve';
 import { ScopedPluginChips } from '../ScopedPluginChips';
 import { scopedPlugins } from '../scopedPlugins';
 
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 const idOf = (v: unknown): string | undefined => (typeof v === 'number' ? String(v) : typeof v === 'string' && v !== '' ? v : undefined);
 
-/** The consumers whose group_id is the group's id (a number counts as its text); undefined until the consumers have loaded. */
+/** The consumers whose group_id is the group's id (a number counts as its text), for its own table; undefined until the consumers have loaded. */
 export function membersOf(groupId: string, ctx: Ctx): Item[] | undefined {
   return ctx.loaded.consumers ? ctx.consumers.filter((c) => idOf(c.value.group_id) === groupId) : undefined;
 }
@@ -54,10 +54,14 @@ export const consumerGroupColumns: ColumnDef[] = [
     get header() {
       return t('column.consumers');
     },
-    accessor: (item, ctx) => membersOf(item.id, ctx)?.length,
+    // From the context's one index (referenceUse): a scan of every consumer per group would add up.
+    accessor: (item, ctx) => {
+      const use = referenceUse('consumer_groups', item.id, ctx);
+      return 'refs' in use ? use.refs.length : undefined;
+    },
     cell: (item, ctx) => {
-      const members = membersOf(item.id, ctx);
-      return members ? <span className="tbl-line cell-count">{members.length}</span> : <span className="cell-muted">{t('picker.loading')}</span>;
+      const use = referenceUse('consumer_groups', item.id, ctx);
+      return 'refs' in use ? <span className="tbl-line cell-count">{use.refs.length}</span> : <UseCell use={use} />;
     },
     defaultVisible: true,
     width: 104,
@@ -67,7 +71,7 @@ export const consumerGroupColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,

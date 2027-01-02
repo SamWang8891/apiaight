@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PluginInfo } from '../api/types';
+import type { Obj, PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import type { ValidateEnv } from '../resources/registry';
 import { ctxOf } from '../test/ctx';
@@ -22,6 +22,15 @@ describe('validatePlugins', () => {
       'forward-auth.request_headers',
       'file-logger.log_format',
     ]);
+  });
+
+  // The config as a whole too: APISIX stores and returns `"cors": []`, as a Lua or PHP client writes an empty one.
+  it('a config stored as an empty list is an empty config, held to what an empty one is; any other list is refused', () => {
+    const asList = (list: unknown[]) => list as unknown as Obj;
+    expect(validatePlugins({ cors: asList([]), 'key-auth': asList([]) }, http, 'route')).toEqual([]);
+    expect(validatePlugins({ 'limit-count': asList([]) }, http, 'route')).toEqual(validatePlugins({ 'limit-count': {} }, http, 'route'));
+    expect(validatePlugins({ 'limit-count': asList([]) }, http, 'route')).not.toEqual([]);
+    expect(validatePlugins({ cors: asList([{}]) }, http, 'route')).toEqual([{ plugin: 'cors', path: '', message: t('pl.issue.notObject') }]);
   });
 
   // Fix round 1, R4.1: an empty table is read as the type its position asks for, then checked as APISIX checks it
@@ -67,6 +76,11 @@ describe('validatePlugins', () => {
     expect(validatePlugins({ 'no-such-plugin': { a: 1 } }, http, 'route')).toEqual([{ plugin: 'no-such-plugin', path: '', message: 'not loaded on this APISIX' }]);
   });
 
+  it('so is one with a name every object has: it is not taken for a plugin of the list', () => {
+    const plugins = JSON.parse('{"constructor":{},"toString":{}}') as Record<string, Obj>;
+    expect(validatePlugins(plugins, http, 'route')).toEqual(['constructor', 'toString'].map((plugin) => ({ plugin, path: '', message: t('pl.issue.unknown') })));
+  });
+
   it('uses the consumer schema on a consumer: key-auth needs a key there, not on a route', () => {
     expect(validatePlugins({ 'key-auth': {} }, http, 'consumer')).toEqual([{ plugin: 'key-auth', path: 'key', message: 'Required' }]);
     expect(validatePlugins({ 'key-auth': {} }, http, 'route')).toEqual([]);
@@ -89,6 +103,21 @@ describe('validatePlugins', () => {
 
   it('checks _meta where the schema declares it (APISIX injects it into every plugin schema)', () => {
     expect(validatePlugins({ cors: { _meta: { priority: 'high' } } }, http, 'route')).toEqual([{ plugin: 'cors', path: '_meta.priority', message: 'must be integer' }]);
+  });
+
+  // A consumer schema has no _meta, and APISIX answers 500 to such a filter all the same (seen live): it
+  // compiles the filter and loads the function of every plugin it checks (plugin.lua 1048–1064).
+  it('_meta.filter and _meta.pre_function of the wrong type are refused where the schema does not declare _meta, switched on too', () => {
+    const conf = { key: 'k', _meta: { filter: 'arg_x == 1', pre_function: 42 } };
+    for (const scope of ['consumer', 'credential'] as const) {
+      expect(validatePlugins({ 'key-auth': conf }, http, scope)).toEqual([
+        { plugin: 'key-auth', path: '_meta.filter', message: t('pl.issue.filter') },
+        { plugin: 'key-auth', path: '_meta.pre_function', message: t('pl.issue.preFunction') },
+      ]);
+    }
+    expect(validatePlugins({ 'key-auth': { key: 'k', _meta: { filter: [['arg_x', '==', '1']], pre_function: 'return 1' } } }, http, 'consumer')).toEqual([]);
+    // Declared, the schema's own complaint is enough.
+    expect(validatePlugins({ cors: { _meta: { filter: 'arg_x == 1' } } }, http, 'route')).toEqual([{ plugin: 'cors', path: '_meta.filter', message: 'must be array' }]);
   });
 
   it('a schema Ajv cannot compile gives no issues (APISIX decides)', () => {

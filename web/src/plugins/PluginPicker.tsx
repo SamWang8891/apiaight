@@ -5,7 +5,9 @@ import { Search } from 'lucide-react';
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PluginInfo } from '../api/types';
 import { t } from '../i18n';
-import { Dialog } from '../ui';
+import { composing, Dialog } from '../ui';
+import { isSecondTap } from '../ui/doubleTap';
+import { AS_TYPED, usePhone } from '../ui/phone';
 import { CATEGORIES, catalog } from './catalog';
 import { pluginsAvailable, type Scope } from './scope';
 
@@ -53,6 +55,7 @@ function bestMatch(names: string[], query: string): string | undefined {
 
 export function PluginPicker({ open, onClose, onPick, all, scope, configured }: PluginPickerProps) {
   const ids = useId();
+  const phone = usePhone();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<string>();
 
@@ -69,9 +72,9 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
   }, [all, scope, configured, query]);
 
   const selectable = groups.flatMap((g) => g.rows.filter((r) => !r.added).map((r) => r.name));
-  // The active option (what Enter adds): the one moved to with the arrows while it is still shown,
-  // else the best match for the query by name, so "limit" picks limit-conn rather than the
-  // ai-rate-limiting row the AI category lists first.
+  // The active option (what Enter adds): the one moved to since the query was last typed in, with the
+  // arrows or the mouse; else the best match for the query by name, so "limit" picks limit-conn rather
+  // than the ai-rate-limiting row the AI category lists first.
   const current = active !== undefined && selectable.includes(active) ? active : bestMatch(selectable, query);
   const optionId = (name: string) => `${ids}-opt-${name}`;
 
@@ -81,6 +84,7 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
   }
 
   function keys(e: KeyboardEvent<HTMLInputElement>) {
+    if (composing(e)) return;
     const at = current === undefined ? -1 : selectable.indexOf(current);
     const move = (to: number) => {
       e.preventDefault();
@@ -105,8 +109,9 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
         <div className="pl-picker__search">
           <Search size={15} aria-hidden="true" className="pl-picker__icon" />
           <input
-            // Focus goes here when the dialog opens (Radix keeps an element that already has focus).
-            autoFocus
+            // Focus goes here when the dialog opens (Radix keeps an element that already has focus). Not on
+            // a phone: its keyboard would cover half of the list.
+            autoFocus={!phone}
             className="pl-picker__input"
             role="combobox"
             aria-label={t('pl.picker.search')}
@@ -117,8 +122,12 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
             placeholder={t('pl.picker.search')}
             autoComplete="off"
             spellCheck={false}
+            {...(phone ? AS_TYPED : undefined)}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(undefined);
+            }}
             onKeyDown={keys}
           />
         </div>
@@ -143,7 +152,8 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
                   aria-describedby={row.description ? `${optionId(row.name)}-desc` : undefined}
                   className={['pl-option', row.name === current && 'pl-option--active', row.added && 'pl-option--added'].filter(Boolean).join(' ')}
                   onMouseMove={() => !row.added && row.name !== current && setActive(row.name)}
-                  onClick={() => pick(row.name)}
+                  // The list may come up over the button that opens it.
+                  onClick={(e) => !isSecondTap(e) && pick(row.name)}
                 >
                   <span id={`${optionId(row.name)}-name`} className="pl-option__name mono">
                     {row.name}

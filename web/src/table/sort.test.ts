@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Item } from '../api/types';
 import type { ColumnDef } from '../resources/registry';
 import { ctxOf, itemOf } from '../test/ctx';
-import { compareValues, isEmptyValue, nextSort, sortItems } from './sort';
+import { compareValues, isEmptyValue, nextSort, sortItems, turnSort } from './sort';
 
 const column = (id: string): ColumnDef => ({ id, header: id, accessor: (item) => item.value[id], defaultVisible: true });
 const columns = [column('name'), column('priority'), column('hosts')];
@@ -83,5 +83,21 @@ describe('nextSort', () => {
     const flipped = nextSort(added, 'hosts', true);
     expect(flipped).toEqual([{ id: 'name', desc: false }, { id: 'hosts', desc: true }]);
     expect(nextSort(flipped, 'hosts', true)).toEqual(base);
+  });
+});
+
+describe('turnSort (the phone’s Sort menu)', () => {
+  it('sorts by the column chosen, ascending, and turns its direction when it is chosen again', () => {
+    const first = turnSort([], 'name');
+    expect(first).toEqual([{ id: 'name', desc: false }]);
+    expect(turnSort(first, 'name')).toEqual([{ id: 'name', desc: true }]);
+    expect(turnSort(turnSort(first, 'name'), 'name')).toEqual(first);
+    expect(turnSort(first, 'hosts')).toEqual([{ id: 'hosts', desc: false }]);
+  });
+
+  it('takes the place of a sort by several columns (made on a desktop), whose first is the one it shows', () => {
+    const both = [{ id: 'name', desc: false }, { id: 'hosts', desc: false }];
+    expect(turnSort(both, 'name')).toEqual([{ id: 'name', desc: true }]);
+    expect(turnSort(both, 'hosts')).toEqual([{ id: 'hosts', desc: false }]);
   });
 });

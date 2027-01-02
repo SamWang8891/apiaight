@@ -11,7 +11,7 @@
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -23,7 +23,7 @@
   gap: 4px;
   height: var(--control-h-sm);
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-btn--icon-only {
@@ -123,5 +123,32 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-spin {
     animation-duration: 2.4s;
+  }
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/*
+ * A finger leaves no pointer behind: the look a tap brought would stay, and read as pressed or disabled.
+ * At the weight of the rules it takes back (:where), so a button's own look for "pressed" still wins.
+ */
+@media (hover: none) {
+  :where(:root[data-layout='phone']) .ui-btn--primary:hover:not(:disabled, [aria-disabled='true'], :active) {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  :where(:root[data-layout='phone']) .ui-btn--danger:hover:not(:disabled, [aria-disabled='true'], :active) {
+    border-color: var(--danger);
+    background: var(--danger);
+  }
+
+  :where(:root[data-layout='phone']) .ui-btn--secondary:hover:not(:disabled, [aria-disabled='true'], :active) {
+    border-color: var(--border-strong);
+    background: var(--bg-raised);
+  }
+
+  :where(:root[data-layout='phone']) .ui-btn--ghost:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true'], :active) {
+    background: transparent;
   }
 }

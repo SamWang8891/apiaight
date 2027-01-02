@@ -19,8 +19,9 @@ describe.each(PAIRS)('%s / %s', (single, plural, one, two) => {
     expect(readPair({}, single, plural)).toEqual([]);
   });
 
-  it('reads the single key when a draft (invalidly) has both', () => {
-    expect(readPair({ [single]: one, [plural]: [two] }, single, plural)).toEqual([one]);
+  it('reads both keys when a draft has both, each value once, so that an edit loses none', () => {
+    expect(readPair({ [single]: one, [plural]: [two] }, single, plural)).toEqual([two, one]);
+    expect(readPair({ [single]: one, [plural]: [one, two] }, single, plural)).toEqual([one, two]);
   });
 
   it('writes one value as the single key, several as the plural one, none as neither', () => {
@@ -44,6 +45,13 @@ describe.each(PAIRS)('%s / %s', (single, plural, one, two) => {
     writePair(draft, single, plural, [one, two]);
     expect(draft).toEqual(copy);
   });
+});
+
+// APISIX takes both keys in a client certificate (live: 201), and only there.
+it('an SNI added to a client certificate that has sni and snis keeps them all', () => {
+  const stored = { type: 'client', sni: 'a.test', snis: ['b.test', 'c.test'] };
+  const next = writePair(stored, 'sni', 'snis', [...readPair(stored, 'sni', 'snis'), 'd.test']);
+  expect(next).toEqual({ type: 'client', snis: ['b.test', 'c.test', 'a.test', 'd.test'] });
 });
 
 it('hosts: ["a"] reads as one host and is written back as host after an edit', () => {

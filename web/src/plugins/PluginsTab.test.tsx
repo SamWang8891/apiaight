@@ -1,9 +1,13 @@
-import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
+import { tapTwice } from '../test/phone';
+import { pluginFixture } from '../test/pluginFixture';
 import { renderPluginsTab } from '../test/plugins';
 import { editableControls } from '../test/schemaForm';
+import { followTaps } from '../ui/doubleTap';
 
 /** The card of plugin `name`, once the plugin list has loaded. */
 async function card(name: string) {
@@ -36,6 +40,17 @@ describe('adding a plugin', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(add).toHaveFocus());
+  });
+
+  it('on a phone the picker opens without its keyboard: the search takes no focus until it is tapped', async () => {
+    document.documentElement.dataset.layout = 'phone';
+    onTestFinished(() => void delete document.documentElement.dataset.layout);
+    const { user } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const search = within(dialog).getByRole('combobox', { name: t('pl.picker.search') });
+    expect(search).not.toHaveFocus();
+    await user.type(search, 'limit');
+    expect(within(dialog).getByRole('option', { selected: true })).toHaveAttribute('data-plugin', 'limit-conn');
   });
 
   it('limit-count from the picker: a card with an empty form and a required-field error on count; count and time_window clear it', async () => {
@@ -92,6 +107,18 @@ describe('adding a plugin', () => {
     expect(value()).toEqual({ 'limit-count': { count: 1, time_window: 1 }, 'proxy-rewrite': {} });
   });
 
+  it('Enter or Escape that belongs to an input method adds no plugin and keeps the picker open', async () => {
+    const { user, changes } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const search = within(dialog).getByRole('combobox', { name: t('pl.picker.search') });
+    await user.type(search, 'limit');
+    fireEvent.keyDown(search, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect(changes).not.toHaveBeenCalled();
+    expect(search).toHaveValue('limit');
+    expect(dialog).toBeInTheDocument();
+  });
+
   it('Enter takes the best name match, not the first row: "limit" adds limit-conn, not ai-rate-limiting', async () => {
     const { user, value } = renderPluginsTab({ scope: 'route' });
     const dialog = await openPicker(user);
@@ -100,6 +127,16 @@ describe('adding a plugin', () => {
     expect(within(dialog).getByRole('option', { selected: true })).toHaveAttribute('data-plugin', 'limit-conn');
     await user.keyboard('{ArrowDown}{Enter}');
     expect(value()).toEqual({ 'limit-count': {} });
+  });
+
+  it('a row the mouse passed over, or the arrows reached, is not what Enter adds once more is typed', async () => {
+    const { user, value } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const row = within(dialog).getByRole('option', { name: /^ai-rate-limiting\b/ });
+    await user.hover(row);
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    await user.type(within(dialog).getByRole('combobox', { name: t('pl.picker.search') }), 'limit{Enter}');
+    expect(value()).toEqual({ 'limit-conn': {} });
   });
 
   it('is not offered while locked', async () => {
@@ -173,6 +210,41 @@ describe('the on/off switch', () => {
     const el = await card('cors');
     expect(within(el).queryByRole('switch')).not.toBeInTheDocument();
     expect(within(el).getByText(t('ui.off'))).toBeInTheDocument();
+  });
+});
+
+describe('a config stored as an empty list (APISIX takes and returns one for an empty config)', () => {
+  const stored = () => renderPluginsTab({ scope: 'route', value: { cors: [] as unknown as Obj } });
+
+  it('has no problem, its switch and its form; it is written as an object only once edited', async () => {
+    const { user, value, changes } = stored();
+    const el = await card('cors');
+    expect(el).not.toHaveClass('pl-card--error');
+    expect(within(el).getByText(t('pl.summary.defaults'))).toBeInTheDocument();
+    await user.click(toggle(el, 'cors'));
+    const maxAge = within(el).getByRole('spinbutton', { name: 'max_age' });
+    expect(changes).not.toHaveBeenCalled();
+    expect(value()).toEqual({ cors: [] });
+    await user.type(maxAge, '9');
+    expect(value()).toEqual({ cors: { max_age: 9 } });
+  });
+
+  it('can be switched off', async () => {
+    const { user, value } = stored();
+    await user.click(within(await card('cors')).getByRole('switch', { name: t('pl.card.enable', { name: 'cors' }) }));
+    expect(value()).toEqual({ cors: { _meta: { disable: true } } });
+  });
+
+  it('its JSON view shows the list, and takes it', async () => {
+    const { user, value } = stored();
+    const el = await card('cors');
+    await user.click(toggle(el, 'cors'));
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const box = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'cors' }) });
+    expect(box.textContent).toBe('[]');
+    await replaceCode(user, box, '[ ]');
+    expect(within(el).queryByText(t('pl.card.notObject'))).not.toBeInTheDocument();
+    expect(value()).toEqual({ cors: [] });
   });
 });
 
@@ -286,6 +358,33 @@ describe('_meta', () => {
     expect(within(el).getByText(t('pl.meta.filterNotArray'))).toBeInTheDocument();
   });
 
+  it.each([
+    ['filter', { cors: {} }, 'pl.meta.filterLabel', '[["arg_id", "==", 9007199254740993]]', '9007199254740993'],
+    ['error_response', { cors: { _meta: { error_response: {} } } }, 'pl.meta.errorJsonLabel', '{"code": 0.12345678901234567891}', '0.12345678901234567891'],
+  ] as const)('%s: a number with more digits than can be kept holds Save, named, and is never rounded', async (field, stored, label, text, number) => {
+    const { user, value, changes, held, el } = await openMeta('route', stored);
+    await replaceCode(user, await within(el).findByRole('textbox', { name: t(label) }), text);
+    expect(within(el).getByText(t('json.inexact', { number }))).toBeInTheDocument();
+    expect(held()).toEqual([t('ui.pending.inexact', { field: `cors._meta.${field}`, text: number })]);
+    expect(changes).not.toHaveBeenCalled();
+    expect(value()).toEqual(stored);
+  });
+
+  // stream_filter never sorts by _meta.priority (apisix/plugin.lua 675–702; seen live), the http filter does (617–661).
+  it('priority: not offered on a stream route, where APISIX ignores it; a stored one shows, and says so', async () => {
+    const conf = { conn: 1, burst: 0, default_conn_delay: 0.1, key: 'remote_addr' };
+    const none = await openMeta('stream_route', { 'limit-conn': conf });
+    expect(within(none.el).queryByRole('spinbutton', { name: 'priority' })).not.toBeInTheDocument();
+    expect(within(none.el).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) })).toHaveTextContent(t('pl.meta.none.stream'));
+    none.unmount();
+    const { user, value, el } = await openMeta('stream_route', { 'limit-conn': { ...conf, _meta: { priority: 5 } } });
+    const priority = within(el).getByRole('spinbutton', { name: 'priority' });
+    expect(priority).toHaveValue('5');
+    expect(priority).toHaveAccessibleDescription(t('pl.meta.priorityIgnored'));
+    await user.clear(priority);
+    expect(value()).toEqual({ 'limit-conn': conf });
+  });
+
   it('disable in _meta is the header switch', async () => {
     const { user, value, el } = await openMeta('route', { cors: {} });
     await user.click(within(el).getByRole('switch', { name: 'disable' }));
@@ -316,6 +415,61 @@ describe('_meta', () => {
     expect(within(signIn.el).queryByRole('textbox', { name: 'error_response' })).not.toBeInTheDocument();
   });
 
+  it('error_response: a box that is emptied stays the box it is, with the focus: what is typed next goes in there', async () => {
+    const { user, value, el } = await openMeta('route', { 'key-auth': {} });
+    // Put there in the card's JSON view, in the other kind than the box that was offered with none set.
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const config = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'key-auth' }) });
+    await replaceCode(user, config, '{"_meta": {"error_response": {"code": 1}}}');
+    const json = await within(el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    await user.click(json);
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    expect(value()).toEqual({ 'key-auth': {} });
+    expect(json).toHaveFocus();
+    await user.paste('{"code": 2}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: { code: 2 } } } });
+
+    await replaceCode(user, config, '{"_meta": {"error_response": "Denied"}}');
+    await user.clear(within(el).getByRole('textbox', { name: 'error_response' }));
+    expect(value()).toEqual({ 'key-auth': {} });
+    await user.keyboard('No');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'No' } } });
+  });
+
+  // APISIX's validator sees an empty table either way (api/lua.ts): it stores both, and answers a request the plugin rejects with the body [].
+  it('takes {} as a run condition and [] as an error response, and shows a stored [] in the JSON box', async () => {
+    const { user, value, el, unmount } = await openMeta('route', { 'key-auth': {} });
+    await replaceCode(user, await within(el).findByRole('textbox', { name: t('pl.meta.filterLabel') }), '{}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { filter: {} } } });
+    expect(within(el).queryByText(t('pl.meta.filterNotArray'))).not.toBeInTheDocument();
+    unmount();
+
+    const stored = await openMeta('route', { 'key-auth': { _meta: { error_response: [] } } });
+    const box = await within(stored.el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    expect(box).toHaveTextContent('[]');
+    await replaceCode(stored.user, box, '{"code": 1}');
+    await replaceCode(stored.user, box, '["a"]');
+    expect(within(stored.el).getByText(t('pl.meta.errorNotObject'))).toBeInTheDocument();
+    await replaceCode(stored.user, box, '[]');
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: [] } } });
+    await stored.user.click(within(stored.el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
+    await stored.user.click(screen.getByRole('option', { name: t('pl.meta.errorText') }));
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: '[]' } } });
+  });
+
+  // The form has no field for it, so it is not the form's to drop: APISIX stores an empty one, and on a consumer any value.
+  it.each([
+    ['route', 'cors', '{"_meta":{},"max_age":5}', '{"_meta":{},"max_age":59}'],
+    ['route', 'cors', '{"_meta":[],"max_age":5}', '{"_meta":[],"max_age":59}'],
+    ['consumer', 'key-auth', '{"_meta":"x","key":"k"}', '{"_meta":"x","key":"k9"}'],
+  ] as const)('%s, %s: an edit in the form keeps the _meta stored in %s', async (scope, name, before, after) => {
+    const { user, value } = renderPluginsTab({ scope, value: { [name]: JSON.parse(before) as Obj }, validate: false });
+    const el = await card(name);
+    await user.click(toggle(el, name));
+    await user.type(name === 'cors' ? within(el).getByRole('spinbutton', { name: 'max_age' }) : within(el).getByLabelText(/^key\b(?!-)/), '9');
+    expect(JSON.stringify(value()?.[name])).toBe(after);
+  });
+
   it('error_response: switching between text and JSON converts the value ({"message": text})', async () => {
     const { user, value, el } = await openMeta('route', { 'key-auth': { _meta: { error_response: 'Denied' } } });
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
@@ -325,6 +479,26 @@ describe('_meta', () => {
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
     await user.click(screen.getByRole('option', { name: t('pl.meta.errorText') }));
     expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'Denied' } } });
+  });
+
+  it('error_response: an object with more than a message goes to text and back with every key; text that is no object stays a message', async () => {
+    const pick = async ({ user, el }: Awaited<ReturnType<typeof openMeta>>, to: string) => {
+      await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
+      await user.click(screen.getByRole('option', { name: t(to) }));
+    };
+    const stored = { 'key-auth': { _meta: { error_response: { code: 4001, message: 'Denied', docs: 'https://d.test' } } } };
+    const rich = await openMeta('route', stored);
+    await pick(rich, 'pl.meta.errorText');
+    expect(rich.value()).toEqual({ 'key-auth': { _meta: { error_response: '{"code":4001,"message":"Denied","docs":"https://d.test"}' } } });
+    await pick(rich, 'pl.meta.errorJson');
+    expect(rich.value()).toEqual(stored);
+    rich.unmount();
+    for (const text of ['[1]', '{"id": 9007199254740993}', '{oops']) {
+      const plain = await openMeta('route', { 'key-auth': { _meta: { error_response: text } } });
+      await pick(plain, 'pl.meta.errorJson');
+      expect(plain.value()).toEqual({ 'key-auth': { _meta: { error_response: { message: text } } } });
+      plain.unmount();
+    }
   });
 
   it('a stored error_response always shows; where APISIX ignores it a line says so (fix round 1, R4.4)', async () => {
@@ -383,6 +557,15 @@ describe('issues', () => {
     expect(await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'my-plugin' }) })).toBeInTheDocument();
   });
 
+  it('a plugin named like what every object has, typed on the JSON tab: an unknown plugin, without a docs link', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value: JSON.parse('{"constructor":{"token":"T-1"}}') as Record<string, Obj> });
+    const el = await card('constructor');
+    await user.click(toggle(el, 'constructor'));
+    expect(within(el).getByText(t('pl.issue.unknown'))).toBeInTheDocument();
+    expect(within(el).queryByRole('link')).toBeNull();
+    expect(el.querySelector('.pl-card__summary')?.textContent).toBe('');
+  });
+
   it('a plugin this APISIX has not loaded, locked: no summary and every value masked (which are secret is not known), revealable', async () => {
     const { user } = renderPluginsTab({ scope: 'route', locked: true, value: { 'my-logger': { endpoint: 'https://log.example', auth_header: 'Bearer zz9', port: 4433 } } });
     const el = await card('my-logger');
@@ -439,6 +622,11 @@ describe('the card header', () => {
     expect(el.textContent).not.toContain('super-secret-key');
   });
 
+  it('the summary shows a flag and a number that only sound like a secret, as the form and the JSON do', async () => {
+    renderPluginsTab({ scope: 'route', value: { 'openid-connect': { access_token_expires_leeway: 30, revoke_tokens_on_logout: true } }, validate: false, locked: true });
+    expect((await card('openid-connect')).querySelector('.pl-card__summary')).toHaveTextContent('access_token_expires_leeway=30, revoke_tokens_on_logout=true');
+  });
+
   it('a secret never shows in the summary', async () => {
     renderPluginsTab({ scope: 'consumer', value: { 'key-auth': { key: 'super-secret-key' } }, locked: true });
     const el = await card('key-auth');
@@ -469,6 +657,46 @@ describe('locked', () => {
   });
 });
 
+describe("a credential APISIX's schema does not list as secret (ai-request-rewrite's provider key)", () => {
+  const value = { 'ai-request-rewrite': { provider: 'openai', prompt: 'p', auth: { header: { Authorization: 'Bearer sk-live-1' } } } };
+  /** On screen: as text, or in a box that does not hide what it holds. */
+  const readable = (el: HTMLElement) => (el.textContent ?? '').includes('sk-live-1') || [...el.querySelectorAll<HTMLInputElement>('input, textarea')].some((box) => box.type !== 'password' && box.value.includes('sk-live-1'));
+
+  it('locked: masked in the form and in the JSON, until Show secrets', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value, locked: true });
+    const el = await card('ai-request-rewrite');
+    await user.click(toggle(el, 'ai-request-rewrite'));
+    expect(readable(el)).toBe(false);
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    expect(readable(el)).toBe(false);
+    await user.click(within(el).getByRole('button', { name: t('pl.card.secrets.show') }));
+    expect(el.textContent).toContain('sk-live-1');
+  });
+
+  it('editing: the form holds it as the secret it is, like the other plugins that sign in to a provider', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value: { ...value, 'ai-proxy': { provider: 'openai', auth: { header: { Authorization: 'Bearer sk-live-1' } } } }, validate: false });
+    const shown = async (name: string) => {
+      const el = await card(name);
+      await user.click(toggle(el, name));
+      return readable(el);
+    };
+    expect({ proxy: await shown('ai-proxy'), rewrite: await shown('ai-request-rewrite') }).toEqual({ proxy: false, rewrite: false });
+  });
+});
+
+describe('the JSON view of a card, locked', () => {
+  it('marks what breaks the schema, never a masked secret: its eight dots are not its length (UI-10)', async () => {
+    await import('../ui/codemirror/CodeEditorImpl');
+    const conf = { client_id: 'apiaight', client_secret: 'x'.repeat(40), discovery: 'https://id.example.com/oidc', scope: 5, session: { secret: 'y'.repeat(32) } };
+    const { user } = renderPluginsTab({ scope: 'route', value: { 'openid-connect': conf }, locked: true });
+    const el = await card('openid-connect');
+    await user.click(toggle(el, 'openid-connect'));
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    await waitFor(() => expect([...el.querySelectorAll('.cm-lintRange-error')].map((mark) => mark.textContent)).toEqual(['5']));
+    expect(el).toHaveTextContent('"secret": "••••••••"');
+  });
+});
+
 describe('inherited plugins', () => {
   it('list their origin and off state, say when this object overrides one, and are not editable', async () => {
     renderPluginsTab({
@@ -489,5 +717,81 @@ describe('inherited plugins', () => {
     expect(rows[1]).toHaveTextContent(t('pl.inherited.off'));
     expect(within(list).queryByRole('button')).not.toBeInTheDocument();
     expect(within(list).queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  // APISIX goes through the plugins it has loaded and takes each one's settings (plugin.filter, stream_filter): one it has not loaded never comes up.
+  it.each([
+    ['route', 'pl.inherited.notUsedWhy'],
+    ['stream_route', 'pl.inherited.notUsedStreamWhy'],
+  ] as const)('%s: one this APISIX has not loaded is not used, even when set here too; nothing is said of it before the list is there', async (scope, why) => {
+    // Answered whenever the app asks: a read may wait its turn before it goes out.
+    let answer: (res: Response) => void = () => {};
+    const list = new Promise<Response>((resolve) => (answer = resolve));
+    const { http, stream } = pluginFixture();
+    renderPluginsTab({
+      scope,
+      value: { 'gone-too': {} },
+      inherited: [
+        { name: 'gone', from: 'service', disabled: false },
+        { name: 'gone-too', from: 'service', disabled: false },
+        { name: 'ip-restriction', from: 'service', disabled: false },
+        // It runs for the whole instance, or not at all: its entry does nothing either way.
+        { name: 'node-status', from: 'service', disabled: false, noEffect: true },
+      ],
+      admin: { replies: { plugins: () => list } },
+    });
+    const rows = () => within(screen.getByRole('list', { name: t('pl.inherited.title') })).getAllByRole('listitem').map((li) => li.textContent);
+    const from = t('pl.inherited.fromService');
+    const plain = [`ip-restriction${from}`, `node-status${from}${t('pl.card.instance')}`];
+    expect(rows()).toEqual([`gone${from}`, `gone-too${from}${t('pl.inherited.overridden')}`, ...plain]);
+    answer(json(200, scope === 'route' ? { 'ip-restriction': http['ip-restriction'] } : { 'ip-restriction': stream['ip-restriction'] }));
+    const not = `${t('pl.inherited.notUsed')}${t(why)}`;
+    await waitFor(() => expect(rows()).toEqual([`gone${from}${not}`, `gone-too${from}${not}`, ...plain]));
+  });
+});
+
+describe('the focus after Remove', () => {
+  const removeOf = (name: string) => screen.getByRole('button', { name: t('pl.card.remove', { name }) });
+  const press = async (user: ReturnType<typeof renderPluginsTab>['user'], how: string, name: string) => {
+    if (how === 'by mouse') return user.click(removeOf(name));
+    removeOf(name).focus();
+    return user.keyboard('{Enter}');
+  };
+
+  it.each(['by key', 'by mouse'])('%s: on the next card’s, which neither opens nor closes; after the last one on the one before, and with none left on "Add plugin"', async (how) => {
+    // The cards are in the order of their names, whatever the config's.
+    const { user } = renderPluginsTab({ scope: 'route', value: { 'key-auth': {}, cors: {}, gzip: {} } });
+    await user.click(toggle(await card('cors'), 'cors'));
+    await press(user, how, 'gzip');
+    expect(removeOf('key-auth')).toHaveFocus();
+    expect(toggle(await card('key-auth'), 'key-auth')).toHaveAttribute('aria-expanded', 'false');
+    await press(user, how, 'key-auth');
+    expect(removeOf('cors')).toHaveFocus();
+    expect(toggle(await card('cors'), 'cors')).toHaveAttribute('aria-expanded', 'true');
+    await press(user, how, 'cors');
+    expect(screen.getByRole('button', { name: t('pl.add') })).toHaveFocus();
+  });
+
+  it('a credential’s only plugin: on "Add plugin", which comes with its going', async () => {
+    const { user } = renderPluginsTab({ scope: 'credential', value: { 'key-auth': { key: 'k' } } });
+    await card('key-auth');
+    expect(screen.queryByRole('button', { name: t('pl.add') })).toBeNull();
+    await press(user, 'by key', 'key-auth');
+    expect(screen.getByRole('button', { name: t('pl.add') })).toHaveFocus();
+  });
+});
+
+describe('a double tap on Remove', () => {
+  beforeAll(followTaps);
+
+  it('takes one plugin, though the next card comes up under the finger; a mouse’s two clicks take two', async () => {
+    const { user, value } = renderPluginsTab({ scope: 'route', value: { cors: {}, gzip: {}, 'ip-restriction': {}, 'key-auth': {} } });
+    await card('cors');
+    const first = () => screen.getAllByRole('button', { name: /^Remove / })[0]!;
+    await tapTwice(user, first);
+    expect(Object.keys(value() ?? {})).toHaveLength(3);
+    await user.click(first());
+    await user.click(first());
+    expect(Object.keys(value() ?? {})).toHaveLength(1);
   });
 });

@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -87,6 +87,41 @@ describe('App', () => {
 
 });
 
+describe('config.json could not be read', () => {
+  const alert = () => screen.findByRole('alert');
+
+  it.each([
+    ['HTTP 502', () => html502()],
+    ['Failed to fetch', () => 'network' as const],
+  ])("%s: Connect says so before an address or a key is entered, since apiaight's server may be behind it", async (reason, config) => {
+    renderApp({ hash: '#/upstreams', config });
+    expect(await alert()).toHaveTextContent(t('connect.configError'));
+    expect(await alert()).toHaveTextContent(reason);
+    expect(within(await alert()).getByRole('button', { name: t('error.reload') })).toBeInTheDocument();
+    // Some static hosts answer 5xx for a file they lack: the form works as ever.
+    expect(screen.getByLabelText(t('connect.url'))).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/connect');
+  });
+
+  it('the reload then opens the page that was asked for', async () => {
+    renderApp({ hash: '#/connect', state: { to: '/upstreams' }, config: { adminBase: '/apisix/admin', keyRequired: false } });
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+  });
+
+  it('a saved connection opens all the same', async () => {
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    renderApp({ hash: '#/routes', config: () => html502() });
+    expect(await screen.findByRole('heading', { level: 1, name: new RegExp(`^${t('kind.routes.plural')}`) })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a 404 is a static host without one: nothing to say', async () => {
+    renderApp({ hash: '#/connect' });
+    expect(await screen.findByLabelText(t('connect.url'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('server-managed (config.json)', () => {
   it('{adminBase, keyRequired: false} skips the Connect page and talks to the page origin without a key', async () => {
     const { admin } = renderApp({ config: { adminBase: '/apisix/admin', keyRequired: false } });
@@ -114,6 +149,31 @@ describe('server-managed (config.json)', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(window.location.hash).toBe('#/connect');
   });
+
+  it('once the key is corrected, Try again opens the page the user was on', async () => {
+    const user = userEvent.setup();
+    const wrong = () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' });
+    let corrected = false;
+    renderApp({ hash: '#/upstreams?q=pool', config: { adminBase: '/apisix/admin', keyRequired: false }, replies: { upstreams: () => (corrected ? undefined : wrong()) } });
+    const retry = await screen.findByRole('button', { name: t('connect.retry') });
+    corrected = true;
+    await user.click(retry);
+    expect(await screen.findByRole('heading', { level: 1, name: new RegExp(`^${t('kind.upstreams.plural')}`) })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/upstreams?q=pool');
+  });
+
+  it('and so does a reload: the reason it finds may be out of date', async () => {
+    const state = { reason: 'failed to check token: wrong apikey', connId: 'server', to: '/upstreams' };
+    renderApp({ hash: '#/connect', state, config: { adminBase: '/apisix/admin', keyRequired: false } });
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    expect(screen.queryByRole('heading', { name: t('connect.serverKeyRejected.title') })).toBeNull();
+  });
+
+  it('a reload with the key still wrong comes back to it', async () => {
+    const state = { reason: 'failed to check token: wrong apikey', connId: 'server', to: '/upstreams' };
+    renderApp({ hash: '#/connect', state, config: { adminBase: '/apisix/admin', keyRequired: false }, key: 'server-side-key' });
+    expect(await screen.findByRole('heading', { level: 1, name: t('connect.serverKeyRejected.title') })).toBeInTheDocument();
+  });
 });
 
 describe('errors', () => {
@@ -137,6 +197,25 @@ describe('errors', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/connect'));
     await screen.findByRole('alert');
     expect(window.history.length).toBe(before);
+  });
+
+  it('a key refused for a connection that was left meanwhile is no reason to leave the one in use', async () => {
+    const prod = { id: 'prod', name: 'prod', baseUrl: 'http://prod.test:9180', key: 'prod-key' };
+    saveConnections([DEV_CONN, prod], DEV_CONN.id);
+    let answer = () => {};
+    const out = new Promise<void>((done) => (answer = done));
+    const user = userEvent.setup();
+    renderApp({
+      hash: '#/routes',
+      replies: { routes: (req) => (req.url.origin === DEV_CONN.baseUrl ? out.then(() => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' })) : undefined) },
+    });
+    await user.click(await screen.findByRole('button', { name: /^Connection: dev/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^prod/ }));
+    await screen.findByRole('button', { name: /^Connection: prod/ });
+    answer();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(window.location.hash).toBe('#/routes');
+    expect(screen.getByRole('button', { name: /^Connection: prod/ })).toBeInTheDocument();
   });
 
   it('an HTML 502 on one list keeps the shell and marks that sidebar entry', async () => {

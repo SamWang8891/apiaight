@@ -1,6 +1,8 @@
 // What every field of one form shares: its id prefix and where its errors landed (errors.ts).
-import { createContext, use, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createContext, use, useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { t } from '../i18n';
+import { isObj, ownValue } from '../schema/refs';
+import { useEditingState } from '../ui';
 import { fieldId } from './model';
 
 export interface FormContextValue {
@@ -41,10 +43,47 @@ export function useStoredAt(path: string): unknown {
   let at: unknown = baseline;
   for (const key of path.split('.')) {
     if (Array.isArray(at)) at = at[Number(key)];
-    else if (at !== null && typeof at === 'object') at = (at as Record<string, unknown>)[key];
+    else if (isObj(at)) at = ownValue(at, key);
     else return undefined;
   }
   return at;
+}
+
+/**
+ * Called by a field in a map's row as Replace is pressed on its value (useFallback): from then on the row
+ * is not taken for one that holds no secret, as its key is renamed, and shows what it held (MapField).
+ */
+export const KeepsValue = createContext<() => void>(() => {});
+
+/** What a field's value falls back to while the text that is to replace it is not typed (SecretText). */
+export interface Fallback {
+  /** The stored value, or below rows the one that stood there when Replace was pressed; undefined for none. */
+  stored: unknown;
+  /** Whether that is the stored value (useStoredKnown). */
+  storedKnown: boolean;
+  /** Below rows only: keeps the value that stands there now (Replace), or forgets the one kept (its box is closed). */
+  remember?: (on: boolean) => void;
+}
+
+/**
+ * The fallback of the field at `path`, which holds `value`. Below a list's or a map's rows what is stored
+ * can't be known, so the field itself keeps the value that stood there while the box is open: its row is
+ * mounted by an id of its own, whatever becomes of the rows around it or of its key.
+ */
+export function useFallback(path: string, value: unknown): Fallback {
+  const stored = useStoredAt(path);
+  const storedKnown = useStoredKnown();
+  const keepsValue = use(KeepsValue);
+  const [before, setBefore] = useEditingState<unknown>(undefined);
+  const remember = useCallback(
+    (on: boolean) => {
+      // As a function: a value is data, never an updater.
+      setBefore(() => (on ? value : undefined));
+      if (on) keepsValue();
+    },
+    [setBefore, value, keepsValue],
+  );
+  return storedKnown ? { stored, storedKnown } : { stored: before, storedKnown, remember };
 }
 
 /** The secret paths of the form (see FormContextValue.encrypt). */

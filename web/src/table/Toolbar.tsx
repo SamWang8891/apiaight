@@ -1,26 +1,29 @@
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Rows3, Rows4 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useInvalidate } from '../api/hooks';
+import { useRefresh } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
 import type { Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { newPathFor } from '../router/paths';
 import { Button } from '../ui';
+import { usePhone } from '../ui/phone';
 
-/** Reloads the kind's lists; spins until they are back. */
+/** Reloads the kind's list and those its rows read from; spins until they are back. */
 export function RefreshButton({ kind, parent }: { kind: Kind; parent?: Parent }) {
-  const invalidate = useInvalidate();
+  const refresh = useRefresh();
   const [busy, setBusy] = useState(false);
+  const variant = usePhone() ? 'ghost' : 'secondary';
   return (
     <Button
+      variant={variant}
       icon={<RefreshCw size={15} />}
       aria-label={t('table.refresh')}
       title={t('table.refresh')}
       loading={busy}
       onClick={() => {
         setBusy(true);
-        void invalidate(kind, parent).finally(() => setBusy(false));
+        void refresh(kind, parent).finally(() => setBusy(false));
       }}
     />
   );
@@ -42,16 +45,19 @@ export function DensityButton({ compact, onChange }: { compact: boolean; onChang
 /**
  * The primary "New <kind>" action, a link to the create page; `to` and `label` replace its target and
  * text (a table embedded in its owner's editor creates in that owner). Not there with a key that
- * turned out read-only: nothing it leads to could be saved.
+ * turned out read-only: nothing it leads to could be saved. `short`: on a phone it reads "New", as not
+ * every kind's name fits beside the title or the search it stands at.
  */
-export function NewLink({ kind, parent, to, label }: { kind: Kind; parent?: Parent; to?: string; label?: string }) {
+export function NewLink({ kind, parent, to, label, short }: { kind: Kind; parent?: Parent; to?: string; label?: string; short?: boolean }) {
+  const brief = usePhone() && short === true;
   if (useReadOnlyKey()) return null;
+  const text = label ?? t('page.new', { kind: t(`kind.${kind}.singular`) });
   return (
-    <Link className="ui-btn ui-btn--primary ui-btn--md tbl-new" to={to ?? newPathFor(kind, parent)}>
+    <Link className="ui-btn ui-btn--primary ui-btn--md tbl-new" to={to ?? newPathFor(kind, parent)} aria-label={brief ? text : undefined}>
       <span className="ui-btn__icon" aria-hidden="true">
         <Plus size={15} />
       </span>
-      <span className="ui-btn__label">{label ?? t('page.new', { kind: t(`kind.${kind}.singular`) })}</span>
+      <span className="ui-btn__label">{brief ? t('page.new.short') : text}</span>
     </Link>
   );
 }
@@ -159,9 +165,10 @@ function Filters({ children }: { children: ReactNode }) {
 /**
  * Left: search and filter chips. Right: the result count, then the table's own controls. They are
  * view controls (`data-view-control`): they change how the list is shown, never data. One row: the
- * chips give way (scrolling sideways) before anything wraps.
+ * chips give way (scrolling sideways) before anything wraps. On a phone: the search, the chips and the
+ * controls in rows of their own (toolbar.css), the last one led by `lead`, "Select all".
  */
-export function Toolbar({ search, filters, count, end }: { search: ReactNode; filters: ReactNode; count: ReactNode; end: ReactNode }) {
+export function Toolbar({ search, filters, lead, count, end }: { search: ReactNode; filters: ReactNode; lead?: ReactNode; count: ReactNode; end: ReactNode }) {
   return (
     <div className="shell-toolbar tbl-toolbar" data-view-control="">
       <div className="tbl-toolbar__start">
@@ -169,6 +176,7 @@ export function Toolbar({ search, filters, count, end }: { search: ReactNode; fi
         <Filters>{filters}</Filters>
       </div>
       <div className="tbl-toolbar__end">
+        {lead}
         <span className="tbl-toolbar__count" aria-live="polite">
           {count}
         </span>

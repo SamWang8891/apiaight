@@ -27,7 +27,8 @@ export function useTabParam(): [string | null, (tab: string) => void] {
           params.set('tab', next);
           return params;
         },
-        { replace: true },
+        // On a phone the page scrolls with the window: it stays where it is.
+        { replace: true, preventScrollReset: true },
       );
     },
     [setParams],

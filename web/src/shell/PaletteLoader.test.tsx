@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -99,6 +99,41 @@ describe('lazyPalette', () => {
     await user.click(screen.getByRole('button', { name: 'toggle' }));
     expect(await screen.findByRole('button', { name: 'palette loaded' })).toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(2);
+    expect(toastsRaised()).toBe(before);
+  });
+
+  it('loaded ahead, it opens within the tap: nothing is waited for, and a box in it can take focus while the tap is still handled', async () => {
+    const load = vi.fn(() => Promise.resolve({ default: Loaded }));
+    const Palette = lazyPalette(load);
+    await Palette.preload();
+    render(<Page Palette={Palette} closed={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    expect(screen.getByRole('button', { name: 'palette loaded' })).toBeInTheDocument();
+    expect(load).toHaveBeenCalledOnce();
+    // Asked for again (the layout changed and changed back): it has it.
+    await Palette.preload();
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it('one that is open stays the same, with what is typed in it, when its code has come ahead as well', async () => {
+    const Palette = lazyPalette(() => Promise.resolve({ default: () => <input aria-label="search" /> }));
+    const { rerender } = render(<Palette onClose={vi.fn()} />);
+    const box = await screen.findByRole('textbox', { name: 'search' });
+    await act(async () => Palette.preload());
+    rerender(<Palette onClose={vi.fn()} />);
+    expect(screen.getByRole('textbox', { name: 'search' })).toBe(box);
+  });
+
+  it('a load ahead that fails says nothing; the palette is loaded when it is opened', async () => {
+    let fail = true;
+    const load = vi.fn(() => (fail ? Promise.reject(new Error(FAILED)) : Promise.resolve({ default: Loaded })));
+    const Palette = lazyPalette(load);
+    const before = toastsRaised();
+    await Palette.preload();
+    fail = false;
+    render(<Page Palette={Palette} closed={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    expect(await screen.findByRole('button', { name: 'palette loaded' })).toBeInTheDocument();
     expect(toastsRaised()).toBe(before);
   });
 

@@ -9,6 +9,7 @@ const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const files = [
   { name: 'table/table.css', prefix: 'tbl-' },
   { name: 'table/toolbar.css', prefix: 'tbl-' },
+  { name: 'table/cards.css', prefix: 'tbl-' },
   { name: 'pages/list.css', prefix: 'list-' },
   { name: 'resources/cells.css', prefix: 'cell-' },
 ].map(({ name, prefix }) => ({

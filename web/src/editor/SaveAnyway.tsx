@@ -2,9 +2,10 @@
 // kind's `validate`: its …Issues and the plugin schemas compiled with Ajv) can be stricter than
 // APISIX: a custom plugin, a pattern JavaScript reads differently, a field holding a $secret:// or
 // $env:// reference (which APISIX's validator skips), a newer APISIX. When Save was refused only for
-// those, the refusal offers to send the draft as it is, and APISIX's answer decides. The frame
-// (Editor.tsx) decides when that is so and sends it through its one save path; useSaveAnyway keeps
-// the confirmation, asked once per editing session; this file draws the offer and the question.
+// those (none of them marked noAnyway), the refusal offers to send the draft as it is, and APISIX's
+// answer decides. The frame (Editor.tsx) decides when that is so and sends it through its one save
+// path; useSaveAnyway keeps the confirmation, asked once per editing session; this file draws the
+// offer and the question.
 import { ShieldQuestion } from 'lucide-react';
 import { t } from '../i18n';
 import { ConfirmDialog } from '../ui';

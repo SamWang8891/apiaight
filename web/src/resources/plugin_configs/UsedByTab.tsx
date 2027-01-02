@@ -7,10 +7,12 @@ import { useCallback, useId, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
-import { newPathFor, pathFor } from '../../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../../router/paths';
 import { DataTable } from '../../table/DataTable';
 import { NewLink } from '../../table/Toolbar';
 import { LockProvider } from '../../ui';
+import { waitingFor } from '../ctx';
+import { useEmbeddedList } from '../embeddedList';
 import type { TabProps } from '../registry';
 import { routeColumns } from '../routes/columns';
 import '../resources.css';
@@ -20,9 +22,10 @@ const idOf = (v: unknown): string | undefined => (typeof v === 'number' ? String
 function Routes({ configId, ctx }: { configId: string; ctx: TabProps['ctx'] }) {
   const id = useId();
   const navigate = useNavigate();
+  const list = useEmbeddedList('routes', waitingFor(ctx, 'routes'));
   const routes = useMemo(() => ctx.routes.filter((r) => idOf(r.value.plugin_config_id) === configId), [ctx.routes, configId]);
   const rowActions = useCallback(
-    (item: Item) => [{ id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor('routes', item.id)) }],
+    (item: Item) => [{ id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor('routes', item.id), FOCUS_MAIN) }],
     [navigate],
   );
   const newLink = { to: `${newPathFor('routes')}?plugin_config_id=${encodeURIComponent(configId)}`, label: t('pc.usedBy.new') };
@@ -41,7 +44,7 @@ function Routes({ configId, ctx }: { configId: string; ctx: TabProps['ctx'] }) {
           ctx={ctx}
           rowActions={rowActions}
           stateKey="plugin_configs.routes"
-          loading={!ctx.loaded.routes}
+          {...list}
           newLink={newLink}
           emptyState={
             <div className="res-embedded__empty">

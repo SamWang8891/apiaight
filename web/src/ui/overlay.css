@@ -54,15 +54,16 @@
 
 .ui-dialog__title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-l);
   font-weight: 600;
-  line-height: 20px;
+  line-height: var(--lh-l);
 }
 
 .ui-dialog__body {
+  position: relative;
   padding: var(--s4);
   overflow-y: auto;
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.5;
 }
 
@@ -105,7 +106,7 @@
   background: var(--bg-raised);
   color: var(--text);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: var(--fs-m);
   outline: none;
 }
 
@@ -174,8 +175,8 @@
   border-radius: var(--radius);
   background: var(--text);
   color: var(--bg-raised);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   box-shadow: var(--shadow);
   /* Not selectable: selected, its light text would sit on the light --selection tint. */
   user-select: none;
@@ -223,8 +224,8 @@
   background: var(--bg-raised);
   color: var(--text);
   box-shadow: var(--shadow);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 /* With a link: icon, message, link, close. */
@@ -303,7 +304,7 @@
   border-radius: 9px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -378,5 +379,254 @@
   .ui-popover[data-state='open'],
   .ui-toast[data-state='open'] {
     animation: none;
+  }
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* A tooltip a tap opened (Tooltip `tap`) takes the tap that closes it, so that one does not land on what is under it. */
+:root[data-layout='phone'] .ui-tooltip--tap {
+  pointer-events: auto;
+}
+
+:root[data-layout='phone'] .ui-tooltip {
+  max-width: min(320px, calc(100vw - 2 * var(--s2)));
+  padding: var(--s2) 10px;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A dialog comes from the bottom, near the thumb, the width of the screen and as high as it needs, up to all
+ * of it. It stands in what is seen, so the on-screen keyboard is never over its buttons (ui/keyboard.ts).
+ */
+:root[data-layout='phone'] .ui-overlay {
+  top: var(--seen-top, 0px);
+  bottom: var(--keyboard-h, 0px);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: end stretch;
+  padding: 0;
+  overflow: hidden;
+  container-type: size;
+}
+
+:root[data-layout='phone'] .ui-dialog {
+  max-width: none;
+  max-height: 100%;
+  border-width: 1px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+:root[data-layout='phone'] .ui-dialog__header {
+  min-height: var(--bar-h);
+  padding: var(--s1) var(--s1) var(--s1) var(--s4);
+}
+
+:root[data-layout='phone'] .ui-dialog__header svg {
+  width: 20px;
+  height: 20px;
+}
+
+:root[data-layout='phone'] .ui-dialog__title {
+  min-width: 0;
+  padding: var(--s1) 0;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] [role='alertdialog'].ui-dialog .ui-dialog__header {
+  padding: var(--s4) var(--s4) 0;
+}
+
+:root[data-layout='phone'] .ui-dialog__body {
+  overscroll-behavior: contain;
+  overflow-wrap: break-word;
+}
+
+/* Its buttons share the width; one whose words need more takes a line of its own. */
+:root[data-layout='phone'] .ui-dialog__footer {
+  flex-wrap: wrap;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .ui-dialog__footer > .ui-btn {
+  flex: 1 1 40%;
+  min-width: fit-content;
+  height: auto;
+  min-height: var(--control-h);
+  line-height: var(--lh-m);
+  white-space: normal;
+}
+
+/* With little room left (a keyboard up, the phone on its side) all of it scrolls, its head and buttons too. */
+@container (max-height: 320px) {
+  :root[data-layout='phone'] .ui-dialog:not(.ui-dialog--full) {
+    position: relative;
+    overflow-y: auto;
+  }
+
+  :root[data-layout='phone'] .ui-dialog:not(.ui-dialog--full) > .ui-dialog__body {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/* All of what is seen (Dialog `fullScreen`): its content has the bar, and says what scrolls under it. */
+:root[data-layout='phone'] .ui-dialog--full {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .ui-dialog--full > .ui-dialog__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Under an open menu or list, over the page and its dialogs (TapShield.tsx). */
+.ui-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+}
+
+.ui-shield--dark {
+  background: var(--scrim);
+  touch-action: none;
+}
+
+:root[data-layout='phone'] .ui-menu {
+  position: relative;
+  min-width: 200px;
+  max-width: calc(100vw - 2 * var(--s2));
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/*
+ * A phone shows no scrollbar before one scrolls: where a menu or a list goes on, its edge is shaded. The first
+ * two layers move along with what is in it, and cover the shade where it ends.
+ */
+:root[data-layout='phone'] :is(.ui-menu, .ui-select__list) {
+  background:
+    linear-gradient(var(--bg-raised) 50%, transparent) top / 100% 32px no-repeat local,
+    linear-gradient(transparent, var(--bg-raised) 50%) bottom / 100% 32px no-repeat local,
+    linear-gradient(var(--border), transparent) top / 100% 16px no-repeat,
+    linear-gradient(transparent, var(--border)) bottom / 100% 16px no-repeat,
+    var(--bg-raised);
+}
+
+:root[data-layout='phone'] .ui-menu__item {
+  gap: 10px;
+  height: auto;
+  min-height: var(--control-h);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ui-menu__icon {
+  width: 18px;
+}
+
+:root[data-layout='phone'] .ui-menu__icon > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/*
+ * At the bottom, above the bar of a list's selection (--dock-h, table/SelectionDock.tsx) and the keyboard.
+ * While a dialog is open: under the line its title is on when it is as high as the screen.
+ */
+:root[data-layout='phone'] .ui-toast-viewport {
+  bottom: max(var(--dock-h, 0px), var(--keyboard-h, 0px));
+  left: 0;
+  width: auto;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--s2);
+}
+
+/* Over a dialog, clear of the buttons at its bottom. One without any has its search box up there. */
+:root[data-layout='phone']:has(.ui-dialog__footer) .ui-toast-viewport--modal {
+  top: calc(var(--seen-top, 0px) + var(--bar-h));
+  bottom: auto;
+}
+
+:root[data-layout='phone'] .ui-toast {
+  grid-template-columns: auto minmax(0, 1fr) var(--control-h);
+  gap: 0 10px;
+  padding: 0 0 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ui-toast__icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 13px;
+}
+
+:root[data-layout='phone'] .ui-toast__message {
+  align-self: center;
+  padding: 11px 0;
+}
+
+/* Its link on a line of its own, under the message. */
+:root[data-layout='phone'] .ui-toast__action {
+  display: flex;
+  grid-area: 2 / 2 / auto / -1;
+  align-items: center;
+  min-height: var(--control-h);
+  margin-top: -8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ui-toast__close {
+  width: var(--control-h);
+  height: var(--control-h);
+  border-radius: var(--radius);
+}
+
+:root[data-layout='phone'] .ui-toast__close > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-toast--more {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+:root[data-layout='phone'] .ui-toast__show {
+  height: var(--control-h);
+  padding: 0 var(--s3);
+}
+
+/* A sheet rises further than a dialog in the middle of a window does. */
+:root[data-layout='phone'] .ui-dialog[data-state='open'] {
+  animation-name: ui-sheet;
+  animation-duration: 180ms;
+}
+
+@keyframes ui-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-layout='phone'] .ui-dialog[data-state='open'] {
+    animation: none;
+  }
+}
+
+/* A finger leaves no pointer behind (button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .ui-toast__close:hover:not(:active) {
+    background: transparent;
+    color: var(--text-2);
   }
 }

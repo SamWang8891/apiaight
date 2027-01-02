@@ -1,6 +1,8 @@
 import { t } from '../i18n';
-import { ApiError, refusalTitle } from './errors';
+import { withoutPrivateKeys } from '../ui/privateKeys';
+import { ApiError, isAbsent, refusalTitle } from './errors';
 import { isPageOrigin } from './origin';
+import { inOrder } from './order';
 import { isObj } from './sanitize';
 import { idSegments, isSegment } from './segments';
 import type { Connection, Item, Kind, Obj, Parent, PluginInfo } from './types';
@@ -30,18 +32,34 @@ const METHODS: Record<Kind, { post: boolean; patch: boolean }> = {
 /** APISIX accepts page_size 10..500. */
 const PAGE_SIZE = 500;
 const SMALL_PAGE = { page: '1', page_size: '10' };
+/**
+ * Seconds without a sign of an answer after which a request is given up: before the answer begins, or before
+ * its next part. How long all of it takes is not limited: a long list on a slow line. Without it a page on a
+ * stalled connection reads "loading" or "Saving…" until the browser gives up, minutes later. apiaight's
+ * server waits as long for APISIX (server/proxy.go ResponseHeaderTimeout).
+ */
+const ANSWER_WITHIN_S = 60;
+/**
+ * How many reads a client has out at once. A browser opens six connections to a host (HTTP/1.1) and holds
+ * further requests back, where their time would run before they are sent. One connection is left for a write.
+ */
+const READS_AT_ONCE = 5;
 
 type Query = Record<string, string>;
 
 interface Page {
-  total: number;
-  items: Item[];
+  /** How many entries all pages hold; APISIX always says. */
+  total?: number;
+  /** By etcd key; undefined for an entry that has no usable value. */
+  entries: Map<string, Item | undefined>;
 }
 
 const NOT_JSON = Symbol('not JSON');
 
 export class AdminClient {
   readonly conn: Connection;
+  /** The connection's key by now: another one may have been entered for it since `conn` was read. */
+  readonly key: () => string | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly adminUrl: string;
   /** apiaight's own server (same origin as the page): its proxy wants X-Apiaight-Request and the Basic-auth credentials. */
@@ -50,9 +68,15 @@ export class AdminClient {
   private readonly plugins = new Map<string, Promise<Record<string, PluginInfo>>>();
   /** Resource schemas by name ('upstream', 'route', …), fetched once per client. */
   private readonly schemas = new Map<string, Promise<Obj>>();
+  /** How many reads are out, and those that wait for one of them to end (READS_AT_ONCE). */
+  private reading = 0;
+  private waiting: { go: () => void; giveUp: (error: ApiError) => void; since: number }[] = [];
+  /** Signs of an answer so far, to any request: the beginning of one, or a part of it. */
+  private signs = 0;
 
-  constructor(conn: Connection, fetchImpl?: typeof fetch) {
+  constructor(conn: Connection, fetchImpl?: typeof fetch, key: () => string | undefined = () => conn.key) {
     this.conn = conn;
+    this.key = key;
     // Look the global up per call: an unbound reference to window.fetch throws "Illegal invocation".
     this.fetchImpl = fetchImpl ?? ((input, init) => fetch(input, init));
     this.adminUrl = `${conn.baseUrl.replace(/\/+$/, '')}/apisix/admin`;
@@ -62,18 +86,43 @@ export class AdminClient {
   /** Every object of a kind, fetched page by page (page_size 500). */
   async list(kind: Kind, parent?: Parent): Promise<Item[]> {
     const path = collectionPath(kind, parent);
-    let first: Page;
     try {
-      first = await this.page(kind, path, 1);
+      let read = await this.everyPage(kind, path);
+      // A list that changes all the time is taken as it was last read.
+      for (let again = 0; again < 2 && read.torn; again++) read = await this.everyPage(kind, path);
+      return read.items;
     } catch (err) {
       // A consumer without credentials has no credentials directory in etcd, so APISIX answers 404.
-      if (kind === 'credentials' && err instanceof ApiError && err.status === 404) return [];
+      if (kind === 'credentials' && err instanceof ApiError && isAbsent(err)) return [];
       throw err;
     }
-    const pageCount = Math.ceil(first.total / PAGE_SIZE);
-    const more = Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => this.page(kind, path, i + 2));
-    const rest = await Promise.all(more);
-    return [first, ...rest].flatMap((p) => p.items);
+  }
+
+  /**
+   * One read of all pages. Each page is a read of etcd of its own: when an object is deleted between two of
+   * them, the rest move up by one and one of them is on no page read. Then the totals don't agree with each
+   * other, or with what the pages hold (`torn`).
+   */
+  private async everyPage(kind: Kind, path: string): Promise<{ items: Item[]; torn: boolean }> {
+    const entries: Page['entries'] = new Map();
+    const take = (page: Page) => page.entries.forEach((item, key) => entries.set(key, item));
+    const first = await this.page(kind, path, 1);
+    take(first);
+    let torn = false;
+    if (first.total === undefined) {
+      // Nothing says how many there are: on until a page comes back short, or brings nothing new.
+      for (let page = first, n = 2, known = 0; page.entries.size >= PAGE_SIZE && entries.size > known; n++) {
+        known = entries.size;
+        page = await this.page(kind, path, n);
+        take(page);
+      }
+    } else if (first.total > PAGE_SIZE) {
+      const more = Math.ceil(first.total / PAGE_SIZE) - 1;
+      const rest = await Promise.all(Array.from({ length: more }, (_, i) => this.page(kind, path, i + 2)));
+      rest.forEach(take);
+      torn = entries.size !== first.total || rest.some((page) => page.total !== first.total);
+    }
+    return { items: [...entries.values()].filter((item) => item !== undefined), torn };
   }
 
   async get(kind: Kind, id: string, parent?: Parent): Promise<Item> {
@@ -101,8 +150,13 @@ export class AdminClient {
     return toItem(kind, res.body);
   }
 
+  /** Done as well when the object is gone already (someone else deleted it): that is what was asked for. */
   async remove(kind: Kind, id: string, parent?: Parent): Promise<void> {
-    await this.request('DELETE', itemPath(kind, id, parent));
+    try {
+      await this.request('DELETE', itemPath(kind, id, parent));
+    } catch (err) {
+      if (!(err instanceof ApiError && isAbsent(err))) throw err;
+    }
   }
 
   /** Checks the URL and key with one small page of routes; the version comes from the Server header. */
@@ -169,21 +223,21 @@ export class AdminClient {
 
   /**
    * Whether this APISIX has the kind: false only on APISIX's own answer that it hasn't (admin/init.lua
-   * 191–199, 215–218): 404 "Unsupported resource type: …" on a version without the kind, 400 "stream
-   * mode is disabled…" for stream_routes when stream mode is off. Any other failure (another 4xx, a
-   * proxy's page, auth, network, 5xx) rejects: not known, and asked again.
+   * 191–199, 215–218): 404 "Unsupported resource type: …" on a version without the kind ("not found" up to
+   * 3.3; later ones say that of a method a kind lacks, never of its list), 400 "stream mode is disabled…"
+   * for stream_routes when stream mode is off. Any other failure (another 4xx, a proxy's page, auth,
+   * network, 5xx) rejects: not known, and asked again.
    */
   async supports(kind: Kind): Promise<boolean> {
     // Credentials have no list of their own, but APISIX 3.11+ routes the bare /credentials path to
     // that resource (answering with a listing) while older versions answer 404 "Unsupported resource type".
-    const path = kind === 'credentials' ? 'credentials' : kind;
     try {
-      await this.request('GET', path, SMALL_PAGE);
+      await this.request('GET', kind, SMALL_PAGE);
       return true;
     } catch (err) {
       if (err instanceof ApiError && err.kind === 'http') {
         const message = err.errorMsg ?? '';
-        if (err.status === 404 && message.startsWith('Unsupported resource type')) return false;
+        if (err.status === 404 && (message === 'not found' || message.startsWith('Unsupported resource type'))) return false;
         if (err.status === 400 && kind === 'stream_routes' && message.startsWith('stream mode is disabled')) return false;
       }
       throw err;
@@ -194,6 +248,19 @@ export class AdminClient {
     const { body } = await this.request('GET', 'plugins', subsystem ? { all: 'true', subsystem } : { all: 'true' });
     if (!isObj(body)) throw notAdminApi();
     return body as Record<string, PluginInfo>;
+  }
+
+  /** Settles when a read may go out: at once, or when one that is out has ended. */
+  private async turn(): Promise<void> {
+    if (this.reading < READS_AT_ONCE) this.reading++;
+    else await new Promise<void>((go, giveUp) => this.waiting.push({ go, giveUp, since: Date.now() }));
+  }
+
+  /** A read has ended: the next one takes its place. */
+  private endTurn(): void {
+    const next = this.waiting.shift();
+    if (next) next.go();
+    else this.reading--;
   }
 
   private async page(kind: Kind, path: string, page: number): Promise<Page> {
@@ -208,28 +275,58 @@ export class AdminClient {
     body?: Obj,
   ): Promise<{ body: unknown; headers: Headers }> {
     const search = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query).toString()}` : '';
+    if (method === 'GET') await this.turn();
     const headers: Record<string, string> = {};
-    if (this.conn.key) headers['X-API-KEY'] = this.conn.key;
+    const key = this.key();
+    if (key) headers['X-API-KEY'] = key;
     if (this.viaServer) headers['X-Apiaight-Request'] = '1';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
     let res: Response;
     let text: string;
+    const wait = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let signs = this.signs;
+    const startClock = () => {
+      clearTimeout(timer);
+      signs = this.signs;
+      timer = setTimeout(() => wait.abort(), ANSWER_WITHIN_S * 1000);
+    };
+    const onSign = () => {
+      this.signs++;
+      startClock();
+    };
     try {
+      startClock();
       res = await this.fetchImpl(`${this.adminUrl}/${path}${search}`, {
         method,
         headers,
         // See isPageOrigin: credentials only for apiaight's server, never for APISIX's `*` CORS.
         credentials: this.viaServer ? 'same-origin' : 'omit',
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: wait.signal,
       });
-      text = await res.text();
+      onSign();
+      text = await readText(res, onSign);
     } catch (err) {
-      const error = new ApiError('network', `Network error: ${err instanceof Error ? err.message : 'request failed'}`, {
-        cause: err,
-      });
+      const timedOut = wait.signal.aborted;
+      // A write may have been carried out although its answer never came.
+      const message = timedOut
+        ? t(method === 'GET' ? 'api.noAnswer' : 'api.noAnswerToWrite', { seconds: ANSWER_WITHIN_S })
+        : `Network error: ${err instanceof Error ? err.message : 'request failed'}`;
+      const error = new ApiError('network', message, { cause: err, timedOut });
       noteUnreached(this.conn.id, error);
+      // No other request was answered meanwhile either: reads that wait as long as this one did would only
+      // take as long again, in turn. One that came later gets its chance.
+      if (timedOut && signs === this.signs) {
+        const long = this.waiting.filter(({ since }) => Date.now() - since > (ANSWER_WITHIN_S - 1) * 1000);
+        this.waiting = this.waiting.filter((w) => !long.includes(w));
+        for (const { giveUp } of long) giveUp(new ApiError('network', t('api.noAnswer', { seconds: ANSWER_WITHIN_S }), { cause: err, timedOut }));
+      }
       throw error;
+    } finally {
+      clearTimeout(timer);
+      if (method === 'GET') this.endTurn();
     }
     const status = res.status;
     const parsed = parseJson(text);
@@ -246,7 +343,14 @@ export class AdminClient {
 
     if (status === 401 || status === 403) {
       const errorMsg = apisixMessage(parsed);
-      throw new ApiError('auth', httpMessage(status, errorMsg), { status, errorMsg });
+      const message = httpMessage(status, errorMsg);
+      // The Admin API refuses a key with a 401 in JSON, with an error_msg; anything else was answered before it.
+      if (status === 401 && isObj(parsed) && typeof parsed.error_msg === 'string') {
+        // Another key was entered meanwhile, here or in another tab: nothing was done yet, so it is asked again with that.
+        if (this.key() !== key) return this.request(method, path, query, body);
+        throw new ApiError('auth', message, { status, errorMsg });
+      }
+      throw new ApiError('blocked', `${message.replace(/\.$/, '')}. ${t('api.blocked')}`, { status });
     }
     if (parsed === NOT_JSON) throw notAdminApi(status);
     if (!res.ok) {
@@ -254,6 +358,20 @@ export class AdminClient {
       throw new ApiError('http', httpMessage(status, errorMsg), { status, errorMsg });
     }
     return { body: parsed, headers: res.headers };
+  }
+}
+
+/** The body of an answer, as `text()` gives it. `onPart` is called for each part as it arrives. */
+async function readText(res: Response, onPart: () => void): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    onPart();
+    text += decoder.decode(value, { stream: true });
   }
 }
 
@@ -295,37 +413,40 @@ function parseList(kind: Kind, body: unknown): Page {
   const list = isObj(body) ? body.list : undefined;
   const entries: unknown[] | undefined = Array.isArray(list) ? list : isObj(list) ? Object.values(list) : undefined;
   if (!isObj(body) || !entries) throw notAdminApi(undefined, body);
-  const items = entries.map((entry) => toItem(kind, entry));
-  return { total: typeof body.total === 'number' ? body.total : items.length, items };
+  return {
+    total: typeof body.total === 'number' ? body.total : undefined,
+    entries: new Map(entries.map((entry) => toEntry(kind, entry))),
+  };
+}
+
+/**
+ * A list's entry by its etcd key. Written to etcd by hand, its value may be no object: the gateway skips
+ * such an entry and serves the others (core/config_etcd.lua 631-637), so it must not take the list with it.
+ */
+function toEntry(kind: Kind, entry: unknown): [string, Item | undefined] {
+  if (!isObj(entry) || typeof entry.key !== 'string') throw notAdminApi(undefined, entry);
+  return [entry.key, isObj(entry.value) ? toItem(kind, entry) : undefined];
 }
 
 /** Reads `{key, value, createdIndex?, modifiedIndex?}`, the shape of list entries and single-object bodies. */
 function toItem(kind: Kind, body: unknown): Item {
   if (!isObj(body) || typeof body.key !== 'string' || !isObj(body.value)) throw notAdminApi(undefined, body);
-  const item: Item = { id: itemId(kind, body.key, body.value), value: body.value };
+  const item: Item = { id: itemId(kind, body.key), value: body.value };
   if (typeof body.createdIndex === 'number') item.createdIndex = body.createdIndex;
   if (typeof body.modifiedIndex === 'number') item.modifiedIndex = body.modifiedIndex;
-  return item;
+  return { ...item, value: inOrder(item.value) };
 }
 
-/** The ID used in URLs. `key` is the etcd key, e.g. /apisix/secrets/vault/my-id. */
-function itemId(kind: Kind, key: string, value: Obj): string {
-  const segments = key.split('/');
-  const last = segments.at(-1) ?? '';
-  switch (kind) {
-    case 'consumers':
-      return scalar(value.username) ?? last;
-    case 'plugin_metadata':
-      return last;
-    case 'secrets':
-      return segments.slice(-2).join('/');
-    default:
-      return scalar(value.id) ?? last;
-  }
-}
-
-function scalar(value: unknown): string | undefined {
-  return typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+/**
+ * The ID used in URLs: the end of the etcd key (/apisix/routes/r1, /apisix/secrets/vault/my-id), as for the
+ * gateway (core/config_etcd.lua 662), and never the value's own `id`: an object copied in etcd keeps the
+ * original's, and a write to it would go there.
+ */
+function itemId(kind: Kind, key: string): string {
+  return key
+    .split('/')
+    .slice(kind === 'secrets' ? -2 : -1)
+    .join('/');
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -341,14 +462,15 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** APISIX's error_msg (with its description, e.g. "invalid method for role viewer"), or etcd's message. */
+/**
+ * APISIX's error_msg (with its description, e.g. "invalid method for role viewer"), or etcd's message.
+ * It can quote the value it is about, whole; a private key in it is left out, as every message is shown.
+ */
 function apisixMessage(body: unknown): string | undefined {
   if (!isObj(body)) return undefined;
   const { error_msg: errorMsg, description, message } = body;
-  if (typeof errorMsg === 'string') {
-    return typeof description === 'string' && description ? `${errorMsg}: ${description}` : errorMsg;
-  }
-  return typeof message === 'string' ? message : undefined;
+  const said = typeof errorMsg !== 'string' ? message : typeof description === 'string' && description ? `${errorMsg}: ${description}` : errorMsg;
+  return typeof said === 'string' ? withoutPrivateKeys(said, t('api.quotedKey')) : undefined;
 }
 
 function httpMessage(status: number, errorMsg?: string): string {

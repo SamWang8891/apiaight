@@ -12,8 +12,8 @@ export function typeUnion(s: Obj, types: string[], ctx: Ctx): Node {
   const set = new Set(types);
   const numeric = types.filter((x) => x === 'integer' || x === 'number');
   if (types.every((x) => x === 'string' || x === 'integer' || x === 'number')) {
-    if (set.has('string') && numeric.length > 0) return numberNode(s, !set.has('number'), true);
-    if (!set.has('string')) return numberNode(s, false, false);
+    if (set.has('string') && numeric.length > 0) return numberNode(s, !set.has('number'), s, ctx);
+    if (!set.has('string')) return numberNode(s, false, undefined, ctx);
   }
   const options = types
     .filter((x) => !(x === 'integer' && set.has('number')))
@@ -54,8 +54,8 @@ export function combinatorNode(s: Obj, which: 'oneOf' | 'anyOf', ctx: Ctx): Node
     const numeric = options.filter((_, i) => types[i]?.some((x) => x !== 'string'));
     const integer = !flat.has('number');
     if (numeric.length === 0) return mergedStrings(s, options, ctx);
-    if (numeric.length === 1 && numeric[0]) return numberNode(numeric[0], integer, flat.has('string'));
-    if (!flat.has('string')) return numberNode({}, integer, false);
+    if (numeric.length === 1 && numeric[0]) return numberNode(numeric[0], integer, options.find((_, i) => types[i]?.includes('string')), ctx);
+    if (!flat.has('string')) return numberNode({}, integer, undefined, ctx);
   }
 
   // Options of different JSON types: pick the form, then fill it in.

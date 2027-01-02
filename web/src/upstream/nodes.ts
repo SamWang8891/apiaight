@@ -3,12 +3,13 @@
 // place (keys the form doesn't show, such as `metadata`, stay), a map entry is renamed or reweighed
 // where it stands. A map stays a map through every edit but two: a priority other than 0, which
 // only the array holds, and keeping two entries at one address when the user asks to (keepBoth).
-// In between, a map entry may have an empty host (key ":80" or "") or no weight (null), which
-// upstreamIssues flags on its row; an address another entry has is refused, never merged. A list
-// that has no shape yet is an array.
+// In between, a map entry may have no weight (null), which upstreamIssues flags on its row, or an
+// empty host (key ":80" or ""), which APISIX stores and leaves out: the table says so. An address
+// another entry has is refused, never merged. A list that has no shape yet is an array.
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
+import { HOST, IPV4 } from '../resources/ip';
 
 export interface NodeRow {
   host?: string;
@@ -46,9 +47,12 @@ export function parseAddr(addr: string): { host: string; port?: number } {
   return /^\d+$/.test(port) ? { host: addr.slice(0, at), port: Number(port) } : { host: addr };
 }
 
-/** The map key of a host and port; a bare IPv6 host gets brackets before its port. */
+/**
+ * The map key of a host and port; a bare IPv6 host gets brackets, without a port too: APISIX puts the scheme's
+ * port after a key as it stands, and `::1:80` is no address (502).
+ */
 export function addrOf(host: string, port: number | undefined): string {
-  if (port === undefined) return host;
+  if (port === undefined) return isIpv6(host) && !host.startsWith('[') ? `[${host}]` : host;
   return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`;
 }
 
@@ -83,8 +87,8 @@ export interface Address {
 
 /**
  * An address with the port its host holds moved to its port, as parseAddr reads it: `10.0.0.5:8080`,
- * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a paste
- * of several), never on leaving a field. Anything else is left as it is.
+ * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a pasted
+ * list) and for a new node, never on leaving the host of one already there. Anything else is left as it is.
  */
 export function committed(address: Address): Address {
   const parsed = parseAddr(address.host);
@@ -110,10 +114,16 @@ export function isIpv6(host: string): boolean {
 export const strayColon = (host: string): boolean => host.includes(':') && !isIpv6(host);
 
 /**
+ * Whether no map key can hold this address: its host has a stray colon, or a bracket not closed yet with a port
+ * beside it, as while `[::1]` is typed over a host: the key `[:80` is read as a host with no port (parseAddr).
+ */
+export const unkeyable = ({ host, port }: Address): boolean => strayColon(host) || (port !== undefined && host.startsWith('[') && !host.endsWith(']'));
+
+/**
  * What became of an address edit on a map: done, or refused because another entry (`other`) has
  * that address, or held: an all-digit host without a port ('digits', until an explicit commit passes
- * commitDigits: JavaScript would move the entry to the top of the map, integer-like keys first), or a
- * host with a stray colon ('colon': no map key can hold it). Leaving a field ends neither.
+ * commitDigits: JavaScript would move the entry to the top of the map, integer-like keys first), or an
+ * address no map key can hold ('colon': unkeyable). Leaving a field ends neither.
  */
 export type AddressEdit = { ok: true; up: Obj } | { ok: false; reason: 'digits' | 'colon' } | { ok: false; reason: 'duplicate'; other: number };
 
@@ -134,7 +144,7 @@ const isDigits = (address: Address): boolean => address.port === undefined && /^
 
 /** Why `address` can't take entry `index`'s place in a map (index = the entry count: a new entry). */
 function refusal(entries: [string, unknown][], index: number, address: Address, commitDigits: boolean): AddressEdit | undefined {
-  if (strayColon(address.host)) return { ok: false, reason: 'colon' };
+  if (unkeyable(address)) return { ok: false, reason: 'colon' };
   const key = addrOf(address.host, address.port);
   const other = entries.findIndex(([k], j) => j !== index && k === key);
   if (other >= 0) return { ok: false, reason: 'duplicate', other };
@@ -153,12 +163,12 @@ export function setMapAddress(up: Obj, index: number, address: Address, opts: { 
   return { ok: true, up: writeMap(up, entries) };
 }
 
-/** Adds an entry with the default weight at the end of a map, unless refused as setMapAddress would. */
-export function addMapNode(up: Obj, address: Address, opts: { commitDigits?: boolean } = {}): AddressEdit {
+/** Adds an entry (with the default weight, unless one is given) at the end of a map, unless refused as setMapAddress would. */
+export function addMapNode(up: Obj, address: Address, opts: { commitDigits?: boolean; weight?: number } = {}): AddressEdit {
   const entries = entriesOf(up);
   const refused = refusal(entries, entries.length, address, opts.commitDigits ?? false);
   if (refused) return refused;
-  return { ok: true, up: writeMap(up, [...entries, [addrOf(address.host, address.port), NEW_WEIGHT]]) };
+  return { ok: true, up: writeMap(up, [...entries, [addrOf(address.host, address.port), opts.weight ?? NEW_WEIGHT]]) };
 }
 
 /**
@@ -216,6 +226,12 @@ export function addNodes(up: Obj, added: NodeRow[]): { up: Obj; skipped: string[
   return { up: skipped.length === added.length ? up : writeMap(up, entries), skipped };
 }
 
+/** What makes two nodes of a list one to the balancer: priority and address, an empty port being `port`, what it stands for. */
+const placeOf = (row: NodeRow, port: number | undefined): string => `${row.priority ?? 0} ${addrOf(row.host ?? '', row.port ?? port)}`;
+
+/** Whether the list has a node at this address and priority already (`port`: what an empty one stands for). */
+export const hasNode = (up: Obj, row: NodeRow, port?: number): boolean => rowsOf(up.nodes).some((other) => placeOf(other, port) === placeOf(row, port));
+
 /** Removes node `index`; the emptied list stays as an empty list of its shape while it is edited. */
 export function removeNode(up: Obj, index: number): Obj {
   if (isObj(up.nodes)) {
@@ -256,29 +272,105 @@ export function duplicateNode(up: Obj, index: number): Obj {
   return setPathRaw(up, ['nodes'], nodes);
 }
 
-/** The addresses in pasted text, each as pasted: separated by line breaks, commas or spaces. */
-export function splitNodeList(text: string): string[] {
-  return text.split(/[\s,]+/).filter(Boolean);
+/** The words of pasted text: what line breaks, commas and spaces separate. */
+export const wordsOf = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+
+/** A node read from pasted text: its address, the weight after it if it has one, and the address as pasted, to name it by. */
+export interface PastedNode extends Address {
+  weight?: number;
+  text: string;
 }
 
-/** A node's part of the requests: a fraction of 1, or standing by for a higher priority. */
-export type Share = number | 'standby' | undefined;
+/**
+ * The nodes pasted text lists: on each line addresses, `host:port` or `host port`, each with its weight after
+ * its port if it has one. Either each of a line has a port or is an IP address, or all are names without a
+ * port, which only commas separate. Of a line that holds anything else nothing is taken, and it is returned in
+ * `bad`: nearly every word reads as a host by chance, in `server web1 10.0.0.1:80 check` and the CSV row
+ * `web1,10.0.0.1,80` as in the header of a table.
+ */
+export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
+  const nodes: PastedNode[] = [];
+  const bad: string[] = [];
+  for (const line of text.split(/[\r\n]+/)) {
+    const read = readNodeLine(line);
+    if (read) nodes.push(...read);
+    else bad.push(line.trim());
+  }
+  return { nodes, bad };
+}
+
+/** Whether a pasted word can be a node's host: no lone sign (`-`, `*`), stray colon, or number such as `-1`, `1.5` or `1.`. */
+const isHostWord = (host: string): boolean =>
+  HOST.test(host) && /[0-9a-z]/i.test(host) && !strayColon(host) && (!/^[-.\d]+$/.test(host) || /^\d+$/.test(host) || IPV4.test(host));
+
+/** Gives a node read from a line the number after it: its port while it has none, then its weight. False when it can be neither. */
+function takeNumber(node: PastedNode, text: string): boolean {
+  const n = Number(text);
+  if (node.port === undefined) {
+    if (n < 1 || n > 65535 || /^\d+$/.test(node.host)) return false;
+    node.port = n;
+    node.text += ` ${text}`;
+    return true;
+  }
+  if (node.weight !== undefined) return false;
+  node.weight = n;
+  return true;
+}
+
+/** Whether a node read from a line is surely meant as one: it has a port, or is an IP address. */
+const isSure = (node: PastedNode): boolean => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host);
+
+function readNodeLine(line: string): PastedNode[] | undefined {
+  const nodes: PastedNode[] = [];
+  for (const part of line.split(',')) {
+    const from = nodes.length;
+    for (const word of wordsOf(part)) {
+      const last = nodes.at(-1);
+      if (last && /^\d+$/.test(word)) {
+        if (!takeNumber(last, word)) return undefined;
+        continue;
+      }
+      const at = committed({ host: word, port: undefined });
+      if (!isHostWord(at.host)) return undefined;
+      nodes.push({ ...at, text: word });
+    }
+    const beside = nodes.slice(from);
+    if (beside.length > 1 && !beside.every(isSure)) return undefined;
+  }
+  return nodes.every(isSure) || !nodes.some(isSure) ? nodes : undefined;
+}
+
+/** A node's part of the requests: a fraction of 1; standing by for a higher priority; or not counted, its address being listed again below. */
+export type Share = number | 'standby' | 'repeated' | undefined;
 
 /**
- * Each node's expected share of requests: the nodes of the highest priority split them by weight
- * (APISIX's priority balancer only falls back to a lower priority when all higher nodes are down).
- * Undefined for algorithms whose split depends on load rather than weight (ewma, least_conn).
+ * Each node's expected share of requests, as apisix/balancer.lua splits them. A node without a host is left
+ * out (counted live). Of the others, a single one gets every request, whatever its weight (289). Else the
+ * nodes of the highest priority split them by weight (the priority balancer only falls back to a lower one
+ * when all higher nodes are down), an address counting once per priority, with the weight of its last entry
+ * (transform_node, 54–66; `port`: what an empty one stands for). With every weight 0, round robin takes the
+ * nodes in turn; a consistent hash finds none, and goes on to the next priority. Undefined for algorithms
+ * whose split depends on load rather than weight (ewma, least_conn).
  */
-export function sharesOf(rows: NodeRow[], type: string | undefined): Share[] | undefined {
+export function sharesOf(rows: NodeRow[], type: string | undefined, port?: number): Share[] | undefined {
   if (type !== undefined && type !== 'roundrobin' && type !== 'chash') return undefined;
+  if (rows.filter((row) => row.host).length <= 1) return rows.map((row) => (row.host && row.weight !== undefined ? 1 : undefined));
   const tier = (row: NodeRow) => row.priority ?? 0;
-  const top = Math.max(...rows.map(tier));
   const weightOf = (row: NodeRow) => (row.weight !== undefined && row.weight > 0 ? row.weight : 0);
-  const total = rows.filter((row) => tier(row) === top).reduce((sum, row) => sum + weightOf(row), 0);
-  return rows.map((row) => {
+  const addresses = rows.map((row) => placeOf(row, port));
+  const last = new Map(addresses.map((address, i) => [address, i]));
+  const repeated = (i: number) => last.get(addresses[i] ?? '') !== i;
+  const taken = rows.filter((row, i) => row.host && !repeated(i) && !(type === 'chash' && row.weight === 0));
+  const top = Math.max(...taken.map(tier));
+  const peers = taken.filter((row) => tier(row) === top && row.weight !== undefined);
+  const total = peers.reduce((sum, row) => sum + weightOf(row), 0);
+  return rows.map((row, i) => {
+    if (!row.host) return undefined;
+    if (repeated(i)) return 'repeated';
     if (tier(row) < top) return 'standby';
     if (row.weight === undefined) return undefined;
-    return total > 0 ? weightOf(row) / total : 0;
+    if (total > 0) return weightOf(row) / total;
+    return peers.length > 0 ? 1 / peers.length : 0;
   });
 }
 

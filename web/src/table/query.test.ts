@@ -47,6 +47,27 @@ describe('parseQuery', () => {
     }
   });
 
+  // EXPLORE-29: "my route" was looked up as `"my` and `route"`, which finds other rows, and nothing said so.
+  // LISTS-3: "billing" was looked up with its quotes, which finds only a value that is no longer than that.
+  it('quoted text is one word, without its quotes; a quote still open runs to the end', () => {
+    expect(read('"my route" host=a orders')).toEqual({ conditions: ['host = ["a"]'], words: ['my route', 'orders'] });
+    expect(read('x "say \\"hi there\\" c:\\\\x"').words).toEqual(['x', 'say "hi there" c:\\x']);
+    expect(read('"my ro').words).toEqual(['my ro']);
+    expect(read('"billing" "v2/orders" "a').words).toEqual(['billing', 'v2/orders', 'a']);
+  });
+
+  it('quoted text is never a condition, nor taken for one', () => {
+    expect(read('"host=a" name=b')).toEqual({ conditions: ['name = ["b"]'], words: ['host=a'] });
+    expect(parseQuery('"hots=abc"', FIELDS).unknownFields).toEqual([]);
+  });
+
+  it('any other quote is a character of its word: JSON, text joined to either quote, quotes with nothing in them', () => {
+    expect(read('"desc":"my route"').words).toEqual(['"desc":"my', 'route"']);
+    expect(read('"my route"s').words).toEqual(['"my', 'route"s']);
+    expect(read('-"my route"').words).toEqual(['-"my', 'route"']);
+    expect(read('"" x "').words).toEqual(['""', 'x', '"']);
+  });
+
   it('names what looks like a condition on a field there is not', () => {
     expect(parseQuery('hots=abc env:prod a=b x= host=c', FIELDS).unknownFields).toEqual(['hots', 'a']);
   });

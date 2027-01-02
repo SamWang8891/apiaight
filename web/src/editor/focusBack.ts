@@ -1,3 +1,5 @@
+import { focusInView } from '../ui/focusInView';
+
 /**
  * Gives focus back to the field a save left (useSaveRequest blurs it first). The frame's blur can swap
  * that field for another view: a text box that just received a private key becomes its "not shown"
@@ -8,7 +10,7 @@
 export function focusBack(left: HTMLElement | undefined): boolean {
   if (!left) return false;
   const target = left.isConnected ? left : left.id ? (document.getElementById(left.id) ?? [...document.querySelectorAll<HTMLElement>('[data-replaces]')].find((el) => el.dataset.replaces === left.id)) : undefined;
-  target?.focus();
+  focusInView(target);
   return target !== undefined && target !== null && document.activeElement === target;
 }
 
@@ -90,7 +92,7 @@ export function findPlace(place: Place | undefined, within: ParentNode = documen
 export function returnFocus(left: HTMLElement | undefined, place: Place | undefined, pressed: HTMLElement | undefined, ...fallback: (HTMLElement | null | undefined)[]): void {
   if (focusBack(left)) return;
   const again = findPlace(place);
-  again?.focus();
+  focusInView(again);
   if (again && document.activeElement === again) return;
   for (const target of [pressed, ...fallback]) {
     if (!target?.isConnected) continue;

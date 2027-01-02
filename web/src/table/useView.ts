@@ -59,7 +59,7 @@ export function useView(inUrl: boolean): [View, (next: View) => void] {
       if (!inUrl) return;
       const state = {};
       written.current.add(state);
-      setParams((prev) => toParams(prev, next), { replace: true, state });
+      setParams((prev) => toParams(prev, next), { replace: true, state, preventScrollReset: true });
     },
     [inUrl, setParams],
   );

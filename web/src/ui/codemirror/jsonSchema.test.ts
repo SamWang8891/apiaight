@@ -5,6 +5,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
+import { schemaOf } from '../../test/pluginFixture';
 import { schemaCompletionSource, schemaDiagnostics } from './jsonSchema';
 
 const schema: Obj = {
@@ -48,9 +49,9 @@ function lint(source: string) {
   }));
 }
 
-async function complete(source: string): Promise<string[]> {
+async function complete(source: string, by = schema): Promise<string[]> {
   const { state, pos } = stateOf(source);
-  const result = await schemaCompletionSource(schema)(new CompletionContext(state, pos, true));
+  const result = await schemaCompletionSource(by)(new CompletionContext(state, pos, true));
   return result ? result.options.map((o) => o.label) : [];
 }
 
@@ -116,6 +117,37 @@ describe('schemaDiagnostics', () => {
     expect(lintWith('{"policy": "redis"}')).toEqual([`must have required property 'redis_host'`]);
   });
 
+  // APISIX writes an empty Lua list as {} (forward-auth's `client_headers` has that default) and takes an empty table for either.
+  describe('an empty table is a list and an object, as in APISIX', () => {
+    const marks = (plugin: string, source: string) => schemaDiagnostics(stateOf(source).state, schemaOf(plugin)).map((d) => d.message);
+
+    it.each([
+      ['forward-auth', '{"uri": "http://127.0.0.1/auth"}'],
+      ['datadog', '{}'],
+      ['ai-prompt-guard', '{}'],
+      ['authz-keycloak', '{"client_id": "a", "discovery": "http://127.0.0.1/"}'],
+      ['forward-auth', '{"uri": "http://127.0.0.1/auth", "client_headers": {}}'],
+      ['kafka-logger', '{"brokers": [{"host": "k", "port": 9093}], "kafka_topic": "t", "tls": []}'],
+    ])('%s %s: nothing is marked', (plugin, source) => {
+      expect(marks(plugin, source)).toEqual([]);
+    });
+
+    it('what is wrong beside one is still marked, and a list asked to hold something is asked for it', () => {
+      expect(marks('forward-auth', '{"uri": "http://127.0.0.1/auth", "client_headers": {"a": 1}}')).toEqual(['client_headers: must be array']);
+      expect(marks('kafka-logger', '{"brokers": {}, "kafka_topic": "t"}')).toEqual(['brokers: must NOT have fewer than 1 items']);
+    });
+  });
+
+  it('marks no masked value: what it stands for is not in the text (UI-10)', () => {
+    const session: Obj = { type: 'object', properties: { secret: { type: 'string', minLength: 16 }, ttl: { type: 'integer' }, name: { type: 'string', minLength: 16 } } };
+    const marked = (source: string) => {
+      const { state } = stateOf(source);
+      return schemaDiagnostics(state, session).map((d) => state.sliceDoc(d.from, d.to));
+    };
+    expect(marked('{"secret": "••••••••", "ttl": "••••••••", "name": "short"}')).toEqual(['"short"']);
+    expect(marked('{"secret": "•••••••• key", "name": "•"}')).toEqual(['"•"']);
+  });
+
   it('ignores a schema it cannot compile', () => {
     const { state } = stateOf('{"a": 1}');
     expect(schemaDiagnostics(state, { type: 'object', properties: { a: { type: 'no-such-type' } } })).toEqual([]);
@@ -158,6 +190,11 @@ describe('schemaCompletionSource', () => {
   it('completes a value, replacing the literal under the cursor', async () => {
     expect(await accept('{"upstream": {"type": "ro|"}}', '"roundrobin"')).toBe('{"upstream": {"type": "roundrobin"}}');
     expect(await accept('{"upstream": {"type": |}}', '"chash"')).toBe('{"upstream": {"type": "chash"}}');
+  });
+
+  it.each(['x', 'constructor', '__proto__'])('offers the values of a map under any key: %s', async (key) => {
+    const map: Obj = { type: 'object', properties: { known: { type: 'string' } }, additionalProperties: { enum: ['on', 'off'] } };
+    expect(await complete(`{"${key}": |}`, map)).toEqual(['"on"', '"off"']);
   });
 
   it('offers nothing where the schema says nothing', async () => {

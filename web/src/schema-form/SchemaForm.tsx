@@ -59,7 +59,8 @@ export const SchemaForm: FC<SchemaFormProps> = ({ schema, value, onChange, encry
   const context = useMemo(() => ({ prefix, name, encrypt, errors: stable, baseline }), [prefix, name, encrypt, stable, baseline]);
 
   const latestRef = useLatest(onChange);
-  const emit = useCallback((_: Key, v: unknown) => latestRef.current(v), [latestRef]);
+  // Emptied, a map, a choice of forms and JSON take their key away. The form itself has none: it is an empty object then.
+  const emit = useCallback((_: Key, v: unknown) => latestRef.current(v === undefined ? {} : v), [latestRef]);
   const emitRoot = useCallback((next: Obj) => latestRef.current(next), [latestRef]);
   const rootErrors = stable.get('');
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -39,6 +40,11 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	var err error
 	if cfg.AdminURL, err = parseAdminURL(getenv("APISIX_ADMIN_URL")); err != nil {
 		return Config{}, err
+	}
+	if cfg.AdminURL.Scheme == "https" {
+		if err = checkCAFile(getenv("SSL_CERT_FILE")); err != nil {
+			return Config{}, err
+		}
 	}
 	if cfg.Listen, err = parseListen(getenv("LISTEN")); err != nil {
 		return Config{}, err
@@ -86,6 +92,8 @@ func parseAdminURL(raw string) (*url.URL, error) {
 		return nil, bad("credentials in the URL are not supported (the key goes in APISIX_ADMIN_KEY)")
 	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "":
 		return nil, bad("a query or fragment is not allowed (the key goes in APISIX_ADMIN_KEY)")
+	case u.Port() != "" && !isPort(u.Port()):
+		return nil, bad("the port must be from 1 to 65535")
 	}
 	u.Host = strings.ToLower(u.Host)
 	// The Admin API lives under /apisix/admin; the proxy adds that itself, as the Connect page does.
@@ -99,12 +107,16 @@ func parseAdminURL(raw string) (*url.URL, error) {
 
 func isSpaceOrControl(r rune) bool { return r <= ' ' || r == 0x7f }
 
+func isPort(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 1 && n <= 65535
+}
+
 func parseListen(raw string) (string, error) {
 	if raw == "" {
 		return ":8080", nil
 	}
-	_, port, err := net.SplitHostPort(raw)
-	if n, perr := strconv.Atoi(port); err != nil || perr != nil || n < 1 || n > 65535 {
+	if _, port, err := net.SplitHostPort(raw); err != nil || !isPort(port) {
 		return "", fmt.Errorf("LISTEN %q: want host:port or :port with a port from 1 to 65535, such as :8080", raw)
 	}
 	return raw, nil
@@ -135,13 +147,40 @@ func secret(getenv func(string) string, name string) (string, error) {
 	return value, nil
 }
 
-// readSettingFile reads the file a NAME_FILE variable (source) names: an absolute path. Its errors
-// name the variable and the system's reason only, never the path or the contents; hint says what
-// the variable takes. An empty file is an error; callers that trim the contents check that again.
+// imageCAFile is what the image's base sets SSL_CERT_FILE to by itself. (A variable for its test.)
+var imageCAFile = "/etc/ssl/certs/ca-certificates.crt"
+
+// checkCAFile reports an SSL_CERT_FILE that cannot be used. Go reads the variable itself, when it
+// first checks a certificate, and says nothing of a file that is missing, unreadable or without a
+// certificate: every request would then fail as if APISIX's certificate were to blame. The image's own
+// file is no setting of the operator's: a folder mounted over /etc/ssl/certs may hide it, and Go then
+// reads the folder.
+func checkCAFile(file string) error {
+	if file == "" || file == imageCAFile {
+		return nil
+	}
+	data, err := readNamedFile("SSL_CERT_FILE", file, "it takes the path to a PEM file with the CA certificate, such as /etc/apiaight/apisix-ca.pem")
+	if err != nil {
+		return err
+	}
+	if !x509.NewCertPool().AppendCertsFromPEM(data) {
+		return errors.New("SSL_CERT_FILE: the file it names holds no certificate in PEM form (-----BEGIN CERTIFICATE-----)")
+	}
+	return nil
+}
+
+// readSettingFile reads the file a NAME_FILE variable (source) names, which must be an absolute path.
 func readSettingFile(source, file, hint string) ([]byte, error) {
 	if !strings.HasPrefix(file, "/") {
 		return nil, fmt.Errorf("%s: %s", source, hint)
 	}
+	return readNamedFile(source, file, hint)
+}
+
+// readNamedFile reads the file the variable source names. Its errors name the variable and the
+// system's reason only, never the path or the contents; hint says what the variable takes. An empty
+// file is an error; callers that trim the contents check that again.
+func readNamedFile(source, file, hint string) ([]byte, error) {
 	data, err := os.ReadFile(file)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

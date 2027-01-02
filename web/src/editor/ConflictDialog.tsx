@@ -9,6 +9,7 @@ import { Button, Dialog, useReveal } from '../ui';
 import { hunks, lineDiff, type Hunk } from './diff';
 import { deepEqual } from './draft';
 import { canonical, pretty } from './json';
+import type { Kept } from './save';
 
 /** Above this many changed or context lines the diff is not drawn: a summary says which fields differ. */
 const MAX_DRAWN = 2000;
@@ -25,6 +26,10 @@ export interface ConflictDialogProps {
   /** The stored value the draft was loaded from, and the server's current one. */
   loaded: Obj;
   theirs: Obj;
+  /** Asked before about an earlier version of theirs, and the user chose to overwrite that one. */
+  again?: boolean;
+  /** What of theirs overwriting leaves in place (save.ts keptByOverwrite). */
+  keeps?: readonly Kept[];
   onOverwrite: () => void;
   onReload: () => void;
   onCancel: () => void;
@@ -70,7 +75,7 @@ function DiffLine({ hunk }: { hunk: Hunk }) {
  * masked value that differs reads "(changed)" on their side. Only the display is masked: Overwrite
  * saves the draft and Reload takes the server's item, both with their real values.
  */
-export function ConflictDialog({ kind, name, resource, plugins, id, loaded, theirs, onOverwrite, onReload, onCancel }: ConflictDialogProps) {
+export function ConflictDialog({ kind, name, resource, plugins, id, loaded, theirs, again = false, keeps = [], onOverwrite, onReload, onCancel }: ConflictDialogProps) {
   const pair = useMemo(() => redactPair(stripTimestamps(loaded), stripTimestamps(theirs), resource, plugins, id), [loaded, theirs, resource, plugins, id]);
   const [revealed, setRevealed] = useReveal();
   const [mine, others] = revealed ? pair.revealed : pair.masked;
@@ -94,7 +99,8 @@ export function ConflictDialog({ kind, name, resource, plugins, id, loaded, thei
     return { lines, tooLarge };
   }, [mine, others]);
   const { lines, tooLarge } = diff;
-  const changed = lines.some((line) => line.op === 'add' || line.op === 'del');
+  // From the stored values, not from the lines: masked ones must never say that the content is the same.
+  const changed = useMemo(() => !deepEqual(stripTimestamps(loaded), stripTimestamps(theirs)), [loaded, theirs]);
   return (
     <Dialog
       open
@@ -114,7 +120,7 @@ export function ConflictDialog({ kind, name, resource, plugins, id, loaded, thei
       }
     >
       <div className="ed-conflict">
-        <p>{t('editor.conflict.body')}</p>
+        <p>{again ? t('editor.conflict.bodyAgain') : t('editor.conflict.body')}</p>
         {changed ? (
           <>
             <div className="ed-conflict__bar">
@@ -138,6 +144,9 @@ export function ConflictDialog({ kind, name, resource, plugins, id, loaded, thei
         ) : (
           <p className="ed-conflict__legend">{t('editor.conflict.timeOnly')}</p>
         )}
+        {keeps.map((kept) => (
+          <p key={kept}>{t(`editor.conflict.${kept}`)}</p>
+        ))}
       </div>
     </Dialog>
   );

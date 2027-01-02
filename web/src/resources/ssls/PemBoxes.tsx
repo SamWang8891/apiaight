@@ -7,21 +7,20 @@
 // box never opens or closes because focus moved.
 // - CertBox: a certificate or a CA. It owns its text; `value` and `onValue` are the field's.
 // - KeyBox: a private key. A whole key is taken at once and leaves the page: one line then reads
-//   "Private key entered, not shown", with Replace key and Remove. A box opened over a key stays
-//   open until a whole key is taken or Keep the entered key closes it; Keep is offered while that key
-//   is the value (over a reference taken in the box, emptying it brings Keep back: the final wave's
-//   fix round 1, F1). What the box says stays, and what its split action replaces, are the value
-//   now (while held, the last value taken). A key is taken from its first
-//   -----BEGIN line, and a line says when what came before it was left out. A key taken is handed to
-//   keyMatch.learnKey, which keeps only its public part, for the pair's check.
+//   "Private key entered, not shown" (a reference is shown), with Replace key and Remove. A box
+//   opened over a key stays open until a whole key is taken or Keep the entered key closes it; Keep
+//   is offered while that key is the value (over a reference taken in the box, emptying it brings
+//   Keep back: the final wave's fix round 1, F1). What the box says stays, and what its split action
+//   replaces, are the value now (while held, the last value taken). A key is taken from its first
+//   -----BEGIN line, and a line says when what came before it was left out.
 // - The two boxes of a pair (`pair`: a new SSL, the pair dialog) offer to split a combined text or
 //   file (rule 10, pairLink.ts): the action gives each part to its box's own `set`.
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
+import { keepFocus } from '../../schema-form/fields/focus';
 import { Button, Field, useEditingState, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { CertDetails } from './CertDetails';
-import { learnKey } from './keyMatch';
 import { fileRefusal, heldWhy, isReference, kept, leftOutBefore, shown, splitOf, takenValue, takes, valueAfter, type BoxKind, type FileReason, type SplitParts } from './pemBox';
 import type { PairLink, PairSide } from './pairLink';
 import { PemInput } from './PemInput';
@@ -125,8 +124,11 @@ function splitLabel(own: 'cert' | 'key', replaces: { cert: PairSide; key: PairSi
   return t(`${action}Replacing`, { what });
 }
 
+/** Where focus goes when a button of a box goes with what it did: to the box, for a key only, as for a finger the keyboard would come up. */
+const boxFor = (click: MouseEvent, box: HTMLTextAreaElement | null) => (click.detail === 0 ? box : undefined);
+
 /** The split action, under the box the combined text reached. */
-function SplitAction({ label, onUse }: { label: string; onUse: () => void }) {
+function SplitAction({ label, onUse }: { label: string; onUse: (click: MouseEvent) => void }) {
   return (
     <p className="ssl-keyline">
       <Button size="sm" onClick={onUse}>
@@ -210,7 +212,7 @@ export function CertBox({ label, help, error, value, onValue, hidden, details, k
         onGone={split.inputGone}
         onBlur={box.leave}
       />
-      {split.offered && !locked && <SplitAction label={splitLabel('cert', { cert: { value: value !== undefined, held: false }, key: pair?.key ?? NOTHING })} onUse={split.apply} />}
+      {split.offered && !locked && <SplitAction label={splitLabel('cert', { cert: { value: value !== undefined, held: false }, key: pair?.key ?? NOTHING })} onUse={(e) => keepFocus(split.apply, () => boxFor(e, box.ref.current))} />}
       {note && (
         <p className="ssl-keyline">
           <span className="ssl-muted">{note}</span>
@@ -221,18 +223,22 @@ export function CertBox({ label, help, error, value, onValue, hidden, details, k
           )}
         </p>
       )}
-      {details && takes('cert', box.text) && <CertDetails pem={box.text} />}
+      {details && takes('cert', box.text) && <CertDetails pem={takenValue('cert', box.text)} />}
     </>
   );
 }
 
-/** A private-key box over `value`, the key taken (never shown). */
+/** The line that stands for a key taken: a reference to one as it is, a key never. */
+const enteredLine = (key: string): string => (isReference(key) ? t('ssl.key.enteredRef', { ref: key.trim() }) : t('ssl.key.entered'));
+
+/** A private-key box over `value`, the key taken (never shown, unless it is a reference). */
 export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & { value: string | undefined; onValue: (key: string | undefined) => void }) {
   const locked = useLocked();
   // Editing state: the text in the box (never filled from `value`); whether the box was opened over
   // a key already taken (Replace key); the key that stood when this editing began (undefined until it
   // begins); whether the key just taken had lines before its BEGIN line that were left out.
   const box = useBoxText('key', () => '');
+  const replaceRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useEditingState(false);
   const [stood, setStood] = useEditingState<{ key: string | undefined } | undefined>(undefined);
   const [leftOut, setLeftOut] = useEditingState(false);
@@ -250,11 +256,9 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
   };
   const set = (next: string) => {
     // A whole key is taken (from its first BEGIN line) and leaves the page at once; a reference
-    // stays, as it may still be typed. Its public part is derived meanwhile, for the pair's check
-    // (keyMatch.ts); taking never waits.
+    // stays, as it may still be typed.
     if (takes('key', next) && !isReference(next)) {
       const key = takenValue('key', next);
-      void learnKey(key);
       if (key !== value) onValue(key);
       close();
       setLeftOut(leftOutBefore(next));
@@ -279,7 +283,7 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
   if (locked) {
     return (
       <Field label={label}>
-        <ReadOnlyValue>{value !== undefined ? t('ssl.key.entered') : undefined}</ReadOnlyValue>
+        <ReadOnlyValue>{value !== undefined ? enteredLine(value) : undefined}</ReadOnlyValue>
       </Field>
     );
   }
@@ -287,8 +291,9 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
     return (
       <Field label={label} error={error}>
         <span className="ssl-keyline">
-          <span>{t('ssl.key.entered')}</span>
+          <span className="ssl-wrap">{enteredLine(value)}</span>
           <Button
+            ref={replaceRef}
             size="sm"
             onClick={() => {
               setOpen(true);
@@ -300,10 +305,15 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => {
-              setLeftOut(false);
-              onValue(undefined);
-            }}
+            onClick={(e) =>
+              keepFocus(
+                () => {
+                  setLeftOut(false);
+                  onValue(undefined);
+                },
+                () => boxFor(e, box.ref.current),
+              )
+            }
           >
             {t('ssl.key.remove')}
           </Button>
@@ -339,12 +349,12 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
         onBlur={box.leave}
       />
       {/* The action replaces the key the field holds now (while held, the last one taken), so its name says so (F1). */}
-      {split.offered && <SplitAction label={splitLabel('key', { cert: pair?.cert ?? NOTHING, key: { value: value !== undefined, held: false } })} onUse={split.apply} />}
+      {split.offered && <SplitAction label={splitLabel('key', { cert: pair?.cert ?? NOTHING, key: { value: value !== undefined, held: false } })} onUse={(e) => keepFocus(split.apply, () => replaceRef.current ?? boxFor(e, box.ref.current))} />}
       {(note || keeps) && (
         <p className="ssl-keyline">
-          {note && <span className="ssl-muted">{note}</span>}
+          {note && <span className="ssl-muted ssl-wrap">{note}</span>}
           {keeps && (
-            <Button size="sm" variant="ghost" onClick={keep}>
+            <Button size="sm" variant="ghost" onClick={() => keepFocus(keep, () => replaceRef.current)}>
               {t('ssl.key.keep')}
             </Button>
           )}

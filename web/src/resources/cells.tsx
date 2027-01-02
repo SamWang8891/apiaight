@@ -8,13 +8,18 @@ import { Link } from 'react-router';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
+import { noEffectNote } from '../plugins/signInText';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
-import { Badge, toast, Tooltip } from '../ui';
+import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
+import { TapTitle } from '../table/TapTitle';
+import { useNow } from '../table/useNow';
+import { Badge, copyText, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
-import { nameOfValue, type CtxKind, type Reference, type RefTarget, type UpstreamSummary } from './resolve';
+import { usePhone } from '../ui/phone';
+import type { Waiting } from './ctx';
+import { nameOfValue, type CtxKind, type Reference, type ReferenceUse, type RefTarget, type UpstreamSummary } from './resolve';
 import './cells.css';
 
 /** Chips shown before `+N`. */
@@ -68,7 +73,7 @@ function ChipList({ chips, all }: { chips: ReactNode[]; all: ReactNode[] }) {
     <span className="cell-chips">
       {chips.slice(0, SHOWN_CHIPS)}
       {hidden > 0 && (
-        <Tooltip content={<span className="cell-tip-list">{all}</span>}>
+        <Tooltip tap content={<span className="cell-tip-list">{all}</span>}>
           <button type="button" className="tbl-more">
             {t('cell.more', { count: hidden })}
           </button>
@@ -139,13 +144,15 @@ function FitChips({ chips, all, signature }: { chips: ReactNode[]; all: ReactNod
   );
 }
 
-/** HTTP methods as chips on one line (then `+N`); `ANY` (no restriction) quieter than a real list. */
+/** HTTP methods as chips on one line (then `+N`), all of them on a phone; `ANY` (no restriction) quieter than a real list. */
 export function MethodChips({ methods }: { methods: string[] }) {
+  const phone = usePhone();
   const chips = methods.map((method) => (
     <span key={method} className={method === 'ANY' ? 'cell-chip cell-method cell-method--any' : 'cell-chip cell-method'}>
       {method}
     </span>
   ));
+  if (phone) return <span className="cell-chips">{chips}</span>;
   return <FitChips chips={chips} all={methods.map((method) => <span key={method} className="mono">{method}</span>)} signature={methods.join(' ')} />;
 }
 
@@ -165,11 +172,22 @@ export interface PluginChip {
   offIgnored?: boolean;
   /** Whether it is an auth plugin is not known (not built in, the plugin list not loaded): "off" is only what is stored. */
   unclassified?: boolean;
-  /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
-  notRun?: 'route' | 'service';
-  /** A plugin APISIX runs for the whole instance (plugins/entryEffect.ts): this entry does nothing here, on or off. */
+  /**
+   * The plugin is not run: a script runs instead of every plugin, the route's own or its service's
+   * (resolve.ts routeScript), or only the plugins of a stream route's superior do (superiorOf). 'http':
+   * a service's own script, for a plugin its stream routes may still run (services/columns.tsx serviceChips).
+   */
+  notRun?: 'route' | 'service' | 'http' | 'superior';
+  /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
+
+const NOT_RUN_WHY = {
+  route: 'cell.plugin.notRunRouteWhy',
+  service: 'cell.plugin.notRunServiceWhy',
+  http: 'cell.plugin.notRunHttpWhy',
+  superior: 'cell.plugin.notRunSuperiorWhy',
+} as const;
 
 /**
  * One plugin chip. A name wider than the column ends in an ellipsis; the full name is in the chip's
@@ -178,9 +196,9 @@ export interface PluginChip {
  */
 const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
-    ? t('pl.card.instanceNote', { name: plugin.name })
+    ? noEffectNote(plugin.name)
     : plugin.notRun
-    ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
+    ? t(NOT_RUN_WHY[plugin.notRun])
     : plugin.notApplied
     ? t('cell.plugin.notAppliedWhy')
     : plugin.stillSignsIn
@@ -199,11 +217,13 @@ const stillLabel = (name: string): string => t(decryptsOnly(name) ? 'cell.plugin
 /** What an "off" stored for the plugin is shown as: "off", or only "marked off" while its meaning is unknown. */
 const offLabel = (plugin: PluginChip): string => t(plugin.unclassified ? 'cell.plugin.markedOff' : 'cell.plugin.off');
 
+const notRunLabel = (plugin: PluginChip): string => t(plugin.notRun === 'http' ? 'cell.plugin.notRunHttp' : 'cell.plugin.notRun');
+
 function pluginChip(plugin: PluginChip): ReactNode {
   const cls = ['cell-chip', 'cell-plugin', plugin.from && 'cell-plugin--inherited', (plugin.disabled || plugin.notApplied || plugin.notUsed || plugin.notRun) && 'cell-plugin--off'];
   const reason = why(plugin);
-  // The reason is more than the visible text, so it is always the title; the bare name only when cut off.
-  const title = plugin.from ? {} : reason ? { title: `${plugin.name}: ${reason}` } : clipTitle(plugin.name);
+  // The reason is more than the visible text, so it is always the title (TapTitle); the bare name only when cut off.
+  const title = plugin.from || reason ? {} : clipTitle(plugin.name);
   // An inherited chip takes focus, so its tooltip (where it comes from) opens from the keyboard too.
   const chip = (
     <span key={plugin.name} className={cls.filter(Boolean).join(' ')} tabIndex={plugin.from ? 0 : undefined} {...title}>
@@ -213,7 +233,7 @@ function pluginChip(plugin: PluginChip): ReactNode {
       {plugin.stillSignsIn && <span className="cell-plugin__danger">{stillLabel(plugin.name)}</span>}
       {plugin.notUsed && <span className="cell-plugin__off">{t('cell.plugin.notUsed')}</span>}
       {plugin.offIgnored && <span className="cell-plugin__off">{t('cell.plugin.offIgnored')}</span>}
-      {plugin.notRun && <span className="cell-plugin__off">{t('cell.plugin.notRun')}</span>}
+      {plugin.notRun && <span className="cell-plugin__off">{notRunLabel(plugin)}</span>}
       {plugin.noEffect && <span className="cell-plugin__off">{t('cell.plugin.noEffect')}</span>}
       {plugin.from && <span className="ui-sr-only"> ({plugin.from})</span>}
     </span>
@@ -221,6 +241,7 @@ function pluginChip(plugin: PluginChip): ReactNode {
   return plugin.from ? (
     <Tooltip
       key={plugin.name}
+      tap
       content={
         <span className="cell-tip-list">
           <span>{plugin.name}</span>
@@ -232,7 +253,9 @@ function pluginChip(plugin: PluginChip): ReactNode {
       {chip}
     </Tooltip>
   ) : (
-    chip
+    <TapTitle key={plugin.name} title={reason && `${plugin.name}: ${reason}`}>
+      {chip}
+    </TapTitle>
   );
 }
 
@@ -244,7 +267,7 @@ function pluginLine(plugin: PluginChip): ReactNode {
     plugin.stillSignsIn && stillLabel(plugin.name),
     plugin.notUsed && t('cell.plugin.notUsed'),
     plugin.offIgnored && t('cell.plugin.offIgnored'),
-    plugin.notRun && t('cell.plugin.notRun'),
+    plugin.notRun && notRunLabel(plugin),
     plugin.noEffect && t('cell.plugin.noEffect'),
     plugin.from,
   ]
@@ -281,24 +304,43 @@ export function LabelChips({ pairs }: { pairs: [string, string][] }) {
   return <ChipList chips={pairs.map(chip)} all={pairs.map(([key, value]) => <span key={key}>{`${key}:${value}`}</span>)} />;
 }
 
+/** In place of a value that can't be told, as the `kind` list it comes from is not there: "loading…", then "unknown", naming the list, once it could not be read. */
+export function NotKnown({ waiting, kind }: { waiting: Waiting; kind: CtxKind }) {
+  return <span className="cell-muted">{waiting === 'loading' ? t('picker.loading') : t('cell.unknown', { lists: t(`kind.${kind}.plural`) })}</span>;
+}
+
 /** A dangling reference: the id the field holds, as a danger badge. */
 export function MissingRef({ kind, id }: { kind: CtxKind; id: string }) {
   return <Badge tone="danger">{t(`cell.missing.${kind}`, { id })}</Badge>;
 }
 
 /**
- * A link to the referenced object by its name (else id), a danger badge when it is gone, — when unset.
- * While the list it is looked up in is `loading`, an id it doesn't hold yet shows as it is.
+ * A reference that can't be looked up, as its list is not there: the id as it is, which is all that is
+ * known while the list loads; once its read failed, also that the id could not be checked.
  */
-export function RefCell({ kind, target, loading }: { kind: CtxKind; target: RefTarget | undefined; loading?: boolean }) {
-  if (!target) return <Empty />;
-  if (!target.item && loading) {
-    return (
-      <span className="tbl-line mono" {...clipTitle(target.id)}>
-        {target.id}
+function UncheckedRef({ kind, id, waiting }: { kind: CtxKind; id: string; waiting: Waiting }) {
+  const why = t('cell.unchecked', { lists: t(`kind.${kind}.plural`) });
+  return (
+    <>
+      <span className="tbl-line mono" {...clipTitle(id)}>
+        {id}
       </span>
-    );
-  }
+      {waiting === 'failed' && (
+        <span className="cell-sub" {...clipTitle(why)}>
+          {why}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A link to the referenced object by its name (else id), a danger badge when it is gone, — when unset;
+ * the id alone while that can't be told (UncheckedRef).
+ */
+export function RefCell({ kind, target }: { kind: CtxKind; target: RefTarget | undefined }) {
+  if (!target) return <Empty />;
+  if (target.waiting) return <UncheckedRef kind={kind} id={target.id} waiting={target.waiting} />;
   if (!target.item) return <MissingRef kind={kind} id={target.id} />;
   const name = nameOfValue(target.item.value) ?? target.id;
   return (
@@ -316,13 +358,20 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
- * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
- * A name's nodes are in a tooltip.
+ * "via service"), inline nodes one per line, a danger badge for an upstream or service id that points nowhere.
+ * A name's nodes are in a tooltip; on a phone, where a tap on the link follows it, behind a count beside it.
+ * While it can't be told: the upstream's id (UncheckedRef), or for one that would come from a service,
+ * "loading…", then "unknown" when the services could not be read.
  */
 export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
+  const phone = usePhone();
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
+  if (source === 'missing_service') return <MissingRef kind="services" id={refId ?? ''} />;
+  if (source === 'loading' || source === 'failed') {
+    return refId !== undefined ? <UncheckedRef kind="upstreams" id={refId} waiting={source} /> : <NotKnown waiting={source} kind="services" />;
+  }
   const addresses = labelIsNodes(summary);
   if (source === 'inline') {
     return nodes.length > 0 ? <Lines lines={nodes} mono /> : <span className="tbl-line">{summary.label}</span>;
@@ -336,24 +385,30 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const withNodes =
     nodes.length > 0 && !(addresses && nodes.length === 1) ? (
       <Tooltip
+        tap={phone}
         content={
           <span className="cell-tip-list">
-            {nodes.map((node) => (
-              <span key={node} className="mono">
+            {nodes.map((node, i) => (
+              <span key={i} className="mono">
                 {node}
               </span>
             ))}
           </span>
         }
       >
-        {link}
+        {phone ? (
+          <button type="button" className="tbl-more">
+            {nodes.length === 1 ? t('cell.nodesOne') : t('cell.nodes', { count: nodes.length })}
+          </button>
+        ) : (
+          link
+        )}
       </Tooltip>
-    ) : (
-      link
-    );
+    ) : undefined;
   return (
     <>
-      {withNodes}
+      {phone && withNodes && link}
+      {withNodes ?? link}
       {source === 'service' && (
         <span className="cell-under">
           <ViaService />
@@ -375,6 +430,7 @@ export function UsedByCell({ refs }: { refs: Reference[] }) {
   const more = refs.length - SHOWN_REFS;
   return (
     <Tooltip
+      tap
       content={
         <span className="cell-tip-list">
           {refs.slice(0, SHOWN_REFS).map((ref) => (
@@ -391,13 +447,21 @@ export function UsedByCell({ refs }: { refs: Reference[] }) {
   );
 }
 
-/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
-export function TimeCell({ epoch }: { epoch: unknown }) {
-  if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return <Empty />;
+/** What uses an object (referenceUse): how many; "loading…" while that can't be told yet, "unknown" when a list that would tell could not be read. */
+export function UseCell({ use }: { use: ReferenceUse }) {
+  if ('refs' in use) return <UsedByCell refs={use.refs} />;
+  return <span className="cell-muted">{'failed' in use ? t('cell.usedBy.unknown') : t('picker.loading')}</span>;
+}
+
+/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip; `ahead`: or as how far ahead, when it may be. */
+export function TimeCell({ epoch, ahead = false }: { epoch: unknown; ahead?: boolean }) {
+  const at = epochOf(epoch);
+  const age = useNow((now) => (ahead ? formatWhen : formatRelative)(at, now));
+  if (at === undefined) return <Empty />;
   return (
-    <Tooltip content={formatAbsolute(epoch)}>
-      <time className="cell-time" dateTime={new Date(epoch * 1000).toISOString()}>
-        {formatRelative(epoch)}
+    <Tooltip tap content={formatAbsolute(at)}>
+      <time className="cell-time" dateTime={new Date(at * 1000).toISOString()}>
+        {age}
       </time>
     </Tooltip>
   );
@@ -405,8 +469,7 @@ export function TimeCell({ epoch }: { epoch: unknown }) {
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('cell.copied', { text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

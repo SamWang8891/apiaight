@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -178,6 +178,24 @@ describe('Dialog', () => {
     expect(await screen.findByRole('textbox', { name: 'Search plugins' })).toHaveFocus();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(opener).toHaveFocus());
+  });
+});
+
+// UI-6: Escape cancels an input method's candidates; the dialog closed with it, and what was typed there went.
+describe('Escape that belongs to an input method', () => {
+  it.each([
+    ['a dialog', (close: () => void) => <Dialog open title="Title" onClose={close}><input aria-label="Field" /></Dialog>],
+    ['a confirmation', (close: () => void) => <ConfirmDialog open title="Title" body={<input aria-label="Field" />} confirmLabel="OK" onConfirm={() => {}} onCancel={close} />],
+  ])('does not close %s', async (_what, ui) => {
+    const close = vi.fn();
+    render(ui(close));
+    const field = screen.getByRole('textbox', { name: 'Field' });
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 });
+    expect(close).not.toHaveBeenCalled();
+    await userEvent.setup().keyboard('{Escape}');
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });
 

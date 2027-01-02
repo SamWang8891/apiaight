@@ -4,6 +4,8 @@ import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { Link } from 'react-router';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
+import type { Ctx } from '../resources/ctx';
+import type { ColumnDef } from '../resources/registry';
 import { pathFor } from '../router/paths';
 import { Tooltip } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
@@ -37,6 +39,7 @@ export function Lines({ lines, mono }: { lines: string[]; mono?: boolean }) {
       ))}
       {hidden > 0 && (
         <Tooltip
+          tap
           content={
             <span className="tbl-tip-lines">
               {lines.map((text, i) => (
@@ -81,6 +84,14 @@ export function NameCell({ kind, item, value, parent, mono }: { kind: Kind; item
       {text}
     </Link>
   );
+}
+
+/** A column's cell for an item: its own, a name's link to the object, or its value as DefaultCell shows it. */
+export function ColumnCell({ column, item, kind, ctx, parent }: { column: ColumnDef; item: Item; kind: Kind; ctx: Ctx; parent?: Parent }): ReactNode {
+  if (column.cell) return column.cell(item, ctx);
+  const value = column.accessor(item, ctx);
+  if (column.id === 'name') return <NameCell kind={kind} item={item} value={value} parent={parent} />;
+  return <DefaultCell value={value} mono={column.mono} />;
 }
 
 export interface SelectBoxProps {

@@ -5,6 +5,7 @@ import { Field, type FieldProps } from './Field';
 import { nameOfField, useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
 import { usePending } from './PendingContext';
+import { usePhone } from './phone';
 import { holdsPrivateKey, withoutPrivateKeys } from './privateKeys';
 import { ReadOnlyValue } from './ReadOnly';
 import './input.css';
@@ -47,12 +48,17 @@ const HELD: Record<Problem, string> = { invalid: 'ui.pending.notNumber', whole: 
 
 const format = (n: number | undefined): string => (n === undefined ? '' : String(n));
 
-const decimals = (n: number): number => (String(n).split('.')[1] ?? '').length;
+/** The decimals of a number as it is written, 1e-7 included; no more than toFixed takes. */
+function decimals(n: number): number {
+  const [digits = '', exponent = '0'] = String(n).split('e');
+  return Math.min(100, Math.max(0, (digits.split('.')[1] ?? '').length - Number(exponent)));
+}
 
 export function NumberInput({
   label, help, error, required, htmlFor, mono, id, value, onChange, min, max, step = 1, integer, fieldName, className, onKeyDown, onBlur, ...native
 }: NumberInputProps) {
   const locked = useLocked();
+  const phone = usePhone();
   // The text being edited, which may be mid-way ("-", "1.") or invalid ("abc").
   const [draft, setDraft] = useState(() => format(value));
   // The value `draft` was last reconciled with; a different incoming value replaces the draft.
@@ -61,14 +67,15 @@ export function NumberInput({
     setShown(value);
     const parsed = parse(draft, integer);
     // Text that holds Save stays as typed: a value from outside never replaces it behind the user's back.
-    if (parsed.ok && !Object.is(parsed.value, value)) setDraft(format(value));
+    if (parsed.ok ? !Object.is(parsed.value, value) : draft === format(shown)) setDraft(format(value));
   }
 
   const parsed = parse(draft, integer);
-  // Text that is not a number is shown but not emitted: Save waits until it is one, or is cleared. The
+  // Text that is not a number is shown but not emitted: Save waits until it is one, or is cleared. Not when it is
+  // how the value itself reads (a fraction APISIX stored in a switched-off plugin): nobody typed that. The
   // message never quotes a private key (fix round 1, Y2): its words stand in for it, as once the box is left.
   const named = nameOfField(fieldName, label, native['aria-label']);
-  usePending(locked || parsed.ok ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }));
+  usePending(locked || parsed.ok || draft === format(value) ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }), error);
   const rangeError =
     parsed.ok && parsed.value !== undefined
       ? min !== undefined && parsed.value < min
@@ -103,9 +110,11 @@ export function NumberInput({
     e.preventDefault();
     const base = parsed.ok ? (parsed.value ?? 0) : (value ?? 0);
     let next = Number((base + (e.key === 'ArrowUp' ? step : -step)).toFixed(Math.max(decimals(step), decimals(base))));
+    if (integer) next = e.key === 'ArrowUp' ? Math.floor(next) : Math.ceil(next);
     if (min !== undefined) next = Math.max(min, next);
     if (max !== undefined) next = Math.min(max, next);
-    setDraft(format(next));
+    // Not the same text again: React would put that back over the next value from outside.
+    if (format(next) !== draft) setDraft(format(next));
     onChange(next);
   }
 
@@ -116,7 +125,8 @@ export function NumberInput({
         id={ids.id}
         type="text"
         role="spinbutton"
-        inputMode={integer ? 'numeric' : 'decimal'}
+        // An iPhone's keypads have no minus: where one may be needed, a phone gets the keyboard that has all the signs.
+        inputMode={phone && (min === undefined || min < 0) ? 'text' : integer ? 'numeric' : 'decimal'}
         autoComplete="off"
         spellCheck={false}
         value={draft}

@@ -2,12 +2,14 @@
 // An upstream as the form writes it, saved to a real APISIX (dev/compose.yaml); skipped otherwise:
 //   APISIX_LIVE=1 npx vitest run src/upstream/save.live.test.ts
 // Env: APISIX_ADMIN_URL (default http://127.0.0.1:19180), APISIX_ADMIN_KEY (default dev admin key).
-// It creates one upstream named after `tag` and removes it.
+// It creates objects named after `tag` and removes them.
 import { afterAll, describe, expect, it } from 'vitest';
 import { AdminClient } from '../api/client';
 import { stripTimestamps } from '../api/sanitize';
-import type { Item, Obj } from '../api/types';
+import type { Item, Kind, Obj } from '../api/types';
 import { saveResource, type SaveResult } from '../editor/save';
+import { RSA_CA, RSA_LEAF } from '../test/certs';
+import { RSA_PAIR } from '../test/pairs';
 import { upstreamIssues } from './validate';
 
 const env = import.meta.env as Record<string, string | undefined>;
@@ -64,5 +66,37 @@ describe.skipIf(env.APISIX_LIVE !== '1')('an upstream from the form, against a l
     const created = saved(await saveResource(api, { kind: 'upstreams', isNew: true, draft }));
     undo.push(() => api.remove('upstreams', created.id));
     expect(created.value.nodes).toEqual(draft.nodes);
+  });
+
+  // upstream/toStore.ts: someone takes a private key out of the certificate texts while I edit, and I overwrite.
+  it.each<[Kind, Obj]>([
+    ['upstreams', {}],
+    ['services', {}],
+    ['routes', { uri: `/${tag}` }],
+    ['stream_routes', { server_port: 9199 }],
+  ])('Overwrite in %s stores no private key again that was taken out of a certificate text', async (kind, rest) => {
+    const id = `${tag}-key`;
+    const holding = (tls: Obj, more: Obj = {}): Obj => {
+      const up = { nodes: [{ host: '127.0.0.1', port: 1980, weight: 1 }], scheme: kind === 'stream_routes' ? 'tls' : 'https', tls };
+      return kind === 'upstreams' ? { ...up, ...more } : { ...rest, upstream: up, ...more };
+    };
+    const tlsOf = ({ value }: Item): Obj => ((kind === 'upstreams' ? value : (value.upstream as Obj)).tls ?? {}) as Obj;
+    const KEYED = RSA_PAIR.cert + RSA_PAIR.key;
+    undo.push(() => api.remove(kind, id));
+    await api.replace(kind, id, holding({ client_cert: KEYED, client_key: RSA_PAIR.key, ca_certs: [KEYED] }));
+    const original = await api.get(kind, id);
+    await api.replace(kind, id, holding({ client_cert: RSA_PAIR.cert, client_key: RSA_PAIR.key, ca_certs: [RSA_CA] }));
+    const theirs = await api.get(kind, id);
+
+    const draft = { ...stripTimestamps(original.value), desc: 'mine' };
+    const args = { kind, id, isNew: false, original, agreed: theirs };
+    const mine = saved(await saveResource(api, { ...args, draft }));
+    expect(mine.value.desc).toBe('mine');
+    // The client key too, as APISIX gave it back: encrypted, and not encrypted once more.
+    expect(tlsOf(mine)).toEqual(tlsOf(theirs));
+
+    const changed = holding({ ...tlsOf(original), client_cert: RSA_LEAF, ca_certs: [RSA_CA, KEYED] }, { desc: 'mine' });
+    expect(await saveResource(api, { ...args, agreed: mine, draft: changed })).toMatchObject({ ok: false, path: `${kind === 'upstreams' ? '' : 'upstream.'}tls.ca_certs.1` });
+    expect(tlsOf(await api.get(kind, id))).toEqual(tlsOf(theirs));
   });
 });

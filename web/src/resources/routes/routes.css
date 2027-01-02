@@ -29,12 +29,17 @@
 
 .rt-vars__head {
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .rt-vars__cell {
   min-width: 0;
+}
+
+/* Only a phone draws it (below). */
+.rt-vars__field {
+  display: contents;
 }
 
 /* The not box sits on the controls' line. */
@@ -53,8 +58,8 @@
   grid-column: 1 / -1;
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .rt-vars__foot {
@@ -68,8 +73,8 @@
 .rt-vars__note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .rt-vars__json {
@@ -93,8 +98,8 @@
   flex-wrap: wrap;
   column-gap: var(--s2);
   color: var(--text);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-l);
 }
 
 .rt-vars-ro__op {
@@ -109,7 +114,7 @@
 .rt-vars-ro__and {
   margin: 4px 0 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* --- Tab layout ----------------------------------------------------------------------------- */
@@ -122,8 +127,8 @@
 .rt-note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* A consequence worth reading before acting: body text, with a warning rule. */
@@ -132,8 +137,8 @@
   border-left: 3px solid var(--warn);
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 /* A locked list (hosts, URIs, methods, addresses): chips, or what empty means. */
@@ -145,8 +150,8 @@
   display: block;
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* --- Methods ---------------------------------------------------------------------------------- */
@@ -181,7 +186,7 @@
   margin-bottom: var(--s2);
   padding: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -194,8 +199,8 @@
 .rt-group__help {
   margin: 6px 0 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 /* --- Overview (General) ------------------------------------------------------------------------- */
@@ -217,5 +222,123 @@
 .rt-vars-ro__meaning {
   color: var(--text-2);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--fs-s);
+}
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * A condition is a block: each field under its name (its data-label, for the head row, which is not
+ * shown; the operator's says what the operator means), its tools at the top right.
+ */
+
+:root[data-layout='phone'] .rt-vars__head {
+  display: none;
+}
+
+:root[data-layout='phone'] .rt-vars__rows {
+  gap: var(--s3);
+}
+
+:root[data-layout='phone'] .rt-vars__row {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2) var(--s3);
+  padding: 0 var(--s3) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+:root[data-layout='phone'] .rt-vars__field,
+:root[data-layout='phone'] .rt-vars__cell {
+  display: block;
+  grid-column: 1 / -1;
+}
+
+:root[data-layout='phone'] .rt-vars__row > [data-label]::before {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-2);
+  content: attr(data-label);
+  /* The fields have names of their own (aria-label): this one is for the eye. */
+  content: attr(data-label) / '';
+  font-size: var(--fs-s);
+  font-weight: 500;
+  line-height: var(--lh-s);
+}
+
+/* The block's first line: the variable's label, and beside it the tools, in the block's corner. */
+:root[data-layout='phone'] .rt-vars__tools {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: start;
+  justify-self: end;
+  z-index: 1;
+  margin-right: calc(-1 * var(--s3));
+}
+
+:root[data-layout='phone'] .rt-vars__tools svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .rt-vars__tools + .rt-vars__field {
+  grid-row: 1;
+}
+
+:root[data-layout='phone'] .rt-vars__tools + .rt-vars__field::before {
+  margin: 0;
+  line-height: 44px;
+}
+
+/* "not", then the operator it turns round, on one line. */
+:root[data-layout='phone'] .rt-vars__not {
+  align-self: end;
+}
+
+:root[data-layout='phone'] .rt-vars__not + .rt-vars__cell {
+  grid-column: 2;
+}
+
+:root[data-layout='phone'] .rt-vars__foot {
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+  margin: 0;
+}
+
+:root[data-layout='phone'] .rt-methods__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 0 var(--s2);
+}
+
+:root[data-layout='phone'] .rt-methods__shortcuts {
+  grid-column: 1 / -1;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-layout='phone'] .rt-methods__shortcuts > button {
+  min-width: 44px;
+}
+
+/* "Any method". */
+:root[data-layout='phone'] .rt-methods__shortcuts + * {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-bottom: var(--s1);
+}
+
+/* As in every overview (resources.css): each fact on a line of its own, without the dots. */
+:root[data-layout='phone'] .rt-overview__parts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root[data-layout='phone'] .rt-overview__part + .rt-overview__part::before {
+  content: none;
+}
+
+:root[data-layout='phone'] .rt-group__three {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s4);
 }

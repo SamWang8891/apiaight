@@ -23,7 +23,7 @@
 }
 
 .sf-pg__bar h1 {
-  font-size: 15px;
+  font-size: var(--fs-l);
 }
 
 .sf-pg__bar h1 span {
@@ -58,7 +58,7 @@
 .sf-pg__json h2,
 .sf-pg__stats h2 {
   margin-bottom: var(--s2);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 .sf-pg__stats {
@@ -68,7 +68,7 @@
 .sf-pg__stats table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .sf-pg__stats th,
@@ -93,7 +93,7 @@
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-decoration: underline;
   cursor: pointer;
 }

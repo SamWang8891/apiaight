@@ -6,6 +6,7 @@ import type { Extension } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { Obj } from '../../api/types';
 import type { CodeEditorProps } from '../CodeEditor';
+import { repeatedKeyIn, repeatedKeyMessage } from '../jsonText';
 
 const LINT_DELAY = 300;
 
@@ -14,9 +15,22 @@ export function quietWhenBlank(lint: (view: EditorView) => Diagnostic[]): (view:
   return (view) => (view.state.doc.toString().trim() === '' ? [] : lint(view));
 }
 
+/** A key written twice in one object, marked where it is written again. The views hold such text (ui/jsonText.ts). */
+function repeatedKeyLint(view: EditorView): Diagnostic[] {
+  const text = view.state.doc.toString();
+  const again = repeatedKeyIn(text);
+  return again ? [{ from: again.from, to: again.to, severity: 'error', source: 'json', message: repeatedKeyMessage(text, again) }] : [];
+}
+
 async function jsonSupport(schema: Obj | undefined): Promise<Extension> {
   const { json, jsonLanguage, jsonParseLinter } = await import('@codemirror/lang-json');
-  const base = [json(), linter(quietWhenBlank(jsonParseLinter()), { delay: LINT_DELAY }), lintGutter(), foldGutter()];
+  const base = [
+    json(),
+    linter(quietWhenBlank(jsonParseLinter()), { delay: LINT_DELAY }),
+    linter(repeatedKeyLint, { delay: LINT_DELAY }),
+    lintGutter(),
+    foldGutter(),
+  ];
   if (!schema) return base;
   const { schemaCompletionSource, schemaDiagnostics } = await import('./jsonSchema');
   return [
