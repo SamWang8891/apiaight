@@ -98,14 +98,6 @@ known gaps:
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
-- While a `$secret://` or `$env://` reference is being typed, the bare prefix is described as "no
-  spaces, nothing after it" rather than as not complete yet.
-- On a new certificate, a private key given as a `$secret://` or `$env://` reference is called a
-  private key after a tab switch ("Private key entered, not shown"; after Replace key, "The private
-  key entered before stays, not shown, …"), and it is not shown again; enter it again to be sure
-  which reference is used. While a reference you just entered stands, the line "The reference
-  entered before stays until a whole key is entered here" leaves out that emptying the box goes back
-  to the key entered before it.
 
 ### Consumers and credentials
 
@@ -261,9 +253,6 @@ Paths are relative to the repository root.
   (`web/src/resources/ssls/sniCover.ts`).
 - `ipValue` (`web/src/resources/ssls/sniCover.ts`) accepts a dotted-quad tail outside the last group
   and reads `010.0.0.1` as decimal; it cannot make a real SAN cover a wrong SNI.
-- The key box's words (`kept`, `web/src/resources/ssls/pemBox.ts`) choose `ssl.key.stays` ("the
-  private key entered before") whenever the value is the key that stood, also when that is a
-  reference; `ssl.key.refStays` does not say that emptying the box goes back to the key that stood.
 
 **Private keys**
 - Where the gaps listed under "Private keys" above sit: the fields that show text as typed

@@ -731,7 +731,7 @@ describe('the key box speaks of the value that stays (fix round 1, F1)', () => {
     await user.paste('$env://KEY_A');
     const key = main().getByRole('textbox', { name: t('ssl.pem.key') });
     await user.type(key, ' extra');
-    expect(main().getByText(t('ssl.key.refStays'))).toBeInTheDocument();
+    expect(main().getByText(t('ssl.key.refStaysOver', { ref: '$env://KEY_A' }))).toBeInTheDocument();
     expect(main().queryByText(t('ssl.key.stays'))).toBeNull();
     expect(main().queryByRole('button', { name: t('ssl.key.keep') })).toBeNull();
     await user.clear(key);

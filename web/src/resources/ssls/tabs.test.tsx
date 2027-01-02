@@ -826,6 +826,50 @@ describe('fix round 4: what a box takes, what it masks, and when it opens or clo
     expect(said(cert)).toBe(t('ssl.pem.refNotAlone'));
   });
 
+  it('6″: the start of a reference alone is not complete yet, which is another thing than one with more after it', async () => {
+    const { user, held, container } = renderSsl(CertificateTab, { status: 1 }, { isNew: true });
+    for (const [label, index] of [['ssl.pem.cert', 0], ['ssl.pem.key', 1]] as const) {
+      const box = screen.getByRole('textbox', { name: t(label) });
+      for (const start of ['$secret://', '$env://', '$ENV://']) {
+        await paste(user, box, start);
+        expect(said(box)).toBe(t('ssl.pem.refUnfinished'));
+        expect(held()).toEqual([t('ui.pending.problem', { field: t(label), problem: t('ssl.pem.refUnfinished') })]);
+      }
+      await user.clear(box);
+      await user.upload(container.querySelectorAll<HTMLInputElement>('input[type="file"]')[index] as HTMLInputElement, new File(['$env://\n'], 'ref.env', { type: 'text/plain' }));
+      await waitFor(() => expect(said(box)).toContain(t('ssl.pem.fileRefused', { problem: t('ssl.pem.refUnfinished') })));
+    }
+  });
+
+  describe('a reference given as the key is shown, and called one', () => {
+    const REF = '$secret://vault/1/ssl/key';
+
+    it('on a new SSL: once the box is closed over it, while it is replaced, and while a save is out', async () => {
+      const { user, lock } = renderSsl(CertificateTab, { status: 1, cert: SEED_CERT, key: REF }, { isNew: true });
+      const field = () => screen.getByText(t('ssl.key.enteredRef', { ref: REF }));
+      expect(field()).toBeInTheDocument();
+      expect(screen.queryByText(t('ssl.key.entered'))).toBeNull();
+      await user.click(screen.getByRole('button', { name: t('ssl.key.replaceKey') }));
+      expect(screen.getByText(t('ssl.key.refStays', { ref: REF }))).toBeInTheDocument();
+      expect(screen.queryByText(t('ssl.key.stays'))).toBeNull();
+      await user.click(screen.getByRole('button', { name: t('ssl.key.keep') }));
+      lock(true);
+      expect(field()).toBeInTheDocument();
+    });
+
+    it('on a stored one: the key line, and an additional pair’s', () => {
+      renderSsl(CertificateTab, { ...STORED, cert: RSA_LEAF, key: REF, certs: [EC_IPV6], keys: ['$env://EXTRA_KEY'] });
+      expect(screen.getByRole('definition', { name: t('ssl.key.label') })).toHaveTextContent(t('ssl.key.replacedRef', { ref: REF }));
+      expect(screen.getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent(t('ssl.extra.enteredRef', { ref: '$env://EXTRA_KEY' }));
+    });
+
+    it('one with a key after it, typed in the JSON tab, is not: nothing of it is shown', () => {
+      renderSsl(CertificateTab, { status: 1, cert: SEED_CERT, key: `${REF}\n${SEED_KEY}` }, { isNew: true });
+      expect(screen.getByText(t('ssl.key.entered'))).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toContain(KEY_TEXT);
+    });
+  });
+
   it('3 (final wave M4): a reference taken, then edited into something unfinished: the reference stays the value while the text is held; emptied, the key that stood', async () => {
     const { user, value, held } = renderSsl(CertificateTab, { status: 1, cert: SEED_CERT, key: EC_PAIR.key }, { isNew: true });
     await user.click(screen.getByRole('button', { name: t('ssl.key.replaceKey') }));
@@ -837,8 +881,8 @@ describe('fix round 4: what a box takes, what it masks, and when it opens or clo
     expect(key).toHaveValue('$env://KEY_A extra');
     expect(held()).toEqual(keyHeld(t('ssl.pem.refNotAlone')));
     expect(value().key).toBe('$env://KEY_A');
-    // The note names what stays: the reference, not the key that stood; Keep (back to that key) is not offered (fix round 1, F1).
-    expect(screen.getByText(t('ssl.key.refStays'))).toBeInTheDocument();
+    // The note names what stays, the reference, and what an empty box goes back to, the key that stood; Keep (back to that key) is not offered (fix round 1, F1).
+    expect(screen.getByText(t('ssl.key.refStaysOver', { ref: '$env://KEY_A' }))).toBeInTheDocument();
     expect(screen.queryByText(t('ssl.key.stays'))).toBeNull();
     expect(screen.queryByRole('button', { name: t('ssl.key.keep') })).toBeNull();
     // Taking out only the unfinished part gives the reference back, taken as before.

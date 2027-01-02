@@ -7,11 +7,11 @@
 // box never opens or closes because focus moved.
 // - CertBox: a certificate or a CA. It owns its text; `value` and `onValue` are the field's.
 // - KeyBox: a private key. A whole key is taken at once and leaves the page: one line then reads
-//   "Private key entered, not shown", with Replace key and Remove. A box opened over a key stays
-//   open until a whole key is taken or Keep the entered key closes it; Keep is offered while that key
-//   is the value (over a reference taken in the box, emptying it brings Keep back: the final wave's
-//   fix round 1, F1). What the box says stays, and what its split action replaces, are the value
-//   now (while held, the last value taken). A key is taken from its first
+//   "Private key entered, not shown" (a reference is shown), with Replace key and Remove. A box
+//   opened over a key stays open until a whole key is taken or Keep the entered key closes it; Keep
+//   is offered while that key is the value (over a reference taken in the box, emptying it brings
+//   Keep back: the final wave's fix round 1, F1). What the box says stays, and what its split action
+//   replaces, are the value now (while held, the last value taken). A key is taken from its first
 //   -----BEGIN line, and a line says when what came before it was left out.
 // - The two boxes of a pair (`pair`: a new SSL, the pair dialog) offer to split a combined text or
 //   file (rule 10, pairLink.ts): the action gives each part to its box's own `set`.
@@ -224,7 +224,10 @@ export function CertBox({ label, help, error, value, onValue, hidden, details, k
   );
 }
 
-/** A private-key box over `value`, the key taken (never shown). */
+/** The line that stands for a key taken: a reference to one as it is, a key never. */
+const enteredLine = (key: string): string => (isReference(key) ? t('ssl.key.enteredRef', { ref: key.trim() }) : t('ssl.key.entered'));
+
+/** A private-key box over `value`, the key taken (never shown, unless it is a reference). */
 export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & { value: string | undefined; onValue: (key: string | undefined) => void }) {
   const locked = useLocked();
   // Editing state: the text in the box (never filled from `value`); whether the box was opened over
@@ -275,7 +278,7 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
   if (locked) {
     return (
       <Field label={label}>
-        <ReadOnlyValue>{value !== undefined ? t('ssl.key.entered') : undefined}</ReadOnlyValue>
+        <ReadOnlyValue>{value !== undefined ? enteredLine(value) : undefined}</ReadOnlyValue>
       </Field>
     );
   }
@@ -283,7 +286,7 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
     return (
       <Field label={label} error={error}>
         <span className="ssl-keyline">
-          <span>{t('ssl.key.entered')}</span>
+          <span className="ssl-wrap">{enteredLine(value)}</span>
           <Button
             size="sm"
             onClick={() => {
@@ -338,7 +341,7 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
       {split.offered && <SplitAction label={splitLabel('key', { cert: pair?.cert ?? NOTHING, key: { value: value !== undefined, held: false } })} onUse={split.apply} />}
       {(note || keeps) && (
         <p className="ssl-keyline">
-          {note && <span className="ssl-muted">{note}</span>}
+          {note && <span className="ssl-muted ssl-wrap">{note}</span>}
           {keeps && (
             <Button size="sm" variant="ghost" onClick={keep}>
               {t('ssl.key.keep')}
