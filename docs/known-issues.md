@@ -22,6 +22,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
   tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
   a reference there but never looks it up, so the route matches nothing. A plugin's form
   takes references in its text fields and lists.
+- APISIX keeps 14 significant digits of a number: it stores 123456789012345 as 1.2345678901234e+14,
+  in any field. The dashboard refuses only a number it can't send exactly itself (from 16 or 17
+  digits on), so a shorter one is saved as you wrote it and comes back rounded. Keep numbers to 14
+  digits.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
