@@ -499,6 +499,24 @@ test.describe('by touch', () => {
     expect(await bar(page).evaluate((el) => el.getBoundingClientRect().top)).toBe(180);
   });
 
+  test('with a keyboard, what has the focus in the app’s own bar is seen, though the page is scrolled', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=matching`);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await button(page, t('editor.edit')).focus();
+    const seen = () =>
+      page.evaluate(() => {
+        const el = document.activeElement!;
+        const r = el.getBoundingClientRect();
+        return [el.closest('header')?.className, el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];
+      });
+    await page.keyboard.press('Shift+Tab');
+    expect(await seen(), 'the editor’s').toEqual([expect.stringContaining('ed-head'), true]);
+    await page.keyboard.press('Shift+Tab');
+    expect(await seen(), 'the app’s').toEqual([expect.stringContaining('shell-bar'), true]);
+    await page.keyboard.press('Tab');
+    expect(await seen(), 'the editor’s again').toEqual([expect.stringContaining('ed-head'), true]);
+  });
+
   test('a tap opens what the desktop tells in a tooltip: what Locked means, and what a node’s share is', async ({ page }) => {
     await openEditor(page, `upstreams/${id('upstream')}?tab=nodes`);
     const tip = page.getByRole('tooltip');
