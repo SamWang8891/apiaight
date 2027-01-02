@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, STRINGS, UUID_OID, V1 } from '../../test/certs';
+import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, SEED_TRUSTED, STRINGS, UUID_OID, V1 } from '../../test/certs';
 import { Malformed, oid } from './der';
 import { fingerprintOf, knownFingerprint } from './fingerprint';
 import { fingerprintSha256, parseCert } from './parseCert';
@@ -158,6 +158,25 @@ describe('parseCert', () => {
       serial: '493512B66094780277105F6C6F37DA5ED26CC0DE',
       publicKey: 'ec:P-256:F3F77D268572016E40B9C9900F2B78D276B89F5E9F010704AF0D92E0DDB5E754:0',
     });
+  });
+
+  // As APISIX takes them (checked live): OpenSSL reads the trust settings under any of the labels.
+  it.each([
+    ['its old name', SEED.replaceAll('CERTIFICATE', 'X509 CERTIFICATE')],
+    ['the one of `openssl x509 -trustout`, its trust settings after the certificate', SEED_TRUSTED],
+    ['the usual one, with trust settings all the same', SEED_TRUSTED.replaceAll('TRUSTED ', '')],
+  ])('reads a certificate under each label OpenSSL takes: %s', async (_, pem) => {
+    expect(parseCert(pem)).toEqual(parseCert(SEED));
+    expect(parseCert(pem + RSA_CA)).toBe(parseCert(pem));
+    expect(parseCert(RSA_CA + pem)).toBe(parseCert(RSA_CA));
+    expect(await fingerprintSha256(pem)).toBe(await fingerprintSha256(SEED));
+  });
+
+  it('gives undefined for another label, for marks that do not agree, and for anything else after the certificate', () => {
+    expect(parseCert(SEED.replaceAll('CERTIFICATE', 'CERTIFICATE REQUEST'))).toBeUndefined();
+    expect(parseCert(SEED.replace('BEGIN CERTIFICATE', 'BEGIN X509 CERTIFICATE'))).toBeUndefined();
+    const der = derOf(SEED);
+    for (const after of [[0x00], [0x04, 0x01, 0x00], [0x30, 0x05, 0x00], [0x30, 0x00, 0x00]]) expect(parseCert(pemOf(new Uint8Array([...der, ...after]))), after.join()).toBeUndefined();
   });
 
   it('accepts CRLF line endings and text around the block', () => {

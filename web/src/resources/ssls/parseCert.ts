@@ -163,7 +163,8 @@ function publicKeyOf(der: Uint8Array, spki: Node): string | undefined {
 
 function parseDer(der: Uint8Array): CertInfo {
   const certificate = ofTag(readNode(der, 0, der.length), SEQUENCE);
-  if (certificate.end !== der.length) fail();
+  // Only trust settings may follow it, one element: what a TRUSTED CERTIFICATE has, and OpenSSL reads under any label.
+  if (certificate.end !== der.length && ofTag(readNode(der, certificate.end, der.length), SEQUENCE).end !== der.length) fail();
   const [tbs] = children(der, certificate);
   const fields = children(der, ofTag(tbs, SEQUENCE));
   // v1 certificates have no version field.
@@ -197,16 +198,22 @@ function parseDer(der: Uint8Array): CertInfo {
   };
 }
 
-const PEM_BLOCK = /-----BEGIN CERTIFICATE-----([^-]*)-----END CERTIFICATE-----/;
+/**
+ * The labels OpenSSL reads a certificate under where APISIX does (PEM_read_bio_X509_AUX; checked live),
+ * as a regular expression: the usual one, its old name, and the one `openssl x509 -trustout` writes.
+ */
+export const CERT_LABEL = '(?:X509 |TRUSTED )?CERTIFICATE';
+
+const PEM_BLOCK = new RegExp(`-----BEGIN (${CERT_LABEL})-----([^-]*)-----END \\1-----`);
 
 /**
  * The base64 of the first certificate block in `pem`, without its white space, or undefined when
- * there is none: all that the readers here read of a text, and so the key their caches use. Never the
- * text around the block, which may hold a private key (a combined PEM): a module cache outlives the
- * field and the draft (final wave M3).
+ * there is none: all that the readers here read of a text, whatever the block's label, and so the key
+ * their caches use. Never the text around the block, which may hold a private key (a combined PEM): a
+ * module cache outlives the field and the draft (final wave M3).
  */
 export function certBlockOf(pem: string): string | undefined {
-  return PEM_BLOCK.exec(pem)?.[1]?.replace(/\s+/g, '');
+  return PEM_BLOCK.exec(pem)?.[2]?.replace(/\s+/g, '');
 }
 
 /** The DER bytes of a certificate block's base64, or undefined when it is missing or broken. */
@@ -252,10 +259,10 @@ export function parseCert(pem: string): CertInfo | undefined {
 }
 
 /**
- * SHA-256 of the first certificate's DER, as uppercase hex pairs joined by `:` (openssl's
- * `-fingerprint -sha256`). Undefined without a readable block, or where the browser offers no
- * crypto.subtle (it does only in secure contexts: https or localhost). Only the block's bytes wait
- * for the digest, not the text they came from.
+ * SHA-256 of the first certificate's DER, without trust settings after it, as uppercase hex pairs
+ * joined by `:` (openssl's `-fingerprint -sha256`). Undefined without a readable block, or where the
+ * browser offers no crypto.subtle (it does only in secure contexts: https or localhost). Only the
+ * block's bytes wait for the digest, not the text they came from.
  */
 export function fingerprintSha256(pem: string): Promise<string | undefined> {
   return sha256Of(derOf(certBlockOf(pem)));
@@ -265,7 +272,7 @@ async function sha256Of(der: Uint8Array<ArrayBuffer> | undefined): Promise<strin
   const subtle = globalThis.crypto?.subtle as SubtleCrypto | undefined;
   if (!der || !subtle) return undefined;
   try {
-    const digest = new Uint8Array(await subtle.digest('SHA-256', der));
+    const digest = new Uint8Array(await subtle.digest('SHA-256', der.subarray(0, readNode(der, 0, der.length).end)));
     return hex(digest).replace(/(..)(?!$)/g, '$1:');
   } catch {
     return undefined;
