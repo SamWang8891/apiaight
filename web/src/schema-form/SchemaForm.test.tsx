@@ -490,6 +490,21 @@ describe('SchemaForm: values', () => {
     });
   });
 
+  it.each<[string, Obj, Obj, string[]]>([
+    ['data-mask', { request: [{ type: 'body', name: 'a', action: 'regex' }] }, { request: [{ type: 'query', name: 'a', action: 'remove' }] }, ['body_format', 'regex', 'value']],
+    ['openid-connect', { session: { secret: 's', storage: 'redis' } }, { session: { secret: 's', storage: 'cookie' } }, ['redis']],
+    ['ai-cache', { layers: ['semantic'] }, { layers: ['exact'] }, ['semantic']],
+  ])('%s: a field that a condition requires, and does not declare itself, is marked as required while it holds', (plugin, holds, not, keys) => {
+    const marked = (value: Obj) => {
+      const form = renderSchemaForm(schemaOf(plugin), value);
+      const found = keys.filter((key) => [...form.container.querySelectorAll('label, .sf-group__toggle, .sf-list__label')].some((el) => el.textContent?.startsWith(`${key} `) && el.textContent.includes(t('ui.required'))));
+      form.unmount();
+      return found;
+    };
+    expect(marked(holds)).toEqual(keys);
+    expect(marked(not)).toEqual([]);
+  });
+
   // No 3.20 schema has a condition on such a field; a custom plugin's may.
   it.each<[string, Obj, unknown]>([
     ['a group', { type: 'object', properties: { verify: { type: 'boolean' } } }, { verify: true }],
