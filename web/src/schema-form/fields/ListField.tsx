@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
+import { canonical } from '../../editor/json';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
@@ -18,18 +19,40 @@ import type { FieldProps } from './types';
 
 type ListNode = Extract<ArrayNode, { kind: 'array-object' }>;
 
+const NO_ITEMS: unknown[] = [];
+
 let lastKey = 0;
 const freshKeys = (n: number) => Array.from({ length: n }, () => ++lastKey);
 
-/** Stable React keys for the rows, so a moved row keeps its own state (an open group, a draft). */
-function useRowKeys(length: number) {
-  const [keys, setKeys] = useState(() => freshKeys(length));
-  if (keys.length !== length) {
-    const next = keys.length < length ? [...keys, ...freshKeys(length - keys.length)] : keys.slice(0, length);
-    setKeys(next);
-    return { keys: next, setKeys };
+/** The keys of `next`, read from outside: each item keeps the key it had in `items` (the order of its own keys may differ), a new one gets a fresh key. */
+function keysByItem(items: unknown[], keys: number[], next: unknown[]): number[] {
+  const textOf = (item: unknown) => JSON.stringify(canonical(item)) ?? '';
+  const known = new Map<string, number[]>();
+  items.forEach((item, i) => {
+    const key = keys[i];
+    const text = textOf(item);
+    if (key !== undefined) known.set(text, [...(known.get(text) ?? []), key]);
+  });
+  return next.map((item) => known.get(textOf(item))?.shift() ?? ++lastKey);
+}
+
+/**
+ * Stable React keys for the rows, so a moved row keeps its own state (an open group, a draft). Locked, the
+ * items change from outside only, where one may have gone from among them: a key kept by its place would
+ * show the secret of an item because the one before it was asked for.
+ */
+function useRowKeys(items: unknown[], locked: boolean) {
+  const [keys, setKeys] = useState(() => freshKeys(items.length));
+  const [seen, setSeen] = useState(items);
+  let next = keys;
+  if (seen !== items) {
+    setSeen(items);
+    if (locked) next = keysByItem(seen, keys, items);
   }
-  return { keys, setKeys };
+  if (next.length < items.length) next = [...next, ...freshKeys(items.length - next.length)];
+  else if (next.length > items.length) next = next.slice(0, items.length);
+  if (next !== keys) setKeys(next);
+  return { keys: next, setKeys };
 }
 
 /** The buttons of row `index` of the list whose rows are in `items`: up, down, Remove (not those of a list inside the row). */
@@ -150,8 +173,8 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
   const { describedBy } = useFieldIds(id, { help, error });
-  const items: unknown[] = Array.isArray(value) ? (value as unknown[]) : [];
-  const { keys, setKeys } = useRowKeys(items.length);
+  const items: unknown[] = Array.isArray(value) ? (value as unknown[]) : NO_ITEMS;
+  const { keys, setKeys } = useRowKeys(items, locked);
   const latestRef = useLatest({ items, keys, name, onChange, required });
   const itemsRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
