@@ -79,6 +79,17 @@ describe('Menu', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument();
     expect(shield()).toBeNull();
   });
+
+  it('a click that no pointer made (voice control, a screen reader) always counts, also after a mouse whose own one never came', async () => {
+    const { user, trigger } = setup();
+    // The press opens it; the layer that comes up under the pointer then takes the release, and its click.
+    await user.pointer({ keys: '[MouseLeft>]', target: trigger });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.pointer({ keys: '[/MouseLeft]', target: document.body });
+    act(() => trigger.click());
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
 });
 
 const schemes: Option[] = ['http', 'https', 'grpc', 'grpcs'].map((s) => ({ value: s, label: s }));

@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from 'react';
+import { useRef, type MouseEvent, type PointerEvent } from 'react';
 import { usePhone } from './phone';
 
 /**
@@ -17,8 +17,9 @@ export function useTapTrigger(toggle: () => void) {
       // Radix leaves a press alone that is prevented.
       if (!byMouse.current) e.preventDefault();
     },
-    onClick: () => {
-      if (!byMouse.current) toggle();
+    onClick: (e: MouseEvent) => {
+      // One that no pointer made (voice control) always counts: a mouse's own may never have come, taken by what opened under it.
+      if (!byMouse.current || e.detail === 0) toggle();
       byMouse.current = false;
     },
   };
