@@ -561,6 +561,16 @@ describe.each(views)('F1: after leaving $name, no private-key text is in the pag
     await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('json.copiedNoKey')));
     expect(await navigator.clipboard.readText()).not.toContain(BODY);
   });
+
+  it('a key without quotes and without its END line: the text after it stays', async () => {
+    const { user, box, text, leave } = await openView();
+    const after = `, "after": {"kept": [1, 2]}${text.slice(text.indexOf('"§"') + 3)}`;
+    await replaceText(user, box, `${text.slice(0, text.indexOf('"§"'))}-----BEGIN PRIVATE KEY-----\n${BODY}${after}`);
+    await leave();
+    await waitFor(() => expect(inPage(BODY)).toBe(false));
+    expect(box.textContent).toMatch(/not shown, "after"/);
+    expect(box.textContent?.endsWith(after)).toBe(true);
+  });
 });
 
 // Fix round 4, F4: leaving empties the undo history only when private-key material was in the text; a

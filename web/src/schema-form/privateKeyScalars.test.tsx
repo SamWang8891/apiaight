@@ -127,6 +127,31 @@ describe('an enum of null and true, a stored null, a key in the draft', () => {
   });
 });
 
+// An empty text that is a member is a stored value like any other (no 3.20 schema has one; a custom plugin may).
+describe.each<[string, Obj]>([
+  ['of texts', { type: 'string', enum: ['', 'on'] }],
+  ['of several types', { enum: ['', true] }],
+])('an enum %s with "" in it, "" stored, a key in the draft', (_kind, setting) => {
+  const schema: Obj = { type: 'object', properties: { setting } };
+  const draft: Obj = { setting: `$env://SETTING\n${pem(BODY)}` };
+
+  it.each([
+    ['Keep the stored value', () => screen.getByRole('button', { name: t('sf.secret.keep') })],
+    ['Replace (its box empty)', () => screen.getByRole('button', { name: t('sf.secret.replace', { name: 'setting' }) })],
+  ])('%s gives back ""', async (_what, button) => {
+    const form = renderSchemaForm(schema, draft, { baseline: { setting: '' }, name: 'p' });
+    await form.user.click(button());
+    expect(form.value()).toEqual({ setting: '' });
+  });
+
+  it('nothing stored: Replace with its box empty leaves the field out', async () => {
+    const form = renderSchemaForm(schema, draft, { baseline: {}, name: 'p' });
+    expect(screen.queryByRole('button', { name: t('sf.secret.keep') })).toBeNull();
+    await form.user.click(screen.getByRole('button', { name: t('sf.secret.replace', { name: 'setting' }) }));
+    expect(form.value()).toEqual({});
+  });
+});
+
 describe('a route with all three, in the editor', () => {
   const ROUTE: Obj = {
     id: 'r1',
