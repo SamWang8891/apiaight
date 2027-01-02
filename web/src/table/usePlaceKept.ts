@@ -1,6 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { rowIn } from './rows';
 
+/** What was in view of a list, as last noted. */
+interface Seen {
+  /** Whether any of it was: of several on a page, the first one that was keeps the page's place. */
+  inView: boolean;
+  /** The key of the row that came first. */
+  row?: string;
+  /** Nothing was scrolled: that is where any layout starts. */
+  beginning?: boolean;
+}
+
+const seen = new WeakMap<Element, Seen>();
+
 /** Where the first row goes: under the table's head, whose cells are what is sticky of it, or the bar over the cards (shell.css). */
 function topOf(list: HTMLElement, phone: boolean): number {
   if (phone) return parseFloat(getComputedStyle(list).scrollMarginTop) || 0;
@@ -11,22 +23,48 @@ function topOf(list: HTMLElement, phone: boolean): number {
 const scrolled = (list: HTMLElement, phone: boolean): number[] =>
   phone ? [window.scrollY] : [list.scrollTop, list.closest('main')?.scrollTop ?? 0];
 
-/** What covers a table's rows as the page around it scrolls: the page's upper edge, or an editor's head. */
-function pageTop(list: HTMLElement): number {
-  const main = list.closest('main');
-  return (main?.querySelector('header')?.getBoundingClientRect().bottom ?? main?.getBoundingClientRect().top) ?? 0;
+/** The lower edge of what stays over the page as it scrolls: an editor's head, or the app's bar. */
+const pageTop = (list: HTMLElement): number =>
+  (list.closest('main')?.querySelector('header') ?? document.querySelector('header'))?.getBoundingClientRect().bottom ?? 0;
+
+/** What is in view of it. Its first row there is at least half so, unless only one that is cut off more is left. */
+function look(list: HTMLElement, phone: boolean): Seen {
+  const over = pageTop(list);
+  const box = list.getBoundingClientRect();
+  const inView = box.bottom > over && box.top < window.innerHeight;
+  if (!inView || scrolled(list, phone).every((by) => by <= 0)) return { inView, beginning: inView };
+  const top = phone ? topOf(list, phone) : Math.max(topOf(list, phone), over);
+  const bottom = Math.min(window.innerHeight, box.bottom);
+  let cut: string | undefined;
+  for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
+    const { top: from, bottom: to } = row.getBoundingClientRect();
+    if (from >= bottom) break;
+    if ((from + to) / 2 > top) return { inView, row: row.dataset.row };
+    if (to > over) cut = row.dataset.row;
+  }
+  return { inView, row: cut };
 }
 
-/** The key of the first row that is at least half in view. None at the very beginning, which any layout starts at. */
-function firstIn(list: HTMLElement, phone: boolean): string | undefined {
-  if (scrolled(list, phone).every((by) => by <= 0)) return undefined;
-  const top = phone ? topOf(list, phone) : Math.max(topOf(list, phone), pageTop(list));
-  const bottom = Math.min(window.innerHeight, list.getBoundingClientRect().bottom);
-  for (const row of list.querySelectorAll<HTMLElement>('[data-row]')) {
-    const { top: from, height } = row.getBoundingClientRect();
-    if (from + height / 2 > top) return from < bottom ? row.dataset.row : undefined;
-  }
-  return undefined;
+/** Whether what came first on the page was this list's, not that of one above it. */
+function cameFirst(list: HTMLElement): boolean {
+  const lists = list.closest('main')?.querySelectorAll('.tbl-scroll') ?? [list];
+  return [...lists].find((one) => seen.get(one)?.inView) === list;
+}
+
+/** Scrolls the list's own frame to the row that came first, and the page to the list if it is the one that keeps the page's place. */
+function goTo(kept: Seen, list: HTMLElement, phone: boolean): void {
+  const row = kept.row === undefined ? undefined : rowIn(list, kept.row);
+  const way = (el: HTMLElement = list) => el.getBoundingClientRect().top - topOf(list, phone);
+  if (row && !phone) list.scrollBy({ top: way(row), behavior: 'instant' });
+  if (kept.beginning || !cameFirst(list)) return;
+  if (phone) return window.scrollBy({ top: way(row), behavior: 'instant' });
+  // A table within a page: its frame too, and not behind what stays over the page.
+  const page = list.closest('main');
+  const toTop = (el: HTMLElement) => page?.scrollBy({ top: el.getBoundingClientRect().top - pageTop(list), behavior: 'instant' });
+  list.scrollIntoView({ block: 'nearest' });
+  if (list.getBoundingClientRect().top < pageTop(list)) toTop(list);
+  // Its last rows come first only as the page scrolls on, and so does a list without any.
+  if (!row || way(row) >= 1) toTop(row ?? list);
 }
 
 /**
@@ -34,31 +72,35 @@ function firstIn(list: HTMLElement, phone: boolean): string | undefined {
  * with the window and the table in its frame, so neither has the other's place. `shown` and `how` are the rows
  * and the settings they are shown by.
  *
+ * In an editor's page the list that came first in view keeps the page's place, and the others only that in their
+ * own frame. Where a part of the page came before any list, the editor has the last word (editor/usePlaceInEditor.ts).
+ *
  * By the time a component hears of the change the styles have switched, so the row is noted beforehand: in the
  * frame after a scroll, which comes after the layout's change if the window's new size caused both.
  */
 export function usePlaceKept(list: RefObject<HTMLElement | null>, phone: boolean, shown: unknown, how: unknown): void {
-  const first = useRef<string>(undefined);
-  /** Where the change left it. Until someone scrolls on, turning back is to find the same row, even if it couldn't come first. */
-  const left = useRef<number[]>(undefined);
+  /**
+   * Where the change left it; `'moving'` until it has. Until someone scrolls on, turning back is to find the same
+   * row, even if it couldn't come first.
+   */
+  const left = useRef<number[] | 'moving'>(undefined);
   const was = useRef(phone);
 
   useLayoutEffect(() => {
     if (was.current === phone) return;
     was.current = phone;
     const el = list.current;
-    const row = el && rowIn(el, first.current);
-    if (!row) return;
-    const by = row.getBoundingClientRect().top - topOf(el, phone);
-    if (phone) window.scrollBy({ top: by, behavior: 'instant' });
-    else {
-      el.scrollBy({ top: by, behavior: 'instant' });
-      // A table within a page: its frame too, and not behind what stays over the page.
-      el.scrollIntoView({ block: 'nearest' });
-      const behind = pageTop(el) - el.getBoundingClientRect().top;
-      if (behind > 0) el.closest('main')?.scrollBy({ top: -behind, behavior: 'instant' });
-    }
-    left.current = scrolled(el, phone);
+    const kept = el && seen.get(el);
+    if (!kept) return;
+    left.current = 'moving';
+    goTo(kept, el, phone);
+    // Noted two frames on: in the next one the editor moves the page once more.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        left.current = scrolled(el, phone);
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [list, phone]);
 
   useEffect(() => {
@@ -66,9 +108,9 @@ export function usePlaceKept(list: RefObject<HTMLElement | null>, phone: boolean
     const note = () => {
       frame = 0;
       const el = list.current;
-      if (!el || left.current?.every((by, i) => by === scrolled(el, phone)[i])) return;
+      if (!el || left.current === 'moving' || left.current?.every((by, i) => by === scrolled(el, phone)[i])) return;
       left.current = undefined;
-      first.current = firstIn(el, phone);
+      seen.set(el, look(el, phone));
     };
     const soon = () => {
       frame ||= requestAnimationFrame(note);
@@ -84,8 +126,9 @@ export function usePlaceKept(list: RefObject<HTMLElement | null>, phone: boolean
   // Other rows, or in another order, at the same place.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
+      if (!list.current || left.current === 'moving') return;
       left.current = undefined;
-      if (list.current) first.current = firstIn(list.current, was.current);
+      seen.set(list.current, look(list.current, was.current));
     });
     return () => cancelAnimationFrame(frame);
   }, [list, shown, how]);
