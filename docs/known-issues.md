@@ -33,6 +33,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
   both a quote (`\"`) and a line break (`\n`), as a script can. Copy it without the outer quotes.
 - When the line "Can't reach the Admin API" over a page comes or goes, a table under it moves by more than a
   row. A click on a status switch in that very moment can switch the object next to the one you meant.
+  So can the first click on a page just opened, in the moment the line "Still looking through plugin
+  settings…" over a searched list goes, and a slow double click with a turn of the wheel in it.
 
 ### Private keys
 
