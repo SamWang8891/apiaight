@@ -44,6 +44,12 @@ const base: Extension = [
       return true;
     },
   }),
+  // On a phone the page scrolls, not the editor, and bars stay at the page's top: the caret keeps clear of
+  // them as every field does, by the same measure (scroll-margin-top, shell.css). Elsewhere that is 0.
+  EditorView.scrollMargins.of((view) => {
+    const top = parseFloat(getComputedStyle(view.contentDOM).scrollMarginTop);
+    return top > 0 ? { top } : null;
+  }),
   kitTheme,
 ];
 
