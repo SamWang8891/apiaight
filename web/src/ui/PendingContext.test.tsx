@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { PendingProvider, usePending, type PendingEntry } from './PendingContext';
+import { PendingProvider, PendingScope, usePending, type PendingEntry } from './PendingContext';
 
 function Holder({ message }: { message: string | undefined }) {
   usePending(message);
@@ -63,6 +63,30 @@ describe('usePending', () => {
       </PendingProvider>,
     );
     expect(onChange.mock.calls.at(-1)?.[0].map((e) => e.message)).toEqual(['held at mount']);
+  });
+
+  it('a part that goes away with what it held tells its owner that it holds nothing, and one put in its place what that holds', () => {
+    const onChange = vi.fn<(entries: PendingEntry[]) => void>();
+    const onPart = vi.fn<(entries: PendingEntry[]) => void>();
+    const tree = (part: string | undefined, message?: string) => (
+      <PendingProvider onChange={onChange}>
+        {part !== undefined && (
+          <PendingScope key={part} onChange={onPart}>
+            <Holder message={message} />
+          </PendingScope>
+        )}
+      </PendingProvider>
+    );
+    const last = (fn: typeof onPart) => (fn.mock.calls.at(-1)?.[0] ?? []).map((e) => e.message);
+    const { rerender } = render(tree('a', 'x'));
+    expect([last(onPart), last(onChange)]).toEqual([['x'], ['x']]);
+    rerender(tree(undefined));
+    expect([last(onPart), last(onChange)]).toEqual([[], []]);
+    rerender(tree('b', 'y'));
+    rerender(tree('c', 'z'));
+    expect([last(onPart), last(onChange)]).toEqual([['z'], ['z']]);
+    rerender(tree('d'));
+    expect([last(onPart), last(onChange)]).toEqual([[], []]);
   });
 
   it('is a no-op without a provider', () => {

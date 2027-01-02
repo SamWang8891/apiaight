@@ -356,7 +356,7 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
       setKept(shown);
       mode = shown;
     } else {
-      // The renderer going away tells nothing as it unmounts (PendingContext): it holds nothing from here.
+      // The renderer goes away, and what it held with it.
       setShown(mode);
       setHolds(false);
       if (taken !== undefined) setTaken(undefined);
