@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { focusInView } from '../../ui/focusInView';
 
 /**
  * Makes an edit that may take the focused control off the page (a removed row, a select that turns into
@@ -9,7 +10,7 @@ import { flushSync } from 'react-dom';
 export function keepFocus(edit: () => void, next: () => HTMLElement | null | undefined, options?: FocusOptions): void {
   flushSync(edit);
   const now = document.activeElement;
-  if (!now || now === document.body || now.matches(':disabled')) next()?.focus(options);
+  if (!now || now === document.body || now.matches(':disabled')) focusInView(next(), options);
 }
 
 /**

@@ -12,6 +12,7 @@ import { t } from '../../i18n';
 import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, useEditingState, useHeld, useLocked, usePending } from '../../ui';
 import { focusLabelled } from '../../ui/blockLabel';
 import { isSecondTouch } from '../../ui/doubleTap';
+import { focusInView } from '../../ui/focusInView';
 import { parseLoss } from '../../ui/jsonText';
 import { AS_TYPED, usePhone } from '../../ui/phone';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
@@ -69,7 +70,7 @@ export const VarsBuilder: FC<VarsBuilderProps> = ({ value, onChange, error }) =>
   // The button that switches the view goes with it: focus goes on to the first condition (Add without one) or the JSON.
   const [switches, setSwitches] = useState(0);
   useEffect(() => {
-    if (switches > 0) bodyRef.current?.querySelector<HTMLElement>('.rt-vars__variable, .rt-vars__add, .cm-content, .ui-code__fallback')?.focus();
+    if (switches > 0) focusInView(bodyRef.current?.querySelector<HTMLElement>('.rt-vars__variable, .rt-vars__add, .cm-content, .ui-code__fallback'));
   }, [switches]);
   const show = (next: 'rows' | 'json') => {
     setMode(next);
@@ -115,7 +116,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
       'row' in focus
         ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .rt-vars__variable`)
         : (group.querySelectorAll<HTMLElement>('.rt-vars__remove')[focus.removedAt] ?? group.querySelector<HTMLElement>('.rt-vars__add'));
-    target?.focus();
+    focusInView(target);
   }, [focus]);
 
   function update(next: Row[]) {

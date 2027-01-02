@@ -135,6 +135,27 @@ describe('the header', () => {
   });
 });
 
+// A toast says so at the bottom of the page, and the bar covers its top: in a field WebKit brings only the cursor into view (ui/focusInView.ts).
+it.each([
+  ['on another tab', true],
+  ['typed in last', false],
+])('a refused Save brings the field %s into view, not only its cursor', async (_, elsewhere) => {
+  // jsdom has no scrollIntoView.
+  const scrolled = vi.fn<(this: Element) => void>();
+  Element.prototype.scrollIntoView = scrolled;
+  undo.push(() => delete (Element.prototype as Partial<Element>).scrollIntoView);
+  const { user } = await openRoute();
+  await tap(user, button(t('editor.edit')));
+  const uri = () => main().getByRole('textbox', { name: 'URI' });
+  await user.clear(uri());
+  await user.type(uri(), '/strict');
+  if (elsewhere) await tap(user, main().getByRole('tab', { name: 'JSON' }));
+  scrolled.mockClear();
+  await tap(user, button(t('editor.save')));
+  await waitFor(() => expect(uri()).toHaveFocus());
+  expect(scrolled.mock.contexts).toContain(uri());
+});
+
 it('turning the phone swaps the header; the field typed in, its text and its focus stay', async () => {
   const turn = onPhone();
   const { user } = await openRoute();
