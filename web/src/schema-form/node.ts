@@ -30,6 +30,8 @@ export interface Conditional {
 
 export interface ObjectPart {
   props: Prop[];
+  /** What a condition's part requires of the object's fields declared outside it (data-mask: `value` when the action is "replace"). */
+  requires?: string[];
   alternatives: Alternatives[];
   /** `dependencies` in array form (or `{required}`): when the key is set, these are required too. */
   dependents: Record<string, string[]>;
@@ -50,6 +52,8 @@ export interface StringNode {
   maxLength?: number;
   /** What an `anyOf` of strings accepts, by title or format (ip-restriction: IPv4, IPv4/CIDR, …). */
   accepts?: string[];
+  /** Empty text does something of its own where the text is required (response-rewrite's `replace`), so an empty box stands for it. */
+  mayBeEmpty?: boolean;
 }
 
 export interface NumberNode {

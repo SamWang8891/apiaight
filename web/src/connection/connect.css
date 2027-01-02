@@ -52,6 +52,14 @@
   background: var(--bg-raised);
 }
 
+/* The same form in a dialog (NewKeyDialog), which is panel enough. */
+.connect-newkey .connect-form {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 /* The request Connect will make, rebuilt as the URL is typed: shows what the URL turns into. */
 .connect-request {
   color: var(--text);

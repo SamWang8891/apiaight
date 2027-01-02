@@ -84,6 +84,8 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
   }
   const keys = new Set([...known, ...schemas.keys()]);
   const beside = new Set(schemas.keys());
+  const outside = [...required].filter((k) => known.has(k) && !schemas.has(k));
+  if (outside.length > 0) part.requires = outside;
   for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), asked.has(key), ctx, beside));
 
   for (const piece of pieces) {

@@ -59,6 +59,17 @@ describe('General', () => {
     expect(h.value().hosts).toEqual(['apiaight.test', '*.apiaight.test']);
   });
 
+  it('a host with a port is taken, with the note the route editor gives, locked too (EXPLORE-35)', async () => {
+    const note = t('rt.match.note.port', { host: 'a.test:9080', bare: 'a.test' });
+    const h = tab(GeneralTab, { id: 'web' });
+    await h.user.type(screen.getByRole('textbox', { name: t('svc.general.hosts') }), 'a.test:9080{Enter}');
+    expect(h.value().hosts).toEqual(['a.test:9080']);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    h.unmount();
+    tab(GeneralTab, { id: 'web', hosts: ['a.test:9080'] }, { locked: true });
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it('removing the last host removes hosts', async () => {
     const h = tab(GeneralTab, { id: 'web', hosts: ['apiaight.test'] });
     await h.user.click(screen.getByRole('button', { name: t('ui.tags.remove', { tag: 'apiaight.test' }) }));

@@ -35,6 +35,11 @@ export interface Connections {
    * is the saved connection that the key was asked for, whose place this one takes.
    */
   add: (c: Omit<Connection, 'id'>, remember: boolean, replaces?: SavedConnection) => Connection;
+  /**
+   * Another key for this tab's connection, which stays the same in all else, its id included: so does what is
+   * open on it (an editor with unsaved changes). A key entered on the Connect page makes a new one (`add`).
+   */
+  changeKey: (key: string, remember: boolean) => void;
   remove: (id: string) => void;
   setActive: (id: string) => void;
   /** Leaves the active connection; saved connections stay (server-managed: forgets the key). */
@@ -116,6 +121,14 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     return { id: conn.id, name: conn.name, baseUrl: conn.baseUrl, ...(conn.key !== undefined && { key: conn.key }) };
   };
 
+  const changeKey: Connections['changeKey'] = (key, remember) => {
+    if (!state.active || mode === 'serverAuto') return;
+    const { id, name, baseUrl } = state.active;
+    const conn: SavedConnection = { id, name, baseUrl, key, ...(!remember && { sessionOnly: true }) };
+    // Not in the list any more when another tab removed it: then it stays this tab's alone.
+    commit({ list: current().map((c) => (c.id === id ? conn : c)), active: conn });
+  };
+
   const remove = (id: string) => {
     if (mode === 'serverAuto') return;
     commit({ list: current().filter((c) => c.id !== id), active: state.active?.id === id ? undefined : state.active });
@@ -137,6 +150,7 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     list: state.list,
     active: state.active,
     add,
+    changeKey,
     remove,
     setActive,
     disconnect,

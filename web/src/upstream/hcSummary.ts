@@ -43,15 +43,15 @@ const count = (key: string, v: unknown): string | undefined => {
 /** Whether a check block reads HTTP's fields: any protocol but tcp (http is the default). */
 const http = (block: Obj): boolean => (str(block.type) ?? 'http') !== 'tcp';
 
-/** The active probe: protocol, method, path, host, port, timeout, concurrency, TLS check, body, headers. */
-export function probeSummary(active: Obj): string {
+/** The active probe: protocol, method, path, host (`hostUnused`: it does nothing, probeHost.ts), port, timeout, concurrency, TLS check, body, headers. */
+export function probeSummary(active: Obj, hostUnused = false): string {
   const web = http(active);
   const headers = Array.isArray(active.req_headers) ? active.req_headers.length : 0;
   return join([
     str(active.type),
     web && str(active.http_method),
     web && str(active.http_path),
-    str(active.host) && t('up.hc.sum.host', { host: str(active.host) ?? '' }),
+    str(active.host) && t(hostUnused ? 'up.hc.sum.hostUnused' : 'up.hc.sum.host', { host: str(active.host) ?? '' }),
     count('up.hc.sum.port', active.port),
     count('up.hc.sum.timeout', active.timeout),
     count('up.hc.sum.concurrency', active.concurrency),

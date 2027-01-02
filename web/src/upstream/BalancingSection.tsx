@@ -1,18 +1,19 @@
 // How a node is picked: the algorithm; for consistent hashing, what is hashed; for round robin,
 // slow start (warm_up_conf), which ramps a node APISIX sees for the first time up to its weight.
-// Leaving chash removes hash_on and key; slow start on or off adds or removes its block.
+// Leaving chash removes hash_on and key; slow start on or off adds or removes its block. Coming back to
+// either puts back what that removed (useRemoved.ts).
 // For a stream upstream: hashing on vars or vars_combinations only (header, cookie and consumer read
 // http variables or consumers, which a stream connection has none of, so chash falls back to
 // remote_addr: apisix/balancer/chash.lua 33–60), and no slow start (its shared dict exists only in
 // the http block, cli/ngx_tpl.lua 420; upstream.lua 570–575) — unless stored, then with a note.
 import { useId } from 'react';
-import type { Obj } from '../api/types';
 import { setPath, setPathRaw } from '../editor/draft';
 import { t } from '../i18n';
 import { useLocked } from '../ui';
 import { ChoiceSelect, IssueLine, NumberField, StreamNote, SwitchBlock, TextField } from './fields';
 import { bind, byDefault, num, obj, str, type SectionProps } from './values';
 import { BALANCERS, balancerLabel, DEFAULT_TYPE } from './meta';
+import { useRemoved } from './useRemoved';
 
 const HASH_ON = ['vars', 'header', 'cookie', 'consumer', 'vars_combinations'];
 const STREAM_HASH_ON = ['vars', 'vars_combinations'];
@@ -48,11 +49,16 @@ export function BalancingSection(p: SectionProps) {
   const warmOn = value.warm_up_conf !== undefined;
   const stream = p.subsystem === 'stream';
   const hashChoices = stream ? STREAM_HASH_ON : HASH_ON;
+  const { remove, putBack } = useRemoved('balancing');
 
   function setType(next: string | undefined) {
-    let up: Obj = setPath(value, ['type'], next);
-    if ((next ?? DEFAULT_TYPE) !== 'chash') for (const key of ['hash_on', 'key']) up = setPath(up, [key], undefined);
-    onChange(up);
+    const up = setPath(value, ['type'], next);
+    onChange(next === 'chash' ? putBack(up, 'hash') : remove(up, 'hash', [['hash_on'], ['key']]));
+  }
+
+  function toggleWarm(on: boolean) {
+    const up = on ? putBack(value, 'warm') : remove(value, 'warm', [['warm_up_conf']]);
+    onChange(on && up.warm_up_conf === undefined ? setPathRaw(up, ['warm_up_conf'], {}) : up);
   }
 
   return (
@@ -113,7 +119,7 @@ export function BalancingSection(p: SectionProps) {
           title={t('up.warm.title')}
           help={t('up.warm.help')}
           checked={warmOn}
-          onToggle={(on) => onChange(on ? setPathRaw(value, ['warm_up_conf'], {}) : setPath(value, ['warm_up_conf'], undefined))}
+          onToggle={toggleWarm}
         >
           {stream && <StreamNote />}
           <IssueLine message={issue('warm_up_conf')} />
