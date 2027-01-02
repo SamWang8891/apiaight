@@ -72,7 +72,8 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
   /**
    * One write per item, in order; then one reload and one toast with the outcome. A write refused for
    * the key (read-only, or wrong by now) ends the run, as the rest would be refused too; so does one
-   * that got no answer in time, as each of the rest could wait as long.
+   * that got no answer in time, as each of the rest could wait as long, whether the browser gave up
+   * (`timedOut`) or apiaight's server did, which then says so itself (`upstream`).
    */
   async function each(label: string, items: Item[], op: (client: AdminClient, item: Item) => Promise<unknown>, progress?: (done: number, total: number) => void, deletes = false) {
     const failed: { item: Item; error: ApiError }[] = [];
@@ -81,7 +82,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
       // A deleted object's cached item goes with it (WriteOptions.forget).
       const result = await write((client) => op(client, item), { silent: true, forget: deletes ? [{ kind, id: item.id, parent }] : [] });
       if (!result.ok) failed.push({ item, error: result.error });
-      if (!result.ok && (result.error.kind === 'auth' || result.error.timedOut)) {
+      if (!result.ok && (result.error.kind === 'auth' || result.error.timedOut || result.error.refusal?.reason === 'upstream')) {
         stopped = { error: result.error, done: i + 1 - failed.length };
         break;
       }
@@ -95,7 +96,7 @@ export function useResourceActions(kind: Kind, parent: Parent | undefined, ctx: 
         action: label,
         done: stopped.done,
         total: items.length,
-        why: t(stopped.error.timedOut ? 'bulk.stopped.noAnswer' : 'bulk.stopped.key'),
+        why: t(stopped.error.kind === 'auth' ? 'bulk.stopped.key' : 'bulk.stopped.noAnswer'),
         error: stopped.error.errorMsg ?? stopped.error.message,
       };
       toast.error(

@@ -521,6 +521,22 @@ describe('status', () => {
     }
   });
 
+  // In Docker mode it is the server that waits for APISIX, as long for each write, and then answers itself.
+  it("a bulk action stops when apiaight's server gets no answer from APISIX", async () => {
+    const message = 'apiaight: cannot reach the APISIX Admin API at apisix:9180: dial tcp 10.0.0.5:9180: i/o timeout';
+    const unreached = () => new Response(JSON.stringify({ error_msg: message }), { status: 502, headers: { 'X-Apiaight-Refusal': 'upstream' } });
+    const { user, admin } = await open('#/routes', {
+      config: { adminBase: 'apisix/admin', keyRequired: false },
+      replies: { 'routes/r2': (req) => (req.method === 'PATCH' ? unreached() : undefined) },
+    });
+    await main().findByRole('link', { name: 'gamma' });
+    await user.click(main().getByRole('checkbox', { name: t('table.selectAll', { count: 3 }) }));
+    await user.click(main().getByRole('button', { name: t('action.disable') }));
+    const error = `${t('api.server.upstream')}: ${message}`;
+    expect(await screen.findByText(t('bulk.stopped', { action: t('action.disable'), done: 1, total: 3, why: t('bulk.stopped.noAnswer'), error }))).toBeInTheDocument();
+    expect(requestsTo(admin, 'PATCH')).toHaveLength(2);
+  });
+
   // Fix round 1, R3.1: an item that failed for another reason before the key was refused is named too.
   it('stopped by a refused key after an item failed for another reason: both are said', async () => {
     const { user } = await open('#/routes', {
