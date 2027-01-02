@@ -502,6 +502,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     if (isNew(i)) return undefined;
     const host = hostText(i);
     if (map && !HOST.test(host)) return t('up.nodes.hostNoName');
+    // Stored so by another client: typed here, the key has the brackets (addrOf).
+    if (row.addr !== undefined && isIpv6(row.addr) && !row.addr.startsWith('[')) return t('up.issue.ipv6Brackets', { host: row.addr });
     const port = portInHost(host);
     return port !== undefined ? t('up.nodes.hostHasPort', { port }) : strayColon(host) ? t('up.nodes.hostColon') : undefined;
   };
