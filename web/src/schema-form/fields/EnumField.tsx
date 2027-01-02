@@ -1,7 +1,7 @@
 import { holdsPrivateKey } from '../../schema/secrets';
 import { Select } from '../../ui';
 import type { Node } from '../analyze';
-import { useFieldError, useFieldId, useStoredAt, useStoredKnown } from '../context';
+import { useFallback, useFieldError, useFieldId } from '../context';
 import { FieldLabel } from './chrome';
 import { useFieldHelp } from './help';
 import { placeholderOf } from './hints';
@@ -23,8 +23,7 @@ export function EnumField({ node, value, name, path, onChange, prop, required, a
   const id = useFieldId(path);
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
-  const stored = useStoredAt(path);
-  const storedKnown = useStoredKnown();
+  const { stored, storedKnown, remember } = useFallback(path, value);
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
   const options = node.values.map((v) => ({ value: keyOf(v), label: labelOf(v) }));
   if (holdsPrivateKey(stored) || holdsPrivateKey(value)) {
@@ -43,6 +42,7 @@ export function EnumField({ node, value, name, path, onChange, prop, required, a
         value={value === undefined ? '' : labelOf(value)}
         stored={storedText}
         storedKnown={storedKnown}
+        remember={remember}
         mono={false}
         rows={3}
         neverShown
