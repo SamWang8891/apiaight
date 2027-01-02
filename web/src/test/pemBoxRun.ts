@@ -15,8 +15,7 @@ import { act, fireEvent, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { expect } from 'vitest';
 import { t } from '../i18n';
-import { RSA_LEAF } from './certs';
-import { RSA_CA } from './certs';
+import { RSA_CA, RSA_LEAF, SEED_TRUSTED } from './certs';
 import { BAG_KEY, EC_PAIR, EC_PARAMS_KEY, RSA_PAIR } from './pairs';
 import { LAYOUTS } from './pemLayouts';
 import { deferredFile } from './deferredFile';
@@ -40,6 +39,9 @@ export const masked = (text: string): string => text.replace(KEY_BLOCK, () => t(
 
 const keyMaterial = (text: string): boolean => /-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/.test(text);
 
+/** 6′: a certificate's first line, under each label OpenSSL reads one from. */
+const CERT_BEGIN = /-----BEGIN (?:X509 |TRUSTED )?CERTIFICATE-----/;
+
 /** 6″: text that starts like a reference (APISIX's check_secret_uri: "$secret://", or "$env://" in any case). */
 const likeRef = (s: string): boolean => s.startsWith('$secret://') || s.slice(0, 7).toUpperCase() === '$ENV://';
 /** 6″: one reference and nothing else: no white space, something after "://". */
@@ -53,7 +55,7 @@ export function takes(kind: Kind, text: string): boolean {
   const s = text.trim();
   if (s === '' || text.includes('•')) return false;
   if (likeRef(s)) return isRef(s);
-  if (kind === 'cert') return !keyMaterial(text) && text.includes('-----BEGIN CERTIFICATE-----');
+  if (kind === 'cert') return !keyMaterial(text) && CERT_BEGIN.test(text);
   const blocks = text.match(KEY_BLOCK) ?? [];
   const [block] = blocks;
   return (
@@ -99,11 +101,11 @@ export interface Split {
 
 /**
  * A text with certificate blocks and exactly one private-key block, whole, that a key box takes:
- * the CERTIFICATE blocks in their order, one per line, and the key block alone. Else undefined.
+ * the certificate blocks in their order, one per line, and the key block alone. Else undefined.
  */
 export function splitOf(given: string): Split | undefined {
   const text = asOpenSslReads(given);
-  const certs = text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
+  const certs = text.match(/-----BEGIN ((?:X509 |TRUSTED )?CERTIFICATE)-----[\s\S]*?-----END \1-----/g) ?? [];
   const keys = text.match(KEY_BLOCK) ?? [];
   const key = keys[0] === undefined ? undefined : `${keys[0]}\n`;
   if (certs.length === 0 || keys.length !== 1 || key === undefined || !takes('key', key)) return undefined;
@@ -424,10 +426,15 @@ export const TEXTS: Record<string, string> = {
   // A certificate pasted into the middle of a key, and one with the last lines of a key after it.
   certInsideKey: EC_PAIR.key.replace(/^(?:.*\n){2}/, (start) => start + RSA_LEAF),
   certThenKeyEnd: SEED_CERT + SEED_KEY.split('\n').slice(2).join('\n'),
+  // The other labels of a certificate.
+  certOldLabel: RSA_LEAF.replaceAll('CERTIFICATE', 'X509 CERTIFICATE'),
+  certTrusted: SEED_TRUSTED,
+  combinedTrusted: SEED_TRUSTED + SEED_KEY,
 };
 export const TEXT_NAMES = Object.keys(TEXTS);
 /** The texts of the page level, whose few sequences only just reach every case they count: some of the oddest left to the other level. */
-export const PAGE_TEXT_NAMES = TEXT_NAMES.filter((name) => !(name in COPIED) && name !== 'certInsideKey' && name !== 'certThenKeyEnd');
+const TAB_LEVEL_ONLY = [...Object.keys(COPIED), 'certInsideKey', 'certThenKeyEnd', 'certOldLabel', 'certTrusted', 'combinedTrusted'];
+export const PAGE_TEXT_NAMES = TEXT_NAMES.filter((name) => !TAB_LEVEL_ONLY.includes(name));
 
 /** Every kind of file, as text (judged by the model) or refused before it is read. */
 export const FILES: Record<string, { file: () => File; text?: string }> = {
@@ -920,7 +927,7 @@ export class BoxRun {
       // these but the details of a certificate it has taken.
       if (m.closesOverHidden) {
         const details = !present(m);
-        const ofTaken = present(m) && takes('cert', m.text) && /-----END CERTIFICATE-----/.test(m.text);
+        const ofTaken = present(m) && takes('cert', m.text) && /-----END (?:X509 |TRUSTED )?CERTIFICATE-----/.test(m.text);
         expect(this.button(t('ssl.client.replaceCa')) !== null, `${where}: Replace CA`).toBe(details);
         expect(shows('ssl.cert.holdsKey'), `${where}: the stored CA's warning`).toBe(details);
         expect(scope.queryByRole('definition', { name: t('ssl.cert.subject') }) !== null, `${where}: the stored CA's details, or a taken one's`).toBe(details || ofTaken);

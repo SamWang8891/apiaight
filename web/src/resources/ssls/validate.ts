@@ -47,7 +47,8 @@ export const SSL_PROTOCOLS = ['TLSv1.1', 'TLSv1.2', 'TLSv1.3'] as const;
 
 const unique = (list: unknown[]): boolean => new Set(list.map((v) => JSON.stringify(v))).size === list.length;
 
-type Add = (path: string, message: string) => void;
+/** `noAnyway`: Save anyway never goes past it (Issue). */
+type Add = (path: string, message: string, noAnyway?: boolean) => void;
 /** Checks a certificate field's text; `length` is what to say of one that is no PEM text by its length. */
 type CheckCert = (path: string, text: unknown, length: string) => void;
 
@@ -55,15 +56,15 @@ type CheckCert = (path: string, text: unknown, length: string) => void;
 const certTexts = (ssl: Obj | undefined): unknown[] => [ssl?.cert, ...(Array.isArray(ssl?.certs) ? (ssl.certs as unknown[]) : []), isObj(ssl?.client) ? ssl.client.ca : undefined];
 
 /**
- * The check of a certificate's text. One that also holds a private key, or a part of one, is refused,
- * as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted and returns it with
- * every GET (checked live in all three places). Not a text the object was loaded with: another tool
- * stored it, and the tabs say so, but it stops no other change.
+ * The check of a certificate's text. One that also holds a private key, or a part of one, is refused
+ * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
+ * and returns it with every GET (checked live in all three places). Not a text the object was loaded
+ * with: another tool stored it, and the tabs say so, but it stops no other change.
  */
 function certCheck(original: Obj | undefined, add: Add): CheckCert {
   const loaded = certTexts(original);
   return (path, text, length) => {
-    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'));
+    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
     else if (!pemOk(text, CERT_MIN)) add(path, length);
   };
 }
@@ -97,18 +98,20 @@ function checkSnis(draft: Obj, server: boolean, add: Add): void {
  * a GET never shows, stay unless `keys` is sent, and there are as many of them as the stored certs
  * (the same check ran when they were saved). Checked live: a PATCH of `certs` alone that
  * changes their number answers "mismatched number of certs and keys". With no certs left the save
- * drops the stored keys itself.
+ * drops the stored keys itself. Keys that are no text, one still to enter (null) included, are never
+ * sent: a PATCH encrypts them before it checks them (admin/resource.lua 471–481) and crashes on one,
+ * a 500 that does not say why (checked live).
  */
 function checkPairs(draft: Obj, env: ValidateEnv, server: boolean, checkCert: CheckCert, add: Add): void {
   const certs = draft.certs;
   const keys = draft.keys;
   if (certs !== undefined && !isLuaArray(certs)) add('certs', t('ssl.issue.list'));
-  if (keys !== undefined && !isLuaArray(keys)) add('keys', t('ssl.issue.list'));
+  if (keys !== undefined && !isLuaArray(keys)) add('keys', t('ssl.issue.list'), true);
   if (Array.isArray(certs)) certs.forEach((cert, i) => checkCert(`certs.${i}`, cert, t('ssl.issue.certsItem', { n: i + 1 })));
   if (Array.isArray(keys)) {
     keys.forEach((key, i) => {
-      if (key === null || key === undefined) add(`keys.${i}`, t('ssl.issue.keyMissing', { n: i + 1 }));
-      else if (!pemOk(key, KEY_MIN)) add(`keys.${i}`, t('ssl.issue.keysItem', { n: i + 1 }));
+      if (key === null || key === undefined) add(`keys.${i}`, t('ssl.issue.keyMissing', { n: i + 1 }), true);
+      else if (!pemOk(key, KEY_MIN)) add(`keys.${i}`, t('ssl.issue.keysItem', { n: i + 1 }), typeof key !== 'string');
     });
   }
   // A client certificate is not counted: check_ssl_conf returns before (ssl.lua 201–203).
@@ -144,8 +147,8 @@ function checkClient(client: unknown, checkCert: CheckCert, add: Add): void {
 /** Problems in an SSL draft, each at its path, for the editor to show on the right tab. */
 export function sslIssues(draft: Obj, env: ValidateEnv): Issue[] {
   const issues: Issue[] = [];
-  const add: Add = (path, message) => {
-    issues.push({ path, message });
+  const add: Add = (path, message, noAnyway) => {
+    issues.push({ path, message, ...(noAnyway && { noAnyway }) });
   };
   const checkCert = certCheck(env.original?.value, add);
   // A missing type is `server`, the schema's default (912–919), and the `if` (979–985) holds then too.
@@ -157,7 +160,7 @@ export function sslIssues(draft: Obj, env: ValidateEnv): Issue[] {
   else checkCert('cert', draft.cert, t('ssl.issue.certLength'));
   if (draft.key === undefined) {
     if (env.isNew) add('key', t('ssl.issue.keyRequired'));
-  } else if (!pemOk(draft.key, KEY_MIN)) add('key', t('ssl.issue.keyLength'));
+  } else if (!pemOk(draft.key, KEY_MIN)) add('key', t('ssl.issue.keyLength'), typeof draft.key !== 'string');
 
   checkSnis(draft, server, add);
   checkPairs(draft, env, server, checkCert, add);
