@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { keyStates, withKeyEntered, withPairAdded, withPairRemoved } from './pairKeys';
+import { t } from '../../i18n';
+import { EC_PAIR, EC_RENEWED, RSA_PAIR } from '../../test/pairs';
+import { keyStates, keyWarnings, mainKeyStale, withKeyEntered, withPairAdded, withPairRemoved } from './pairKeys';
 
 const STORED = { snis: ['a.test'], cert: 'C0', certs: ['C1', 'C2'] };
 
@@ -24,6 +26,40 @@ describe('keyStates: where each additional key stands for the next save', () => 
     expect(keyStates({ ...STORED, certs: ['C1', 'C9'] }, false, STORED)).toEqual(['stored', 'stale']);
     expect(keyStates({ ...STORED, certs: ['C1'] }, false, STORED)).toEqual(['needed']);
   });
+
+  it('still stored where the cert was renewed for the same key', () => {
+    const stored = { ...STORED, certs: [EC_PAIR.cert, EC_PAIR.cert] };
+    expect(keyStates({ ...stored, certs: [EC_RENEWED, RSA_PAIR.cert] }, false, stored)).toEqual(['stored', 'stale']);
+  });
+});
+
+// The JSON tab shows no key and asks for none, and APISIX checks no pair: a certificate changed there
+// alone is stored beside the key of the one before, and TLS for its SNIs fails from then on.
+describe('the main certificate changed without its key', () => {
+  const stored = { snis: ['a.test'], cert: EC_PAIR.cert, certs: [EC_PAIR.cert] };
+
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ['another certificate', { ...stored, cert: RSA_PAIR.cert }, true],
+    ['one renewed for the same key', { ...stored, cert: EC_RENEWED }, false],
+    ['a reference, whose certificate cannot be seen', { ...stored, cert: '$secret://vault/1/ssl/cert' }, true],
+    ['one that cannot be read', { ...stored, cert: 'C9' }, true],
+    ['the key given with it', { ...stored, cert: RSA_PAIR.cert, key: RSA_PAIR.key }, false],
+    ['the certificate as stored', stored, false],
+    ['no certificate: an issue of its own', { snis: ['a.test'] }, false],
+    ['an empty one: the same', { ...stored, cert: ' ' }, false],
+  ])('%s', (_what, draft, stale) => {
+    expect(mainKeyStale(draft, stored)).toBe(stale);
+    expect(keyWarnings(draft, stored)).toEqual(stale ? [{ path: 'key', message: t('ssl.key.stale') }] : []);
+  });
+
+  it('a new object has no stored key', () => {
+    expect(mainKeyStale({ cert: RSA_PAIR.cert }, undefined)).toBe(false);
+    expect(keyWarnings({ cert: RSA_PAIR.cert, certs: [RSA_PAIR.cert] }, undefined)).toEqual([]);
+  });
+
+  it('an additional one changed in place: a warning at its key', () => {
+    expect(keyWarnings({ ...stored, certs: [RSA_PAIR.cert] }, stored)).toEqual([{ path: 'keys.0', message: t('ssl.extra.stale') }]);
+  });
 });
 
 describe('changing the pairs: every remaining key is entered again', () => {
@@ -37,10 +73,10 @@ describe('changing the pairs: every remaining key is entered again', () => {
     expect(withPairRemoved({ ...STORED, keys: ['K1', 'K2'] }, 0, false, STORED)).toEqual({ ...STORED, certs: ['C2'], keys: ['K2'] });
   });
 
-  it('removing the last of a stored set sends keys: [] (APISIX drops the stored keys), with or without a new main key; a new one drops both', () => {
+  it('removing the last one leaves neither list, stored or new, with or without a new main key', () => {
     const one = { ...STORED, certs: ['C1'] };
-    expect(withPairRemoved(one, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0', keys: [] });
-    expect(withPairRemoved({ ...one, key: 'K' }, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0', key: 'K', keys: [] });
+    expect(withPairRemoved(one, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0' });
+    expect(withPairRemoved({ ...one, key: 'K' }, 0, false, one)).toEqual({ snis: ['a.test'], cert: 'C0', key: 'K' });
     expect(withPairRemoved({ certs: ['C1'], keys: ['K1'] }, 0, true)).toEqual({});
   });
 

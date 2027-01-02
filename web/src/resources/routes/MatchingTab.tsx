@@ -8,12 +8,12 @@ import { setPath } from '../../editor/draft';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Badge, Button, Checkbox, CodeEditor, Field, TagInput, useLocked } from '../../ui';
+import { Noted } from '../Noted';
 import type { TabProps } from '../registry';
-import { routeHosts } from '../resolve';
+import { nameOfValue, resolveRef, routeHosts } from '../resolve';
 import { Section } from '../Section';
-import { inheritLoading } from './inherit';
 import { readPair, writePair } from './pairs';
-import { addrProblem, hostProblem, METHODS, uriProblem } from './validate';
+import { addrProblem, hostNotes, hostProblem, METHODS, uriNotes, uriProblem } from './validate';
 import { VarsBuilder } from './VarsBuilder';
 import './routes.css';
 
@@ -21,12 +21,12 @@ import './routes.css';
 const pairIssue = (issues: Issue[], single: string, plural: string): string | undefined =>
   [...issuesUnder(issues, single), ...issuesUnder(issues, plural)][0]?.message;
 
-/** A locked list of values as mono chips, or what an empty list means. */
-function LockedList({ label, values, empty, note }: { label: string; values: string[]; empty: string; note?: string }) {
+/** A locked list of values as mono chips, or what an empty list means; and what is wrong with it. */
+function LockedList({ label, values, empty, note, error }: { label: string; values: string[]; empty: string; note?: string; error?: string }) {
   const id = useId();
   return (
     <div role="group" aria-labelledby={id} className="rt-list">
-      <Field label={<span id={id}>{label}</span>}>
+      <Field label={<span id={id}>{label}</span>} error={error}>
         <span className="ro-value ro-value--chips">
           {values.length === 0 ? (
             <span className="rt-list__empty">{empty}</span>
@@ -49,9 +49,9 @@ function PairField(p: { draft: Obj; setDraft: (d: Obj) => void; issues: Issue[];
   const values = readPair(p.draft, p.single, p.plural);
   const error = pairIssue(p.issues, p.single, p.plural);
   if (locked && values.length === 0) {
-    return <LockedList label={p.label} values={p.note?.values ?? []} empty={p.empty} note={p.note && p.note.values.length > 0 ? p.note.text : undefined} />;
+    return <LockedList label={p.label} values={p.note?.values ?? []} empty={p.empty} note={p.note && p.note.values.length > 0 ? p.note.text : undefined} error={error} />;
   }
-  if (locked) return <LockedList label={p.label} values={values} empty={p.empty} />;
+  if (locked) return <LockedList label={p.label} values={values} empty={p.empty} error={error} />;
   return (
     <TagInput
       label={p.label}
@@ -64,6 +64,27 @@ function PairField(p: { draft: Obj; setDraft: (d: Obj) => void; issues: Issue[];
       onChange={(next) => p.setDraft(writePair(p.draft, p.single, p.plural, next))}
     />
   );
+}
+
+/** A pair's field, and under it what `notes` says about its values. */
+function NotedPair({ notes, ...pair }: Parameters<typeof PairField>[0] & { notes: (values: string[]) => string[] }) {
+  return (
+    <Noted notes={notes(readPair(pair.draft, pair.single, pair.plural))}>
+      <PairField {...pair} />
+    </Noted>
+  );
+}
+
+/** Hosts of the service named in the help of the Hosts field before "and N more". */
+const NAMED_HOSTS = 3;
+
+/** What the Hosts field says while editing of leaving it empty: a route without hosts has its service's (routeHosts). */
+function hostsHelp(hosts: string[], service: string, waiting: boolean): string {
+  if (waiting) return t('rt.match.hostsHelpService');
+  if (hosts.length === 0) return t('rt.match.hostsHelp');
+  const named = hosts.slice(0, NAMED_HOSTS).join(', ');
+  const more = hosts.length - NAMED_HOSTS;
+  return t('rt.match.hostsHelpFrom', { name: service, hosts: more > 0 ? `${named} ${t('cell.usedByMore', { count: more })}` : named });
 }
 
 /** One box per method the schema allows; none ticked writes no `methods` (any method). */
@@ -124,26 +145,29 @@ function Methods({ draft, setDraft, error }: { draft: Obj; setDraft: (d: Obj) =>
 export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
   const locked = useLocked();
   const inherited = routeHosts({ service_id: draft.service_id }, ctx);
-  const waiting = inheritLoading(draft, ctx).service;
+  const waiting = resolveRef('services', draft.service_id, ctx)?.waiting;
   const service = ctx.services.find((s) => String(s.id) === String(draft.service_id));
+  const serviceName = service ? (nameOfValue(service.value) ?? service.id) : '';
   const filter = typeof draft.filter_func === 'string' ? draft.filter_func : '';
   const filterIssues = issuesUnder(issues, 'filter_func');
   return (
     <div className="ed-stack">
       <div className="ed-grid">
-        <PairField
+        <NotedPair
+          notes={hostNotes}
           draft={draft}
           setDraft={setDraft}
           issues={issues}
           single="host"
           plural="hosts"
           label={t('rt.match.hosts')}
-          help={t('rt.match.hostsHelp')}
-          empty={waiting ? t('picker.loading') : t('rt.match.anyHost')}
+          help={hostsHelp(inherited.hosts, serviceName, waiting !== undefined)}
+          empty={waiting === 'loading' ? t('picker.loading') : waiting === 'failed' ? t('cell.hostsUnknown') : t('rt.match.anyHost')}
           problem={hostProblem}
-          note={{ values: inherited.hosts, text: t('rt.match.fromService', { name: service ? (typeof service.value.name === 'string' ? service.value.name : service.id) : '' }) }}
+          note={{ values: inherited.hosts, text: t('rt.match.fromService', { name: serviceName }) }}
         />
-        <PairField
+        <NotedPair
+          notes={uriNotes}
           draft={draft}
           setDraft={setDraft}
           issues={issues}

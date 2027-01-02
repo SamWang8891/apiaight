@@ -1,7 +1,7 @@
 // Pure lookups over the Ctx lists: no React, no hooks. Each rule follows how APISIX itself resolves
 // the object at request time (file names below are in the APISIX source).
 import { isObj } from '../api/sanitize';
-import type { Item, Kind, Obj, PluginInfo } from '../api/types';
+import type { Item, Kind, Obj } from '../api/types';
 import { t } from '../i18n';
 import { entryEffect } from '../plugins/entryEffect';
 import { runsOnStream } from '../plugins/stream';
@@ -13,11 +13,12 @@ export interface UpstreamSummary {
   /** `host:port` (or the bare host when the node has no port); empty for a discovery upstream. */
   nodes: string[];
   /**
-   * `missing`: its upstream_id names no upstream. `loading` / `failed`: that can't be told, as the
-   * upstreams are not there (`refId` is the upstream_id), or the service it takes one from (no `refId`).
+   * `missing`: its upstream_id names no upstream. `missing_service`: its service_id names no service.
+   * `loading` / `failed`: that can't be told, as the upstreams are not there (`refId` is the
+   * upstream_id), or the service it takes one from (no `refId`).
    */
-  source: 'inline' | 'upstream' | 'service' | 'none' | 'missing' | Waiting;
-  /** The upstream id (source `upstream`, `missing`, `loading`, `failed`) or the service id (source `service`). */
+  source: 'inline' | 'upstream' | 'service' | 'none' | 'missing' | 'missing_service' | Waiting;
+  /** The upstream id (source `upstream`, `missing`, `loading`, `failed`) or the service id (source `service`, `missing_service`). */
   refId?: string;
 }
 
@@ -88,9 +89,14 @@ function strings(value: unknown): string[] {
 
 const compareText = (a: string, b: string): number => a.localeCompare(b);
 
+/** A name as it is, or undefined for one that shows nothing: APISIX stores a name of spaces too, and its link could not be seen. */
+function visible(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
 /** The display name the registry's nameOf uses, before its fallback to the id: name, username, desc. */
 export function nameOfValue(value: Obj): string | undefined {
-  return nonEmpty(value.name) ?? nonEmpty(value.username) ?? nonEmpty(value.desc);
+  return visible(value.name) ?? visible(value.username) ?? visible(value.desc);
 }
 
 const itemName = (item: Item): string => nameOfValue(item.value) ?? item.id;
@@ -134,8 +140,8 @@ export function resolveRef(kind: CtxKind, value: unknown, ctx: Ctx): RefTarget |
   const id = idOf(value);
   if (id === undefined) return undefined;
   const list = CTX_LISTS[kind];
-  const item = find(ctx[list], id);
-  return item ? { id, item } : { id, waiting: waitingFor(ctx, list) };
+  const waiting = waitingFor(ctx, list);
+  return waiting ? { id, waiting } : { id, item: find(ctx[list], id) };
 }
 
 /** `labels` as [key, value] pairs, in stored order; anything but a string value is skipped. */
@@ -212,7 +218,7 @@ export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSu
   if (inlineFirst && inline) return inline;
   const ref = resolveRef('upstreams', obj.upstream_id, ctx);
   if (!ref) return inline;
-  if (ref.item) return { ...summarise(ref.item.value, nonEmpty(ref.item.value.name)), source: 'upstream', refId: ref.id };
+  if (ref.item) return { ...summarise(ref.item.value, visible(ref.item.value.name)), source: 'upstream', refId: ref.id };
   if (ref.waiting) return { label: ref.id, nodes: [], source: ref.waiting, refId: ref.id };
   return { label: t('ui.empty'), nodes: [], source: 'missing', refId: ref.id };
 }
@@ -224,27 +230,33 @@ export function ownUpstream(obj: Obj, ctx: Ctx, inlineFirst = false): UpstreamSu
  * upstream_id first: apisix/plugin.lua 705–731, init.lua 724–733); a stream route its inline
  * upstream (merge_service_stream_route copies it when the route has none, plugin.lua 793–799, and
  * stream_preread_phase reads upstream_id only without one, init.lua 1922–1934). A service whose
- * upstream_id can't be looked up yet is still named: that much is known.
+ * upstream_id can't be looked up yet is still named: that much is known. With a service that is
+ * missing, APISIX answers 404 (init.lua 1031–1036) or ends the connection (1907–1912) before it looks
+ * at an upstream of the object's own. A subordinate stream route (superiorOf) is never merged with its
+ * service: xRPC takes its inline upstream, else its upstream_id (stream/xrpc/sdk.lua 165–177).
  */
 export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): UpstreamSummary {
+  if (subsystem === 'stream' && superiorOf(object) !== undefined) return ownUpstream(object, ctx, true) ?? { label: t('ui.empty'), nodes: [], source: 'none' };
   const obj = subsystem === 'stream' ? asStreamRoute(object) : object;
+  const ref = resolveRef('services', obj.service_id, ctx);
+  if (ref && !ref.item && !ref.waiting) return { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: ref.id };
   const own = ownUpstream(obj, ctx);
   if (own) return own;
-  const ref = resolveRef('services', obj.service_id, ctx);
   if (ref?.waiting) return { label: t('ui.empty'), nodes: [], source: ref.waiting };
   const service = ref?.item;
   const inherited = service && ownUpstream(service.value, ctx, subsystem === 'stream');
   if (!service || !inherited) return { label: t('ui.empty'), nodes: [], source: 'none' };
   // The service's upstream_id points nowhere: APISIX answers 502, so report the missing upstream.
   if (inherited.source === 'missing') return inherited;
-  const label = nonEmpty(service.value.name) ?? inherited.label;
+  const label = visible(service.value.name) ?? inherited.label;
   return { label, nodes: inherited.nodes, source: 'service', refId: service.id };
 }
 
-/** What the Upstream columns sort by: the label, a missing upstream in words, the id of one not known yet; undefined with none. */
+/** What the Upstream columns sort by: the label, a missing upstream or service in words, the id of one not known yet; undefined with none. */
 export function upstreamSortText({ source, label, refId }: UpstreamSummary): string | undefined {
   if (source === 'none') return undefined;
   if (source === 'missing') return t('cell.missing.upstreams', { id: refId ?? '' });
+  if (source === 'missing_service') return t('cell.missing.services', { id: refId ?? '' });
   return source === 'loading' || source === 'failed' ? refId : label;
 }
 
@@ -252,10 +264,8 @@ export function upstreamSortText({ source, label, refId }: UpstreamSummary): str
  * The plugins that run for a route, one per name. APISIX fills the route's plugins from its plugin
  * config, then lays them over the service's (apisix/plugin_config.lua merge, then
  * merge_service_route), so the route wins over the plugin config, which wins over the service.
- * `all` is the plugin list where it is in hand, for entryEffect (a custom plugin it reports as
- * `scope: "global"` has no effect as an entry); without it the built-in names decide.
  */
-export function effectivePlugins(route: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): EffectivePlugin[] {
+export function effectivePlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
   const layers: [EffectivePlugin['from'], unknown][] = [
     ['route', route.plugins],
     ['plugin_config', find(ctx.pluginConfigs, idOf(route.plugin_config_id))?.value.plugins],
@@ -266,7 +276,7 @@ export function effectivePlugins(route: Obj, ctx: Ctx, all?: Record<string, Plug
     if (!isObj(plugins)) continue;
     for (const [name, conf] of Object.entries(plugins)) {
       if (byName.has(name)) continue;
-      const effect = entryEffect(name, conf, all?.[name]);
+      const effect = entryEffect(name, conf);
       byName.set(name, effect === 'noEffect' ? { name, from, disabled: false, noEffect: true } : { name, from, disabled: effect === 'off' });
     }
   }
@@ -304,12 +314,18 @@ export function asStreamRoute(route: Obj): Obj {
 }
 
 /**
+ * The id of a stream route's superior, if it has one: the route whose protocol (xRPC) hands this one
+ * its requests. APISIX never matches such a route itself (apisix/stream/router/ip_port.lua 102–106).
+ */
+export const superiorOf = (route: Obj): string | undefined => idOf(dig(route, 'protocol', 'superior_id'));
+
+/**
  * The plugins that run for a stream route: its own, then those of its service that it merges and
  * doesn't set (asStreamRoute), of those only what the stream subsystem runs (plugin.stream_filter,
  * apisix/plugin.lua 675–702: runsOnStream), sorted by name.
  */
-export function streamEffectivePlugins(route: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): EffectivePlugin[] {
-  return effectivePlugins(asStreamRoute(route), ctx, all).filter((p) => runsOnStream(p.name));
+export function streamEffectivePlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
+  return effectivePlugins(asStreamRoute(route), ctx).filter((p) => runsOnStream(p.name));
 }
 
 /** An SNI as APISIX compares it: lower case, without a trailing dot (ssl.lua 68–69; radixtree_sni.lua 293–301 for stored ones). */
@@ -343,27 +359,53 @@ interface SniRoute {
 }
 
 /**
+ * The SNI router's tree for one list of SSLs: the certificates at each exact path and at each
+ * wildcard's prefix, in the list's order. A reversed SNI's `*` is its last character, so everything
+ * before it is the prefix (radixtree.lua pre_insert_route: path_op "<=").
+ */
+interface SniIndex {
+  exact: Map<string, SniRoute[]>;
+  prefixes: Map<string, SniRoute[]>;
+}
+
+/** Built once per list, like `indexes`: the SSL list and a sort of the routes by expiry ask it about every route host. */
+const sniIndexes = new WeakMap<Item[], SniIndex>();
+
+function sniIndex(ssls: Item[]): SniIndex {
+  let index = sniIndexes.get(ssls);
+  if (index) return index;
+  index = { exact: new Map(), prefixes: new Map() };
+  for (const item of ssls) {
+    const ssl = item.value;
+    if (!servedToClients(ssl)) continue;
+    const route: SniRoute = { item, paths: sniList(ssl).map(reversed), single: !(Array.isArray(ssl.snis) && ssl.snis.length > 0) };
+    for (const path of new Set(route.paths)) {
+      const star = path.indexOf('*');
+      const [map, key] = star < 0 ? [index.exact, path] : [index.prefixes, path.slice(0, star)];
+      const level = map.get(key);
+      if (level) level.push(route);
+      else map.set(key, [route]);
+    }
+  }
+  sniIndexes.set(ssls, index);
+  return index;
+}
+
+/**
  * The SSLs at the level of the SNI router that `name` (reversed) reaches: those with an exact path
  * equal to it; else those whose wildcard prefix is the longest one it starts with. resty.radixtree
  * looks the exact paths up first (hash_path), then walks the prefixes from the longest down
  * (radix_tree_search / radix_tree_up) and takes the first route of the first level that has one, in
- * insertion order (radixtree.lua match_route, insert_route with sort_route). A reversed SNI's `*` is
- * its last character, so everything before it is the prefix (pre_insert_route: path_op "<=").
+ * insertion order (radixtree.lua match_route, insert_route with sort_route).
  */
-function levelOf(name: string, routes: SniRoute[]): SniRoute[] {
-  const exact = routes.filter((r) => r.paths.some((p) => !p.includes('*') && p === name));
-  if (exact.length > 0) return exact;
-  let longest = -1;
-  let level: SniRoute[] = [];
-  for (const r of routes) {
-    for (const p of r.paths) {
-      const star = p.indexOf('*');
-      if (star < 0 || !name.startsWith(p.slice(0, star))) continue;
-      if (star > longest) [longest, level] = [star, [r]];
-      else if (star === longest && !level.includes(r)) level.push(r);
-    }
+function levelOf(name: string, { exact, prefixes }: SniIndex): SniRoute[] {
+  const same = exact.get(name);
+  if (same) return same;
+  for (let end = name.length; end >= 0; end--) {
+    const level = prefixes.get(name.slice(0, end));
+    if (level) return level;
   }
-  return level;
+  return [];
 }
 
 /**
@@ -386,32 +428,64 @@ const ADDRESS = /^\d{1,3}(\.\d{1,3}){3}$|:/;
 /** A wildcard route host stands for a name under it that no exact SNI has: `*` becomes a character no SNI may hold. */
 const ANY_LABEL = '\u0000';
 
-/**
- * APISIX before 3.7 stored the certificate's expiry as `validity_end`, in seconds; 3.7 removed the
- * field, so read it from the certificate itself (parseCert is memoised per PEM).
- */
-export function sslNotAfter(ssl: Obj): number | undefined {
-  const end = ssl.validity_end;
-  if (typeof end === 'number' && Number.isFinite(end)) return end * 1000;
-  return typeof ssl.cert === 'string' ? parseCert(ssl.cert)?.notAfter : undefined;
+/** When the first of an SSL's certificates ends. */
+export interface SslEnd {
+  /** Milliseconds since the epoch. */
+  notAfter: number;
+  /** Which additional certificate that is, from 1; none: the main one. */
+  extra?: number;
 }
 
+const endOfCert = (cert: unknown): number | undefined => (typeof cert === 'string' ? parseCert(cert)?.notAfter : undefined);
+
+/** Worked out once per stored object, as every sort and filter by expiry asks for each (parseCert remembers only the last few). */
+const sslEnds = new WeakMap<Obj, SslEnd | undefined>();
+
 /**
- * The certificate APISIX presents for `host` (as a route writes it; a wildcard host stands for a
- * name under it), following the SNI router: only enabled server certificates (servedToClients), an
- * exact SNI before a wildcard, the longest wildcard first, then its check (passes). None for an
- * address, for which a client sends no SNI (ssl.lua 42–71: no fallback_sni is assumed). Certificates
- * level with the first one are `shared`; one that the check would refuse is left out of them (it
- * takes a long SNI next to a wildcard in only one of them).
+ * The end of an SSL's certificate, or of the additional one that ends before it: APISIX presents
+ * each of a server certificate's pairs to the clients that can use it (radixtree_sni.lua 126–147), so
+ * one that has ended breaks TLS for some, whatever the main one says. A client certificate's additional ones
+ * are presented to no one. One our reader can't read, or a reference, is left out; undefined when
+ * none can be told. APISIX before 3.7 stored the main one's end as `validity_end`, in seconds; 3.7
+ * removed the field, so it is read from the certificate itself.
  */
-export function sslForHost(host: string, ctx: Ctx): SslMatch | undefined {
-  if (ADDRESS.test(host)) return undefined;
+export function sslEnd(ssl: Obj): SslEnd | undefined {
+  if (sslEnds.has(ssl)) return sslEnds.get(ssl);
+  const stored = ssl.validity_end;
+  const main = typeof stored === 'number' && Number.isFinite(stored) ? stored * 1000 : endOfCert(ssl.cert);
+  let end: SslEnd | undefined = main === undefined ? undefined : { notAfter: main };
+  const extras: unknown[] = ssl.type !== 'client' && Array.isArray(ssl.certs) ? ssl.certs : [];
+  for (const [i, cert] of extras.entries()) {
+    const notAfter = endOfCert(cert);
+    if (notAfter !== undefined && (end === undefined || notAfter < end.notAfter)) end = { notAfter, extra: i + 1 };
+  }
+  sslEnds.set(ssl, end);
+  return end;
+}
+
+/** The time of it alone (sslEnd), in milliseconds. */
+export const sslNotAfter = (ssl: Obj): number | undefined => sslEnd(ssl)?.notAfter;
+
+/**
+ * The certificates APISIX may present for `host` (as a route writes it; a wildcard host stands for a
+ * name under it), following the SNI router: only enabled server certificates (servedToClients), an
+ * exact SNI before a wildcard, the longest wildcard first, then its check (passes). Several only when
+ * they are level with each other, in the list's order; one that the check would refuse is left out
+ * (it takes a long SNI next to a wildcard in only one of them). None for an address, for which a
+ * client sends no SNI (ssl.lua 42–71: no fallback_sni is assumed).
+ */
+export function sslsForHost(host: string, ctx: Ctx): Item[] {
+  if (ADDRESS.test(host)) return [];
   const name = reversed(normalSni(host.startsWith('*') ? `${ANY_LABEL}${host.slice(1)}` : host));
-  const routes = ctx.ssls
-    .filter((item) => servedToClients(item.value))
-    .map((item) => ({ item, paths: sniList(item.value).map(reversed), single: !(Array.isArray(item.value.snis) && item.value.snis.length > 0) }));
-  const [first, ...others] = levelOf(name, routes).filter((r) => passes(r, name));
-  return first && { item: first.item, notAfter: sslNotAfter(first.item.value), shared: others.map((r) => r.item) };
+  return levelOf(name, sniIndex(ctx.ssls))
+    .filter((r) => passes(r, name))
+    .map((r) => r.item);
+}
+
+/** The certificate APISIX presents for `host`, the ones level with it as `shared` (sslsForHost), and when it ends. */
+export function sslForHost(host: string, ctx: Ctx): SslMatch | undefined {
+  const [item, ...shared] = sslsForHost(host, ctx);
+  return item && { item, notAfter: sslNotAfter(item.value), shared };
 }
 
 /** The expiries (ms) of every certificate a match may present: its own, then the shared ones'. */
@@ -419,15 +493,18 @@ export function sslExpiries(match: SslMatch | undefined): (number | undefined)[]
   return match ? [match.notAfter, ...match.shared.map((item) => sslNotAfter(item.value))] : [];
 }
 
-/** Upstream ids in a traffic-split plugin's rules. */
-function splitUpstreamIds(plugins: unknown): unknown[] {
+/** The weighted upstreams of a traffic-split plugin's rules: each names an upstream (`upstream_id`), holds one (`upstream`), or neither. */
+function splitUpstreams(plugins: unknown): unknown[] {
   const rules = dig(plugins, 'traffic-split', 'rules');
   if (!Array.isArray(rules)) return [];
-  return rules.flatMap((rule) => {
+  return rules.flatMap((rule): unknown[] => {
     const weighted = dig(rule, 'weighted_upstreams');
-    return Array.isArray(weighted) ? weighted.map((w) => dig(w, 'upstream_id')) : [];
+    return Array.isArray(weighted) ? weighted : [];
   });
 }
+
+/** Upstream ids in a traffic-split plugin's rules. */
+const splitUpstreamIds = (plugins: unknown): unknown[] => splitUpstreams(plugins).map((w) => dig(w, 'upstream_id'));
 
 /**
  * For every object of `kind` the lists point at, the objects pointing at it, each sorted by kind then
@@ -450,12 +527,13 @@ function buildReferencesByTarget(kind: Kind, ctx: Ctx): Map<string, Reference[]>
   switch (kind) {
     case 'upstreams': {
       // APISIX also refuses to delete an upstream a traffic-split rule points at, in a global rule too
-      // (apisix/admin/upstreams.lua delete_checker, 90–129; global rules 123–126).
+      // (apisix/admin/upstreams.lua delete_checker, 90–129; global rules 123–126), but never looks at a
+      // stream route, whose traffic-split refuses connections once an upstream it names is gone.
       const inSplit = (v: Obj): unknown[] => splitUpstreamIds(v.plugins);
       const direct = (v: Obj): unknown[] => [v.upstream_id, ...inSplit(v)];
       collect('routes', ctx.routes, direct);
       collect('services', ctx.services, direct);
-      collect('stream_routes', ctx.streamRoutes, (v) => [v.upstream_id]);
+      collect('stream_routes', ctx.streamRoutes, direct);
       collect('plugin_configs', ctx.pluginConfigs, inSplit);
       collect('consumers', ctx.consumers, inSplit);
       collect('consumer_groups', ctx.consumerGroups, inSplit);
@@ -478,12 +556,18 @@ function buildReferencesByTarget(kind: Kind, ctx: Ctx): Map<string, Reference[]>
       collect('consumers', ctx.consumers, (v) => [v.group_id]);
       break;
     case 'ssls': {
-      // An inline upstream can name a client certificate just like a stored one.
-      const inline = (v: Obj): unknown[] => [dig(v, 'upstream', 'tls', 'client_cert_id')];
+      // An inline upstream can name a client certificate just like a stored one, the upstream of a
+      // traffic-split rule too, wherever that plugin is configured (init.lua 683–700).
+      const inSplit = (v: Obj): unknown[] => splitUpstreams(v.plugins).map((w) => dig(w, 'upstream', 'tls', 'client_cert_id'));
+      const inline = (v: Obj): unknown[] => [dig(v, 'upstream', 'tls', 'client_cert_id'), ...inSplit(v)];
       collect('upstreams', ctx.upstreams, (v) => [dig(v, 'tls', 'client_cert_id')]);
       collect('routes', ctx.routes, inline);
       collect('services', ctx.services, inline);
       collect('stream_routes', ctx.streamRoutes, inline);
+      collect('plugin_configs', ctx.pluginConfigs, inSplit);
+      collect('consumers', ctx.consumers, inSplit);
+      collect('consumer_groups', ctx.consumerGroups, inSplit);
+      collect('global_rules', ctx.globalRules, inSplit);
       break;
     }
     case 'protos': {
@@ -541,7 +625,7 @@ const REFERENCE_LISTS: Partial<Record<Kind, CtxList[]>> = {
   services: ['routes', 'streamRoutes'],
   plugin_configs: ['routes'],
   consumer_groups: ['consumers'],
-  ssls: ['upstreams', 'routes', 'services', 'streamRoutes'],
+  ssls: ['upstreams', 'routes', 'services', 'streamRoutes', 'pluginConfigs', 'consumers', 'consumerGroups', 'globalRules'],
   protos: ['routes', 'services', 'pluginConfigs', 'consumers', 'consumerGroups', 'globalRules'],
   stream_routes: ['streamRoutes'],
 };

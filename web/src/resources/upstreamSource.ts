@@ -4,7 +4,7 @@ import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import type { Ctx, Waiting } from './ctx';
-import { ownUpstream, upstreamSummary, type Subsystem } from './resolve';
+import { ownUpstream, superiorOf, upstreamSummary, type Subsystem } from './resolve';
 
 export type UpstreamSource = 'service' | 'existing' | 'inline' | 'none';
 
@@ -13,8 +13,10 @@ const hasId = (v: unknown): boolean => (typeof v === 'string' && v !== '') || ty
 /**
  * The source the draft says: `upstream_id` wins over an inline `upstream` (as APISIX proxies to the
  * upstream_id when both are set), then the inline one, then the service's; 'none' when there is none.
+ * Of a subordinate stream route the inline one comes first, as in upstreamSummary.
  */
 export function sourceOf(draft: Obj): UpstreamSource {
+  if (isObj(draft.upstream) && superiorOf(draft) !== undefined) return 'inline';
   if (hasId(draft.upstream_id)) return 'existing';
   if (isObj(draft.upstream)) return 'inline';
   if (hasId(draft.service_id)) return 'service';
@@ -46,7 +48,7 @@ export interface Target {
   /** The service the upstream comes from, when it is inherited. */
   viaService?: string;
   nodes: string[];
-  /** Nothing to proxy to, or a reference to an upstream that doesn't exist. */
+  /** Nothing to proxy to, or a reference to an upstream or service that doesn't exist. */
   broken: boolean;
   /** No upstream at all, by any source (as opposed to one that is missing). */
   none?: true;
@@ -73,6 +75,8 @@ export function targetOf(draft: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): T
       return { label: t('rt.up.resolvesNone'), nodes: [], broken: true, none: true };
     case 'missing':
       return { label: t('rt.issue.missing.upstream', { id: summary.refId ?? '' }), nodes: [], broken: true };
+    case 'missing_service':
+      return { label: t('rt.issue.missing.service', { id: summary.refId ?? '' }), nodes: [], broken: true };
     case 'inline':
       return { label: t('rt.up.source.inline'), nodes: summary.nodes, broken: false };
     case 'upstream':

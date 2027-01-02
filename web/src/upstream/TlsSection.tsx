@@ -10,6 +10,7 @@ import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
+import { waitingFor } from '../resources/ctx';
 import { ResourcePicker } from '../resources/ResourcePicker';
 import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
@@ -113,7 +114,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
           <ResourcePicker
             kind="ssls"
             items={ctx.ssls}
-            loading={!ctx.loaded.ssls}
+            waiting={waitingFor(ctx, 'ssls')}
             filter={(item) => item.value.type === 'client'}
             label={t('up.tls.ssl')}
             help={locked ? undefined : t('up.tls.sslHelp')}

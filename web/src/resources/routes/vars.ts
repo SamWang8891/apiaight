@@ -14,7 +14,7 @@ export type Operator = (typeof OPERATORS)[number];
 export const NUMERIC: ReadonlySet<string> = new Set(['>', '>=', '<', '<=']);
 /** Operators whose value is a list: `in` (one of), `ipmatch` (addresses or CIDR ranges; one may be a string). */
 export const LISTS: ReadonlySet<string> = new Set(['in', 'ipmatch']);
-/** logic_ops: a list starting with one of these is a group, not a condition. */
+/** logic_ops: a list starting with one of these, in any case, is a group, not a condition. */
 const LOGIC = new Set(['AND', 'OR', '!AND', '!OR']);
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
@@ -50,6 +50,14 @@ export function conditionOf(raw: unknown): Condition | undefined {
     return undefined;
   }
   return isScalar(value) ? { variable, not: raw.length === 4, op: lower, value } : undefined;
+}
+
+/** How many conditions `vars` holds, those inside AND/OR groups included. */
+export function conditionCount(vars: unknown): number {
+  if (!Array.isArray(vars) || vars.length === 0) return 0;
+  const [head, ...rest] = vars as unknown[];
+  if (typeof head === 'string' && LOGIC.has(head.toUpperCase())) return conditionCount(rest);
+  return vars.every(Array.isArray) ? vars.reduce<number>((sum, sub) => sum + conditionCount(sub), 0) : 1;
 }
 
 /**
@@ -103,6 +111,9 @@ export function rowsOf(value: unknown): Row[] {
 /** A row holds nothing worth keeping: no variable, no value, not negated. */
 export const isBlank = (row: Row): boolean => row.variable === '' && row.text === '' && row.list.length === 0 && !row.not;
 
+/** The variable a row stands for: without the spaces typed around it, with which it would never match. One stored that way stays. */
+export const variableOf = (row: Row): string => (row.variable === row.last?.[0] ? row.variable : row.variable.trim());
+
 /**
  * What a row shows makes: a condition, nothing (a blank row), or input it can't emit (held: shown,
  * and the value keeps the row's `last` condition meanwhile).
@@ -112,7 +123,8 @@ export type RowResult = { kind: 'blank' } | { kind: 'ok'; condition: unknown[] }
 export function resultOf(row: Row, n: number): RowResult {
   if (!row.touched && row.last) return { kind: 'ok', condition: row.last };
   if (isBlank(row)) return { kind: 'blank' };
-  if (row.variable.trim() === '') return { kind: 'held', message: t('rt.vars.held.noVariable', { n }), on: 'variable' };
+  const variable = variableOf(row);
+  if (variable.trim() === '') return { kind: 'held', message: t('rt.vars.held.noVariable', { n }), on: 'variable' };
   let value: unknown;
   if (LISTS.has(row.op)) {
     if (row.op === 'ipmatch' && row.list.length === 0) return { kind: 'held', message: t('rt.vars.held.noAddress', { n }), on: 'value' };
@@ -127,7 +139,7 @@ export function resultOf(row: Row, n: number): RowResult {
   } else {
     value = row.text;
   }
-  return { kind: 'ok', condition: row.not ? [row.variable, '!', row.op, value] : [row.variable, row.op, value] };
+  return { kind: 'ok', condition: row.not ? [variable, '!', row.op, value] : [variable, row.op, value] };
 }
 
 /**

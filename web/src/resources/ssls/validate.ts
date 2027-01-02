@@ -72,7 +72,8 @@ function checkSnis(draft: Obj, server: boolean, add: Add): void {
  * merged into the stored object (every save of one is a PATCH, editor/save.ts): the stored keys, which
  * a GET never shows, stay unless `keys` is sent, and there are as many of them as the stored certs
  * (the same check ran when they were saved). Checked live: a PATCH of `certs` alone that
- * changes their number answers "mismatched number of certs and keys".
+ * changes their number answers "mismatched number of certs and keys". With no certs left the save
+ * drops the stored keys itself.
  */
 function checkPairs(draft: Obj, env: ValidateEnv, server: boolean, add: Add): void {
   const certs = draft.certs;
@@ -92,10 +93,13 @@ function checkPairs(draft: Obj, env: ValidateEnv, server: boolean, add: Add): vo
   // the stored keys unless `keys` is sent, also with a new main key (admin/resource.lua 471–483).
   const stored = env.original?.value.certs;
   const certCount = Array.isArray(certs) ? certs.length : 0;
-  const keyCount = Array.isArray(keys) ? keys.length : isLuaArray(keys) ? 0 : env.isNew ? 0 : Array.isArray(stored) ? stored.length : 0;
+  const keyCount = Array.isArray(keys) ? keys.length : isLuaArray(keys) || env.isNew || certCount === 0 ? 0 : Array.isArray(stored) ? stored.length : 0;
   if (certCount === keyCount) return;
-  if (Array.isArray(keys)) add('keys', t('ssl.issue.countKeys', { certs: certCount, keys: keyCount }));
-  else add('keys', t(env.isNew ? 'ssl.issue.needKeys' : 'ssl.issue.reenterKeys'));
+  if (Array.isArray(keys)) {
+    const certText = certCount === 1 ? t('ssl.issue.certCountOne') : t('ssl.issue.certCount', { count: certCount });
+    const keyText = keyCount === 1 ? t('ssl.issue.keyCountOne') : t('ssl.issue.keyCount', { count: keyCount });
+    add('keys', t('ssl.issue.countKeys', { certs: certText, keys: keyText }));
+  } else add('keys', t(env.isNew ? 'ssl.issue.needKeys' : 'ssl.issue.reenterKeys'));
 }
 
 /** `client` (942–962): an object with a CA; depth a whole number ≥ 0; the skip list non-empty and unique. An empty table is an object to APISIX. */

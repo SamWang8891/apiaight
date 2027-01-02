@@ -44,11 +44,13 @@ export function ColumnsMenu({ columns, order, visible, onChange, onReset }: Colu
     boxes.current.get(id)?.focus();
   });
 
-  function reorder(id: string, to: number) {
+  /** Whether the column moved: the first one can't go further up. */
+  function reorder(id: string, to: number): boolean {
     const next = move(order, id, to);
-    if (next.join('\u0000') === order.join('\u0000')) return;
+    if (next.join('\u0000') === order.join('\u0000')) return false;
     onChange({ order: next, visible });
     setAnnouncement(t('table.columns.moved', { column: byId.get(id)?.header ?? id, position: next.indexOf(id) + 1, count: next.length }));
+    return true;
   }
 
   function toggle(id: string, show: boolean) {
@@ -59,8 +61,7 @@ export function ColumnsMenu({ columns, order, visible, onChange, onReset }: Colu
   function onKeyDown(e: KeyboardEvent, id: string) {
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
-    focusAfterMove.current = id;
-    reorder(id, order.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1));
+    if (reorder(id, order.indexOf(id) + (e.key === 'ArrowUp' ? -1 : 1))) focusAfterMove.current = id;
   }
 
   const dragProps = (id: string) => ({

@@ -32,6 +32,7 @@
 }
 
 .cp-list {
+  position: relative;
   max-height: min(52vh, 460px);
   margin: 0 calc(-1 * var(--s2));
   padding: 0 var(--s2);

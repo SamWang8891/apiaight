@@ -4,7 +4,10 @@
 // keys it lacks and the SNIs it still shares with the original (one certificate is presented per SNI).
 // For a copy of a secret manager entry: the credentials it kept (masked), which point it at the same
 // account. For a copy of a global rule: the plugins APISIX will refuse while the original holds them.
+// For a copy of a consumer: that its credentials stay with the original.
 import { Copy } from 'lucide-react';
+import { useMemo } from 'react';
+import { useList, useSupportsStatus } from '../api/hooks';
 import type { RemovedSecret } from '../plugins/auth';
 import { t } from '../i18n';
 
@@ -25,6 +28,8 @@ export interface CopyNotes {
    * manager, and whether APISIX has it (else which settings are credentials is not known).
    */
   credentials?: { from: string; fields: string[]; manager: string; known: boolean };
+  /** A copy of a consumer: the original, whose credentials are not copied. */
+  consumer?: string;
   /** A copy of a global rule: the plugins the original still holds, which APISIX refuses in a second rule. */
   globalRule?: { from: string; plugins: string[] };
 }
@@ -44,8 +49,26 @@ const whole = (removed: RemovedSecret[]): string[] => removed.flatMap((r) => ('w
 
 /** Nothing when the copy left nothing out and shares no lookup field. */
 export function CopyNotice({ notes }: { notes: CopyNotes }) {
+  return notes.consumer === undefined ? <Notice notes={notes} /> : <ConsumerNotice notes={notes} from={notes.consumer} />;
+}
+
+/**
+ * A copy of a consumer: also how many credentials stay with the original (read once, as its row and
+ * tab do), since a copy is how a consumer is renamed and deleting the original deletes them.
+ */
+function ConsumerNotice({ notes, from }: { notes: CopyNotes; from: string }) {
+  const supported = useSupportsStatus('credentials');
+  const parent = useMemo(() => ({ consumer: from }), [from]);
+  const list = useList('credentials', parent, { enabled: supported === 'yes' || supported === 'failed' });
+  const count = list.data?.length ?? 0;
+  const many = count > 1 ? t('editor.copyNotice.consumerCredentials', { from, count }) : count === 1 ? t('editor.copyNotice.consumerCredential', { from }) : undefined;
+  return <Notice notes={notes} left={!list.data && list.isError ? t('editor.copyNotice.consumerCredentialsUnread', { from }) : many} />;
+}
+
+/** `left`: what else of the original the copy does not have. */
+function Notice({ notes, left }: { notes: CopyNotes; left?: string }) {
   const { ssl, credentials, globalRule } = notes;
-  if (notes.removed.length === 0 && notes.shared.length === 0 && !ssl && !credentials && !globalRule) return null;
+  if (notes.removed.length === 0 && notes.shared.length === 0 && !ssl && !credentials && !globalRule && !left) return null;
   const fields = secrets(notes.removed);
   const plugins = whole(notes.removed);
   return (
@@ -56,10 +79,11 @@ export function CopyNotice({ notes }: { notes: CopyNotes }) {
         {fields.length > 0 && <p>{t('editor.copyNotice.secrets', { list: fields.join(', ') })}</p>}
         {plugins.length > 0 && <p>{t('editor.copyNotice.whole', { list: plugins.join('; ') })}</p>}
         {notes.shared.length > 0 && <p>{t('editor.copyNotice.shared', { list: notes.shared.map((s) => t('editor.copyNotice.sharedItem', s)).join(', ') })}</p>}
-        {ssl && <p>{ssl.extraKeys > 0 ? t('editor.copyNotice.sslKeys', { count: ssl.extraKeys }) : t('editor.copyNotice.sslKey')}</p>}
+        {ssl && <p>{ssl.extraKeys === 0 ? t('editor.copyNotice.sslKey') : ssl.extraKeys === 1 ? t('editor.copyNotice.sslKeysOne') : t('editor.copyNotice.sslKeys', { count: ssl.extraKeys })}</p>}
         {ssl && ssl.snis.length > 0 && <p>{t('editor.copyNotice.sslSnis', { list: ssl.snis.join(', ') })}</p>}
         {ssl?.keyInCert && <p>{t('editor.copyNotice.sslKeyInCert')}</p>}
         {credentials && <p>{credentialsNote(credentials)}</p>}
+        {left && <p>{left}</p>}
         {globalRule && <p>{t('editor.copyNotice.globalRule', { from: globalRule.from, list: globalRule.plugins.join(', ') })}</p>}
       </div>
     </section>

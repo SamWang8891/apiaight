@@ -73,7 +73,7 @@ function description(page) {
   let value = /^description:\s*(.*)$/m.exec(front)?.[1]?.trim() ?? '';
   if (/^(['"]).*\1$/.test(value)) value = value.slice(1, -1);
   if (BOILERPLATE.test(value) || value === '') {
-    const section = /^## Description\s*\n+([^\n]+(?:\n[^\n#<:|`-][^\n]*)*)/m.exec(text)?.[1];
+    const section = /^## Description\s*\n+([^\n]+(?:\n(?!```)[^\n#<:|-][^\n]*)*)/m.exec(text)?.[1];
     if (section) value = section;
   }
   return firstSentences(plain(value), 300);

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import type { Kind } from '../api/types';
 import { t } from '../i18n';
-import type { ColumnDef } from '../resources/registry';
+import { registry, type ColumnDef } from '../resources/registry';
 import { isEnabled } from '../resources/resolve';
 import { StatusBadge, StatusCell } from './StatusCell';
 
@@ -19,8 +19,8 @@ function statusColumn(kind: Kind, editable: boolean): ColumnDef {
     get header() {
       return t('table.status');
     },
-    // 1 enabled, 0 disabled: sortable, and what the status filter of a kind can match on.
-    accessor: (item) => (isEnabled(item.value) ? 1 : 0),
+    // 1 enabled, 0 disabled: sortable. One that does nothing (a client certificate's) is neither: last both ways.
+    accessor: (item) => (registry[kind].statusIgnored?.(item.value) !== undefined ? undefined : isEnabled(item.value) ? 1 : 0),
     cell: (item) => (editable ? createElement(StatusCell, { kind, item }) : createElement(StatusBadge, { kind, item })),
     defaultVisible: true,
     // A switch and "Disabled" with the cell padding.

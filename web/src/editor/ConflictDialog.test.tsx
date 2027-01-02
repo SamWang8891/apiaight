@@ -58,6 +58,16 @@ describe('ConflictDialog', () => {
     }
   });
 
+  it('says which certificates overwriting leaves as they are, only when it keeps theirs (an SSL)', () => {
+    const ssl = (keepsCerts: boolean) => {
+      render(<ConflictDialog kind="SSL" name="a" resource="ssls" plugins={{}} loaded={{ cert: 'C1' }} theirs={{ cert: 'C2' }} keepsCerts={keepsCerts} onOverwrite={noop} onReload={noop} onCancel={noop} />);
+      return screen.getByRole('dialog', { name: t('editor.conflict.title', { kind: 'SSL', name: 'a' }) });
+    };
+    expect(ssl(true)).toHaveTextContent(t('editor.conflict.keepsCerts'));
+    cleanup();
+    expect(ssl(false)).not.toHaveTextContent(t('editor.conflict.keepsCerts'));
+  });
+
   it('offers overwrite, reload and cancel', () => {
     const dialog = show({ a: 1 }, { a: 2 });
     for (const name of [t('editor.conflict.overwrite'), t('editor.conflict.reload'), t('ui.cancel')]) {

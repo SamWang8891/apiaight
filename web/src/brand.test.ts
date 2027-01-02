@@ -56,11 +56,15 @@ describe('site.webmanifest', () => {
       name?: string;
       short_name?: string;
       start_url?: string;
+      theme_color?: string;
+      background_color?: string;
+      display?: string;
       icons?: { src: string; sizes: string; type: string }[];
     };
     expect(manifest.name).toBe('apiaight');
     expect(manifest.short_name).toBe('apiaight');
     expect(manifest.start_url).toBe('./');
+    expect(manifest).toMatchObject({ theme_color: '#ffffff', background_color: '#ffffff', display: 'standalone' });
     expect(manifest.icons?.map((i) => i.sizes)).toEqual(['192x192', '512x512']);
     for (const icon of manifest.icons ?? []) {
       expect(isRelative(icon.src), icon.src).toBe(true);

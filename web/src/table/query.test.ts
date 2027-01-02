@@ -47,6 +47,20 @@ describe('parseQuery', () => {
     }
   });
 
+  // EXPLORE-29: "my route" was looked up as `"my` and `route"`, which finds other rows, and nothing said so.
+  it('quoted text with a space in it is one word, without its quotes; a quote still open runs to the end', () => {
+    expect(read('"my route" host=a orders')).toEqual({ conditions: ['host = ["a"]'], words: ['my route', 'orders'] });
+    expect(read('x "say \\"hi there\\" c:\\\\x"').words).toEqual(['x', 'say "hi there" c:\\x']);
+    expect(read('"my ro').words).toEqual(['my ro']);
+  });
+
+  it('any other quote is a character of its word: JSON, a single word in quotes, text joined to either quote', () => {
+    expect(read('"desc":"my route"').words).toEqual(['"desc":"my', 'route"']);
+    expect(read('"billing" "a').words).toEqual(['"billing"', '"a']);
+    expect(read('"my route"s').words).toEqual(['"my', 'route"s']);
+    expect(read('-"my route"').words).toEqual(['-"my', 'route"']);
+  });
+
   it('names what looks like a condition on a field there is not', () => {
     expect(parseQuery('hots=abc env:prod a=b x= host=c', FIELDS).unknownFields).toEqual(['hots', 'a']);
   });

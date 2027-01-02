@@ -30,6 +30,12 @@ describe('hostGrouping', () => {
     expect(hostGrouping.groupBy(itemOf('r4', { uri: '/*' }), CTX)).toEqual([]);
   });
 
+  // APISIX compares hosts in lower case, its own and the request's (apisix/router.lua 39–42).
+  it('hosts that differ only in case are one group, a route in it once', () => {
+    expect(hostGrouping.groupBy(itemOf('r1', { hosts: ['API.example', 'api.example'] }), CTX)).toEqual(['api.example']);
+    expect(hostGrouping.groupBy(itemOf('r2', { host: 'Api.example' }), CTX)).toEqual(['api.example']);
+  });
+
   it('puts a route with two hosts in two groups, and one without under the ungrouped group', () => {
     const items = [itemOf('r1', { name: 'both', hosts: ['b.example', 'a.example'] }), itemOf('r2', { name: 'any' })];
     const { rows } = buildPage(items, 0, 50, (item) => hostGrouping.groupBy(item, CTX));
@@ -57,6 +63,14 @@ describe('hostGrouping', () => {
     const { container } = render(<>{hostGrouping.header?.('api.example', [itemOf('r1')], ctx)}</>);
     expect(container.querySelector('.ui-badge')).toHaveClass('expiry--warn');
     expect(container.querySelector('.cell-group__cert')).toHaveAttribute('title', t('group.sharedCert', { host: 'api.example', count: 2 }));
+  });
+
+  it('two certificates for the wildcard that matches the host are not said to have the host as their SNI', () => {
+    const ctx = ctxOf({ ssls: [itemOf('c1', { sni: '*.example' }), itemOf('c2', { sni: '*.example' })] });
+    const { container } = render(<>{hostGrouping.header?.('api.example', [itemOf('r1')], ctx)}</>);
+    const title = container.querySelector('.cell-group__cert')?.getAttribute('title');
+    expect(title).toBe(t('group.sharedCert', { host: 'api.example', count: 2 }));
+    expect(title).not.toContain('have the SNI api.example');
   });
 
   it('waits for the services like the cell and the filter: a route that takes its hosts from one is "loading…", then "unknown" if they failed, never "any host" (Task 16b, item 162)', () => {

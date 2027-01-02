@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankRow, conditionOf, edited, representable, rowsFor, rowsOf, valueOfRows } from './vars';
+import { blankRow, conditionCount, conditionOf, edited, representable, rowsFor, rowsOf, valueOfRows } from './vars';
 
 describe('which conditions the rows can show', () => {
   it.each([
@@ -73,6 +73,22 @@ describe('a row that holds input keeps its last good condition in the value', ()
   });
 });
 
+// Live on 3.20: ["arg_x ","==","1"] never matches, though APISIX takes it.
+describe('spaces around a variable', () => {
+  it('typed ones are left out, those inside kept', () => {
+    const typed = (variable: string) => valueOfRows([edited(edited(blankRow(), { variable }), { text: '1' })]);
+    expect(typed(' arg_x ')).toEqual([['arg_x', '==', '1']]);
+    expect(typed('post_arg.first name ')).toEqual([['post_arg.first name', '==', '1']]);
+  });
+
+  it('stored ones are sent back as they are, unless the variable itself is changed', () => {
+    const [stored] = rowsOf([['arg_x ', '==', '1']]);
+    if (!stored) throw new Error('no row');
+    expect(valueOfRows([edited(stored, { text: '2' })])).toEqual([['arg_x ', '==', '2']]);
+    expect(valueOfRows([edited(stored, { variable: 'arg_y ' })])).toEqual([['arg_y', '==', '1']]);
+  });
+});
+
 describe('rows for a value from outside (fix round 2)', () => {
   it('a held row whose condition the value no longer has is kept as a new row that sends nothing', () => {
     const rows = rowsOf([['a', '==', '1'], ['b', '>', 2]]);
@@ -92,5 +108,24 @@ describe('rows for a value from outside (fix round 2)', () => {
     expect(valueOfRows(rows)).toEqual([['a', '>', 1], ['a', '>', 1]]);
     const next = rowsFor([['a', '>', 1]], rows);
     expect(valueOfRows(next)).toEqual([['a', '>', 1]]);
+  });
+});
+
+describe('conditionCount', () => {
+  const A = ['arg_a', '==', '1'];
+  const B = ['arg_b', '!', '==', '2'];
+
+  it.each([
+    ['none', undefined, 0],
+    ['an empty list', [], 0],
+    ['an empty object, which APISIX takes as an empty list', {}, 0],
+    ['a flat list', [A, B], 2],
+    ['the whole list as one group', ['OR', A, B], 2],
+    ['a group in the list', [A, ['OR', A, B]], 3],
+    ['groups in groups', ['!AND', A, ['OR', B, ['AND', A, B]]], 4],
+    // lua-resty-expr upper-cases a group's word (v1.lua 260).
+    ['a lower-case group word', [['or', A, B]], 2],
+  ])('%s', (_, vars, count) => {
+    expect(conditionCount(vars)).toBe(count);
   });
 });

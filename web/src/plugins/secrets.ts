@@ -1,7 +1,7 @@
 // A whole stored object with its secrets masked, for the views that show it as JSON while it is not
 // being edited (the editor's locked JSON tab, View JSON) and for the conflict diff. Per kind:
-// - every kind: any key named like a secret (isSecretName: password, token, secret, private_key …),
-//   at any depth;
+// - every kind: any key named like a secret (isSecretEntry: password, token, secret, private_key …, and
+//   for a text an authorization, an API key, a Cookie header …), at any depth;
 // - every plugin-bearing kind: each plugin's `encrypt_fields` (APISIX stores them encrypted and its
 //   GET returns them in clear), read from the schema the kind's scope uses (a consumer's and a
 //   credential's auth plugins: their consumer schema), and the credentials a built-in one leaves out
@@ -24,7 +24,7 @@ import { isObj } from '../api/sanitize';
 import type { Kind, Obj, PluginInfo } from '../api/types';
 import { unveilValue, veilTypedText, veilValue, type KeyNotes, type PlaceGroup, type WholeKey } from '../schema/keyNotes';
 import { hideNeverShown, holdsPrivateKey, MASK, redactSecrets, withoutPrivateKeys } from '../schema/secrets';
-import { schemaFor, scopeOfKind } from './scope';
+import { infoOf, metadataSchemaOf, schemaFor, scopeOfKind } from './scope';
 import { managerOf, SCHEMAS, SECRET_FIELDS } from '../resources/secrets/schemas';
 
 export interface Redacted {
@@ -114,7 +114,7 @@ function maskPlugins(plugins: Obj, kind: Kind, all: Record<string, PluginInfo> |
   let redacted = false;
   const value = Object.fromEntries(
     Object.entries(plugins).map(([name, conf]) => {
-      const info = all?.[name];
+      const info = infoOf(all, name);
       const schema = info && scope ? schemaFor(info, scope) : undefined;
       const masked = schema ? redactSecrets(conf, '', encryptOf(schema, name), schema) : maskConfig(conf);
       redacted ||= masked.redacted;
@@ -144,7 +144,7 @@ export function redactObject(value: Obj, kind: Kind, all: Record<string, PluginI
   // not a secret for its name alone.
   const pluginsApart = scopeOfKind[kind] !== undefined && isObj(revealed.plugins);
   const manager = kind === 'secrets' ? managerOf(ownId) : undefined;
-  const ownSchema = kind === 'plugin_metadata' ? (ownId === undefined ? undefined : all?.[ownId]?.metadata_schema) : manager ? SCHEMAS[manager] : undefined;
+  const ownSchema = kind === 'plugin_metadata' ? (ownId === undefined ? undefined : metadataSchemaOf(infoOf(all, ownId))) : manager ? SCHEMAS[manager] : undefined;
   const others = pluginsApart ? Object.fromEntries(Object.entries(revealed).filter(([key]) => key !== 'plugins')) : revealed;
   const named = redactSecrets(others, '', [], ownSchema).value as Obj;
   // The keys in their order, the plugins left to maskPlugins.
@@ -158,8 +158,7 @@ export function redactObject(value: Obj, kind: Kind, all: Record<string, PluginI
     secrets ||= plugins.redacted;
   }
   if (kind === 'plugin_metadata') {
-    const schema = ownId === undefined ? undefined : all?.[ownId]?.metadata_schema;
-    const meta = schema ? redactSecrets(masked, '', encryptOf(schema), schema) : maskMetadata(masked);
+    const meta = ownSchema ? redactSecrets(masked, '', encryptOf(ownSchema), ownSchema) : maskMetadata(masked);
     masked = meta.value as Obj;
     secrets ||= meta.redacted;
   }

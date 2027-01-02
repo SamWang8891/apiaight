@@ -68,7 +68,8 @@ export function formatDefault(value: unknown): string {
   return text.length > LONG_DEFAULT ? `${text.slice(0, LONG_DEFAULT - 1)}…` : text;
 }
 
-/** `default: 60` for a property with a default, else undefined. */
+/** `default: 60` for a property with a default; `usually Authorization` where the default is never filled in; else undefined. */
 export function placeholderOf(prop: Prop | undefined): string | undefined {
-  return prop && 'default' in prop ? t('sf.default', { value: formatDefault(prop.default) }) : undefined;
+  if (prop && 'default' in prop) return t('sf.default', { value: formatDefault(prop.default) });
+  return prop && 'usual' in prop ? t('sf.usual', { value: formatDefault(prop.usual) }) : undefined;
 }

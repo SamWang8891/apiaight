@@ -82,19 +82,33 @@ func newHandler(cfg Config, static fs.FS, logger *slog.Logger, dial dialFunc) ht
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	for name, value := range securityHeaders {
-		w.Header().Set(name, value)
-	}
+	setSecurityHeaders(w.Header())
 	if r.URL.Path == "/healthz" {
 		serveHealthz(w, r)
 		return
 	}
 	start := time.Now()
 	rec := &statusRecorder{ResponseWriter: w}
+	complete := false
+	// Deferred for an answer that breaks off (APISIX or the client left, or it took too long): the
+	// reverse proxy then ends the request with a panic, http.ErrAbortHandler.
+	defer func() {
+		// The path only: query strings can hold api_key, and nothing else here is worth a log line.
+		attrs := []any{"method", r.Method, "path", r.URL.Path, "status", rec.code(),
+			"duration", time.Since(start).Round(time.Microsecond), "remote", r.RemoteAddr}
+		if !complete {
+			attrs = append(attrs, "incomplete", true)
+		}
+		h.log.Info("request", attrs...)
+	}()
 	h.route(rec, r)
-	// The path only: query strings can hold api_key, and nothing else here is worth a log line.
-	h.log.Info("request", "method", r.Method, "path", r.URL.Path, "status", rec.code(),
-		"duration", time.Since(start).Round(time.Microsecond), "remote", r.RemoteAddr)
+	complete = true
+}
+
+func setSecurityHeaders(header http.Header) {
+	for name, value := range securityHeaders {
+		header.Set(name, value)
+	}
 }
 
 func (h *handler) route(w http.ResponseWriter, r *http.Request) {
@@ -265,7 +279,8 @@ func refuse(w http.ResponseWriter, jsonBody bool, status int, reason, msg string
 	_, _ = io.WriteString(w, msg+"\n")
 }
 
-// statusRecorder notes the status a handler wrote, for the request log.
+// statusRecorder notes the status a handler wrote, for the request log, and sees to it that the
+// security headers go with it.
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
@@ -274,6 +289,8 @@ type statusRecorder struct {
 func (s *statusRecorder) WriteHeader(code int) {
 	if s.status == 0 && code >= 200 {
 		s.status = code
+		// Once more: after passing on a 1xx answer of APISIX's, the reverse proxy clears every header.
+		setSecurityHeaders(s.Header())
 	}
 	s.ResponseWriter.WriteHeader(code)
 }

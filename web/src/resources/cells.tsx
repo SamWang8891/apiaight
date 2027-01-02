@@ -8,10 +8,12 @@ import { Link } from 'react-router';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
+import { noEffectNote } from '../plugins/signInText';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
-import { Badge, toast, Tooltip } from '../ui';
+import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
+import { useNow } from '../table/useNow';
+import { Badge, copyText, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
 import type { Waiting } from './ctx';
@@ -168,7 +170,7 @@ export interface PluginChip {
   unclassified?: boolean;
   /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
   notRun?: 'route' | 'service';
-  /** A plugin APISIX runs for the whole instance (plugins/entryEffect.ts): this entry does nothing here, on or off. */
+  /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
 
@@ -179,7 +181,7 @@ export interface PluginChip {
  */
 const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
-    ? t('pl.card.instanceNote', { name: plugin.name })
+    ? noEffectNote(plugin.name)
     : plugin.notRun
     ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
     : plugin.notApplied
@@ -336,7 +338,7 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
- * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
+ * "via service"), inline nodes one per line, a danger badge for an upstream or service id that points nowhere.
  * A name's nodes are in a tooltip. While it can't be told: the upstream's id (UncheckedRef), or for
  * one that would come from a service, "loading…", then "unknown" when the services could not be read.
  */
@@ -344,6 +346,7 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
+  if (source === 'missing_service') return <MissingRef kind="services" id={refId ?? ''} />;
   if (source === 'loading' || source === 'failed') {
     return refId !== undefined ? <UncheckedRef kind="upstreams" id={refId} waiting={source} /> : <NotKnown waiting={source} kind="services" />;
   }
@@ -421,13 +424,15 @@ export function UseCell({ use }: { use: ReferenceUse }) {
   return <span className="cell-muted">{'failed' in use ? t('cell.usedBy.unknown') : t('picker.loading')}</span>;
 }
 
-/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
-export function TimeCell({ epoch }: { epoch: unknown }) {
-  if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return <Empty />;
+/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip; `ahead`: or as how far ahead, when it may be. */
+export function TimeCell({ epoch, ahead = false }: { epoch: unknown; ahead?: boolean }) {
+  const at = epochOf(epoch);
+  const age = useNow((now) => (ahead ? formatWhen : formatRelative)(at, now));
+  if (at === undefined) return <Empty />;
   return (
-    <Tooltip content={formatAbsolute(epoch)}>
-      <time className="cell-time" dateTime={new Date(epoch * 1000).toISOString()}>
-        {formatRelative(epoch)}
+    <Tooltip content={formatAbsolute(at)}>
+      <time className="cell-time" dateTime={new Date(at * 1000).toISOString()}>
+        {age}
       </time>
     </Tooltip>
   );
@@ -435,8 +440,7 @@ export function TimeCell({ epoch }: { epoch: unknown }) {
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('cell.copied', { text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

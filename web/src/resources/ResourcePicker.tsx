@@ -2,8 +2,8 @@
 // searchable select listing objects by name with the id beside it, and a link to the one chosen.
 // An id that matches no object stays selected and is flagged (it may be a typo, or the object was
 // deleted): it is never cleared behind the user's back. Locked, it reads as a link to the object.
-// While the list is still loading (`loading`), an id it doesn't hold yet is shown as it is, with a
-// quiet note, never as "not found".
+// While the list is not there (`waiting`), an id it lacks is shown as it is, with a quiet note, never
+// as "not found": that it is loading, or that it couldn't be checked once the list's read failed.
 import { ExternalLink } from 'lucide-react';
 import type { FC, ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -12,6 +12,7 @@ import { t } from '../i18n';
 import { pathFor } from '../router/paths';
 import { Field, Select, useLocked, type Option } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
+import type { Waiting } from './ctx';
 import { nameOfValue } from './resolve';
 import './resources.css';
 
@@ -27,8 +28,8 @@ export interface ResourcePickerProps {
   /** Which items to offer (the chosen one is always shown, whether or not it passes). */
   filter?: (item: Item) => boolean;
   placeholder?: string;
-  /** The list hasn't loaded yet (`!ctx.loaded.<list>`): an id it lacks is not called "not found". */
-  loading?: boolean;
+  /** Why the list is not there (`waitingFor(ctx, '<list>')`): an id it lacks is not called "not found". */
+  waiting?: Waiting;
 }
 
 const nameOf = (item: Item): string => nameOfValue(item.value) ?? item.id;
@@ -38,12 +39,13 @@ function optionOf(item: Item): Option {
   return name === item.id ? { value: item.id, label: name } : { value: item.id, label: name, description: item.id };
 }
 
-export const ResourcePicker: FC<ResourcePickerProps> = ({ kind, items, value, onChange, label, help, error, clearable, filter, placeholder, loading }) => {
+export const ResourcePicker: FC<ResourcePickerProps> = ({ kind, items, value, onChange, label, help, error, clearable, filter, placeholder, waiting }) => {
   const locked = useLocked();
   const chosen = value === undefined ? undefined : items.find((item) => String(item.id) === value);
   const unmatched = value !== undefined && !chosen;
-  const missing = unmatched && !loading ? t('picker.notFound', { id: value }) : undefined;
-  const waiting = unmatched && loading;
+  const missing = unmatched && !waiting ? t('picker.notFound', { id: value }) : undefined;
+  const plural = t(`kind.${kind}.plural`);
+  const unchecked = unmatched && waiting ? (waiting === 'loading' ? t('picker.loading') : t('cell.unchecked', { lists: plural })) : undefined;
 
   if (locked) {
     return (
@@ -56,10 +58,10 @@ export const ResourcePicker: FC<ResourcePickerProps> = ({ kind, items, value, on
               </Link>
               {nameOf(chosen) !== chosen.id && <span className="res-picker__id mono">{chosen.id}</span>}
             </>
-          ) : waiting ? (
+          ) : unchecked ? (
             <>
               <span className="mono">{value}</span>
-              <span className="res-picker__loading">{t('picker.loading')}</span>
+              <span className="res-picker__unchecked">{unchecked}</span>
             </>
           ) : (
             <span className="res-picker__missing">{missing}</span>
@@ -74,7 +76,7 @@ export const ResourcePicker: FC<ResourcePickerProps> = ({ kind, items, value, on
     <div className={label === undefined ? 'res-picker res-picker--bare' : 'res-picker'}>
       <Select
         label={label}
-        help={waiting ? t('picker.loading') : help}
+        help={unchecked ?? (waiting === 'failed' ? t('picker.failed', { plural }) : help)}
         error={error ?? missing}
         value={value}
         onChange={onChange}

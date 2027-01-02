@@ -489,6 +489,36 @@ describe('map rows equal their value after an outside change too (fix round 3)',
     expect(map()).toBe('{"team":"dev!"}');
   });
 
+  it('removing a kept row gives back the entry of the new value it stood for; removing that takes it out', async () => {
+    const { user, held } = withProvider(<Outside initial={{ env: 'prod', team: 'core' }} next={{ env: 'prod', team: 'theirs' }} />);
+    await user.clear(key(1));
+    await user.type(key(1), 'team');
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(held()).toEqual([t('ui.pending.kept', { field: 'Labels', n: 1 })]);
+    const remove = () => user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    await remove();
+    expect([key(1), value(1)].map((el) => (el as HTMLInputElement).value)).toEqual(['env', 'prod']);
+    expect(map()).toBe('{"env":"prod","team":"theirs"}');
+    expect(held()).toEqual([]);
+    expect(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) })).toHaveFocus();
+    await remove();
+    expect(map()).toBe('{"team":"theirs"}');
+  });
+
+  it('a kept row whose entry another row shows by now is just removed', async () => {
+    const { user, held } = withProvider(<Outside initial={{ env: 'prod', team: 'core' }} next={{ env: 'prod', team: 'theirs' }} />);
+    await user.clear(key(1));
+    await user.type(key(1), 'team');
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    await user.clear(key(2));
+    await user.type(key(2), 'env');
+    await user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    expect([key(1), value(1)].map((el) => (el as HTMLInputElement).value)).toEqual(['env', 'theirs']);
+    expect(screen.queryByRole('textbox', { name: t('ui.kv.keyN', { n: 2 }) })).not.toBeInTheDocument();
+    expect(map()).toBe('{"env":"theirs"}');
+    expect(held()).toEqual([]);
+  });
+
   it('kept through a change to an unrelated map, it is added after the new entries, held, and sends nothing', async () => {
     const { user, held } = withProvider(<Outside initial={{ team: 'core', env: 'dev' }} next={{ x: '1' }} />);
     await user.clear(key(2));

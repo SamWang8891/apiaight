@@ -4,6 +4,7 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AdminClient } from '../api/client';
 import { ClientProvider } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
+import type { ConnectState } from '../connection/ConnectPage';
 import { needsKey, useConnections, type SavedConnection } from '../connection/store';
 import { t } from '../i18n';
 import { kindFromSegment, NEW_SEGMENT, pathFor } from '../router/paths';
@@ -23,12 +24,14 @@ const CommandPalette = lazyPalette(() => import('./CommandPalette'));
 
 /**
  * The frame of every page that talks to APISIX: sidebar, header, and the page in a scrolling main
- * area. Without a usable connection it sends the user to Connect.
+ * area. Without a usable connection it sends the user to Connect, and from there on to this page.
  */
 export function Shell() {
   const { active } = useConnections();
-  if (!active || needsKey(active)) return <Navigate to="/connect" replace />;
-  return <Frame conn={active} />;
+  const { pathname, search } = useLocation();
+  if (active && !needsKey(active)) return <Frame conn={active} />;
+  const state: ConnectState = { connId: active?.id, to: pathname + search };
+  return <Navigate to="/connect" replace state={state} />;
 }
 
 function Frame({ conn }: { conn: SavedConnection }) {
@@ -38,7 +41,7 @@ function Frame({ conn }: { conn: SavedConnection }) {
     <ClientProvider client={client}>
       <TooltipProvider>
         <Body connId={conn.id} />
-        <Toaster />
+        <Toaster link={Link} />
       </TooltipProvider>
     </ClientProvider>
   );

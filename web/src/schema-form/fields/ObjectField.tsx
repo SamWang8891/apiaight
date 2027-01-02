@@ -1,13 +1,14 @@
-import { ChevronRight, Info } from 'lucide-react';
+import { ChevronRight, Info, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
-import { PendingScope, refuseHeld, useHeld, type PendingEntry } from '../../ui';
+import { Button, PendingScope, refuseHeld, useHeld, useLocked, type PendingEntry } from '../../ui';
 import { isWide, type ObjectNode } from '../analyze';
 import { useErrorBelow, useFieldError, useFieldId, useLatest } from '../context';
-import { isEmpty, joinPath, objectView, setKey, type Block, type Key, type ObjectView, type Shown } from '../model';
-import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { completeEmpty, isEmpty, joinPath, objectView, setKey, type Block, type Key, type ObjectView, type Shown } from '../model';
+import { ErrorLine, FieldLabel, HelpText, RequiredMark } from './chrome';
+import { useGroupEmit } from './group';
 import { NodeField } from './NodeField';
 import type { FieldProps } from './types';
 
@@ -70,6 +71,7 @@ function arrange(fields: Shown[], blocks: Block[]): (Shown | Block)[] {
   const out: (Shown | Block)[] = [];
   const due: Block[] = [];
   const loose = blocks.filter((b) => b.after === undefined);
+  const about = (field: Shown) => blocks.filter((b) => b.after === field.prop.key);
   let column = 0;
   const flush = () => {
     out.push(...due.splice(0));
@@ -83,11 +85,11 @@ function arrange(fields: Shown[], blocks: Block[]): (Shown | Block)[] {
     }
     if (wide) {
       flush();
-      out.push(field);
+      out.push(field, ...about(field));
     } else {
       out.push(field);
       column = (column + 1) % 2;
-      due.push(...blocks.filter((b) => b.after === field.prop.key));
+      due.push(...about(field));
       if (column === 0) flush();
     }
   }
@@ -170,8 +172,14 @@ export function ObjectBody({ node, value, path, emit }: { node: ObjectNode; valu
   );
 }
 
-function summary(node: ObjectNode, value: Obj | undefined): string {
+/**
+ * Beside a group's label: what a collapsed one holds, or what it would configure; open or not, that one
+ * is set though none of its fields is, which is not the same as having none (group.ts).
+ */
+function summary(node: ObjectNode, value: Obj | undefined, open: boolean): string | undefined {
   const set = value ? Object.keys(value) : [];
+  if (value && set.length === 0 && completeEmpty(node)) return t('sf.group.empty');
+  if (open) return undefined;
   if (set.length > 0) return t(set.length === 1 ? 'sf.group.oneSet' : 'sf.group.set', { count: set.length, keys: set.join(', ') });
   const keys = node.props.map((p) => p.key).filter((k) => !k.startsWith('_'));
   const shown = keys.slice(0, SUMMARY_KEYS).join(', ');
@@ -182,9 +190,10 @@ function summary(node: ObjectNode, value: Obj | undefined): string {
  * A nested object: a titled group with a collapse toggle. Optional groups with no value start
  * collapsed (their fields are not mounted) and say what they would configure; one that holds an
  * error opens, and one whose field holds input it has not emitted does not collapse (useHeld).
- * Emptied, an optional group removes its key.
+ * Emptied, one that was there stays (group.ts): an optional one has a Remove, which drops all it holds.
  */
 export function ObjectField({ node, value, name, path, onChange, prop, required }: FieldProps<ObjectNode>) {
+  const locked = useLocked();
   const id = useFieldId(path);
   const error = useFieldError(path);
   const errorBelow = useErrorBelow(path);
@@ -193,25 +202,27 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
   const [sawError, setSawError] = useState(errorBelow);
   const held = useHeld();
   const bodyRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   if (errorBelow !== sawError) {
     setSawError(errorBelow);
     if (errorBelow && !open) setOpen(true);
   }
-  const latestRef = useLatest({ name, onChange, required });
-  const emit = useCallback(
-    (next: Obj) => {
-      const { name: key, onChange: change, required: needed } = latestRef.current;
-      change(key, isEmpty(next) && !needed ? undefined : next);
-    },
-    [latestRef],
-  );
+  const emit = useGroupEmit({ name, value, onChange, required });
+  const remove = () => {
+    // The button goes with the group, so focus moves on first; collapsed, no field goes on showing what it held.
+    toggleRef.current?.focus();
+    setOpen(false);
+    onChange(name, undefined);
+  };
 
   const bodyId = `${id}-body`;
   const key = prop?.key ?? String(name);
+  const state = summary(node, obj, open);
   return (
     <section className={open ? 'sf-group sf-group--open' : 'sf-group'} aria-labelledby={`${id}-toggle`}>
       <div className="sf-group__head">
         <button
+          ref={toggleRef}
           type="button"
           id={`${id}-toggle`}
           className="sf-group__toggle"
@@ -225,9 +236,14 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
           <FieldLabel name={key} title={prop?.title} />
           {required && <RequiredMark />}
         </button>
-        {!open && <span className="sf-group__summary">{summary(node, obj)}</span>}
+        {state !== undefined && <span className="sf-group__summary">{state}</span>}
+        {obj && !required && !locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.group.remove', { key })} onClick={remove} />}
       </div>
-      {prop?.description !== undefined && <p className="sf-group__help">{prop.description}</p>}
+      {prop?.description !== undefined && (
+        <p className="sf-group__help">
+          <HelpText text={prop.description} />
+        </p>
+      )}
       {error !== undefined && <ErrorLine message={error} />}
       {open && (
         <div className="sf-group__body" id={bodyId} ref={bodyRef}>

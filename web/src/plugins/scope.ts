@@ -21,6 +21,9 @@ export const scopeOfKind: Partial<Record<Kind, Scope>> = {
 /** The subsystem whose plugins a scope takes: undefined for http. */
 export const subsystemOf = (scope: Scope): 'stream' | undefined => (scope === 'stream_route' ? 'stream' : undefined);
 
+/** The plugin `name` of a plugin list; undefined for a name only every object has (`constructor`), which no plugin of it has. */
+export const infoOf = (all: Record<string, PluginInfo> | null | undefined, name: string): PluginInfo | undefined => (all && Object.hasOwn(all, name) ? all[name] : undefined);
+
 /**
  * The schema a plugin's config is checked against in `scope`: a consumer's and a credential's use
  * the consumer_schema when the plugin has one (key-auth's `key`); a consumer group's plugins are
@@ -29,6 +32,16 @@ export const subsystemOf = (scope: Scope): 'stream' | undefined => (scope === 's
 export function schemaFor(info: PluginInfo, scope: Scope): Obj {
   if ((scope === 'consumer' || scope === 'credential') && info.consumer_schema) return info.consumer_schema;
   return info.schema;
+}
+
+/**
+ * The plugin's own metadata schema; undefined when it declares none. Once an entry was stored for such
+ * a plugin, APISIX's plugin list carries an empty schema it made up for it (admin/plugin_metadata.lua
+ * 38–46), which says nothing of what the entry holds.
+ */
+export function metadataSchemaOf(info: PluginInfo | undefined): Obj | undefined {
+  const schema = info?.metadata_schema;
+  return schema?.$comment === 'injected metadata_schema' ? undefined : schema;
 }
 
 /**
@@ -44,23 +57,24 @@ export function schemaFor(info: PluginInfo, scope: Scope): Obj {
  *   destroy);
  * - no scope, but no request phase either: gm.lua 128–133 and ocsp-stapling.lua 36–41 (init, destroy,
  *   check_schema: they act on SSL objects), inspect.lua 31–36 (check_schema, init, destroy).
+ * A custom plugin reported as `scope: "global"` is not one of them: APISIX reports the scope and never
+ * reads it, so the plugin runs as an entry, and `_meta.disable` stops it, like any other (seen live).
  */
 const INSTANCE_ONLY = new Set(['ai', 'batch-requests', 'error-log-logger', 'gm', 'inspect', 'log-rotate', 'node-status', 'ocsp-stapling', 'server-info']);
 
-/** Whether an entry of `name` in an object's plugins does nothing (INSTANCE_ONLY, or a plugin this APISIX reports as `scope: "global"`). */
-export function runsForInstance(name: string, info: PluginInfo | undefined): boolean {
-  return INSTANCE_ONLY.has(name) || info?.scope === 'global';
-}
+/** Whether an entry of `name` in an object's plugins does nothing (INSTANCE_ONLY). */
+export const runsForInstance = (name: string): boolean => INSTANCE_ONLY.has(name);
 
 /**
  * The plugins the picker offers in `scope`, sorted; `all` is the scope's plugin set (the stream set
  * for a stream route). A credential holds only auth plugins with a consumer schema
  * (admin/credentials.lua: "only supports auth type plugins in consumer credential"). A plugin run for
- * the whole instance (runsForInstance) is offered nowhere: an entry of it would do nothing.
+ * the whole instance (runsForInstance) is offered nowhere, and multi-auth not on a consumer
+ * (plugins/auth.ts signInRole): an entry of it would do nothing.
  */
 export function pluginsAvailable(all: Record<string, PluginInfo>, scope: Scope): string[] {
   const names = Object.keys(all)
-    .filter((name) => !runsForInstance(name, all[name]))
+    .filter((name) => !runsForInstance(name) && !(scope === 'consumer' && name === 'multi-auth'))
     .sort();
   if (scope !== 'credential') return names;
   return names.filter((name) => all[name]?.type === 'auth' && all[name].consumer_schema !== undefined);

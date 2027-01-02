@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { Menu } from './Menu';
+import { Select } from './Select';
 import { TooltipProvider } from './Tooltip';
 
 // Known item 14 and fix round 1 (R6.6): an icon-only Button shows its label as a tooltip on hover and
@@ -317,21 +318,32 @@ describe('a busy or unavailable Button used as a menu trigger', () => {
 
 // Last step, fix round 1, F7: an inert Button blocks its own activations, not the page around it.
 describe('an inert Button and the page around it (F7)', () => {
-  it('pressed while busy: the press still reaches the document (where an open non-modal popover listens, to close), and the button does nothing', async () => {
+  // UI-15: Radix closes a list on the click, not on the press before it, and only on a click that reaches the document.
+  it.each([
+    ['busy', { loading: true }],
+    ['unavailable', { 'aria-disabled': true }],
+  ])('pressed while %s: an open list or menu closes, as on any press outside it, and the button does nothing', async (_state, state) => {
     const user = userEvent.setup();
     const onClick = vi.fn();
     const onPointerDown = vi.fn();
-    render(<Button aria-label="Refresh" icon={icon} loading onClick={onClick} onPointerDown={onPointerDown} />);
-    const heard = vi.fn();
-    // Radix's DismissableLayer listens for pointerdown on the document, in the bubble phase.
-    document.addEventListener('pointerdown', heard);
-    try {
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Refresh' }), { button: 0 });
-      expect(heard).toHaveBeenCalledTimes(1);
-    } finally {
-      document.removeEventListener('pointerdown', heard);
-    }
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    render(
+      <>
+        <Select label="Service" options={[{ value: 'a', label: 'Shop' }]} value="a" onChange={() => {}} />
+        <Menu trigger={<Button>More</Button>} items={[{ id: 'json', label: 'View JSON', onSelect: () => {} }]} />
+        <Button {...state} onClick={onClick} onPointerDown={onPointerDown}>
+          Save
+        </Button>
+      </>,
+    );
+    const save = screen.getByRole('button', { name: 'Save' });
+    await user.click(screen.getByRole('combobox', { name: 'Service' }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await user.click(save);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(save);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(onClick).not.toHaveBeenCalled();
     expect(onPointerDown).not.toHaveBeenCalled();
   });
