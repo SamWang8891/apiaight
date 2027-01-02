@@ -1,9 +1,10 @@
 import { redo, undo } from '@codemirror/commands';
+import { gotoLine, openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { CodeEditor, LockProvider } from './index';
+import { CodeEditor, Dialog, LockProvider } from './index';
 
 // CodeMirror runs for real here; jsdom does no layout, so these tests stick to the document
 // model: what is shown, and whether typing is let through.
@@ -72,6 +73,51 @@ describe('CodeEditor', () => {
     rerender(<CodeEditor value="b" language="text" onChange={onChange} aria-label="Notes" />);
     expect(await editor('Notes')).toHaveTextContent(/^b$/);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // UI-16: a dialog takes Escape before anything in it does.
+  describe('Escape in a dialog, with a panel of the editor open', () => {
+    async function inDialog(open: (view: EditorView) => boolean) {
+      const closed = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <Dialog open title="Route as JSON" onClose={closed}>
+          <CodeEditor value="{}" language="json" readOnly onChange={() => {}} aria-label="JSON" />
+        </Dialog>,
+      );
+      const content = await editor('JSON');
+      const view = EditorView.findFromDOM(content);
+      if (!view) throw new Error('no view');
+      act(() => content.focus());
+      act(() => void open(view));
+      const panel = () => view.dom.querySelector<HTMLElement>('.cm-panel');
+      expect(panel()).toBeInTheDocument();
+      return { user, closed, content, panel };
+    }
+
+    it.each([
+      ['search', openSearchPanel],
+      ['go to line', gotoLine],
+    ])('in %s: closes the panel and goes back to the text; the next one closes the dialog', async (_which, open) => {
+      const { user, closed, content, panel } = await inDialog(open);
+      const field = panel()?.querySelector('input') as HTMLInputElement;
+      act(() => field.focus());
+      // With its key code, as browsers send it (user-event does not): go to line looks at nothing else.
+      fireEvent.keyDown(field, { key: 'Escape', keyCode: 27 });
+      await waitFor(() => expect(panel()).not.toBeInTheDocument());
+      expect(closed).not.toHaveBeenCalled();
+      expect(content).toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(closed).toHaveBeenCalledTimes(1);
+    });
+
+    it('in the text, with search open: closes search first', async () => {
+      const { user, closed, content, panel } = await inDialog(openSearchPanel);
+      act(() => content.focus());
+      await user.keyboard('{Escape}');
+      expect(panel()).not.toBeInTheDocument();
+      expect(closed).not.toHaveBeenCalled();
+    });
   });
 
   describe('a new value from the parent', () => {

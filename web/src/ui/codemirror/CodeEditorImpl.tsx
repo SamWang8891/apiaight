@@ -4,7 +4,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } 
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching, foldKeymap, indentOnInput } from '@codemirror/language';
 import { lintKeymap } from '@codemirror/lint';
-import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { closeSearchPanel, highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Annotation, Compartment, EditorState, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useRef } from 'react';
@@ -99,7 +99,15 @@ export default function CodeEditorImpl({
     viewRef.current = view;
     // The loading stand-in had focus: the editor that replaces it takes it.
     if (takeFocusRef.current?.()) view.focus();
+    // While a panel is open (search, go to line), Escape is for the panel. A dialog around the editor looks
+    // for it on the document before anything inside sees it, so this looks one step earlier.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !(e.target instanceof Element) || !view.dom.contains(e.target)) return;
+      if (closeSearchPanel(view) || e.target.closest('.cm-panel')) e.preventDefault();
+    };
+    window.addEventListener('keydown', escape, true);
     return () => {
+      window.removeEventListener('keydown', escape, true);
       view.destroy();
       viewRef.current = null;
     };
