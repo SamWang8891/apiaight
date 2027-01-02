@@ -11,7 +11,8 @@
 // completely (no key, no value) is a removal, as is its Remove button.
 // A value from outside replaces the rows but keeps the rows that hold input, marked `carried`: held until
 // the user edits them, because what made them held may be gone with the old value (a rival key), and
-// they must not turn good and differ from the value nobody sent. So rule 3 holds then too.
+// they must not turn good and differ from the value nobody sent. So rule 3 holds then too. Such a row may
+// stand in the place of an entry of the new value: its Remove gives that entry back (removeRow).
 
 /** JSON values compared as data (a value from outside is a new object with the same content). */
 const sameValue = (a: unknown, b: unknown): boolean => Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
@@ -73,16 +74,31 @@ export function entriesOf<V>(rows: EntryRow<V>[], rules: EntryRules<V>): Record<
   const refused = entryRefusals(rows, rules);
   const shown = new Set(rows.filter((_, i) => refused[i] === undefined).map((row) => row.key));
   const kept = new Set<string>();
-  const map: Record<string, V> = {};
+  const entries: [string, V][] = [];
   rows.forEach((row, i) => {
     const refusal = refused[i];
-    if (refusal === undefined) map[row.key] = row.value;
+    if (refusal === undefined) entries.push([row.key, row.value]);
     else if (entryHeld(row, refusal, rules) && row.last && !shown.has(row.last.key) && !kept.has(row.last.key)) {
       kept.add(row.last.key);
-      map[row.last.key] = row.last.value;
+      entries.push([row.last.key, row.last.value]);
     }
   });
-  return map;
+  // Not assigned one by one: `map.__proto__ = …` sets no entry.
+  return Object.fromEntries(entries);
+}
+
+/**
+ * The rows after Remove on row `id`. One carried over an outside change may stand in the place of an entry
+ * of the new value, which the user has not seen: that entry comes back in its place (`fresh` makes its
+ * row), to be kept or removed in its turn. Not when a good row shows its key: then it is not in the map.
+ */
+export function removeRow<V>(rows: EntryRow<V>[], id: number, rules: EntryRules<V>, fresh: (entry: { key: string; value: V }) => EntryRow<V>): EntryRow<V>[] {
+  const refused = entryRefusals(rows, rules);
+  return rows.flatMap((row) => {
+    if (row.id !== id) return [row];
+    const { carried, last } = row;
+    return carried && last && !rows.some((r, i) => refused[i] === undefined && r.key === last.key) ? [fresh(last)] : [];
+  });
 }
 
 /** The rows with row `id` committed: its entry recorded as its `last` when it is good (left while good). */

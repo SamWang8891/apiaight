@@ -17,7 +17,7 @@ const api = new AdminClient({
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
   key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
-const tag = `apiaight-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-never-${Date.now().toString(36)}`;
 const undo: (() => Promise<unknown>)[] = [];
 
 // Long enough for private_key_schema and certificate_scheme (minLength 128, schema_def.lua); traffic-split
@@ -44,6 +44,6 @@ describe.skipIf(env.APISIX_LIVE !== '1')('never-shown keys and instance-wide plu
     const all = await api.allPlugins();
     const global = Object.entries(all).filter(([, info]) => info.scope === 'global').map(([name]) => name);
     expect(global).toContain('ai');
-    for (const name of global) expect(runsForInstance(name, undefined), name).toBe(true);
+    for (const name of global) expect(runsForInstance(name), name).toBe(true);
   });
 });

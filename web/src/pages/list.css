@@ -67,6 +67,7 @@
 
 .list-refs__list,
 .list-names {
+  position: relative;
   max-height: 220px;
   margin: 6px 0 0;
   padding-left: 22px;

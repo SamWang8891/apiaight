@@ -1,6 +1,7 @@
 import { Check, ChevronDown, LogOut, Monitor, Moon, Plus, Search, Server, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import type { ConnectState } from '../connection/ConnectPage';
 import { useConnections, type SavedConnection } from '../connection/store';
 import { hostOf } from '../connection/url';
 import { t } from '../i18n';
@@ -52,9 +53,12 @@ export function SearchTrigger({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** Rides on its navigation, as a switch does (switchState): Connect disconnects once it is through. */
+const DISCONNECT: ConnectState = { disconnect: true };
+
 /** The connection's name with a menu of the others; in server-managed mode, this server. */
 export function ConnectionSwitcher() {
-  const { list, active, disconnect, serverManaged, keyRequired } = useConnections();
+  const { list, active, serverManaged, keyRequired } = useConnections();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   if (!active) return null;
@@ -74,10 +78,7 @@ export function ConnectionSwitcher() {
             size="sm"
             icon={<LogOut size={14} />}
             aria-label={t('header.disconnect')}
-            onClick={() => {
-              disconnect();
-              void navigate('/connect');
-            }}
+            onClick={() => void navigate('/connect', { state: DISCONNECT })}
           />
         )}
       </span>
@@ -107,10 +108,7 @@ export function ConnectionSwitcher() {
       id: 'disconnect',
       label: t('header.disconnect'),
       icon: <LogOut size={14} />,
-      onSelect: () => {
-        disconnect();
-        void navigate('/connect');
-      },
+      onSelect: () => void navigate('/connect', { state: DISCONNECT }),
     },
   ];
 

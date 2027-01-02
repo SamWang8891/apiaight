@@ -7,7 +7,7 @@ import type { ColumnDef } from '../registry';
 import { labelPairs, nameOfValue, referenceUse, type Reference, type ReferenceUse } from '../resolve';
 import { timeColumns } from '../timeColumns';
 import { TapTitle } from '../../table/TapTitle';
-import { contentBytes, formatBytes, isDescriptorSet } from './content';
+import { contentBytes, decodedSize, formatBytes, isDescriptorSet } from './content';
 
 /**
  * What uses the proto: the objects whose grpc-transcode names it (referencesTo), once every list they
@@ -30,8 +30,11 @@ export function protoUsers(id: string, ctx: Ctx): Reference[] | undefined {
 /** The kinds' names, for "{lists} didn't load". */
 export const listNames = (kinds: Kind[]): string => kinds.map((kind) => t(`kind.${kind}.plural`)).join(', ');
 
-/** The content's size in bytes (UTF-8, as stored); undefined without content. */
-export const protoSize = (item: Item): number | undefined => (typeof item.value.content === 'string' ? contentBytes(item.value.content) : undefined);
+/** The content's size in bytes: source as stored (UTF-8), a descriptor set as its file had it, not its base64 text; undefined without content. */
+export function protoSize({ value: { content } }: Item): number | undefined {
+  if (typeof content !== 'string') return undefined;
+  return isDescriptorSet(content) ? decodedSize(content) : contentBytes(content);
+}
 
 export const protoColumns: ColumnDef[] = [
   {

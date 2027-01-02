@@ -22,17 +22,24 @@ function Splash() {
   );
 }
 
+/** What ./config.json told: apiaight's server's answer, nothing (static mode), or why it could not be read (static mode too). */
+interface Start {
+  server?: ServerConfig;
+  configError?: string;
+}
+
 /** The app once its mode is known: connections, the query cache and the router, created once. */
-function Root({ server }: { server?: ServerConfig }) {
+function Root({ server, configError }: Start) {
   const [app] = useState(() => {
-    const store = createConnectionStore(server);
+    const store = createConnectionStore(server, configError);
     const router = createAppRouter();
     const queryClient = createQueryClient({
       onQueryAuthError: (error, connId) => {
         // Only for the connection in use: a late answer for one just left is no reason to leave this one.
         if (connId === undefined || connId !== store.getSnapshot().active?.id) return;
-        if (router.state.location.pathname === '/connect') return;
-        const state: ConnectState = { reason: error.errorMsg ?? error.message, connId };
+        const { pathname, search } = router.state.location;
+        if (pathname === '/connect') return;
+        const state: ConnectState = { reason: error.errorMsg ?? error.message, connId, to: pathname + search };
         // Replaces the failing page: Back must not lead into the same failure again.
         void router.navigate('/connect', { state, replace: true });
       },
@@ -50,19 +57,23 @@ function Root({ server }: { server?: ServerConfig }) {
 }
 
 export default function App() {
-  const [server, setServer] = useState<{ config?: ServerConfig }>();
+  const [start, setStart] = useState<Start>();
   useTheme();
   useFileDropGuard();
 
   useEffect(() => {
     let live = true;
-    void loadServerConfig().then((config) => {
-      if (live) setServer({ config });
-    });
+    const settled = (known: Start) => {
+      if (live) setStart(known);
+    };
+    void loadServerConfig().then(
+      (server) => settled({ server }),
+      (error: unknown) => settled({ configError: error instanceof Error ? error.message : String(error) }),
+    );
     return () => {
       live = false;
     };
   }, []);
 
-  return <AppErrorBoundary>{server ? <Root server={server.config} /> : <Splash />}</AppErrorBoundary>;
+  return <AppErrorBoundary>{start ? <Root {...start} /> : <Splash />}</AppErrorBoundary>;
 }

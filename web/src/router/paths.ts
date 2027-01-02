@@ -50,6 +50,12 @@ export function newPathFor(kind: Kind, parent?: Parent): string {
   return `${base(kind, parent)}/${NEW_SEGMENT}`;
 }
 
+/**
+ * For a move to an editor by a control that goes with the page left (a menu's item, its button): focus
+ * would fall to body, so the editor puts it on the main region (Editor.tsx).
+ */
+export const FOCUS_MAIN = { state: { focusMain: true } } as const;
+
 /** The kind a top-level URL segment names, exactly as written; undefined for anything else. */
 export function kindFromSegment(segment: string | undefined): Kind | undefined {
   return segment !== undefined && TOP_LEVEL.has(segment) ? (segment as Kind) : undefined;

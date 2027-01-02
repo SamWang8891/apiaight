@@ -18,6 +18,33 @@ function setup(objects: Record<string, Obj[]> = {}) {
 }
 
 describe('fakeAdmin', () => {
+  // `unsupported_methods` in apisix/admin/*.lua.
+  it.each([
+    ['consumer_groups', ['POST']],
+    ['consumers', ['POST', 'PATCH']],
+    ['global_rules', ['POST']],
+    ['plugin_configs', ['POST']],
+    ['plugin_metadata', ['POST', 'PATCH']],
+    ['protos', ['PATCH']],
+    ['secrets', ['POST']],
+    ['stream_routes', ['PATCH']],
+    ['routes', []],
+    ['services', []],
+    ['upstreams', []],
+    ['ssls', []],
+  ])('%s: answers 405 to %j only, of POST and PATCH', async (kind, unsupported) => {
+    const { call } = setup({ [kind]: [] });
+    expect((await call('POST', kind, {})).status === 405).toBe(unsupported.includes('POST'));
+    expect((await call('PATCH', `${kind}/x`, {})).status === 405).toBe(unsupported.includes('PATCH'));
+  });
+
+  it("answers 405 to a credential's POST and PATCH", async () => {
+    const admin = fakeAdmin({ credentials: { jo: [{ id: 'c1' }] } });
+    for (const [method, path] of [['POST', ''], ['PATCH', '/c1']]) {
+      expect((await admin.fetch(`${base}/consumers/jo/credentials${path}`, { method, body: '{}' })).status).toBe(405);
+    }
+  });
+
   it('stamps create_time and update_time on every write, keeps create_time on a replace, and returns them', async () => {
     const { call } = setup({ routes: [] });
     const created = await call('PUT', 'routes/r1', { uri: '/a' });

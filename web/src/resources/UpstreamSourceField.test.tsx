@@ -69,6 +69,17 @@ describe('allowService={false} (a service)', () => {
     expect(h.changes).not.toHaveBeenCalled();
   });
 
+  // UPSTREAM-17: while it reads 10.0.0.1, both nodes are at one address.
+  it('"Resolves to" follows a host retyped past another node\'s address, leaving nothing of it behind', async () => {
+    const at = (host: string) => ({ host, port: 80, weight: 1 });
+    const h = service({ name: 'svc', upstream: { nodes: [at('10.0.0.5'), at('10.0.0.1')] } });
+    const host = await screen.findByRole('textbox', { name: t('up.nodes.hostN', { n: 1 }) });
+    await h.user.clear(host);
+    await h.user.type(host, '10.0.0.12');
+    const chips = within(screen.getByRole('group', { name: t('rt.up.resolves') })).getAllByText(/^10\.|^:80/);
+    expect(chips.map((chip) => chip.textContent)).toEqual(['10.0.0.12:80', '10.0.0.1:80']);
+  });
+
   it('a stored service without an upstream: no choice, a note, and "Resolves to" says its routes set their own (not a problem)', () => {
     service({ name: 'svc' });
     expect(radio('existing')).not.toBeChecked();
@@ -161,6 +172,15 @@ describe('a stream route (allowService, kind stream_routes)', () => {
     expect(h.changes).not.toHaveBeenCalled();
     expect(screen.getByText(t('sr.up.noneNote'))).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: t('rt.up.resolves') })).getByText(t('rt.up.resolvesNone'))).toHaveClass('res-resolves__label--none');
+  });
+
+  // By reading: xRPC takes such a route's inline upstream first (apisix/stream/xrpc/sdk.lua 165–177).
+  it('a subordinate (xRPC) that stores both upstreams shows the inline one, which it uses, and never says that APISIX ignores it', () => {
+    const draft = { protocol: { name: 'redis', superior_id: 'sup' }, upstream_id: 'u1', upstream: { nodes: [{ host: '10.0.0.9', port: 80, weight: 1 }] } };
+    renderTab('stream_routes', StreamSource, draft, inlineIssues, { ctx: CTX });
+    expect(radio('inline')).toBeChecked();
+    expect(screen.queryByText(t('rt.up.alsoInline'))).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent('10.0.0.9:80');
   });
 
   it('with a service, starts on its upstream and resolves through it', () => {

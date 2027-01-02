@@ -2,7 +2,7 @@
 // `off`: plugin.filter skips it, plugin.lua 595–597) and the routes that name it.
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
-import { IdCell, LabelChips, NameDescCell, PluginChips, UsedByCell } from '../cells';
+import { IdCell, LabelChips, NameDescCell, PluginChips, UseCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { labelPairs, nameOfValue, referenceUse } from '../resolve';
@@ -42,10 +42,7 @@ export const pluginConfigColumns: ColumnDef[] = [
       return t('column.used_by');
     },
     accessor: (item, ctx) => routesOf(item, ctx)?.length,
-    cell: (item, ctx) => {
-      const users = routesOf(item, ctx);
-      return users ? <UsedByCell refs={users} /> : <span className="cell-muted">{t('picker.loading')}</span>;
-    },
+    cell: (item, ctx) => <UseCell use={referenceUse('plugin_configs', item.id, ctx)} />,
     defaultVisible: true,
     width: 88,
   },

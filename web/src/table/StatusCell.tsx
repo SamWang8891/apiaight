@@ -47,11 +47,11 @@ export function StatusCell({ kind, item }: { kind: Kind; item: Item }) {
   const write = useWrite();
   const refusal = useWriteRefusal();
   const whyId = useId();
-  // The state the user asked for: `saved` once APISIX accepted it, waiting for the list to catch up.
-  const [pending, setPending] = useState<{ enabled: boolean; saved: boolean }>();
-  const stored = isEnabled(item.value);
-  if (pending?.saved && pending.enabled === stored) setPending(undefined);
-  const enabled = pending?.enabled ?? stored;
+  // The state the user asked for, of `on`: `saved` once APISIX accepted it. It stands until the list has the
+  // object anew; then what is stored counts, also when someone else has switched it since.
+  const [pending, setPending] = useState<{ enabled: boolean; saved: boolean; on: Item }>();
+  if (pending?.saved && pending.on !== item) setPending(undefined);
+  const enabled = pending?.enabled ?? isEnabled(item.value);
   const busy = pending !== undefined && !pending.saved;
   const name = registry[kind].nameOf(item);
   const ignored = registry[kind].statusIgnored?.(item.value);
@@ -59,9 +59,9 @@ export function StatusCell({ kind, item }: { kind: Kind; item: Item }) {
 
   async function toggle(next: boolean) {
     if (busy || refusal !== undefined) return; // BusySwitch drops it too; a guard against a change from anywhere else.
-    setPending({ enabled: next, saved: false });
+    setPending({ enabled: next, saved: false, on: item });
     const result = await write((client) => client.patch(kind, item.id, { status: next ? 1 : 0 }), { invalidate: [{ kind }] });
-    setPending(result.ok ? { enabled: next, saved: true } : undefined);
+    setPending(result.ok ? { enabled: next, saved: true, on: item } : undefined);
   }
 
   return (

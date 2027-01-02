@@ -36,6 +36,7 @@ import { consumerGroupTabs } from './consumer_groups/tabs';
 import { consumerGroupIssues } from './consumer_groups/validate';
 import { sslColumns } from './ssls/columns';
 import { sslFilters } from './ssls/filters';
+import { keyWarnings } from './ssls/pairKeys';
 import { sslTabs } from './ssls/tabs';
 import { sniNames, statusApplies } from './ssls/usage';
 import { sslIssues } from './ssls/validate';
@@ -199,6 +200,11 @@ export interface ResourceDef {
    * Pure. Set `tab` on an issue when its path's first segment is not in that tab's `fields`.
    */
   validate?(draft: Obj, env: ValidateEnv): Issue[];
+  /**
+   * What a save of this draft would break although APISIX takes it, each at its path: shown in the
+   * JSON tab (a form tab says it at its field), never a reason to refuse the save.
+   */
+  warnings?(draft: Obj, original?: Obj): Issue[];
   /** For kinds whose id is a field of the body (a consumer's `username`): the frame shows no ID input. */
   idFromDraft?(draft: Obj): string | undefined;
   /** That field's path (a consumer's `username`): where the frame says an id is taken. */
@@ -386,6 +392,7 @@ export const registry: Record<Kind, ResourceDef> = {
     blank: () => ({ status: 1 }),
     tabs: sslTabs,
     validate: (draft, env) => sslIssues(draft, env),
+    warnings: keyWarnings,
     columns: sslColumns,
     filters: sslFilters,
     // An SSL has no name: its first SNI reads best in titles, delete dialogs and search.

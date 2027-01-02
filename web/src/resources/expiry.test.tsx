@@ -1,11 +1,13 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { ExpiryBadge, expiryTone } from './expiry';
 
 const DAY = 86_400_000;
 // Midday UTC, so the local date is the same in every time zone from UTC-11 to UTC+11.
 const NOW = Date.UTC(2026, 10, 14, 12);
+
+afterEach(() => vi.useRealTimers());
 
 describe('expiryTone', () => {
   it('is none without an expiry', () => {
@@ -49,6 +51,19 @@ describe('ExpiryBadge', () => {
     const badge = container.querySelector('.ui-badge');
     expect(badge).toHaveClass('ui-badge--danger', 'expiry--danger');
     expect(badge).toHaveTextContent(t('expiry.expired', { date: '2026-11-11' }));
+  });
+
+  it('follows the clock while it is on the screen: one day less, then expired', () => {
+    vi.useFakeTimers({ now: NOW });
+    const { container } = render(<ExpiryBadge notAfter={NOW + 2 * DAY} />);
+    const badge = () => container.querySelector('.ui-badge');
+    expect(badge()).toHaveTextContent(t('expiry.days', { days: 2 }));
+    act(() => void vi.advanceTimersByTime(DAY));
+    expect(badge()).toHaveTextContent(t('expiry.days', { days: 1 }));
+    expect(badge()).toHaveClass('expiry--warn');
+    act(() => void vi.advanceTimersByTime(DAY));
+    expect(badge()).toHaveClass('expiry--danger');
+    expect(badge()).toHaveTextContent(t('expiry.expired', { date: '2026-11-16' }));
   });
 
   it('is a plain dash, not a badge, without an expiry', () => {

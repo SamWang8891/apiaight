@@ -88,7 +88,7 @@ export const UpstreamForm: FC<UpstreamFormProps> = ({ value, onChange, issues = 
         {upstreamSections.map((s) => {
           const own = ownIssues(s);
           return (
-            <Section key={s.id} title={s.label} summary={s.summary(value)} issues={own.length} defaultOpen={s.id === 'nodes' || holdsValue(s, value) || own.length > 0}>
+            <Section key={s.id} title={s.label} summary={s.summary(value, subsystem)} issues={own.length} defaultOpen={s.id === 'nodes' || holdsValue(s, value) || own.length > 0}>
               {s.render({ value, onChange, issues: own, ctx, subsystem, stored })}
             </Section>
           );

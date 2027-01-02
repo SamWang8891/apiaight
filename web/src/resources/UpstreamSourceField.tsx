@@ -14,7 +14,7 @@ import { t } from '../i18n';
 import { UpstreamForm } from '../upstream/UpstreamForm';
 import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
-import type { Ctx } from './ctx';
+import { waitingFor, type Ctx } from './ctx';
 import type { Subsystem } from './resolve';
 import { ResourcePicker } from './ResourcePicker';
 import { isEmptyUpstream, sourceOf, targetOf, withSource, type UpstreamSource } from './upstreamSource';
@@ -92,8 +92,9 @@ function Resolves({ draft, ctx, none, subsystem }: { draft: Obj; ctx: Ctx; none:
       {target.viaService !== undefined && <span className="res-resolves__via">{t('rt.up.viaService', { name: target.viaService })}</span>}
       {target.nodes.length > 0 && (
         <span className="res-resolves__nodes">
-          {target.nodes.map((node) => (
-            <span key={node} className="ui-chip mono">
+          {/* By place: an address can be there twice, if only while a host is being typed. */}
+          {target.nodes.map((node, i) => (
+            <span key={i} className="ui-chip mono">
               {node}
             </span>
           ))}
@@ -161,7 +162,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
           <ResourcePicker
             kind="services"
             items={ctx.services}
-            loading={!ctx.loaded.services}
+            waiting={waitingFor(ctx, 'services')}
             clearable
             label={t('rt.up.service')}
             help={locked ? undefined : t('rt.up.serviceHelp')}
@@ -197,7 +198,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
           <ResourcePicker
             kind="upstreams"
             items={ctx.upstreams}
-            loading={!ctx.loaded.upstreams}
+            waiting={waitingFor(ctx, 'upstreams')}
             clearable
             label={t('rt.up.upstream')}
             value={idOf(draft.upstream_id)}

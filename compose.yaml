@@ -97,6 +97,7 @@ services:
     #   - apiaight_password
     #   - ssh_key
     #   - ssh_password
+    #   - ssh_host_key
     # Without secrets: mount the SSH key (read by UID 65532 like the files above) as a volume:
     # volumes:
     #   - ./secrets/ssh_key:/run/secrets/ssh_key:ro
@@ -119,6 +120,8 @@ services:
 #     file: ./secrets/ssh_key
 #   ssh_password:
 #     file: ./secrets/ssh_password.txt
+#   ssh_host_key:
+#     file: ./secrets/ssh_host_key
 
 # networks:
 #   apisix:

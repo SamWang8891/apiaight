@@ -66,7 +66,6 @@ describe('instance-wide entries elsewhere', () => {
   it('entryEffect: "noEffect" for one, whatever its _meta.disable; "off" and "on" for the others', () => {
     expect(entryEffect('inspect', { _meta: { disable: true } })).toBe('noEffect');
     expect(entryEffect('server-info', {})).toBe('noEffect');
-    expect(entryEffect('my-reporter', { _meta: { disable: true } }, { schema: {}, scope: 'global' })).toBe('noEffect');
     expect(entryEffect('limit-count', { _meta: { disable: true } })).toBe('off');
     expect(entryEffect('limit-count', {})).toBe('on');
   });
@@ -119,26 +118,28 @@ describe('an instance-wide entry marked off with settings APISIX would refuse', 
   });
 });
 
-// Fix round 2, R3.5: a custom plugin this APISIX reports as scope "global", inherited by a route, is never "off" either.
-describe('an inherited custom plugin the Admin API reports as global', () => {
+// A plugin that is not built in runs as an entry though the Admin API reports it as scope "global" (scope.test.ts).
+describe('a custom plugin the Admin API reports as global', () => {
   const ALL = { ...pluginFixture().http, 'my-reporter': { schema: {}, scope: 'global' } };
+  const admin = { replies: { plugins: () => json(200, ALL) } };
 
-  it('inheritedPlugins with the loaded list marks it as having no effect', () => {
-    const ctx = ctxOf({ services: [itemOf('s1', { plugins: { 'my-reporter': { _meta: { disable: true } } } })] });
-    expect(inheritedPlugins({ uri: '/', service_id: 's1' }, ctx, ALL)).toEqual([{ name: 'my-reporter', from: 'service', disabled: false, noEffect: true }]);
+  it('has its switch and no claim that it does nothing', async () => {
+    const { user, value } = renderPluginsTab({ scope: 'route', value: { 'my-reporter': {} }, validate: false, admin });
+    await loaded();
+    const card = screen.getByRole('group', { name: 'my-reporter' });
+    expect(within(card).queryByText(t('pl.card.instance'))).toBeNull();
+    await user.click(within(card).getByRole('switch', { name: t('pl.card.enable', { name: 'my-reporter' }) }));
+    expect(value()).toEqual({ 'my-reporter': { _meta: { disable: true } } });
   });
 
-  it('the Plugins tab reads rows it is given against the loaded list: "No effect here", never "off"', async () => {
-    renderPluginsTab({
-      scope: 'route',
-      value: {},
-      validate: false,
-      inherited: [{ name: 'my-reporter', from: 'service', disabled: true }],
-      admin: { replies: { plugins: () => json(200, ALL) } },
-    });
+  it('inherited and switched off, it reads "off"', async () => {
+    const ctx = ctxOf({ services: [itemOf('s1', { plugins: { 'my-reporter': { _meta: { disable: true } } } })] });
+    const inherited = inheritedPlugins({ uri: '/', service_id: 's1' }, ctx);
+    expect(inherited).toEqual([{ name: 'my-reporter', from: 'service', disabled: true }]);
+    renderPluginsTab({ scope: 'route', value: {}, validate: false, inherited, admin });
     await loaded();
-    const row = (await screen.findByText('my-reporter', { selector: '.pl-inherited__name' })).closest('li') as HTMLElement;
-    await waitFor(() => expect(within(row).getByText(t('pl.card.instance'))).toBeInTheDocument());
-    expect(within(row).queryByText(t('pl.inherited.off'))).toBeNull();
+    const row = screen.getByText('my-reporter', { selector: '.pl-inherited__name' }).closest('li') as HTMLElement;
+    expect(within(row).getByText(t('pl.inherited.off'))).toBeInTheDocument();
+    expect(within(row).queryByText(t('pl.card.instance'))).toBeNull();
   });
 });

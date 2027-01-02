@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AdminClient } from '../api/client';
 import { ClientProvider, queryKeys, scopedKey } from '../api/hooks';
 import type { Item } from '../api/types';
-import { itemOf } from '../test/ctx';
+import { ctxOf, itemOf } from '../test/ctx';
 import { fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
-import { useCtx, type Ctx } from './ctx';
+import { useCtx, waitingFor, type Ctx } from './ctx';
 
 const queryClients: QueryClient[] = [];
 
@@ -128,5 +128,16 @@ describe('useCtx', () => {
     expect(result.current).not.toBe(before);
     expect(result.current.services).toBe(before.services);
     expect(result.current.consumers).toBe(before.consumers);
+  });
+});
+
+describe('waitingFor: why what some lists would tell is not known', () => {
+  it('nothing once all of them have loaded, whatever the others do', () => {
+    expect(waitingFor(ctxOf({ loaded: { ssls: false }, failed: { ssls: true } }), 'routes', 'services')).toBeUndefined();
+  });
+
+  it('loading while one of them loads; failed as soon as one could not be read', () => {
+    expect(waitingFor(ctxOf({ loaded: { routes: false } }), 'routes', 'services')).toBe('loading');
+    expect(waitingFor(ctxOf({ loaded: { routes: false, services: false }, failed: { services: true } }), 'routes', 'services')).toBe('failed');
   });
 });
