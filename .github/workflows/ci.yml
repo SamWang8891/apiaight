@@ -61,11 +61,14 @@ jobs:
           RELEASE: ${{ steps.release.outputs.release }}
           TAG: ${{ steps.release.outputs.tag }}
           REASON: ${{ steps.release.outputs.reason }}
-          ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          EVENT: ${{ github.event_name }}
         run: |
           if [ "$RELEASE" = true ]; then
-            if [ "$ON_MAIN" = true ]; then echo "::notice title=Release::this run releases $TAG once every job passes"
-            else echo "::notice title=Release::merging this pull request releases $TAG"; fi
+            case "$EVENT" in
+              push) echo "::notice title=Release::this run releases $TAG once every job passes" ;;
+              pull_request) echo "::notice title=Release::merging this pull request releases $TAG" ;;
+              *) echo "::notice title=No release::a run started by hand releases nothing; $TAG comes with the run of a push to main" ;;
+            esac
           else
             echo "::notice title=No release::$REASON"
           fi
