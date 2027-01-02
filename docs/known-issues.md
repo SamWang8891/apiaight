@@ -27,6 +27,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
   save may say that someone else changed the object, or that the ID of a new one is taken. The change may
   be your own: APISIX never shows a stored key as it was sent, so the dashboard can't tell. If the
   rest of what it shows is yours, overwrite it. For a new object, open the one that has the ID.
+- The other way round, when someone else stores exactly what a save of yours with a lost answer had sent,
+  the dashboard takes it for that save, and your next save overwrites it without asking.
 
 ### Private keys
 

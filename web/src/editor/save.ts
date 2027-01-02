@@ -1,6 +1,6 @@
 // Writing a draft back to APISIX. Pure (no React): the frame decides what to show for each outcome.
 import type { AdminClient } from '../api/client';
-import { ApiError, isAbsent } from '../api/errors';
+import { ApiError, isAbsent, maybeStored } from '../api/errors';
 import { isObj, stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { t } from '../i18n';
@@ -21,8 +21,17 @@ export interface SaveArgs {
   parent?: Parent;
   /** The version the conflict dialog showed and the user agreed to overwrite: the conflict check is on that one then. */
   agreed?: Item;
-  /** Earlier saves of this draft that may be stored, as their answer was lost (maybeStored): each with the id it went to. */
-  lost?: readonly { id?: string; draft: Obj }[];
+  /** Earlier saves of this draft whose answer was lost, as the last result returned them. */
+  lost?: LostSave[];
+}
+
+/** A save that may be stored, as its answer was lost (maybeStored). */
+export interface LostSave {
+  /** The id it went to. */
+  id?: string;
+  draft: Obj;
+  /** The modifiedIndex it was found stored at. The same content at another one is someone else's, who put it back. */
+  at?: number;
 }
 
 export type SaveResult =
@@ -31,9 +40,9 @@ export type SaveResult =
   /**
    * `read`: the read before the write failed (the conflict check), so nothing was written. `path`:
    * the draft field to fix, for a save this file refused to send (an SSL's certificate without its key,
-   * or a certificate whose text would store a private key again).
+   * or a certificate whose text would store a private key again). `lost`: what the next save is to get as such.
    */
-  | { ok: false; error: ApiError; read?: true; path?: string }
+  | { ok: false; error: ApiError; read?: true; path?: string; lost?: LostSave[] }
   /** A create whose id is taken: nothing was written; `exists` is what holds the id. */
   | { ok: false; exists: Item }
   /** A create whose id could not be checked (the GET failed for another reason than 404): nothing was written. */
@@ -198,7 +207,12 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
  */
 export async function saveResource(client: AdminClient, a: SaveArgs): Promise<SaveResult> {
   const body = stripTimestamps(a.draft);
-  const mine = (stored: Item) => a.lost?.some(({ id, draft }) => id === stored.id && isStored(stripTimestamps(draft), stored)) ?? false;
+  let lost = a.lost ?? [];
+  const mine = (stored: Item): boolean => {
+    const found = lost.find(({ id, draft, at }) => id === stored.id && (at ?? stored.modifiedIndex) === stored.modifiedIndex && isStored(stripTimestamps(draft), stored));
+    lost = lost.map((save) => (save === found ? { ...save, at: stored.modifiedIndex } : save));
+    return found !== undefined;
+  };
   try {
     if (a.isNew && a.id !== undefined) {
       const taken = await holderOf(client, a.kind, a.id, a.parent);
@@ -225,12 +239,13 @@ export async function saveResource(client: AdminClient, a: SaveArgs): Promise<Sa
     const next = a.kind === 'ssls' ? sslToStore(body, loaded, stored) : upstreamToStore(a.kind, body, loaded, stored);
     if ('needKey' in next) {
       const message = t(next.needKey === 'key' ? 'editor.conflict.needKey' : 'editor.conflict.needKeys');
-      return { ok: false, error: new ApiError('refused', message), path: next.needKey };
+      return { ok: false, error: new ApiError('refused', message), path: next.needKey, lost };
     }
-    if ('keyBack' in next) return { ok: false, error: new ApiError('refused', t('editor.conflict.keyBack')), path: next.keyBack };
+    if ('keyBack' in next) return { ok: false, error: new ApiError('refused', t('editor.conflict.keyBack')), path: next.keyBack, lost };
     const written = a.kind === 'ssls' ? await client.patch(a.kind, a.id, mergePatch(stored, next.value)) : await client.replace(a.kind, a.id, next.value, a.parent);
     return { ok: true, item: await reread(client, a.kind, written, next.value, a.parent) };
   } catch (err) {
-    return { ok: false, error: asApiError(err) };
+    const error = asApiError(err);
+    return { ok: false, error, lost: maybeStored(error) ? [...lost, { id: a.id, draft: a.draft }] : lost };
   }
 }
