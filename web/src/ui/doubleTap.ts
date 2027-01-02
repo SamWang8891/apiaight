@@ -94,6 +94,17 @@ export function firstPressed(click: { detail: number }): Element | null {
   return click.detail !== 0 && run > 1 ? (start?.on ?? null) : null;
 }
 
+/** How long (ms) a press may be held and still be the one a click came from. */
+const HELD = 1000;
+
+/**
+ * Whether a click came from a mouse or a finger that pressed the page. A key's has no count; a click by assistive
+ * technology may have one, like a mouse's, but no press before it: what was pressed earlier says nothing of it.
+ */
+export function wasPressed(click: { detail: number; timeStamp: number }): boolean {
+  return click.detail !== 0 && !!last && click.timeStamp - last.timeStamp < HELD;
+}
+
 /** How often the page has been pressed so far. What comes up keeps it, for `isStrayTap`. */
 export function pressesSoFar(): number {
   return presses;

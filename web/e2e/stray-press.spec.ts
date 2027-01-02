@@ -1,6 +1,6 @@
 // A list moves as soon as a switch in it is pressed: with a filter on the status its row leaves, and sorted by
 // the last update it goes to the top. What is pressed again in the same place, as by a double click, is another
-// object then. Every write here is counted.
+// object then. So is what is pressed just after the rows moved for any other reason. Every write here is counted.
 import type { Locator, Page } from '@playwright/test';
 import { afterFrames, echoRoute, expect, goto, recordWrites, settled, t, test, uid, type SentWrite } from './fixtures';
 import { Admin } from './admin';
@@ -37,6 +37,27 @@ async function centre(what: Locator): Promise<[number, number]> {
 
 /** The row at a place of the screen: the object it links to. */
 const rowAt = (page: Page, [x, y]: [number, number]) => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-row]')?.querySelector('a')?.textContent, [x, y] as const);
+
+/** Notes when a place of the screen gets another row, and when it is pressed next: both by the page's own clock. */
+const follow = (page: Page, at: [number, number]) =>
+  page.evaluate(([x, y]) => {
+    const row = () => document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-row]')?.dataset.row;
+    const was = row();
+    const times: { moved?: number; pressed?: number } = ((window as { times?: object }).times = {});
+    new MutationObserver((_, all) => {
+      if (row() === was) return;
+      times.moved = performance.now();
+      all.disconnect();
+    }).observe(document.querySelector('main')!, { childList: true, subtree: true });
+    addEventListener('pointerdown', (e) => times.moved && (times.pressed ??= e.timeStamp), true);
+  }, at);
+const moved = (page: Page) => page.waitForFunction(() => (window as { times?: { moved?: number } }).times?.moved, undefined, { polling: 5 });
+/** How long after the move the press was. */
+const waited = (page: Page) =>
+  page.evaluate(() => {
+    const { moved, pressed } = (window as unknown as { times: { moved: number; pressed: number } }).times;
+    return pressed - moved;
+  });
 
 test.afterAll(() => new Admin().removePrefixed(PREFIX));
 
@@ -96,6 +117,82 @@ for (const [layout, use] of [
         }).toPass({ timeout: 40_000 });
       });
     }
+
+    test('with a filter on, the next one pressed as soon as the rows have moved up is left alone; pressed once they have been there for a moment, it is switched', async ({ page, admin }) => {
+      const writes = recordWrites(page);
+      // A machine that is too slow to press within 300 ms tries again.
+      await expect(async () => {
+        writes.length = 0;
+        await page.goto('/favicon-32x32.png');
+        const { of, ids } = await made(admin);
+        const main = await open(page, `routes?q=${of}&f.status=enabled`, ids[0]!);
+        const next = await centre(switchOf(main, ids[1]!));
+        const box = (await switchOf(main, ids[0]!).boundingBox())!;
+        await follow(page, next);
+        await press(page, [box.x + box.width / 2, box.y + box.height / 2]);
+        await moved(page);
+        await press(page, next);
+        expect(await waited(page)).toBeLessThan(290);
+        await page.waitForTimeout(400);
+        expect.soft(patched(writes)).toEqual([off(ids[0]!)]);
+        expect.soft(await rowAt(page, next)).toBe(ids[2]);
+        await page.waitForTimeout(200);
+        await press(page, next);
+        await expect.poll(() => patched(writes)).toEqual([off(ids[0]!), off(ids[2]!)]);
+      }).toPass({ timeout: 40_000 });
+    });
+
+    test('a row that came with a reload is not switched by a press just after; one that kept its place is, and so is the new one 400 ms on', async ({ page, admin }) => {
+      const writes = recordWrites(page);
+      await expect(async () => {
+        writes.length = 0;
+        await page.goto('/favicon-32x32.png');
+        const { of, ids } = await made(admin);
+        const main = await open(page, `routes?q=${of}`, ids[0]!);
+        const second = await centre(switchOf(main, ids[1]!));
+        const first = (await switchOf(main, ids[0]!).boundingBox())!;
+        const reloadWithout = async (id: string) => {
+          await admin.del(`routes/${id}`);
+          await follow(page, second);
+          await main.getByRole('button', { name: t('table.refresh'), exact: true }).evaluate((el: HTMLElement) => el.click());
+          await moved(page);
+        };
+        await reloadWithout(ids[1]!);
+        await press(page, second);
+        await press(page, [first.x + first.width / 2, first.y + first.height / 2]);
+        expect(await waited(page)).toBeLessThan(250);
+        await page.waitForTimeout(700);
+        expect.soft(patched(writes)).toEqual([off(ids[0]!)]);
+
+        writes.length = 0;
+        await reloadWithout(ids[2]!);
+        await page.waitForTimeout(400);
+        // Two cards are no longer enough to scroll: it is not where the one before it was.
+        const box = (await switchOf(main, ids[3]!).boundingBox())!;
+        await press(page, [box.x + box.width / 2, box.y + box.height / 2]);
+        await expect.poll(() => patched(writes)).toEqual([off(ids[3]!)]);
+      }).toPass({ timeout: 40_000 });
+    });
+
+    if (finger)
+      test('a finger that was put down before the rows moved, and lifted after, switches neither the one that was there nor the one that came', async ({ page, admin }) => {
+        const { of, ids } = await made(admin);
+        const writes = recordWrites(page);
+        const main = await open(page, `routes?q=${of}`, ids[0]!);
+        const [x, y] = await centre(switchOf(main, ids[1]!));
+        await admin.del(`routes/${ids[0]!}`);
+        await follow(page, [x, y]);
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await main.getByRole('button', { name: t('table.refresh'), exact: true }).evaluate((el: HTMLElement) => el.click());
+        await moved(page);
+        await page.waitForTimeout(400);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.detach();
+        await page.waitForTimeout(600);
+        expect(patched(writes)).toEqual([]);
+        expect(await rowAt(page, [x, y])).toBe(ids[2]);
+      });
 
     test('several switched one after the other, quickly and each in its place, all count; so does one pressed twice that stays', async ({ page, admin }) => {
       const { of, ids } = await made(admin);
