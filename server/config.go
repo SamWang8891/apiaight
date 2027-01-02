@@ -147,11 +147,16 @@ func secret(getenv func(string) string, name string) (string, error) {
 	return value, nil
 }
 
+// imageCAFile is what the image's base sets SSL_CERT_FILE to by itself. (A variable for its test.)
+var imageCAFile = "/etc/ssl/certs/ca-certificates.crt"
+
 // checkCAFile reports an SSL_CERT_FILE that cannot be used. Go reads the variable itself, when it
 // first checks a certificate, and says nothing of a file that is missing, unreadable or without a
-// certificate: every request would then fail as if APISIX's certificate were to blame.
+// certificate: every request would then fail as if APISIX's certificate were to blame. The image's own
+// file is no setting of the operator's: a folder mounted over /etc/ssl/certs may hide it, and Go then
+// reads the folder.
 func checkCAFile(file string) error {
-	if file == "" {
+	if file == "" || file == imageCAFile {
 		return nil
 	}
 	data, err := readNamedFile("SSL_CERT_FILE", file, "it takes the path to a PEM file with the CA certificate, such as /etc/apiaight/apisix-ca.pem")

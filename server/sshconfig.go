@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -170,7 +171,7 @@ func loadSigner(file, passphrase, passphraseSource string) (ssh.Signer, error) {
 	case err == nil:
 		return signer, nil
 	case block != nil && block.Type == "ENCRYPTED PRIVATE KEY":
-		return nil, errors.New("SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form")
+		return nil, errors.New("SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form (on Linux if it is an ed25519 key: macOS's own ssh-keygen cannot read that)")
 	case !errors.As(err, &missing):
 		return nil, errors.New("SSH_KEY_FILE: the file is not a private key apiaight can read (OpenSSH, PEM or PKCS#8; a .pub file holds only the public half)")
 	case passphrase == "":
@@ -201,7 +202,9 @@ func hostKeyText(getenv func(string) string) (text []byte, source string, err er
 
 // parseHostKeys reads ssh-keyscan lines (with or without the host field) or a known_hosts file and
 // returns the keys that count for addr, and those among them marked @revoked. A bare key counts
-// for any host. Line numbers in errors count every line of text, from 1.
+// for any host. A line for other hosts is skipped, whatever it holds: a known_hosts file also has
+// old key types, patterns and certificate authorities. Line numbers in errors count every line of
+// text, from 1.
 func parseHostKeys(text []byte, addr, source string) (accepted, revoked []ssh.PublicKey, err error) {
 	norm := knownhosts.Normalize(addr)
 	seen := false
@@ -214,50 +217,37 @@ func parseHostKeys(text []byte, addr, source string) (accepted, revoked []ssh.Pu
 			return fmt.Errorf("%s line %d: "+format, append([]any{source, i + 1}, args...)...)
 		}
 		fields := strings.Fields(line)
-		isRevoked := false
+		marker := ""
 		if strings.HasPrefix(fields[0], "@") {
-			switch fields[0] {
-			case "@revoked":
-				isRevoked = true
-			case "@cert-authority":
-				return nil, nil, fail("@cert-authority lines are not supported; give the SSH server's own host key")
-			default:
-				return nil, nil, fail("not a host key line, such as ssh-keyscan prints (ssh-ed25519 AAAA… or <host> ssh-ed25519 AAAA…)")
-			}
-			fields = fields[1:]
-		}
-		notAKey := fail("not a host key line, such as ssh-keyscan prints (ssh-ed25519 AAAA… or <host> ssh-ed25519 AAAA…)")
-		if len(fields) == 0 {
-			return nil, nil, notAKey
+			marker, fields = fields[0], fields[1:]
 		}
 		rest := strings.Join(fields, " ")
-		var key ssh.PublicKey
-		matches := true
+		isPattern := false
 		// A bare key parses as an authorized_keys line with no options; a first field that is
 		// not a key type (ssh-gw.example.com, ecdsa-box, ...) is read there as options, so such a
 		// line is a known_hosts line and its first field a host.
-		if k, _, options, _, perr := ssh.ParseAuthorizedKey([]byte(rest)); perr == nil && len(options) == 0 {
-			key = k
-		} else {
-			var hosts []string
-			if _, hosts, key, _, _, err = ssh.ParseKnownHosts([]byte(rest)); err != nil {
-				return nil, nil, notAKey
-			}
-			matches = false
-			for _, entry := range hosts {
-				if !strings.HasPrefix(entry, "|1|") && strings.ContainsAny(entry, "*?") || strings.HasPrefix(entry, "!") {
-					return nil, nil, fail("host patterns (*, ?, !) are not supported; give the key alone, or with the host's own name")
+		key, _, options, _, perr := ssh.ParseAuthorizedKey([]byte(rest))
+		if perr != nil || len(options) > 0 {
+			key = nil
+			if startsWithHosts(fields) {
+				named, pattern := hostsFieldNames(fields[0], norm)
+				if !named {
+					continue
 				}
-				if hostEntryMatches(entry, norm) {
-					matches = true
-				}
+				isPattern = pattern
+				_, _, key, _, _, _ = ssh.ParseKnownHosts([]byte(rest)) // nil when it cannot be read
 			}
 		}
-		if !matches {
-			continue
+		switch {
+		case marker == "@cert-authority":
+			return nil, nil, fail("@cert-authority lines are not supported; give the SSH server's own host key")
+		case key == nil || marker != "" && marker != "@revoked":
+			return nil, nil, fail("not a host key line, such as ssh-keyscan prints (ssh-ed25519 AAAA… or <host> ssh-ed25519 AAAA…)")
+		case isPattern:
+			return nil, nil, fail("host patterns (*, ?, !) are not supported; give the key alone, or with the host's own name")
 		}
 		seen = true
-		if isRevoked {
+		if marker == "@revoked" {
 			revoked = append(revoked, key)
 		} else {
 			accepted = append(accepted, key)
@@ -276,8 +266,34 @@ func parseHostKeys(text []byte, addr, source string) (accepted, revoked []ssh.Pu
 	return accepted, revoked, nil
 }
 
-// hostEntryMatches compares one comma-separated entry of a hosts field with the normalized host:
-// plainly, or for |1|salt|hash by the HMAC-SHA1 of the host under the salt.
+// startsWithHosts reports whether a line that is no bare key has the form of a known_hosts line: after
+// the hosts comes the key's type, such as ssh-dss, or for SSH 1 its number of bits.
+func startsWithHosts(fields []string) bool {
+	if len(fields) < 2 {
+		return false
+	}
+	_, err := strconv.Atoi(fields[1])
+	return err == nil || strings.Contains(fields[1], "-")
+}
+
+// hostsFieldNames reports whether the hosts field of a known_hosts line names the normalized host, as
+// ssh reads it: an entry matches, and none after a "!". isPattern is whether the field has a pattern.
+func hostsFieldNames(field, norm string) (named, isPattern bool) {
+	for _, entry := range strings.Split(field, ",") {
+		entry, not := strings.CutPrefix(entry, "!")
+		isPattern = isPattern || not || strings.ContainsAny(entry, "*?")
+		if hostEntryMatches(entry, norm) {
+			if not {
+				return false, isPattern
+			}
+			named = true
+		}
+	}
+	return named, isPattern
+}
+
+// hostEntryMatches compares one comma-separated entry of a hosts field with the normalized host: as a
+// name or pattern, or for |1|salt|hash by the HMAC-SHA1 of the host under the salt.
 func hostEntryMatches(entry, norm string) bool {
 	if parts := strings.Split(entry, "|"); len(parts) == 4 && parts[0] == "" && parts[1] == "1" {
 		salt, err1 := base64.StdEncoding.DecodeString(parts[2])
@@ -289,5 +305,8 @@ func hostEntryMatches(entry, norm string) bool {
 		mac.Write([]byte(norm))
 		return hmac.Equal(mac.Sum(nil), sum)
 	}
-	return strings.EqualFold(knownhosts.Normalize(entry), norm)
+	// As for ssh, only * and ? are special: path.Match's other two are escaped.
+	pattern := strings.NewReplacer(`\`, `\\`, "[", `\[`).Replace(knownhosts.Normalize(entry))
+	ok, _ := path.Match(strings.ToLower(pattern), strings.ToLower(norm))
+	return ok
 }

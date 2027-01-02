@@ -7,7 +7,7 @@ import { encryptOf } from '../plugins/secrets';
 import { SCHEMAS, SECRET_FIELDS } from '../resources/secrets/schemas';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { deref, isObj } from './refs';
-import { hideNeverShown, isSecretEntry, isSecretTextName, MASK, redactSecrets } from './secrets';
+import { hideNeverShown, isSecretEntry, isSecretTextName, keyMaterialIn, MASK, redactSecrets } from './secrets';
 
 const shown = (value: unknown, schema?: Obj) => redactSecrets(value, '', [], schema).value;
 
@@ -42,10 +42,12 @@ describe('a secret by its name', () => {
     ['max_tokens', 1024, false, false],
     ['llm_prompt_tokens', ['route_id'], false, false],
     ['max_completion_tokens', 1024, false, false],
-    ['maxOutputTokens', 1024, false, false],
+    ['max_new_tokens', 1024, false, false],
     // Not every plural is a count, and a count beside a secret word saves nothing.
     ['tokens', ['x'], true, true],
     ['api_tokens', ['x'], true, true],
+    ['admin_tokens', ['x'], true, true],
+    ['new_tokens', ['x'], true, true],
     ['max_tokens_secret', 'x', true, true],
   ])('%s: %j', (key, value, field, entry) => {
     expect({ field: isSecretEntry(key, value, true), entry: isSecretEntry(key, value, false) }).toEqual({ field, entry });
@@ -57,6 +59,18 @@ describe('a secret by its name', () => {
   });
 });
 
+describe('key material in a PEM box (the SSL editor and the upstream form)', () => {
+  it.each<[text: string, material: ReturnType<typeof keyMaterialIn>]>([
+    ['-----BEGIN PRIVATE KEY-----\nMII', 'key'],
+    ['-----BEGIN ENCRYPTED PRIVATE KEY-----\nMII', 'key'],
+    // The end of a key alone: enough of an RSA one to work out the rest.
+    ['abc=\n-----END RSA PRIVATE KEY-----', 'key'],
+    ['-----BEGIN CERTIFICATE-----\nMII\n-----END CERTIFICATE-----', undefined],
+    ['-----BEGIN PUBLIC KEY-----\nMII\n-----END PUBLIC KEY-----', undefined],
+    [`${MASK}\n-----BEGIN PRIVATE KEY-----`, 'marker'],
+  ])('%j: %s', (text, material) => expect(keyMaterialIn(text)).toBe(material));
+});
+
 describe('numbers of LLM tokens are no secrets', () => {
   it('prometheus: the labels left out of a token metric', () => {
     const metadata = { disabled_labels: { llm_prompt_tokens: ['route_id'], llm_completion_tokens: ['node'], http_status: ['code'] } };
@@ -66,6 +80,14 @@ describe('numbers of LLM tokens are no secrets', () => {
   it('ai-proxy: a limit its options take without declaring it', () => {
     const conf = { provider: 'openai', auth: { header: { Authorization: 'Bearer x' } }, options: { model: 'gpt-5', max_completion_tokens: 1024 } };
     expect(shown(conf, schemaOf('ai-proxy'))).toEqual({ ...conf, auth: { header: { Authorization: MASK } } });
+  });
+});
+
+describe('a number in a map whose name says secret is judged by its type under any key', () => {
+  const schema: Obj = { type: 'object', properties: { token_limits: { type: 'object', properties: {}, additionalProperties: { type: 'integer' } } } };
+  it.each(['x', 'constructor', '__proto__'])('%s', (key) => {
+    const value = { token_limits: Object.fromEntries([[key, 5]]) };
+    expect(JSON.stringify(redactSecrets(value, '', [], schema))).toBe(JSON.stringify({ value, redacted: false }));
   });
 });
 

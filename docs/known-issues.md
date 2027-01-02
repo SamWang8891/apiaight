@@ -1,7 +1,7 @@
 # Known issues
 
-This page lists behaviour in apiaight's first release that is known to be wrong, incomplete or
-surprising, and that was left for a later release. None of it stops normal use: lists, editors and
+This page lists behaviour in this version of apiaight that is known to be wrong, incomplete or
+surprising, and that is left for a later one. None of it stops normal use: lists, editors and
 saves work, and APISIX still checks every write itself. Most items can be worked around in the JSON
 tab, which every editor has and which always shows and edits the whole object (secrets stay
 masked), or by reloading the page, which reads everything from APISIX again.
@@ -55,6 +55,11 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
+- The last lines of a private key without its first line are recognised only in the certificate boxes
+  of the SSL editor and of the upstream form, which refuse and hide them. Every other place, the JSON
+  views and Copy included, shows them as text, so an SSL or an upstream that another client stored
+  with them shows them in its JSON. An RSA key can be worked out from them, and everyone who can read
+  the Admin API can read them: take them out of the certificate and replace the key.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
@@ -74,6 +79,14 @@ known gaps:
 - APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
   and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
   can't tell which one it is: check each.
+- Secrets are masked by field: those APISIX encrypts, and text whose name says it is one, also as a
+  header (`Authorization`, `Cookie`, `X-Api-Key`, a password, a token). One that is only part of a
+  longer text is shown like the rest of it: a header written as one line (`Authorization: Basic …`
+  among an active check's request headers), a password or key in a URL, a value inside an external
+  plugin's configuration or a script.
+- In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
+  is stored reads as not set. Where empty text does something of its own (`body` in
+  `response-rewrite` empties the response), set it in the plugin's JSON view.
 
 ### Upstreams
 
@@ -185,6 +198,8 @@ Paths are relative to the repository root.
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty
   tables under a failing combinator therefore costs one check per place.
+- `web/src/schema-form/fields/MapField.tsx` is 455 lines; the rows (`MapRows` and what only it uses)
+  would fit a file of their own.
 
 **Lists and tables**
 - `useTableState` (`web/src/table/tableState.ts`) writes `localStorage` inside a state updater.
@@ -199,7 +214,7 @@ Paths are relative to the repository root.
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 
 **Upstream form**
-- `web/src/upstream/fields.tsx` is 453 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
+- `web/src/upstream/fields.tsx` is over 500 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
   file of their own.
 
 **Routes**

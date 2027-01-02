@@ -296,6 +296,8 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
   `0400`). A PKCS#8 key with a passphrase (`BEGIN ENCRYPTED PRIVATE KEY`) cannot be read:
   `ssh-keygen -p -f <key file>` saves it in OpenSSH's form, with the same passphrase or a new one.
+  For an ed25519 key, do that on Linux: macOS's own `ssh-keygen` cannot read it, and calls the right
+  passphrase incorrect.
 - **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
   then `SSH_USER`, a way to sign in, and the host key are all required.
 
@@ -323,8 +325,9 @@ accepts an unknown key and never trusts the first one it sees. To get the key:
 
 Lines are as `ssh-keyscan` prints them, with or without the host name in front, and host names may
 be plain or hashed. Only keys for `SSH_HOST` count (for a port other than 22, the line names
-`[host]:port`). A key marked `@revoked` is refused. `@cert-authority` lines and host patterns
-(`*`, `?`, `!`) are not supported, and apiaight stops at start with a message saying so.
+`[host]:port`); a line for other hosts is skipped, whatever it holds. A key marked `@revoked` is
+refused. Of the lines for `SSH_HOST`, those with `@cert-authority`, a host pattern (`*`, `?`, `!`) or
+a type of key that apiaight cannot read are not supported: it stops at start with a message saying so.
 
 #### What the SSH server must allow
 
@@ -366,9 +369,13 @@ A settings mistake stops the server at start (exit 2) with a message naming the 
 machine that is down does not: the server tries the tunnel at start and logs the outcome (the
 start-up line names the tunnel with `ssh=` and `ssh_host_keys=`, and a second line says whether it
 connected), and connects again when a request needs it. One SSH connection serves every request; a
-dropped one is replaced on the next request, and so is one that stays silent for 10 seconds while a
-request needs it. When the tunnel cannot be used, proxied requests answer `502`, and the app says
-"APISIX can't be reached from the apiaight server" followed by the server's sentence, such as:
+dropped one is replaced on the next request, and so is one that stays silent for 10 to 15 seconds
+while a request needs it. A read is then sent again over the new one. A save that was already on its
+way is never sent twice: the app says that the connection broke before APISIX answered, and that a
+change may have been made all the same.
+
+When the tunnel cannot be used, proxied requests answer `502`, and the app says "APISIX can't be
+reached from the apiaight server" followed by the server's sentence, such as:
 
 ```
 apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
@@ -508,10 +515,12 @@ the client's data.
   domain that resolves to your apiaight (DNS rebinding) gets nothing.
 - **What reaches APISIX and the logs.** The browser's `Authorization` (Basic auth) and cookies are
   never forwarded to APISIX. Nor are the headers in which a reverse proxy passes on the browser's
-  address (`X-Forwarded-For`, `X-Real-IP` and the like): `allow_admin` and APISIX's log see where the
-  connection comes from, which is apiaight or, with a tunnel, the SSH machine. That connection never
-  goes through `HTTP_PROXY`. The server never logs or prints keys, credentials, query strings or
-  request bodies, not even in an error about a malformed setting.
+  address: `Forwarded`, `X-Forwarded-Host`, `X-Forwarded-Proto`, and every header whose name ends in
+  `Forwarded-For`, `IP`, `IPv4`, `IPv6`, `Addr` or `Address`, such as `X-Real-IP` and
+  `X-Azure-ClientIP`. `allow_admin` and APISIX's log see where the connection comes from, which is
+  apiaight or, with a tunnel, the SSH machine. That connection never goes through `HTTP_PROXY`. The
+  server never logs or prints keys, credentials, query strings or request bodies, not even in an
+  error about a malformed setting.
 - **The SSH tunnel's host key is required.** With `SSH_HOST`, apiaight refuses to start without
   `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
   no "accept any key" and no trust on first use. Without the check, anyone who could intercept the

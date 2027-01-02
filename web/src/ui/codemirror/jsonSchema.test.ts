@@ -49,9 +49,9 @@ function lint(source: string) {
   }));
 }
 
-async function complete(source: string): Promise<string[]> {
+async function complete(source: string, by = schema): Promise<string[]> {
   const { state, pos } = stateOf(source);
-  const result = await schemaCompletionSource(schema)(new CompletionContext(state, pos, true));
+  const result = await schemaCompletionSource(by)(new CompletionContext(state, pos, true));
   return result ? result.options.map((o) => o.label) : [];
 }
 
@@ -190,6 +190,11 @@ describe('schemaCompletionSource', () => {
   it('completes a value, replacing the literal under the cursor', async () => {
     expect(await accept('{"upstream": {"type": "ro|"}}', '"roundrobin"')).toBe('{"upstream": {"type": "roundrobin"}}');
     expect(await accept('{"upstream": {"type": |}}', '"chash"')).toBe('{"upstream": {"type": "chash"}}');
+  });
+
+  it.each(['x', 'constructor', '__proto__'])('offers the values of a map under any key: %s', async (key) => {
+    const map: Obj = { type: 'object', properties: { known: { type: 'string' } }, additionalProperties: { enum: ['on', 'off'] } };
+    expect(await complete(`{"${key}": |}`, map)).toEqual(['"on"', '"off"']);
   });
 
   it('offers nothing where the schema says nothing', async () => {

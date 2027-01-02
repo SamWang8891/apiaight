@@ -14,6 +14,8 @@
  *   .res-callout        what a tab says instead of its content (e.g. not saved yet), as body text.
  *   .res-note           a line of secondary text in a tab or above a list; --warn for a warning,
  *                       --page under a list page's title.
+ *   .res-noted          a field with notes under it (Noted); .res-warn is one: what a value does not do,
+ *                       which blocks nothing (as .up-warn in upstream.css).
  *   .res-explain        what APISIX does with a kind's objects (the global rules explainer): a title
  *                       over a short list of facts.
  *   .res-file           a stored file that is not text (a proto's compiled descriptor set): an icon,
@@ -307,7 +309,7 @@
   min-width: 0;
 }
 
-.res-note {
+.res-warn {
   margin: 6px 0 0;
   padding: 6px 10px;
   border-left: 3px solid var(--warn);

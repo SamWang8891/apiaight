@@ -29,6 +29,7 @@ export interface EditorDialogsProps {
   plugins: Record<string, PluginInfo> | undefined;
   /** Leaving the page with unsaved work, or a tab change through the URL, held by the leave guard. */
   guard: LeaveGuard;
+  saving: boolean;
   /** A chosen tab change waiting while the tab holds input (`pending`). */
   tabState: Pick<ActiveTab, 'asking' | 'confirmSwitch' | 'cancelSwitch'>;
   pending: PendingEntry[];
@@ -57,7 +58,7 @@ export function EditorDialogs(p: EditorDialogsProps) {
   const { guard, tabState } = p;
   return (
     <>
-      <DiscardDialog open={guard.blocked === 'leave'} name={p.name} onConfirm={guard.leave} onCancel={guard.stay} />
+      <DiscardDialog open={guard.blocked === 'leave'} name={p.name} saving={p.saving} onConfirm={guard.leave} onCancel={guard.stay} />
       <PendingDialog
         open={tabState.asking || guard.blocked === 'tab'}
         kind={singular}

@@ -346,6 +346,15 @@ func TestConfigFileVariableHoldingAKeyIsNotRepeated(t *testing.T) {
 	}
 }
 
+// A folder with a private CA, mounted over /etc/ssl/certs, hides the file that the image names itself;
+// Go reads the folder, so that set-up works.
+func TestConfigLeavesTheImagesOwnCAFileUnchecked(t *testing.T) {
+	was := imageCAFile
+	defer func() { imageCAFile = was }()
+	imageCAFile = filepath.Join(t.TempDir(), "hidden") // the real one exists on most Linux machines
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": "https://apisix:9180", "SSL_CERT_FILE": imageCAFile})
+}
+
 // Go's own reader of SSL_CERT_FILE says nothing about a file it cannot use: every request would then
 // fail with "certificate signed by unknown authority", which points at APISIX.
 func TestConfigChecksTheCAFileOfAnHTTPSAdminAPI(t *testing.T) {

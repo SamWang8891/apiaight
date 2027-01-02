@@ -101,7 +101,7 @@ describe('the node list', () => {
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
-    // The list stays, empty, while it is being edited (upstreamIssues asks for a node).
+    // The list stays, empty: APISIX stores it, and a note says what it does.
     expect(h.value().nodes).toEqual([]);
   });
 
@@ -695,6 +695,60 @@ describe('service discovery', () => {
     for (const more of [{ discovery_type: 'dns' }, { discovery_type: 'dns', service_name: 'web' }]) {
       const h = renderUpstream({ nodes, ...more }, { section: 'nodes' });
       expect(screen.queryByText(t('up.nodes.strayService', { name: 'web' })), JSON.stringify(more)).not.toBeInTheDocument();
+      h.unmount();
+    }
+  });
+
+  // An argument with a field of its own, or one only the JSON tab edits, is not the rows' to write. A key that read its
+  // name on the way took the row and the focus away, and the argument's value with it (found by the kit's review).
+  describe('a key typed in the other arguments', () => {
+    const key = () => screen.getByRole('textbox', { name: t('ui.kv.keyN', { n: 1 }) });
+    const text = () => screen.getByRole('textbox', { name: t('ui.kv.valueN', { n: 1 }) });
+    const discovery = (discovery_type: string, args: Obj): Obj => ({ discovery_type, service_name: 'web', ...(Object.keys(args).length > 0 ? { discovery_args: args } : {}) });
+
+    it.each<[name: string, type: string, args: Obj]>([
+      ['namespace_id', 'consul', {}],
+      ['namespace_id', 'nacos', { namespace_id: 'dev', group_name: 'G' }],
+      ['group_name', 'nacos', { namespace_id: 'dev' }],
+      ['cluster_ids', 'consul', {}],
+      ['cluster_ids', 'kubernetes', { cluster_ids: ['c1'] }],
+      ['nested', 'consul', { nested: { a: 1 } }],
+    ])('on its way past %s, type %s: the row and the focus stay, and no argument changes but its own', async (name, type, args) => {
+      const h = renderUpstream(discovery(type, args), { section: 'nodes' });
+      await h.user.click(key());
+      await h.user.keyboard(`${name}_x`);
+      expect(key()).toHaveFocus();
+      expect(key()).toHaveValue(`${name}_x`);
+      await h.user.type(text(), 'v1');
+      expect(h.value()).toEqual(discovery(type, { ...args, [`${name}_x`]: 'v1' }));
+      expect(h.held()).toEqual([]);
+    });
+
+    it.each<[name: string, type: string, args: Obj, why: string]>([
+      ['namespace_id', 'nacos', { namespace_id: 'dev' }, t('up.discovery.ownField', { key: 'namespace_id', field: t('up.discovery.namespace') })],
+      ['namespace_id', 'consul', {}, t('up.discovery.ofModule', { key: 'namespace_id', module: 'nacos' })],
+      ['cluster_ids', 'kubernetes', {}, t('up.discovery.ownField', { key: 'cluster_ids', field: t('up.discovery.clusters') })],
+      ['cluster_ids', 'consul', {}, t('up.discovery.ofModule', { key: 'cluster_ids', module: 'kubernetes' })],
+      ['nested', 'consul', { nested: { a: 1 } }, t('up.discovery.inJson', { key: 'nested' })],
+    ])('that is %s itself, type %s: the row stays, says why it is not taken, and holds Save', async (name, type, args, why) => {
+      const stored = discovery(type, args);
+      const h = renderUpstream(stored, { section: 'nodes' });
+      await h.user.type(text(), 'v1');
+      await h.user.type(key(), name);
+      expect([key(), text()].map((box) => (box as HTMLInputElement).value)).toEqual([name, 'v1']);
+      expect(key()).toHaveAccessibleDescription(why);
+      expect(h.value()).toEqual(stored);
+      expect(h.held()).toEqual([t('ui.pending.problem', { field: t('up.discovery.other'), problem: why })]);
+    });
+  });
+
+  it('an argument with a value its own field cannot show is named, locked and editing', () => {
+    for (const args of [{ cluster_ids: 'c1' }, { cluster_ids: ['c1', 2] }, { namespace_id: 5 }, { group_name: { a: 1 } }]) {
+      const h = renderUpstream({ discovery_type: 'kubernetes', service_name: 'web', discovery_args: { ...args, zone: 'a' } }, { section: 'nodes', locked: true });
+      const note = () => screen.queryByText(t('up.discovery.unshown', { keys: Object.keys(args).join() }));
+      expect(note(), JSON.stringify(args)).toBeInTheDocument();
+      h.update({ locked: false });
+      expect(note(), JSON.stringify(args)).toBeInTheDocument();
       h.unmount();
     }
   });
