@@ -2,8 +2,9 @@
 // certificate's details and "Private key: stored in APISIX, not shown" (a GET never returns it);
 // Replace certificate (editing only) takes a new pair through ReplaceCertDialog and puts both in the
 // draft; the save is a PATCH of the pair (editor/save.ts), which keeps the stored extra keys. A
-// certificate changed in the JSON tab without its key says so, and Enter key takes the key alone. A new
-// SSL takes the pair here, inline (a combined PEM given to either box offers to split it: PemBoxes).
+// certificate changed in the JSON tab without its key says so; Enter key then takes the key alone, as it
+// does where a key was refused. A new SSL takes the pair here, inline (a combined PEM given to either box
+// offers to split it: PemBoxes).
 // A private key is never shown once taken: not here (KeyBox), not
 // in the JSON tab (a note stands for it), and after a save the draft holds none again (the item is
 // read back with GET). A stored certificate whose text also holds a key, or a part of one, says so; one
@@ -71,6 +72,8 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
   // a warning at most, never a reason to refuse Create or Save.
   const verdict = useKeyVerdict(str(draft.cert), str(draft.key));
   const stale = mainKeyStale(draft, original?.value);
+  // Refused by a check, by an Overwrite that has no key to go with the certificate (editor/save.ts), or by APISIX.
+  const keyRefused = keyError !== undefined && str(draft.cert) !== undefined;
   const key = str(draft.key);
   return (
     <div className="ed-stack ssl-tab">
@@ -105,7 +108,7 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
             )}
             {!locked && (
               <span className="ssl-keyline">
-                {stale && <Button onClick={() => setOpened('key')}>{t('ssl.extra.enterKey')}</Button>}
+                {(stale || keyRefused) && <Button onClick={() => setOpened('key')}>{t('ssl.extra.enterKey')}</Button>}
                 <Button onClick={() => setOpened('replace')}>{t('ssl.replace')}</Button>
               </span>
             )}

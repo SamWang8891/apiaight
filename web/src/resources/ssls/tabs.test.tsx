@@ -102,6 +102,28 @@ describe('a certificate changed in the JSON tab without its key', () => {
   });
 });
 
+describe('a key that Save or APISIX refused can be entered again by itself', () => {
+  const draft = { ...STORED, certs: [RSA_LEAF, EC_IPV6] };
+  const offered = () =>
+    screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+      .filter((name) => name?.startsWith(t('ssl.extra.enterKey')) || name?.startsWith('Enter the private key'));
+  const open = (issues: { path: string; message: string }[], more: Obj = {}) => renderSsl(CertificateTab, { ...draft, ...more }, { original: itemOf('s1', draft), issues });
+
+  it.each<[string, { path: string; message: string }[], Obj, string[]]>([
+    ['nothing refused', [], {}, []],
+    ['the main key', [{ path: 'key', message: 'refused' }], { key: 'short' }, [t('ssl.extra.enterKey')]],
+    ['one additional key', [{ path: 'keys.1', message: 'refused' }], { keys: [SEED_KEY, 'short'] }, [t('ssl.extra.enterKeyFor', { n: 2 })]],
+    ['all the additional keys', [{ path: 'keys', message: 'refused' }], {}, [t('ssl.extra.enterKeyFor', { n: 1 }), t('ssl.extra.enterKeyFor', { n: 2 })]],
+    ['the list of them, one entered since', [{ path: 'keys', message: 'refused' }], { keys: [SEED_KEY, null] }, [t('ssl.extra.enterKeyFor', { n: 2 })]],
+    ['the main key, with no certificate to go with', [{ path: 'key', message: 'refused' }], { cert: undefined, key: 'short' }, []],
+  ])('%s', (_, issues, more, buttons) => {
+    open(issues, more);
+    expect(offered()).toEqual(buttons);
+  });
+});
+
 describe('the pair dialog (Replace certificate)', () => {
   it('text with no PEM label is refused as typed and Apply stays off; the same for a key, or a certificate in the key box', async () => {
     const { user, changes } = renderSsl(CertificateTab, STORED);
