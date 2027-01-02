@@ -1,18 +1,18 @@
 // The Upstream editor and list as the registry wires them: General + one tab per form section.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { Obj } from '../../api/types';
+import type { Kind, Obj } from '../../api/types';
 import { resetReadOnlyKeys } from '../../api/write';
 import { t } from '../../i18n';
 import { schemaErrors } from '../../schema/ajv';
 import { resetApp } from '../../test/app';
 import { newPathFor } from '../../router/paths';
 import { RSA_CA, RSA_LEAF } from '../../test/certs';
-import { main, openEditor, writesOf } from '../../test/editor';
+import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
 import { json } from '../../test/fakeAdmin';
 import { editableControls } from '../../test/schemaForm';
 import { upstreamSchema } from '../../test/upstreamSchema';
-import { EC_SEC1_KEY, RSA_PKCS1_KEY } from '../../test/pairs';
+import { EC_SEC1_KEY, RSA_PAIR, RSA_PKCS1_KEY } from '../../test/pairs';
 import { getToasts } from '../../ui/toast';
 
 /** The accessible name of a field marked required. */
@@ -244,6 +244,53 @@ describe('the upstream editor', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]?.body?.tls).toEqual({ ca_certs: [RSA_PKCS1_KEY] });
     expect(document.body.innerHTML).not.toContain('BEGIN RSA PRIVATE KEY');
+  });
+
+  // The JSON tab takes any text: APISIX would store such a key in clear, so the check refuses it (validate.ts checkTls).
+  describe('a private key inside a certificate’s text, in the JSON tab', () => {
+    const KEY_LINES = RSA_PKCS1_KEY.trim().split('\n');
+    const holding = (kind: Kind, up: Obj): Obj => (kind === 'upstreams' ? up : { ...(kind === 'stream_routes' ? { server_port: 9100 } : kind === 'routes' ? { uri: '/a' } : {}), upstream: up });
+    const upstreamOf = (kind: Kind, value: Obj): Obj => (kind === 'upstreams' ? value : (value.upstream as Obj));
+    const UP: Obj = { type: 'roundrobin', nodes: POOL.nodes };
+
+    it.each<[Kind, string]>([
+      ['upstreams', t('up.section.tls')],
+      ['routes', t('rt.tab.upstream')],
+      ['services', t('rt.tab.upstream')],
+      ['stream_routes', t('rt.tab.upstream')],
+    ])('%s: Save sends nothing, offers no Save anyway, and its tab says why', async (kind, label) => {
+      const { user, admin } = await openEditor(`#/${kind}/o1?tab=json`, { objects: { [kind]: [{ id: 'o1', ...holding(kind, UP) }] } });
+      const box = await jsonEditor(t(`kind.${kind}.singular`));
+      await user.keyboard('e');
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify({ id: 'o1', ...holding(kind, { ...UP, tls: { client_cert: RSA_LEAF + RSA_PKCS1_KEY, client_key: RSA_PKCS1_KEY } }) }));
+      await user.click(main().getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(tab(label)).toHaveAttribute('aria-selected', 'true'));
+      const certificate = await main().findByRole('textbox', { name: t('up.tls.cert') });
+      expect(certificate).toHaveValue('');
+      expect(certificate).toHaveAttribute('placeholder', t('up.tls.keyInCert'));
+      expect(certificate).toHaveAccessibleDescription(t('ssl.cert.holdsKey'));
+      expect(main().queryByRole('button', { name: t('editor.anyway.action') })).toBeNull();
+      expect(writesOf(admin)).toEqual([]);
+      expect(document.body.innerHTML).not.toContain(KEY_LINES[1]);
+    });
+
+    it.each<Kind>(['upstreams', 'routes', 'services', 'stream_routes'])('%s, stored with one by another tool: another change in the JSON tab is saved, the texts as they were', async (kind) => {
+      const tls = { client_cert: RSA_PAIR.cert + RSA_PAIR.key, client_key: 'ENCRYPTED', ca_certs: [`${RSA_LEAF}${KEY_LINES.slice(-2).join('\n')}\n`] };
+      const { user, admin } = await openEditor(`#/${kind}/o1?tab=json`, { objects: { [kind]: [{ id: 'o1', ...holding(kind, { ...UP, tls }) }] } });
+      const box = await jsonEditor(t(`kind.${kind}.singular`));
+      await user.keyboard('e');
+      const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify({ ...shown, desc: 'changed' }));
+      await user.click(main().getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      const sent = writesOf(admin)[0]?.body as Obj;
+      expect(sent.desc).toBe('changed');
+      expect(upstreamOf(kind, sent).tls).toEqual(tls);
+    });
   });
 
   // Fix round 1, F3/F4: the node table on the page: what a save sends is what the host fields show.

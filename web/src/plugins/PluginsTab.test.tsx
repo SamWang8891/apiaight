@@ -711,7 +711,9 @@ describe('inherited plugins', () => {
     ['route', 'pl.inherited.notUsedWhy'],
     ['stream_route', 'pl.inherited.notUsedStreamWhy'],
   ] as const)('%s: one this APISIX has not loaded is not used, even when set here too; nothing is said of it before the list is there', async (scope, why) => {
+    // Answered whenever the app asks: a read may wait its turn before it goes out.
     let answer: (res: Response) => void = () => {};
+    const list = new Promise<Response>((resolve) => (answer = resolve));
     const { http, stream } = pluginFixture();
     renderPluginsTab({
       scope,
@@ -723,7 +725,7 @@ describe('inherited plugins', () => {
         // It runs for the whole instance, or not at all: its entry does nothing either way.
         { name: 'node-status', from: 'service', disabled: false, noEffect: true },
       ],
-      admin: { replies: { plugins: () => new Promise<Response>((resolve) => (answer = resolve)) } },
+      admin: { replies: { plugins: () => list } },
     });
     const rows = () => within(screen.getByRole('list', { name: t('pl.inherited.title') })).getAllByRole('listitem').map((li) => li.textContent);
     const from = t('pl.inherited.fromService');

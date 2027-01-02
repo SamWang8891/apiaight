@@ -82,7 +82,7 @@ export function JsonField({
   const [historyEpoch, setHistoryEpoch] = useState(0);
   /** Why the text typed is not emitted: shown on the field, and held for Save. */
   const [invalid, setInvalid] = useEditingState<{ error: string; held: string } | undefined>(undefined);
-  usePending(locked ? undefined : invalid?.held);
+  usePending(locked ? undefined : invalid?.held, placed);
   const [synced, setSynced] = useEditingState(value);
   const [revealed, setRevealed] = useReveal();
   const encrypt = useEncryptPaths();

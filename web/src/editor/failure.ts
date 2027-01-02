@@ -1,7 +1,7 @@
 // What stopped the last save, for the banner above the tabs: APISIX's refusal, something between here and
 // APISIX, or the editor's own when a create's id is taken or could not be checked (saveResource never
 // overwrites).
-import { refusalTitle, type ApiError } from '../api/errors';
+import { maybeStored, refusalTitle, type ApiError } from '../api/errors';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { registry } from '../resources/registry';
@@ -42,16 +42,6 @@ export function takenFailure(kind: Kind, holder: Item, parent?: Parent, here = f
     ...(here ? { holder } : { link: { to: pathFor(kind, holder.id, parent), label: t('editor.taken.open', { kind: def.singular, id: holder.id }) } }),
     taken: holder.id,
   };
-}
-
-/**
- * Whether a write that failed may have been carried out all the same: it got no answer, or one that is
- * neither the object nor a refusal (a 5xx: a proxy that gave up waiting, or APISIX that got no answer
- * from etcd; a page with a 2xx).
- */
-export function maybeStored({ kind, status }: ApiError): boolean {
-  if (kind === 'network') return true;
-  return (kind === 'http' || kind === 'parse') && !(status !== undefined && status >= 400 && status < 500);
 }
 
 /**

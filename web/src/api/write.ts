@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { t } from '../i18n';
 import { toast } from '../ui/toast';
 import type { AdminClient } from './client';
-import { ApiError, mayNotWrite } from './errors';
+import { ApiError, maybeStored, mayNotWrite } from './errors';
 import { queryKeys, scopedKey, useClient, useInvalidate } from './hooks';
 import type { Kind, Parent } from './types';
 
@@ -60,7 +60,7 @@ export function useMarkReadOnly(): () => void {
 }
 
 export interface WriteOptions {
-  /** Lists (and items) to reload after a success: a kind, or one consumer's credentials. */
+  /** Lists (and items) to reload after a success, or after a failure that may hide one (maybeStored): a kind, or one consumer's credentials. */
   invalidate?: { kind: Kind; parent?: Parent }[];
   /**
    * Objects the write deleted: their cached item is dropped (before the reloads), so a page that opens
@@ -86,7 +86,8 @@ function asApiError(err: unknown): ApiError {
  * Every write in the app goes through this (the editor's save included). It runs `action` with the
  * active client and never throws. On success it reloads the `invalidate` lists (waiting for them),
  * then toasts `success`. On failure it toasts APISIX's message (unless `silent`); a viewer key's
- * refusal marks the connection read-only and stays on the page. The one rule of the write
+ * refusal marks the connection read-only and stays on the page; a write that may have been carried out
+ * all the same has the lists reloaded too, as only they can tell. The one rule of the write
  * path: once the connection is known read-only, `action` is not run at all, so nothing is sent
  * (another GET and PUT, a second DELETE): the refusal comes back at once, an `auth` error saying so.
  */
@@ -101,6 +102,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
         if (!opts.silent) toast.error(error.message);
         return { ok: false, error };
       }
+      const reload = () => Promise.all((opts.invalidate ?? []).map(({ kind, parent }) => invalidate(kind, parent)));
       let value: T;
       try {
         value = await action(client);
@@ -108,6 +110,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
         const error = asApiError(err);
         if (mayNotWrite(error)) markReadOnly(client);
         if (!opts.silent) toast.error(error.errorMsg ?? error.message);
+        if (maybeStored(error)) void reload();
         return { ok: false, error };
       }
       for (const { kind, id, parent } of opts.forget ?? []) {
@@ -115,7 +118,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
         // [credentials, <username>] is the prefix of that consumer's credential items and list (queryKeys).
         if (kind === 'consumers') queryClient.removeQueries({ queryKey: scopedKey(client.conn.id, ['credentials', id]) });
       }
-      await Promise.all((opts.invalidate ?? []).map(({ kind, parent }) => invalidate(kind, parent)));
+      await reload();
       if (opts.success) toast.success(opts.success);
       return { ok: true, value };
     },

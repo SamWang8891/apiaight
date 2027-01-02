@@ -379,6 +379,53 @@ describe('saveResource, SSL', () => {
       expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { cert: 'MINE', snis: ['a.test'] } }]);
     });
 
+    // A certificate text holding a private key (another client stored it), which APISIX returns to every
+    // reader: once they took the key out, no save of mine stores it again.
+    const KEY = '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n';
+    const LAST_LINES = 'AAAA\n-----END PRIVATE KEY-----\n';
+    const withSni = (draft: Obj): Obj => ({ ...draft, snis: ['a.test', 'b.test'] });
+
+    it.each([KEY, LAST_LINES])('a client CA they took a private key out of stays clean: I did not change mine (%j)', async (key) => {
+      const { sent, now } = await overwrite({ ...SSL, client: { ca: `CA\n${key}`, depth: 1 } }, withSni, { client: { ca: 'CA\n', depth: 1 } });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { snis: ['a.test', 'b.test'] } }]);
+      expect(now.client).toEqual({ ca: 'CA\n', depth: 1 });
+    });
+
+    it('a client CA renewed meanwhile stays, and what I changed beside it is saved; one I changed is mine', async () => {
+      const before = { ...SSL, client: { ca: 'CA', depth: 1 } };
+      const theirs = { client: { ca: 'RENEWED CA', depth: 1 } };
+      const deeper = await overwrite(before, (draft) => ({ ...draft, client: { ca: 'CA', depth: 3 } }), theirs);
+      expect(deeper.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { client: { depth: 3 } } }]);
+      const changed = await overwrite(before, (draft) => ({ ...draft, client: { ca: 'MY CA', depth: 1 } }), theirs);
+      expect(changed.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { client: { ca: 'MY CA' } } }]);
+      const off = await overwrite(before, (draft) => setPath(noted(draft), ['client'], undefined), theirs);
+      expect(off.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { client: null, desc: 'mine' } }]);
+    });
+
+    it('client certificates they stopped asking for are asked for again, as in any other field of mine', async () => {
+      const { sent } = await overwrite({ ...SSL, client: { ca: 'CA', depth: 1 } }, noted, { client: undefined });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { client: { ca: 'CA', depth: 1 }, desc: 'mine' } }]);
+    });
+
+    it.each<[string, string, Obj, (draft: Obj) => Obj, Obj]>([
+      ['the certificate, with its key entered', 'cert', { cert: `CERT\n${KEY}` }, (draft) => ({ ...draft, key: 'MY KEY' }), { cert: 'CERT\n', key: 'K' }],
+      ['an additional certificate, beside a pair I added', 'certs.0', { certs: [`C1\n${KEY}`], keys: ['K1'] }, (draft) => ({ ...draft, certs: [...(draft.certs as string[]), 'C2'], keys: ['K1', 'K2'] }), { certs: ['C1\n'] }],
+      ['one with the last lines of a key', 'certs.1', { certs: ['C1', `C2\n${LAST_LINES}`], keys: ['K1', 'K2'] }, (draft) => ({ ...draft, keys: ['K1', 'K2'] }), { certs: ['C1', 'C2\n'] }],
+      ['the client CA, when they stopped asking for client certificates', 'client.ca', { client: { ca: `CA\n${KEY}` } }, noted, { client: undefined }],
+    ])('a private key they took out of %s is not stored again: nothing is written, and the field is named', async (_what, path, before, mine, theirs) => {
+      const { result, sent } = await overwrite({ ...SSL, ...before }, mine, theirs);
+      expect(result).toMatchObject({ ok: false, path, error: { kind: 'refused', message: t('editor.conflict.keyBack') } });
+      expect(sent).toEqual([]);
+    });
+
+    it('a text that still holds its private key in APISIX stops nothing, wherever I put it', async () => {
+      const before = { ...SSL, cert: `CERT\n${KEY}`, certs: [`C1\n${KEY}`], keys: ['K1'], client: { ca: `CA\n${KEY}` } };
+      const swapped = (draft: Obj): Obj => ({ ...draft, cert: `C1\n${KEY}`, key: 'K1', certs: [`CERT\n${KEY}`], keys: ['K'] });
+      const { result, sent } = await overwrite(before, swapped, { desc: 'theirs' });
+      expect(result).toMatchObject({ ok: true });
+      expect(sent[0]?.body).toMatchObject({ cert: `C1\n${KEY}`, certs: [`CERT\n${KEY}`] });
+    });
+
     it('the same certificate on both sides: theirs is there already, with its key', async () => {
       const { sent } = await overwrite(SSL, (draft) => ({ ...noted(draft), cert: 'RENEWED' }), { cert: 'RENEWED', key: 'RENEWED KEY' });
       expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);

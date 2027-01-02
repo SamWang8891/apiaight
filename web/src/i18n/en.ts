@@ -555,6 +555,9 @@ export const en: Record<string, string> = {
   'editor.conflict.overwrite': 'Overwrite with mine',
   'editor.conflict.keepsCerts':
     'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
+  'editor.conflict.keepsCa': 'Overwriting leaves their client CA certificate in place, as you did not change yours.',
+  'editor.conflict.keyBack':
+    'This certificate text also holds a private key that APISIX no longer has in it: your version would store the key again, where everyone who can read the Admin API sees it. Put the certificate alone in its place, then save again.',
   'editor.conflict.needKey':
     'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours on the Certificate tab, then save again.',
   'editor.conflict.needKeys':
@@ -668,6 +671,8 @@ export const en: Record<string, string> = {
   'connect.thisTab': 'Key for this tab only',
   'connect.note':
     'Connections and keys are kept in this browser only. Requests go straight from this browser to the Admin API.',
+  // A toast, once connected.
+  'connect.notSaved': "{name} couldn't be saved: this browser's storage is full or blocked. It works until you close or reload this tab.",
   'connect.retry': 'Try again',
   'connect.serverKeyRejected.title': "The server's Admin API key was rejected",
   'connect.serverKeyRejected.body':
@@ -1116,12 +1121,14 @@ export const en: Record<string, string> = {
   'up.hc.gap.active.both': 'no node is probed',
   'up.hc.gap.active.healthy': 'healthy nodes are not probed',
   'up.hc.gap.active.unhealthy': 'nodes that are down are not probed',
+  'up.hc.gap.active.range': 'never started: a number is out of range',
   'up.hc.gap.passive.both': 'responses are not counted',
   'up.hc.gap.passive.healthy': 'good responses are not counted',
   'up.hc.gap.passive.unhealthy': 'error responses are not counted',
   'up.hc.warn.active.both': 'APISIX sends no probes: these checks are stored without "healthy" and "unhealthy", which hold the intervals. A node that refuses connections is still taken out, and nothing brings it back.',
   'up.hc.warn.active.healthy': 'APISIX does not probe healthy nodes: these checks are stored without "healthy", which holds the interval for them. Only failed connections and passive checks take a node out.',
   'up.hc.warn.active.unhealthy': 'APISIX does not probe nodes that are down: these checks are stored without "unhealthy", which holds the interval for them. A node taken out never comes back.',
+  'up.hc.warn.active.range': "APISIX cannot start these checks, and they can keep other upstreams' checks from starting: {fields} must be between 0 and 2147483647.",
   'up.hc.warn.passive.both': 'On HTTP routes, APISIX counts no responses: these checks are stored without "healthy" and "unhealthy", which hold the statuses to count.',
   'up.hc.warn.passive.healthy': 'On HTTP routes, APISIX does not count good responses: these checks are stored without "healthy", which holds their statuses. Failures add up until a probe succeeds.',
   'up.hc.warn.passive.unhealthy': 'On HTTP routes, APISIX does not count error responses: these checks are stored without "unhealthy", which holds their statuses.',

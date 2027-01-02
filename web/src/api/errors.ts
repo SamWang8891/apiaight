@@ -32,7 +32,7 @@ export class ApiError extends Error {
   readonly refusal?: Refusal;
   /** Set on a parse error whose answer is in the Admin API's v2 format (`admin_api_version` is not v3). */
   readonly v2Format?: boolean;
-  /** Set when no answer began in time, and the request was given up (client.ts ANSWER_WITHIN_S). */
+  /** Set when no answer came in time, or no more of one, and the request was given up (client.ts ANSWER_WITHIN_S). */
   readonly timedOut?: boolean;
 
   constructor(kind: ApiErrorKind, message: string, opts: { status?: number; errorMsg?: string; refusal?: Refusal; v2Format?: boolean; timedOut?: boolean; cause?: unknown } = {}) {
@@ -62,6 +62,16 @@ export function isAbsent(error: ApiError | null | undefined): boolean {
  */
 export function mayNotWrite(error: ApiError): boolean {
   return error.kind === 'auth' && !/(wrong|missing) apikey/.test(error.errorMsg ?? '');
+}
+
+/**
+ * Whether a write that failed may have been carried out all the same: it got no answer, or one that is
+ * neither the object nor a refusal (a 5xx: a proxy that gave up waiting, or APISIX that got no answer
+ * from etcd; a page with a 2xx).
+ */
+export function maybeStored({ kind, status }: ApiError): boolean {
+  if (kind === 'network') return true;
+  return (kind === 'http' || kind === 'parse') && !(status !== undefined && status >= 400 && status < 500);
 }
 
 /** The heading for a refusal by apiaight's server: sign in again (its Basic auth), else that it refused. */

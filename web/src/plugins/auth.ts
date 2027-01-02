@@ -174,7 +174,9 @@ function unusable(name: string, conf: Obj): Unusable | undefined {
         : undefined;
     case 'jwe-decrypt': {
       if (!known(conf.secret)) return undefined;
-      const bytes = conf.is_base64_encoded === true ? base64Bytes(conf.secret, /^[\w-]*$/) : new TextEncoder().encode(conf.secret).length;
+      // As Lua tests it: everything but false counts as true, a stored null too.
+      const encoded = conf.is_base64_encoded !== undefined && conf.is_base64_encoded !== false;
+      const bytes = encoded ? base64Bytes(conf.secret, /^[\w-]*$/) : new TextEncoder().encode(conf.secret).length;
       return bytes === 32 ? undefined : { field: 'secret', why: 'notKeyLength' };
     }
     default:
