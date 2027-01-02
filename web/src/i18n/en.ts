@@ -1848,6 +1848,8 @@ export const en: Record<string, string> = {
   'ssl.issue.reenterKeys': 'The additional certificates changed: enter the private key of each again. APISIX keeps the stored keys until they are sent, and needs one per certificate.',
   'ssl.issue.needKeys': 'Each additional certificate needs its private key: enter them below.',
   'ssl.issue.caRequired': 'mTLS needs the CA certificate that signs the client certificates.',
+  'ssl.issue.trustedLater':
+    'APISIX reads a block labelled TRUSTED CERTIFICATE only when it is the first certificate in the text, and leaves out a later one. Write CERTIFICATE in its BEGIN and END lines.',
   'ssl.issue.caLength': 'A CA certificate is PEM text of 128 to 65536 characters.',
   'ssl.issue.depth': 'Depth is a whole number, 0 or more.',
   'ssl.issue.skipEmpty': 'Give at least one URI pattern, or remove the list.',
