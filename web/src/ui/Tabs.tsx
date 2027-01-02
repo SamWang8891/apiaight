@@ -12,7 +12,7 @@ export interface TabsProps {
 
 /** Tab strip plus panels. Arrow keys move between tabs; only the active panel is rendered. */
 export function Tabs({ tabs, active, onChange }: TabsProps) {
-  const strip = useTabStrip(active);
+  const strip = useTabStrip(active, tabs.length);
   return (
     <RadixTabs.Root className="ui-tabs" value={active} onValueChange={onChange}>
       <RadixTabs.List ref={strip} className="ui-tabs__list">
