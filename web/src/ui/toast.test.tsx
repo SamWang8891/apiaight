@@ -504,6 +504,50 @@ describe('toasts', () => {
     });
   });
 
+  describe('one of several goes', () => {
+    const toastOf = (message: string) => [...document.querySelectorAll<HTMLElement>('.ui-toast')].find((el) => el.textContent?.includes(message)) as HTMLElement;
+    /** A field with focus, and two toasts: "first", with a link, and "second". */
+    function setup() {
+      vi.useFakeTimers();
+      render(
+        <>
+          <main tabIndex={-1}>
+            <input aria-label="field" />
+          </main>
+          <Toaster />
+        </>,
+      );
+      const field = screen.getByRole('textbox', { name: 'field' });
+      field.focus();
+      act(() => {
+        toast.error('first', { to: '/routes/r1', label: 'Open' });
+        toast.success('second');
+      });
+      return field;
+    }
+    /** A press as browsers make it: it takes the focus, unless its mousedown is prevented. */
+    const press = (el: HTMLElement) => {
+      fireEvent.pointerMove(el);
+      if (fireEvent.mouseDown(el)) act(() => el.focus());
+      fireEvent.click(el);
+    };
+    /** The pointer leaves the toasts; jsdom does not say so by itself. */
+    const leave = () => fireEvent.pointerLeave(document.querySelector('.ui-toast-viewport')?.parentElement as HTMLElement);
+
+    it.each([
+      ['its ✕', () => within(toastOf('first')).getByRole('button', { name: t('ui.toast.dismiss') })],
+      ['its link', () => screen.getByRole('link', { name: 'Open' })],
+    ])('by a press on %s: the field keeps the keyboard, and the other toast still goes by itself', (_what, pressed) => {
+      const field = setup();
+      press(pressed());
+      expect(shown()).toEqual(['second']);
+      expect(field).toHaveFocus();
+      leave();
+      act(() => void vi.advanceTimersByTime(4100));
+      expect(shown()).toEqual([]);
+    });
+  });
+
   it('a page-bound refusal goes when the user moves to another page; every other toast stays, errors included', () => {
     render(<Toaster />);
     act(() => setToastPage('/routes/new'));

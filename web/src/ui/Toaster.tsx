@@ -1,6 +1,6 @@
 import { ChevronUp, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { useModalOpen } from './modal';
 import { dismissToast, getToasts, MAX_VISIBLE, subscribeToasts, type ToastItem, type ToastTone } from './toast';
@@ -37,7 +37,8 @@ const HashLink: LinkComponent = ({ to, ...rest }) => <a href={`#${to}`} {...rest
  * completion, an overlay opened before the toast) is neither a dismissal nor marked handled: it does
  * what it does with no toast on screen (an overlay below closes through ui/escape.ts).
  *
- * When the last toast is dismissed with focus on it, focus goes back to where it came from.
+ * A press on ✕ or on a toast's link leaves the focus where it is, in the field one types in. When the
+ * last toast is dismissed with focus on it, focus goes back to where it came from.
  */
 export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
@@ -92,6 +93,9 @@ export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   );
 }
 
+/** For a press that is to leave the focus where it is. */
+const keepsFocus = (e: MouseEvent) => e.preventDefault();
+
 function OneToast({ item, order, link: Link, onDismiss }: { item: ToastItem; order: number; link: LinkComponent; onDismiss: (id: number) => void }) {
   const { id, tone, message, action, count } = item;
   const Icon = ICONS[tone];
@@ -129,14 +133,14 @@ function OneToast({ item, order, link: Link, onDismiss }: { item: ToastItem; ord
         )}
       </Toast.Description>
       {action && (
-        <Toast.Action asChild altText={action.label}>
+        <Toast.Action asChild altText={action.label} onMouseDown={keepsFocus}>
           <Link className="ui-toast__action" to={action.to}>
             {action.label}
           </Link>
         </Toast.Action>
       )}
       <LabelTip label={t('ui.toast.dismiss')}>
-        <Toast.Close className="ui-toast__close" aria-label={t('ui.toast.dismiss')}>
+        <Toast.Close className="ui-toast__close" aria-label={t('ui.toast.dismiss')} onMouseDown={keepsFocus}>
           <X aria-hidden="true" size={14} />
         </Toast.Close>
       </LabelTip>
