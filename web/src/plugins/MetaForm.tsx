@@ -3,6 +3,7 @@
 // of vars conditions), error_response (a string or an object). pre_function is not offered; it and
 // any other key are kept as they are and named.
 import { useRef, useState } from 'react';
+import { isLuaArray, isLuaObject } from '../api/lua';
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import { deepEqual } from '../editor/draft';
@@ -61,11 +62,11 @@ function says(text: string, value: unknown): boolean {
   }
 }
 
-/** The object that `text` writes as JSON, when it is one and JSON.parse keeps all it says (ui/jsonText.ts). */
-function objectIn(text: string): Obj | undefined {
+/** The object (or empty list) that `text` writes as JSON, when it is one and JSON.parse keeps all it says (ui/jsonText.ts). */
+function objectIn(text: string): unknown {
   try {
     const value: unknown = JSON.parse(text);
-    return isObj(value) && parseLoss(text, '') === undefined ? value : undefined;
+    return isLuaObject(value) && parseLoss(text, '') === undefined ? value : undefined;
   } catch {
     return undefined;
   }
@@ -136,8 +137,8 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
   );
 }
 
-const arrayOnly: Check = (v) => (Array.isArray(v) ? undefined : t('pl.meta.filterNotArray'));
-const objectOnly: Check = (v) => (isObj(v) ? undefined : t('pl.meta.errorNotObject'));
+const arrayOnly: Check = (v) => (isLuaArray(v) ? undefined : t('pl.meta.filterNotArray'));
+const objectOnly: Check = (v) => (isLuaObject(v) ? undefined : t('pl.meta.errorNotObject'));
 
 export function MetaForm({ meta, onChange, info, issues, idPrefix, name, disable = 'switch', errorResponseIgnored, priorityIgnored }: MetaFormProps) {
   const locked = useLocked();
@@ -153,9 +154,11 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, disable
   const offerError = errorResponseIgnored === undefined || errorResponse !== undefined;
   // What the field is for, in its scope: where APISIX ignores it, why (never what it would send).
   const errorHelp = errorResponseIgnored === undefined ? t('pl.meta.errorHelp') : t(`pl.meta.errorIgnored.${errorResponseIgnored}`);
-  // How error_response is written: follows the stored value, else the user's pick.
-  const [pick, setPick] = useState<'text' | 'json'>(isObj(errorResponse) ? 'json' : 'text');
-  const kind = isObj(errorResponse) ? 'json' : typeof errorResponse === 'string' ? 'text' : pick;
+  // How error_response is written: as the one that is set; with none, as the last one was (so a box that is emptied stays) or as picked.
+  const written = isLuaObject(errorResponse) ? 'json' : typeof errorResponse === 'string' ? 'text' : undefined;
+  const [pick, setPick] = useState<'text' | 'json'>('text');
+  if (written && written !== pick) setPick(written);
+  const kind = written ?? pick;
   const errorHeld = useHeld();
   const errorRef = useRef<HTMLDivElement>(null);
   /**
@@ -167,8 +170,8 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, disable
     if (to === kind || errorHeld.refuse(errorRef.current)) return;
     setPick(to);
     if (to === 'json' && typeof errorResponse === 'string') set('error_response', objectIn(errorResponse) ?? { message: errorResponse });
-    if (to === 'text' && isObj(errorResponse)) {
-      const { message, ...rest } = errorResponse;
+    if (to === 'text' && written === 'json') {
+      const { message, ...rest } = isObj(errorResponse) ? errorResponse : {};
       set('error_response', typeof message === 'string' && Object.keys(rest).length === 0 ? message : JSON.stringify(errorResponse));
     }
   }
@@ -236,7 +239,7 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, disable
               <JsonValue
                 id={id('error_response')}
                 fieldName={fieldName('error_response')}
-                value={isObj(errorResponse) ? errorResponse : undefined}
+                value={written === 'json' ? errorResponse : undefined}
                 onChange={(v) => set('error_response', v)}
                 label="error_response"
                 ariaLabel={t('pl.meta.errorJsonLabel')}

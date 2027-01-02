@@ -402,6 +402,61 @@ describe('_meta', () => {
     expect(within(signIn.el).queryByRole('textbox', { name: 'error_response' })).not.toBeInTheDocument();
   });
 
+  it('error_response: a box that is emptied stays the box it is, with the focus: what is typed next goes in there', async () => {
+    const { user, value, el } = await openMeta('route', { 'key-auth': {} });
+    // Put there in the card's JSON view, in the other kind than the box that was offered with none set.
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const config = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'key-auth' }) });
+    await replaceCode(user, config, '{"_meta": {"error_response": {"code": 1}}}');
+    const json = await within(el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    await user.click(json);
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    expect(value()).toEqual({ 'key-auth': {} });
+    expect(json).toHaveFocus();
+    await user.paste('{"code": 2}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: { code: 2 } } } });
+
+    await replaceCode(user, config, '{"_meta": {"error_response": "Denied"}}');
+    await user.clear(within(el).getByRole('textbox', { name: 'error_response' }));
+    expect(value()).toEqual({ 'key-auth': {} });
+    await user.keyboard('No');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'No' } } });
+  });
+
+  // APISIX's validator sees an empty table either way (api/lua.ts): it stores both, and answers a request the plugin rejects with the body [].
+  it('takes {} as a run condition and [] as an error response, and shows a stored [] in the JSON box', async () => {
+    const { user, value, el, unmount } = await openMeta('route', { 'key-auth': {} });
+    await replaceCode(user, await within(el).findByRole('textbox', { name: t('pl.meta.filterLabel') }), '{}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { filter: {} } } });
+    expect(within(el).queryByText(t('pl.meta.filterNotArray'))).not.toBeInTheDocument();
+    unmount();
+
+    const stored = await openMeta('route', { 'key-auth': { _meta: { error_response: [] } } });
+    const box = await within(stored.el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    expect(box).toHaveTextContent('[]');
+    await replaceCode(stored.user, box, '{"code": 1}');
+    await replaceCode(stored.user, box, '["a"]');
+    expect(within(stored.el).getByText(t('pl.meta.errorNotObject'))).toBeInTheDocument();
+    await replaceCode(stored.user, box, '[]');
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: [] } } });
+    await stored.user.click(within(stored.el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
+    await stored.user.click(screen.getByRole('option', { name: t('pl.meta.errorText') }));
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: '[]' } } });
+  });
+
+  // The form has no field for it, so it is not the form's to drop: APISIX stores an empty one, and on a consumer any value.
+  it.each([
+    ['route', 'cors', '{"_meta":{},"max_age":5}', '{"_meta":{},"max_age":59}'],
+    ['route', 'cors', '{"_meta":[],"max_age":5}', '{"_meta":[],"max_age":59}'],
+    ['consumer', 'key-auth', '{"_meta":"x","key":"k"}', '{"_meta":"x","key":"k9"}'],
+  ] as const)('%s, %s: an edit in the form keeps the _meta stored in %s', async (scope, name, before, after) => {
+    const { user, value } = renderPluginsTab({ scope, value: { [name]: JSON.parse(before) as Obj }, validate: false });
+    const el = await card(name);
+    await user.click(toggle(el, name));
+    await user.type(name === 'cors' ? within(el).getByRole('spinbutton', { name: 'max_age' }) : within(el).getByLabelText(/^key\b(?!-)/), '9');
+    expect(JSON.stringify(value()?.[name])).toBe(after);
+  });
+
   it('error_response: switching between text and JSON converts the value ({"message": text})', async () => {
     const { user, value, el } = await openMeta('route', { 'key-auth': { _meta: { error_response: 'Denied' } } });
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
