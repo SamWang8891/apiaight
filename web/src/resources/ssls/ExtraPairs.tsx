@@ -6,7 +6,7 @@ import { Trash2 } from 'lucide-react';
 import type { Item, Obj } from '../../api/types';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsPrivateKey } from '../../schema/secrets';
+import { holdsKeyPart } from '../../schema/secrets';
 import { Button, useEditingState, useLocked } from '../../ui';
 import { freshIds, useRowIds, withoutId } from '../../upstream/rowIds';
 import { ExpiryBadge } from '../expiry';
@@ -57,7 +57,7 @@ function PairRow({ n, cert, entered, state, problem, onEnterKey, onRemove }: Pai
     <li className="ssl-pair" aria-label={t('ssl.extra.row', { n })}>
       <CertLine pem={cert} />
       <span className={TONE[state]}>{entered !== undefined && isReference(entered) ? t('ssl.extra.enteredRef', { ref: entered.trim() }) : t(`ssl.extra.${state}`)}</span>
-      {holdsPrivateKey(cert) && problem !== t('ssl.cert.holdsKey') && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
+      {holdsKeyPart(cert) && problem !== t('ssl.cert.holdsKey') && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
       {verdict === 'mismatch' && <span className="ssl-warn">{t('ssl.pair.mismatch')}</span>}
       {problem && <span className="ssl-issue">{problem}</span>}
       {!locked && (

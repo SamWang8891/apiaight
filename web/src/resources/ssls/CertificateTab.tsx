@@ -6,14 +6,14 @@
 // SSL takes the pair here, inline (a combined PEM given to either box offers to split it: PemBoxes).
 // A private key is never shown once taken: not here (KeyBox), not
 // in the JSON tab (a note stands for it), and after a save the draft holds none again (the item is
-// read back with GET). A stored certificate whose text also holds a key says so; one typed in the JSON
-// tab is refused (validate.ts). Additional pairs: ExtraPairs.
+// read back with GET). A stored certificate whose text also holds a key, or a part of one, says so; one
+// typed in the JSON tab is refused (validate.ts). Additional pairs: ExtraPairs.
 import { useLayoutEffect, useRef } from 'react';
 import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsPrivateKey } from '../../schema/secrets';
+import { holdsKeyPart } from '../../schema/secrets';
 import { Button, useEditingState, useLocked } from '../../ui';
 import type { TabProps } from '../registry';
 import { CertDetails, Row } from './CertDetails';
@@ -36,7 +36,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
  */
 function CertField({ draft, write, error, pair }: { draft: Obj; write: (cert: string | undefined) => void; error?: string; pair: PairLink }) {
   // Editing state: the draft certificate the box cannot show, as it was when editing began.
-  const [hidden] = useEditingState(() => (holdsPrivateKey(draft.cert) ? str(draft.cert) : undefined));
+  const [hidden] = useEditingState(() => (holdsKeyPart(draft.cert) ? str(draft.cert) : undefined));
   return <CertBox label={t('ssl.pem.cert')} help={t('ssl.pem.certHelp')} value={str(draft.cert)} hidden={hidden} details error={error} onValue={write} pair={pair} />;
 }
 
@@ -84,7 +84,7 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
           </>
         ) : (
           <>
-            {holdsPrivateKey(draft.cert) && certError !== t('ssl.cert.holdsKey') && (
+            {holdsKeyPart(draft.cert) && certError !== t('ssl.cert.holdsKey') && (
               <p className="ssl-warn" role="note">
                 {t('ssl.cert.holdsKey')}
               </p>
