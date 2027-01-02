@@ -12,6 +12,7 @@ import { t } from '../i18n';
 import { useCtx, type Ctx, type CtxList } from '../resources/ctx';
 import { kindFromSegment, pathFor } from '../router/paths';
 import { Button, composing, Dialog } from '../ui';
+import { isSecondTap } from '../ui/doubleTap';
 import { AS_TYPED, usePhone } from '../ui/phone';
 import { NAV_KINDS } from './nav';
 import { usePaletteActions, type ActionGroup, type PaletteAction } from './paletteActions';
@@ -346,7 +347,16 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
           />
-          {phone && <Button variant="ghost" icon={<X size={20} />} aria-label={t('ui.close')} onClick={() => onClose('dismiss')} />}
+          {phone && (
+            // It comes up where the button that opened this is: the second tap of a double one is not for it, and leaves the focus in the box.
+            <Button
+              variant="ghost"
+              icon={<X size={20} />}
+              aria-label={t('ui.close')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => !isSecondTap(e) && onClose('dismiss')}
+            />
+          )}
         </div>
         {groups.length > 0 && (
           // The box keeps focus while a row is clicked.

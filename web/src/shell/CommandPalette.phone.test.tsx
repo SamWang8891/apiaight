@@ -6,11 +6,13 @@ import { t } from '../i18n';
 import { pathFor } from '../router/paths';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
 import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { followTaps } from '../ui/doubleTap';
 
 // The palette on a phone (ui/phone.ts), where it takes the whole screen. How it looks is measured in
 // e2e/phone-shell.spec.ts.
 
 beforeAll(async () => {
+  followTaps();
   await import('./CommandPalette');
 });
 beforeEach(() => {
@@ -58,6 +60,24 @@ describe('the palette on a phone', () => {
     await user.click(buttons[0] as HTMLElement);
     expect(palette()).toBeNull();
     await waitFor(() => expect(searchButton()).toHaveFocus());
+  });
+
+  it('a double tap on its button opens it, and no more: its own button, which comes up there, is not pressed', async () => {
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes', counts: {}, objects: OBJECTS });
+    await screen.findByRole('main');
+    const tap = (target: Element, clientX: number) => user.pointer({ keys: '[TouchA]', target, coords: { clientX, clientY: 28 } });
+    await tap(searchButton(), 360);
+    await screen.findByRole('dialog', { name: t('palette.title') });
+    const close = within(palette() as HTMLElement).getByRole('button', { name: t('ui.close') });
+    await tap(close, 364);
+    expect(palette()).not.toBeNull();
+    // Nor does it take the keyboard away.
+    expect(box()).toHaveFocus();
+    await act(() => new Promise((later) => setTimeout(later, 600)));
+    await tap(close, 364);
+    expect(palette()).toBeNull();
   });
 
   it('takes what is typed as it is, and its keyboard says that Enter goes there', async () => {
