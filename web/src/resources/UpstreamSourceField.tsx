@@ -92,8 +92,9 @@ function Resolves({ draft, ctx, none, subsystem }: { draft: Obj; ctx: Ctx; none:
       {target.viaService !== undefined && <span className="res-resolves__via">{t('rt.up.viaService', { name: target.viaService })}</span>}
       {target.nodes.length > 0 && (
         <span className="res-resolves__nodes">
-          {target.nodes.map((node) => (
-            <span key={node} className="ui-chip mono">
+          {/* By place: an address can be there twice, if only while a host is being typed. */}
+          {target.nodes.map((node, i) => (
+            <span key={i} className="ui-chip mono">
               {node}
             </span>
           ))}

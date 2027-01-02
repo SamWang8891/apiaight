@@ -8,7 +8,7 @@
 // is stored, with a note, so it shows and can be removed.
 import { setPath } from '../editor/draft';
 import { t } from '../i18n';
-import { useEditingState } from '../ui';
+import { useEditingState, useLocked } from '../ui';
 import { ChoiceSelect, Group, NumberField, StreamNote, TextField } from './fields';
 import { bind, byDefault, num, obj, str, type SectionProps } from './values';
 import { DEFAULT_SCHEME, DEFAULT_STREAM_SCHEME, servesStream, STREAM_SCHEMES } from './meta';
@@ -41,9 +41,10 @@ export function ConnectionSection(p: SectionProps) {
   const showPass = !stream || value.pass_host !== undefined || value.upstream_host !== undefined;
   // A pool stored when editing began stays for the editing session (editing state): clearing a field
   // to retype it, or while another of its fields holds input, never takes the group away (addendum
-  // rule 9). Removed, it is gone from the next session on.
+  // rule 9). Removed, it is gone from the next session on, and while locked only what is stored counts.
+  const locked = useLocked();
   const [poolKept] = useEditingState(() => value.keepalive_pool !== undefined);
-  const showPool = !stream || value.keepalive_pool !== undefined || poolKept;
+  const showPool = !stream || value.keepalive_pool !== undefined || (poolKept && !locked);
   const { remove, putBack } = useRemoved('connection');
 
   function setTimeoutField(key: (typeof TIMEOUTS)[number], v: number | undefined) {

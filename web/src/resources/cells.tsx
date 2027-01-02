@@ -365,8 +365,8 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
       <Tooltip
         content={
           <span className="cell-tip-list">
-            {nodes.map((node) => (
-              <span key={node} className="mono">
+            {nodes.map((node, i) => (
+              <span key={i} className="mono">
                 {node}
               </span>
             ))}

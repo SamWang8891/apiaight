@@ -8,13 +8,14 @@
 // with a one-line summary of what is set (hcSummary.ts): the probe opens by default, the "Mark … after"
 // sections do not; a section with a problem inside opens, and one whose field holds unfinished input
 // does not close.
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Obj } from '../api/types';
 import { getPath, setPath, setPathRaw } from '../editor/draft';
 import { issueAt, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { Section } from '../resources/Section';
-import { Button, Switch, useLocked } from '../ui';
+import { Switch } from '../ui';
+import { ActionWarning } from './ActionWarning';
 import { hasPart, lackOf, withParts, type CheckBlock, type CheckPart } from './checkParts';
 import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
@@ -70,29 +71,6 @@ function Part({ title, summary, issues, open, three, children }: { title: string
   );
 }
 
-/** In a block that lacks a part: what APISIX does not do for it, and, while editing, the button that adds what is missing. */
-function Lacking({ which, lack, onAdd }: { which: CheckBlock; lack: CheckPart | 'both'; onAdd: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const locked = useLocked();
-  return (
-    <div className="up-warn up-warn--act" ref={ref}>
-      <span>{t(`up.hc.warn.${which}.${lack}`)}</span>
-      {!locked && (
-        <Button
-          size="sm"
-          onClick={() => {
-            // The button goes with the warning: focus stays in the block, on its switch.
-            ref.current?.closest('.up-block')?.querySelector<HTMLElement>('[role="switch"]')?.focus();
-            onAdd();
-          }}
-        >
-          {t(`up.hc.turnOn.${which}`)}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 export function HealthChecks({ value, onChange, issues, subsystem }: SectionProps) {
   const checks = obj(value.checks);
   const active = checks.active === undefined ? undefined : obj(checks.active);
@@ -128,7 +106,10 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
       issue: (...path: string[]) => issueAt(issues, ['checks', which, ...path].join('.')),
       /** `text` when APISIX does not run the part, as it is not stored: what then stands for the default of a value in it. */
       off: (part: CheckPart, text: string) => (lack === 'both' || lack === part ? text : undefined),
-      lacking: lack && <Lacking which={which} lack={lack} onAdd={() => write(withParts(conf))} />,
+      /** What APISIX does not do for the block, as it lacks a part. */
+      lacking: lack && (
+        <ActionWarning text={t(`up.hc.warn.${which}.${lack}`)} action={t(`up.hc.turnOn.${which}`)} onAct={() => write(withParts(conf))} within=".up-block" focus='[role="switch"]' />
+      ),
     };
   };
   const a = block('active');

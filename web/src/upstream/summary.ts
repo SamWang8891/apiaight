@@ -56,7 +56,7 @@ export function healthSummary(up: Obj, subsystem?: Subsystem): string {
   return passive === undefined ? text : `${text}; ${passive}`;
 }
 
-/** What is set among scheme, timeouts, retries, pass_host and the keepalive pool; else "Defaults". */
+/** What is set among scheme, timeouts, retries and their time limit, pass_host and the keepalive pool; else "Defaults". */
 export function connectionSummary(up: Obj): string {
   const parts: string[] = [];
   const scheme = str(up.scheme);
@@ -67,6 +67,9 @@ export function connectionSummary(up: Obj): string {
   }
   const retries = num(up.retries);
   if (retries !== undefined) parts.push(retries === 1 ? t('up.sum.retriesOne') : t('up.sum.retriesMany', { count: retries }));
+  // 0 is the default: no limit.
+  const retryTimeout = num(up.retry_timeout);
+  if (retryTimeout) parts.push(t('up.sum.retryTimeout', { seconds: retryTimeout }));
   const pass = str(up.pass_host);
   if (pass) parts.push(t('up.sum.passHost', { value: pass === 'rewrite' ? `${pass} ${str(up.upstream_host) ?? '?'}` : pass }));
   if (isObj(up.keepalive_pool)) parts.push(t('up.sum.pool'));

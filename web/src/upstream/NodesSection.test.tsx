@@ -6,6 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { editableControls } from '../test/schemaForm';
 import { renderUpstream } from '../test/upstream';
+import { upstreamIssues } from './validate';
 
 const newHost = () => screen.getByRole('textbox', { name: t('up.nodes.new') });
 const port = (n: number) => screen.getByRole('spinbutton', { name: t('up.nodes.portN', { n }) });
@@ -399,12 +400,44 @@ describe('map-shaped nodes stay a map through edits', () => {
   it('clearing and retyping a host', async () => {
     const h = renderUpstream(MAP, { section: 'nodes' });
     await h.user.clear(host(1));
-    // An empty host stays in its row (upstreamIssues asks for one before saving).
+    // An empty host stays in its row.
     expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.2:80': 2 });
     await h.user.type(host(1), '10.0.0.9');
     expect(h.value().nodes).toEqual({ '10.0.0.9:80': 1, '10.0.0.2:80': 2 });
     expect(Object.keys(h.value().nodes as Obj)).toEqual(['10.0.0.9:80', '10.0.0.2:80']);
     expect(allMaps(h.changes)).toBe(true);
+  });
+
+  // A map takes any key, so APISIX stores such a node, and leaves it out: its share is the others' (counted live).
+  it('a node without a host: said on its row and below, editing and locked; no share, and no issue', async () => {
+    const h = renderUpstream(MAP, { section: 'nodes' });
+    const note = () => screen.queryByText(t('up.nodes.noHost'));
+    const shares = () => [...h.container.querySelectorAll('.up-share')].map((el) => el.textContent);
+    expect(note()).not.toBeInTheDocument();
+    await h.user.clear(host(1));
+    expect(host(1)).toHaveAccessibleDescription(t('up.nodes.needsHost'));
+    expect(host(1)).toBeValid();
+    expect(note()).toBeInTheDocument();
+    expect(shares()).toEqual([t('ui.empty'), '100%']);
+    expect(upstreamIssues(h.value())).toEqual([]);
+    expect(h.held()).toEqual([]);
+    h.update({ locked: true });
+    expect(note()).toBeInTheDocument();
+    expect(screen.getAllByRole('row').map((row) => row.textContent).slice(1)).toEqual([`${t('ui.empty')}801${t('ui.empty')}`, '10.0.0.2802100%']);
+  });
+
+  it('a second host cleared at the same port waits for its own: it is no second node at one address', async () => {
+    const h = renderUpstream(MAP, { section: 'nodes' });
+    await h.user.clear(host(1));
+    await h.user.clear(host(2));
+    expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.2:80': 2 });
+    expect(host(2)).toHaveValue('');
+    expect(host(2)).toHaveAccessibleDescription(t('up.nodes.needsHostToo', { n: 1 }));
+    expect(screen.queryByRole('button', { name: t('up.nodes.keepBothN', { n: 2 }) })).not.toBeInTheDocument();
+    expect(h.held()).toEqual([t('up.pending.noHost', { node: t('up.pending.node', { n: 2 }) })]);
+    await h.user.type(host(2), '10.0.0.9');
+    expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.9:80': 2 });
+    expect(h.held()).toEqual([]);
   });
 
   it('clearing and retyping a weight', async () => {
@@ -622,6 +655,48 @@ describe('service discovery', () => {
     expect(h.value()).toEqual({ nodes: [] });
     await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
     expect(h.value()).toEqual({ discovery_type: 'dns', discovery_args: { a: 'b' } });
+  });
+
+  // UPSTREAM-13: the upstream holds neither for a moment, as when discovery was chosen and nothing typed yet.
+  it('clearing both fields to enter others leaves them there; locked, what is stored decides again', async () => {
+    const h = renderUpstream({ discovery_type: 'consul', service_name: 'web' }, { section: 'nodes' });
+    const type = () => screen.getByRole('combobox', { name: t('up.discovery.type') });
+    await h.user.clear(screen.getByRole('textbox', { name: t('up.discovery.service') }));
+    await h.user.clear(type());
+    expect(h.value()).toEqual({});
+    expect(type()).toHaveFocus();
+    await h.user.keyboard('dns');
+    expect(h.value()).toEqual({ discovery_type: 'dns' });
+    await h.user.clear(type());
+    h.update({ locked: true });
+    h.update({ locked: false });
+    expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toBeChecked();
+  });
+
+  // UPSTREAM-14: APISIX reads service_name before the nodes, and without a type has no registry to ask (upstream.lua 402–408).
+  it('nodes beside a service name without a type: said, editing and locked, with a button that removes the name alone', async () => {
+    const nodes = [{ host: '10.0.0.1', port: 80, weight: 1 }];
+    const h = renderUpstream({ nodes, service_name: 'web', x_future: 1 }, { section: 'nodes', locked: true });
+    const note = () => screen.queryByText(t('up.nodes.strayService', { name: 'web' }));
+    const remove = () => screen.queryByRole('button', { name: t('up.nodes.strayServiceRemove') });
+    expect(note()).toBeInTheDocument();
+    expect(remove()).not.toBeInTheDocument();
+    expect(upstreamIssues(h.value())).toEqual([]);
+    h.update({ locked: false });
+    expect(note()).toBeInTheDocument();
+    await h.user.click(remove() as HTMLElement);
+    expect(h.value()).toEqual({ nodes, x_future: 1 });
+    expect(note()).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toHaveFocus();
+  });
+
+  it('no such note for a discovery type alone, which changes nothing, nor for both, which are refused', () => {
+    const nodes = [{ host: '10.0.0.1', port: 80, weight: 1 }];
+    for (const more of [{ discovery_type: 'dns' }, { discovery_type: 'dns', service_name: 'web' }]) {
+      const h = renderUpstream({ nodes, ...more }, { section: 'nodes' });
+      expect(screen.queryByText(t('up.nodes.strayService', { name: 'web' })), JSON.stringify(more)).not.toBeInTheDocument();
+      h.unmount();
+    }
   });
 
   it('shows the nacos arguments for nacos and keeps other arguments as key-value pairs', async () => {

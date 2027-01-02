@@ -1,16 +1,17 @@
 // Where requests go: a fixed list of nodes, or the nodes a service registry reports. The switch
 // between the two removes the other's fields (APISIX takes exactly one), and puts back what it removed
-// from its own side before (useRemoved.ts). A switch to discovery with nothing typed yet is editing state,
-// kept through a tab switch until the editing session ends (useSessionViewState), since the upstream then
-// holds neither; locked, the stored value decides.
+// from its own side before (useRemoved.ts). Discovery with nothing in its fields, yet or any more, is editing
+// state, kept through a tab switch until the editing session ends (useSessionViewState), since the upstream
+// then holds neither; locked, the stored value decides.
 import { isObj } from '../api/sanitize';
-import { setPathRaw } from '../editor/draft';
+import { setPath, setPathRaw } from '../editor/draft';
 import { t } from '../i18n';
 import { Segmented, useLocked, useSessionViewState } from '../ui';
+import { ActionWarning } from './ActionWarning';
 import { Discovery } from './Discovery';
 import { IssueLine } from './fields';
 import { portByScheme } from './meta';
-import type { SectionProps } from './values';
+import { str, type SectionProps } from './values';
 import { rowsOf, usesDiscovery } from './nodes';
 import { NodesTable } from './NodesTable';
 import { useRemoved } from './useRemoved';
@@ -29,6 +30,9 @@ export function NodesSection(p: SectionProps) {
   // could refuse it, and neither does), so it is not an issue; but nothing answers until a node is
   // added, which is worth saying, locked or not.
   const noNodes = mode === 'nodes' && value.nodes !== undefined && rowsOf(value.nodes).length === 0;
+  // So it does with nodes beside a service name alone: it reads the name first, and has no registry to ask
+  // for it (set_by_route, upstream.lua 402–408). With a discovery type as well, the schema refuses it.
+  const stray = mode === 'nodes' && value.discovery_type === undefined ? str(value.service_name) : undefined;
 
   function switchTo(next: string) {
     if (next === mode) return;
@@ -54,8 +58,27 @@ export function NodesSection(p: SectionProps) {
           ]}
         />
       )}
-      {mode === 'nodes' ? <NodesTable {...p} /> : <Discovery {...p} />}
+      {mode === 'nodes' ? (
+        <NodesTable {...p} />
+      ) : (
+        <Discovery
+          {...p}
+          onChange={(up) => {
+            setChosen('discovery');
+            onChange(up);
+          }}
+        />
+      )}
       {noNodes && <p className="up-warn">{t('up.nodes.emptyNote')}</p>}
+      {stray && (
+        <ActionWarning
+          text={t('up.nodes.strayService', { name: stray })}
+          action={t('up.nodes.strayServiceRemove')}
+          onAct={() => onChange(setPath(value, ['service_name'], undefined))}
+          within=".up-nodes"
+          focus='[role="radio"][aria-checked="true"]'
+        />
+      )}
       {issues
         .filter((issue) => issue.path === 'nodes')
         .map((issue) => (
