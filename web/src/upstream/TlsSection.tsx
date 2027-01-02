@@ -1,9 +1,10 @@
 // TLS towards the nodes: whether to verify their certificate, which CA certificates to trust, and
 // the client certificate APISIX presents (mTLS): none, a PEM pair pasted or uploaded here, or a
 // stored SSL object of type client. Choosing one removes the other's fields, as APISIX allows only
-// one of them. For a stream upstream only the client certificate applies (set_stream_upstream_
-// client_cert, apisix/upstream.lua 284–326; verify and ca_certs are read by set_upstream_ssl_opts
-// on the http path only): verification and CA certificates show only when stored, with a note.
+// one of them, and puts back what was removed from its own before (useRemoved.ts). For a stream
+// upstream only the client certificate applies (set_stream_upstream_client_cert, apisix/upstream.lua
+// 284–326; verify and ca_certs are read by set_upstream_ssl_opts on the http path only): verification
+// and CA certificates show only when stored, with a note.
 import { Plus, X } from 'lucide-react';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
@@ -14,10 +15,12 @@ import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui'
 import { ReadOnlyValue } from '../ui/ReadOnly';
 import { ChoiceSelect, IssueLine, PemField, StreamNote } from './fields';
 import { useRowIds, withoutId } from './rowIds';
+import { useRemoved } from './useRemoved';
 import { obj, str, type SectionProps } from './values';
 
 type Mode = 'none' | 'inline' | 'ssl';
-const INLINE = ['client_cert', 'client_key'];
+/** What each source of the client certificate is stored in. */
+const FIELDS = { inline: [['tls', 'client_cert'], ['tls', 'client_key']], ssl: [['tls', 'client_cert_id']] };
 
 function modeOf(tls: Obj): Mode | undefined {
   if (tls.client_cert_id !== undefined) return 'ssl';
@@ -32,6 +35,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
   // the editing session ends; never read while locked, where only what is stored decides.
   const [chosen, setChosen] = useSessionViewState<Mode | undefined>('upstream.tls.mode', undefined);
   const mode = modeOf(tls) ?? (locked ? undefined : chosen) ?? 'none';
+  const { remove, putBack } = useRemoved('tls');
   const issue = (path: string) => issueAt(issues, `tls.${path}`);
   const set = (path: (string | number)[], v: unknown) => onChange(setPath(value, ['tls', ...path], v));
   const verify = tls.verify === true ? 'true' : tls.verify === false ? 'false' : undefined;
@@ -46,8 +50,9 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
   function switchTo(next: string) {
     if (next === mode) return;
     setChosen(next as Mode);
-    const drop = next === 'none' ? [...INLINE, 'client_cert_id'] : next === 'inline' ? ['client_cert_id'] : INLINE;
-    onChange(drop.reduce((up, key) => setPath(up, ['tls', key], undefined), value));
+    let up = value;
+    for (const source of ['inline', 'ssl'] as const) if (source !== next) up = remove(up, source, FIELDS[source]);
+    onChange(putBack(up, next));
   }
 
   return (
