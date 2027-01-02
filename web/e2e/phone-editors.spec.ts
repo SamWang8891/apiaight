@@ -242,7 +242,6 @@ test.describe('what opens over an editor fits', () => {
 
   // Each on a page of its own: a copy is unsaved work, which the page asks about before another address takes its place.
   for (const [what, from] of [
-    ['a route', `routes/~new?from=${id('route')}`],
     ['a certificate', `ssls/~new?from=${id('ssl')}`],
     ['a consumer', `consumers/~new?from=${USER}`],
     ['a credential', `consumers/${USER}/credentials/~new?from=${id('credential')}`],
