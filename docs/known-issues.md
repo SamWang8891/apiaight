@@ -109,6 +109,9 @@ known gaps:
   port, is taken only when you press Enter (or paste several addresses), and its node then moves to
   the top of the list: the browser always puts such an address first. What you were typing in other
   rows stays with its node.
+- The Share of a node can be far off when several nodes have the same host name and different weights:
+  of four at one name with the weights 5, 3, 1 and 1, the first got 599 of 600 requests. By IP address,
+  the shares are exact. APISIX puts nodes of one name in a changing order and starts a new round each time.
 
 ### SSL certificates
 
