@@ -240,12 +240,20 @@ test.describe('what opens over an editor fits', () => {
     await expectFitsBoth(page, 'the comparison');
   });
 
-  test('the notices of a copy', async ({ page }) => {
-    for (const from of [`routes/~new?from=${id('route')}`, `ssls/~new?from=${id('ssl')}`, `consumers/${USER}/credentials/~new?from=${id('credential')}`, `global_rules/~new?from=${id('rule')}`]) {
+  // Each on a page of its own: a copy is unsaved work, which the page asks about before another address takes its place.
+  for (const [what, from] of [
+    ['a route', `routes/~new?from=${id('route')}`],
+    ['a certificate', `ssls/~new?from=${id('ssl')}`],
+    ['a consumer', `consumers/~new?from=${USER}`],
+    ['a credential', `consumers/${USER}/credentials/~new?from=${id('credential')}`],
+    ['a global rule', `global_rules/~new?from=${id('rule')}`],
+  ] as const) {
+    test(`the notice of a copy: ${what}`, async ({ page }) => {
       await openNew(page, from);
+      await expect(main(page)).toContainText(t('editor.copyNotice.title'));
       await expectFitsBoth(page, from);
-    }
-  });
+    });
+  }
 
   test('an object that is not there', async ({ page }) => {
     const gone = `routes/${id('gone-with-an-id-that-goes-on-for-a-while')}`;
@@ -340,9 +348,15 @@ test('the field on another tab that a refused Save goes to is clear of the bar a
 });
 
 test.describe('by touch', () => {
+  /** Edit, and a moment: Save, which takes its place, leaves out the second tap of a double one (EditorHeader.tsx). */
+  async function tapEdit(page: Page): Promise<void> {
+    await button(page, t('editor.edit')).tap();
+    await page.waitForTimeout(600);
+  }
+
   /** Edit, then `act`, then Save: what is stored afterwards. */
   async function edited(page: Page, admin: Admin, path: string, act: () => Promise<void>): Promise<Json> {
-    await button(page, t('editor.edit')).tap();
+    await tapEdit(page);
     await act();
     const write = await nextWrite(page, () => button(page, t('editor.save')).tap());
     expect(write.status).toBeLessThan(300);
@@ -427,7 +441,7 @@ test.describe('by touch', () => {
 
   test('leaving with unsaved changes asks: Cancel keeps them, and after Discard the list is there', async ({ page }) => {
     await openEditor(page, `upstreams/${id('upstream')}`);
-    await button(page, t('editor.edit')).tap();
+    await tapEdit(page);
     const description = main(page).getByRole('textbox', { name: t('up.general.desc') });
     await description.tap();
     await page.keyboard.type('Changed');
@@ -446,7 +460,7 @@ test.describe('by touch', () => {
 
   test('turning the phone, or a tablet, loses neither what is typed nor the place in it', async ({ page }) => {
     await openEditor(page, `upstreams/${id('upstream')}?tab=nodes`);
-    await button(page, t('editor.edit')).tap();
+    await tapEdit(page);
     const host = main(page).getByRole('textbox', { name: t('up.nodes.hostN', { n: 2 }) });
     await host.fill('a');
     for (const [size, phone] of [
@@ -469,7 +483,7 @@ test.describe('by touch', () => {
     await expect.poll(() => bar(page).evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
     // All along its height: nothing of the app's bar is seen or pressed.
     expect(await bar(page).evaluate((el) => [4, 26, 48].every((y) => [20, 160, 300].every((x) => el.contains(document.elementFromPoint(x, y)))))).toBe(true);
-    await button(page, t('editor.edit')).tap();
+    await tapEdit(page);
     await expect(button(page, t('editor.save'))).toBeInViewport();
     // With the keyboard up, iOS shows a lower part of the window; what it says of that is stood in for (ui/keyboard.ts).
     await page.evaluate(() => document.documentElement.style.setProperty('--seen-top', '180px'));
