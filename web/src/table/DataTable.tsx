@@ -27,6 +27,7 @@ import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
 import { useFocusKept } from './useFocusKept';
+import { usePlaceKept } from './usePlaceKept';
 import { usePage } from './usePage';
 import { useView } from './useView';
 import './table.css';
@@ -138,6 +139,7 @@ export function DataTable(props: DataTableProps) {
   // one: its function is new with every reload of a list it reads.
   const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize, groupBy !== undefined]));
   const model = useMemo(() => buildPage(sorted, page, state.pageSize, groupBy), [sorted, page, state.pageSize, groupBy]);
+  usePlaceKept(list, phone, model, state);
 
   // Selected ids; a row the search or filters no longer show drops out of the selection.
   const [selected, setSelected] = useState(NO_SELECTION);
