@@ -1050,6 +1050,9 @@ export const en: Record<string, string> = {
   'up.discovery.clusters': 'Cluster IDs',
   'up.discovery.clustersHelp': 'For Kubernetes discovery with several clusters: the clusters to take nodes from.',
   'up.discovery.other': 'Other arguments',
+  'up.discovery.ownField': '{key} has its own field, {field}',
+  'up.discovery.ofModule': '{key} has its own field when the discovery type is {module}. For another type, set it in JSON',
+  'up.discovery.inJson': '{key} already has a value that is not text. Edit it in JSON',
   'up.discovery.unshown': 'Also in discovery_args: {keys}. Edit them in JSON.',
 
   'up.balance.type': 'Algorithm',

@@ -23,6 +23,11 @@ export type KeyValueInputProps = FieldProps & {
   valuePlaceholder?: string;
   mono?: boolean;
   disabled?: boolean;
+  /**
+   * Why a key is not this map's to take, if it isn't (one with a field of its own): a row that comes
+   * to it stays as typed, held. An entry stored under it can still be edited.
+   */
+  refuseKey?: (key: string) => string | undefined;
   /** How a refused Save names the field while a row holds input; default: the label (if text). */
   fieldName?: string;
   /**
@@ -56,14 +61,12 @@ function toRows(map: Record<string, string>): Row[] {
   return rows.length > 0 ? rows : [newRow()];
 }
 
-/** The rows for a map that came from outside, keeping the rows that hold input (never dropped). */
-function rowsFor(map: Record<string, string>, rows: Row[]): Row[] {
+/** The rows for a map that came from outside, keeping the rows that hold input (never dropped) by the rules they were typed under. */
+function rowsFor(map: Record<string, string>, rows: Row[], rules: EntryRules<string>): Row[] {
   const fresh = Object.entries(map).map(([k, v]) => newRow(k, v, true));
-  const next = keepHeldRows(fresh, rows, RULES);
+  const next = keepHeldRows(fresh, rows, rules);
   return next.length > 0 ? next : [newRow()];
 }
-
-const toMap = (rows: Row[]): Record<string, string> => entriesOf(rows, RULES);
 
 function sameMap(a: Record<string, string>, b: Record<string, string>): boolean {
   const ak = Object.keys(a);
@@ -71,13 +74,17 @@ function sameMap(a: Record<string, string>, b: Record<string, string>): boolean 
   return ak.length === bk.length && ak.every((k, i) => k === bk[i] && a[k] === b[k]);
 }
 
-/** What the rows hold that isn't in the map as shown (a value without a key, a repeated key), as one message. */
-function heldRows(rows: Row[], field: string): string | undefined {
-  const refused = entryRefusals(rows, RULES);
+/** Whether a refusal is refuseKey's own message, not one of the markers. */
+const isReason = (refusal: string | undefined): refusal is string => !!refusal && refusal !== DUPLICATE && refusal !== CARRIED;
+
+/** What the rows hold that isn't in the map as shown (a value without a key, a repeated or refused key), as one message. */
+function heldRows(rows: Row[], rules: EntryRules<string>, field: string): string | undefined {
+  const refused = entryRefusals(rows, rules);
   const messages = rows.flatMap((row, i) => {
     const refusal = refused[i];
-    if (!entryHeld(row, refusal, RULES)) return [];
+    if (!entryHeld(row, refusal, rules)) return [];
     if (refusal === CARRIED) return [t('ui.pending.kept', { field, n: i + 1 })];
+    if (isReason(refusal)) return [t('ui.pending.problem', { field, problem: refusal })];
     return [refusal === '' ? t('ui.pending.noKey', { field, n: i + 1 }) : t('ui.pending.duplicateKey', { field, key: row.key })];
   });
   return messages.length > 0 ? messages.join('; ') : undefined;
@@ -85,18 +92,20 @@ function heldRows(rows: Row[], field: string): string | undefined {
 
 /**
  * Editable rows of key/value pairs (labels, headers, vars). Locked: a two-column list. A row the map
- * leaves out though it holds something (a value without a key, a repeated key) holds Save (usePending).
+ * leaves out though it holds something (a value without a key, a repeated or refused key) holds Save (usePending).
  */
-export function KeyValueInput({ label, help, error, required, value, onChange, keyPlaceholder, valuePlaceholder, mono, disabled, fieldName, onRows, secret }: KeyValueInputProps) {
+export function KeyValueInput({ label, help, error, required, value, onChange, keyPlaceholder, valuePlaceholder, mono, disabled, refuseKey, fieldName, onRows, secret }: KeyValueInputProps) {
   const locked = useLocked();
+  const rules: EntryRules<string> = { ...RULES, refuseKey };
   // Rows being typed belong to the editing session: Save and Discard start them over from the value.
   const [rows, setRows] = useEditingState(() => toRows(value));
   // A value from outside that differs from what the rows say replaces the rows, but for rows that
-  // hold something the map left out: those stay, as typed.
-  const [synced, setSynced] = useState(value);
-  if (value !== synced) {
-    setSynced(value);
-    if (!sameMap(toMap(rows), value)) setRows(rowsFor(value, rows));
+  // hold something the map left out: those stay, as typed. What they hold is judged by the rules from
+  // before it: a reason to refuse a key may have gone with the old value.
+  const [synced, setSynced] = useState({ value, rules });
+  if (value !== synced.value) {
+    setSynced({ value, rules });
+    if (!sameMap(entriesOf(rows, rules), value)) setRows(rowsFor(value, rows, synced.rules));
   }
   // The rows and the map last sent, as of the last change, also before it renders: every handler
   // reads them here, so two changes in one task build on each other, never on an older render's rows.
@@ -111,7 +120,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   const [entered, setEntered] = useState<{ row: number; masks: boolean }>();
   /** What the field's help and error are named after, so every input can be described by them. */
   const fieldId = useId();
-  usePending(locked ? undefined : heldRows(rows, nameOfField(fieldName, label, undefined)));
+  usePending(locked ? undefined : heldRows(rows, rules, nameOfField(fieldName, label, undefined)));
 
   useEffect(() => {
     if (!focus || !groupRef.current) return;
@@ -151,7 +160,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
     // still queued would be replayed over a later resync from outside and bring the old rows back.
     if (next === latest.current.rows) return;
     const { sent } = latest.current;
-    const map = toMap(next);
+    const map = entriesOf(next, rules);
     const send = !sameMap(map, sent);
     latest.current = { rows: next, sent: send ? map : sent };
     onRows?.(next);
@@ -160,17 +169,18 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   }
   const current = () => latest.current.rows;
   /** Leaving a row: a good entry becomes the one the row keeps in the map while it later holds input. */
-  const commit = (id: number) => update(commitEntry(current(), id, RULES));
+  const commit = (id: number) => update(commitEntry(current(), id, rules));
 
-  const edit = (id: number, patch: Partial<Pick<Row, 'key' | 'value'>>) => update(current().map((r) => (r.id === id ? changedEntry({ ...r, ...patch }, RULES) : r)));
-  // A row that holds input is flagged on its key (a blank row is not): a repeated key, a value
-  // without a key, or a row carried over an outside change.
-  const refused = entryRefusals(rows, RULES);
+  const edit = (id: number, patch: Partial<Pick<Row, 'key' | 'value'>>) => update(current().map((r) => (r.id === id ? changedEntry({ ...r, ...patch }, rules) : r)));
+  // A row that holds input is flagged on its key (a blank row is not): a repeated or refused key, a
+  // value without a key, or a row carried over an outside change.
+  const refused = entryRefusals(rows, rules);
   const duplicate = refused.map((r) => r === DUPLICATE);
   const noKey = refused.map((r, i) => r === '' && rows[i]?.value !== '');
   const carried = refused.map((r) => r === CARRIED);
   const shownError =
-    error ?? (carried.some(Boolean) ? t('ui.kv.kept') : duplicate.some(Boolean) ? t('ui.kv.duplicate') : noKey.some(Boolean) ? t('ui.kv.noKey') : undefined);
+    error ??
+    (carried.some(Boolean) ? t('ui.kv.kept') : duplicate.some(Boolean) ? t('ui.kv.duplicate') : (refused.find(isReason) ?? (noKey.some(Boolean) ? t('ui.kv.noKey') : undefined)));
   const inputClass = mono ? 'ui-input mono' : 'ui-input';
   const describedBy = shownError ? errorId(fieldId) : help ? helpId(fieldId) : undefined;
   const masks = (row: Row): boolean => (entered?.row === row.id ? entered.masks : (secret?.(row.key, row.value) ?? false));
@@ -215,7 +225,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
             <input
               className={`${inputClass} ui-kv__key`}
               aria-label={t('ui.kv.keyN', { n: i + 1 })}
-              aria-invalid={duplicate[i] || noKey[i] || carried[i] || undefined}
+              aria-invalid={duplicate[i] || noKey[i] || carried[i] || isReason(refused[i]) || undefined}
               aria-describedby={describedBy}
               placeholder={keyPlaceholder ?? t('ui.kv.key')}
               value={row.key}
@@ -233,7 +243,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
                 icon={<X size={15} />}
                 aria-label={t('ui.kv.remove', { n: i + 1 })}
                 onClick={() => {
-                  const rest = removeRow(current(), row.id, RULES, (entry) => newRow(entry.key, entry.value, true));
+                  const rest = removeRow(current(), row.id, rules, (entry) => newRow(entry.key, entry.value, true));
                   if (rest.length > 0) {
                     update(rest);
                     setFocus({ removedAt: i });
