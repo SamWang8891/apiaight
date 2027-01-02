@@ -4,6 +4,7 @@ import { ApiError, isAbsent } from '../api/errors';
 import { isObj, stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { t } from '../i18n';
+import { addedKeyText } from '../resources/ssls/validate';
 import { withoutId } from '../resources/withoutId';
 import { deepEqual, isEmptyValue } from './draft';
 
@@ -27,7 +28,8 @@ export type SaveResult =
   | { ok: false; conflict: Item }
   /**
    * `read`: the read before the write failed (the conflict check), so nothing was written. `path`:
-   * the draft field to fix, for a save this file refused to send (an SSL's certificate without its key).
+   * the draft field to fix, for a save this file refused to send (an SSL's certificate without its key,
+   * or one whose text would store a private key again).
    */
   | { ok: false; error: ApiError; read?: true; path?: string }
   /** A create whose id is taken: nothing was written; `exists` is what holds the id. */
@@ -77,8 +79,17 @@ function pairSide([certs, keys]: (typeof SSL_PAIRS)[number], draft: Obj, loaded:
   return 'needKey';
 }
 
-/** What a save of a stored SSL is to leave stored: the draft, with their certificates where they stay (pairSide); or the keys it cannot go without. */
-function sslToStore(draft: Obj, loaded: Obj, current: Obj): { value: Obj } | { needKey: 'key' | 'keys' } {
+const caOf = (ssl: Obj): unknown => (isObj(ssl.client) ? ssl.client.ca : undefined);
+
+/** Whether the client CA stored now stays: I didn't change mine. If they stopped asking for client certificates there is none to keep, and mine are asked for again. */
+const theirCaStays = (draft: Obj, loaded: Obj, current: Obj): boolean => caOf(draft) !== undefined && caOf(current) !== undefined && deepEqual(caOf(draft), caOf(loaded));
+
+/**
+ * What a save of a stored SSL is to leave stored: the draft, with their certificates and client CA where
+ * they stay (pairSide, theirCaStays); or the keys it cannot go without; or the path of a certificate's
+ * text that would store a private key again that they took out of it.
+ */
+function sslToStore(draft: Obj, loaded: Obj, current: Obj): { value: Obj } | { needKey: 'key' | 'keys' } | { keyBack: string } {
   const value: Obj = { ...draft };
   for (const pair of SSL_PAIRS) {
     const [certs, keys] = pair;
@@ -91,12 +102,19 @@ function sslToStore(draft: Obj, loaded: Obj, current: Obj): { value: Obj } | { n
   // With no additional certificate left the stored keys, which no GET shows, go too: APISIX counts them
   // against the certificates (ssl.lua 205–208).
   if (draft.keys === undefined && isEmptyValue(value.certs) && !isEmptyValue(current.certs)) value.keys = [];
-  return { value };
+  if (theirCaStays(draft, loaded, current)) value.client = { ...(draft.client as Obj), ca: caOf(current) };
+  const keyBack = addedKeyText(value, current);
+  return keyBack === undefined ? { value } : { keyBack };
 }
 
 /** Whether overwriting `current` with the draft keeps certificates of theirs that changed since it was loaded, for the conflict dialog to say. */
 export function keepsTheirCerts(kind: Kind, draft: Obj, loaded: Obj, current: Obj): boolean {
   return kind === 'ssls' && SSL_PAIRS.some((pair) => pairSide(pair, draft, loaded, current) === 'theirs' && !deepEqual(current[pair[0]], loaded[pair[0]]));
+}
+
+/** The same of their client CA. */
+export function keepsTheirCa(kind: Kind, draft: Obj, loaded: Obj, current: Obj): boolean {
+  return kind === 'ssls' && theirCaStays(draft, loaded, current) && !deepEqual(caOf(current), caOf(loaded));
 }
 
 function asApiError(err: unknown): ApiError {
@@ -169,7 +187,8 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
  * the changes go, as a PATCH (see mergePatch) computed against the server's current value. A new main
  * `key` goes in it too: APISIX's PATCH encrypts `key` / `keys` and merges into the stored object
  * (admin/resource.lua 471–483), so the stored extra keys stay. Overwriting, a certificate someone else
- * changed meanwhile is never replaced by mine without its key (pairSide). Never throws.
+ * changed meanwhile is never replaced by mine without its key (pairSide), and a private key they took out
+ * of a certificate's text is never stored again (addedKeyText). Never throws.
  */
 export async function saveResource(client: AdminClient, a: SaveArgs): Promise<SaveResult> {
   const body = stripTimestamps(a.draft);
@@ -202,6 +221,7 @@ export async function saveResource(client: AdminClient, a: SaveArgs): Promise<Sa
         const message = t(next.needKey === 'key' ? 'editor.conflict.needKey' : 'editor.conflict.needKeys');
         return { ok: false, error: new ApiError('refused', message), path: next.needKey };
       }
+      if ('keyBack' in next) return { ok: false, error: new ApiError('refused', t('editor.conflict.keyBack')), path: next.keyBack };
       const patched = await client.patch(a.kind, a.id, mergePatch(stored, next.value));
       return { ok: true, item: await reread(client, a.kind, patched, next.value, a.parent) };
     }

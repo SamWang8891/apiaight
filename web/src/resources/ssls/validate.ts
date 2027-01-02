@@ -52,17 +52,32 @@ type Add = (path: string, message: string, noAnyway?: boolean) => void;
 /** Checks a certificate field's text; `length` is what to say of one that is no PEM text by its length. */
 type CheckCert = (path: string, text: unknown, length: string) => void;
 
-/** Every certificate text of an SSL: the main one, the additional ones and the client CA. */
-const certTexts = (ssl: Obj | undefined): unknown[] => [ssl?.cert, ...(Array.isArray(ssl?.certs) ? (ssl.certs as unknown[]) : []), isObj(ssl?.client) ? ssl.client.ca : undefined];
+/** Every certificate text of an SSL at its path: the main one, the additional ones and the client CA. */
+const certTexts = (ssl: Obj): [path: string, text: unknown][] => [
+  ['cert', ssl.cert],
+  ...(Array.isArray(ssl.certs) ? (ssl.certs as unknown[]) : []).map((text, i): [string, unknown] => [`certs.${i}`, text]),
+  ['client.ca', isObj(ssl.client) ? ssl.client.ca : undefined],
+];
+
+/**
+ * The path of a certificate's text in `next` that also holds a private key, or a part of one, and that
+ * `stored` has nowhere: storing `next` over it would put that key where every reader of the Admin API
+ * sees it, again if someone took it out meanwhile (an Overwrite, editor/save.ts).
+ */
+export function addedKeyText(next: Obj, stored: Obj): string | undefined {
+  const there = certTexts(stored).map(([, text]) => text);
+  return certTexts(next).find(([, text]) => holdsKeyPart(text) && !there.includes(text))?.[0];
+}
 
 /**
  * The check of a certificate's text. One that also holds a private key, or a part of one, is refused
  * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
  * and returns it with every GET (checked live in all three places). Not a text the object was loaded
- * with: another tool stored it, and the tabs say so, but it stops no other change.
+ * with: another tool stored it, and the tabs say so, but it stops no other change. Whether APISIX still
+ * holds that text is for the save to see (addedKeyText).
  */
 function certCheck(original: Obj | undefined, add: Add): CheckCert {
-  const loaded = certTexts(original);
+  const loaded = certTexts(original ?? {}).map(([, text]) => text);
   return (path, text, length) => {
     if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
     else if (!pemOk(text, CERT_MIN)) add(path, length);

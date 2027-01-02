@@ -29,6 +29,8 @@ export interface ConflictDialogProps {
   again?: boolean;
   /** An SSL: overwriting leaves certificates of theirs in place, with their keys (save.ts keepsTheirCerts). */
   keepsCerts?: boolean;
+  /** An SSL: overwriting leaves their client CA in place (save.ts keepsTheirCa). */
+  keepsCa?: boolean;
   onOverwrite: () => void;
   onReload: () => void;
   onCancel: () => void;
@@ -74,7 +76,7 @@ function DiffLine({ hunk }: { hunk: Hunk }) {
  * masked value that differs reads "(changed)" on their side. Only the display is masked: Overwrite
  * saves the draft and Reload takes the server's item, both with their real values.
  */
-export function ConflictDialog({ kind, name, resource, plugins, id, loaded, theirs, again = false, keepsCerts = false, onOverwrite, onReload, onCancel }: ConflictDialogProps) {
+export function ConflictDialog({ kind, name, resource, plugins, id, loaded, theirs, again = false, keepsCerts = false, keepsCa = false, onOverwrite, onReload, onCancel }: ConflictDialogProps) {
   const pair = useMemo(() => redactPair(stripTimestamps(loaded), stripTimestamps(theirs), resource, plugins, id), [loaded, theirs, resource, plugins, id]);
   const [revealed, setRevealed] = useReveal();
   const [mine, others] = revealed ? pair.revealed : pair.masked;
@@ -144,6 +146,7 @@ export function ConflictDialog({ kind, name, resource, plugins, id, loaded, thei
           <p className="ed-conflict__legend">{t('editor.conflict.timeOnly')}</p>
         )}
         {keepsCerts && <p>{t('editor.conflict.keepsCerts')}</p>}
+        {keepsCa && <p>{t('editor.conflict.keepsCa')}</p>}
       </div>
     </Dialog>
   );
