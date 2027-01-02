@@ -440,7 +440,8 @@
   min-width: 0;
 }
 
-.sf-map__empty {
+/* A locked list or map with nothing in it. */
+.sf-empty {
   color: var(--text);
   font-size: 13px;
 }
