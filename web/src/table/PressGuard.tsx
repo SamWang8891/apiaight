@@ -10,6 +10,8 @@ interface Before {
   /** Where each one was in the list. */
   places: { row: string | undefined; top: number; bottom: number }[];
   scrolled: number;
+  /** Where the list began on the page. */
+  top: number;
 }
 
 interface Change extends Before {
@@ -49,7 +51,7 @@ export class PressGuard extends Component<Props> {
   private pressed: { row: string | undefined; early: boolean } | undefined;
 
   override componentDidMount(): void {
-    this.changed({ places: [], scrolled: 0 });
+    this.changed({ places: [], scrolled: 0, top: 0 });
   }
 
   override getSnapshotBeforeUpdate(prev: Props): Before | null {
@@ -60,7 +62,8 @@ export class PressGuard extends Component<Props> {
       const { top, bottom } = row.getBoundingClientRect();
       return { row: row.dataset.row, top: top - origin, bottom: bottom - origin };
     });
-    return { places, scrolled: scrolledBy(list) };
+    const scrolled = scrolledBy(list);
+    return { places, scrolled, top: origin + scrolled };
   }
 
   override componentDidUpdate(_props: Props, _state: unknown, before: Before | null): void {
@@ -74,8 +77,11 @@ export class PressGuard extends Component<Props> {
     this.hadRows = true;
     // Whoever has not pressed anything yet was not pressing where the list then came up.
     if (first && pressesSoFar() === 0) return;
-    const at = performance.now();
-    this.changes = [...this.changes.filter((change) => at - change.at < SETTLED), { ...before, at, then: scrolledBy(list) }];
+    const [at, then] = [performance.now(), scrolledBy(list)];
+    // A note over the list that comes or goes with the change moves every row, as scrolling back does. Not for one who has
+    // pressed nothing yet: there it goes as the list has only just come.
+    const scrolled = before.scrolled + (pressesSoFar() === 0 ? 0 : originOf(list) + then - before.top);
+    this.changes = [...this.changes.filter((change) => at - change.at < SETTLED), { ...before, scrolled, at, then }];
   }
 
   /** Whether another row, or none, was in this place a moment ago. */

@@ -31,6 +31,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
   the dashboard takes it for that save, and your next save overwrites it without asking.
 - Text copied out of View JSON with the quotes around it is not found by a list's search when it holds
   both a quote (`\"`) and a line break (`\n`), as a script can. Copy it without the outer quotes.
+- When the line "Can't reach the Admin API" over a page comes or goes, a table under it moves by more than a
+  row. A click on a status switch in that very moment can switch the object next to the one you meant.
 
 ### Private keys
 
