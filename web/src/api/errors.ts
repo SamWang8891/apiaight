@@ -32,7 +32,7 @@ export class ApiError extends Error {
   readonly refusal?: Refusal;
   /** Set on a parse error whose answer is in the Admin API's v2 format (`admin_api_version` is not v3). */
   readonly v2Format?: boolean;
-  /** Set when no answer began in time, and the request was given up (client.ts ANSWER_WITHIN_S). */
+  /** Set when no answer came in time, or no more of one, and the request was given up (client.ts ANSWER_WITHIN_S). */
   readonly timedOut?: boolean;
 
   constructor(kind: ApiErrorKind, message: string, opts: { status?: number; errorMsg?: string; refusal?: Refusal; v2Format?: boolean; timedOut?: boolean; cause?: unknown } = {}) {
