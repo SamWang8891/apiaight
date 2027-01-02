@@ -44,6 +44,8 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
 
   // A control's target: its box, or as far as a finger beside it still lands on it (its padding, a label, ::before).
   const small: string[] = [];
+  /** Where all that had to scroll was: what is open over the page goes with it. */
+  const places = new Map<Element, [number, number]>();
   const controls = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="switch"], [role="checkbox"], [role="tab"], [role="menuitem"], [role="option"], [role="combobox"]';
   for (const el of document.body.querySelectorAll<HTMLElement>(controls)) {
     // Behind an open dialog (which hides the page from a screen reader too) nothing is a target until it closes.
@@ -52,6 +54,7 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
     const least = el.closest('p, dd, li li, .ui-tooltip') ? 24 : 44;
     const r = el.getBoundingClientRect();
     if (r.width >= least && r.height >= least) continue;
+    for (let at = el.parentElement; at; at = at.parentElement) if (!places.has(at)) places.set(at, [at.scrollLeft, at.scrollTop]);
     el.scrollIntoView({ block: 'center', inline: 'center' });
     const at = el.getBoundingClientRect();
     const [x, y, reach] = [at.left + at.width / 2, at.top + at.height / 2, least / 2 - 1];
@@ -68,6 +71,7 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
     const [wideEnough, highEnough] = [r.width >= least || (lands(-reach, 0) && lands(reach, 0)), r.height >= least || (lands(0, -reach) && lands(0, reach))];
     if (!wideEnough || !highEnough) small.push(`${name(el)} is ${Math.round(r.width)} × ${Math.round(r.height)}px, wants ${least}`);
   }
+  for (const [el, [x, y]] of places) el.scrollTo(x, y);
   return { wide, cut, small };
 }
 
