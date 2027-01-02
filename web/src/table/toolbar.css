@@ -553,6 +553,13 @@
   padding-left: 14px;
 }
 
+/* A finger leaves no pointer behind (ui/button.css): a row tapped looks like the ones beside it. */
+@media (hover: none) {
+  :root[data-layout='phone'] .tbl-menu__item:hover {
+    background: transparent;
+  }
+}
+
 :root[data-layout='phone'] .tbl-menu__title {
   padding: 8px 14px 4px;
 }

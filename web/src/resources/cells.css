@@ -308,3 +308,11 @@
 :root[data-layout='phone'] dd .cell-copy::after {
   inset: -2px -12px;
 }
+
+/* A finger leaves no pointer behind (ui/button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .cell-copy:hover {
+    background: transparent;
+    color: var(--text-2);
+  }
+}
