@@ -180,18 +180,20 @@ test('every plugin the picker offers for a route can be added and its card opene
 });
 
 // Final wave E1: a route whose service runs a script runs that script instead of every plugin (its own,
-// its plugin config's and its service's), and says so.
+// its plugin config's and its service's), and says so; so does the service.
 test('a route whose service runs a script: the Plugins tab says the script runs instead, the list marks its plugin not run, and the gateway does not run it', async ({ page, admin }) => {
   const service = `${PREFIX}svc-script-${uid()}`;
-  await admin.put(`services/${service}`, { name: service, script: 'local _M = {} return _M', upstream: echoUpstream() });
+  await admin.put(`services/${service}`, { name: service, script: 'local _M = {} return _M', upstream: echoUpstream(), plugins: { 'key-auth': {} } });
   const { id, host } = await storedRoute(admin, { upstream: undefined, service_id: service, plugins: { 'limit-count': { count: 1, time_window: 60, rejected_code: 503 } } });
-  // limit-count would refuse the second request; the service's script runs instead of it.
+  // key-auth would refuse every request without a key, limit-count the second one; the service's script runs instead of both.
   await gatewayAnswers(host, 200);
   for (let i = 0; i < 3; i++) expect((await gateway(ECHO.path, { host })).status).toBe(200);
   const main = await openEditor(page, `routes/${id}?tab=plugins`);
   await expect(main.getByRole('tabpanel')).toContainText(t('rt.pl.serviceScriptNote'));
   const list = await openList(page, 'routes');
   await expect(list.getByRole('row').filter({ hasText: id })).toContainText(t('cell.plugin.notRun'));
+  await expect((await openEditor(page, `services/${service}?tab=plugins`)).getByRole('tabpanel')).toContainText(t('pl.serviceScript'));
+  await expect((await openList(page, 'services')).getByRole('row').filter({ hasText: service })).toContainText(`key-auth${t('cell.plugin.notRun')}`);
   await admin.del(`routes/${id}`);
   await admin.del(`services/${service}`);
 });

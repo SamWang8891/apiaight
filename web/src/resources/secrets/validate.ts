@@ -12,7 +12,7 @@ import type { ValidateEnv } from '../registry';
 import { withoutId } from '../withoutId';
 import { isManager, managerOf, SCHEMAS, splitSecretId } from './schemas';
 
-/** Why APISIX can't take `id` as a secret's id as it is; the message names the field. */
+/** Why APISIX can't take `id` as a secret's id as it is, or the pages here couldn't open it; the message names the field. */
 export function secretIdProblem(id: string): string | undefined {
   const { manager, name } = splitSecretId(id);
   // admin/secrets.lua 30–33: "invalid secret manager"; resource.lua 44–52 and 260–270: the id is the
@@ -21,6 +21,8 @@ export function secretIdProblem(id: string): string | undefined {
   if (name === '') return t('sc.id.empty');
   if (name === '.' || name === '..') return t('editor.id.segment', { id });
   if (name.includes('/')) return t('sc.id.slash', { id: name });
+  // APISIX checks no pattern here, but React Router reads %2F in an address as a slash: the link to it would open nothing.
+  if (name.includes('%2F')) return t('sc.id.escapedSlash', { id: name });
   return undefined;
 }
 

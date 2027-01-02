@@ -34,6 +34,7 @@
 //     the key box, each through its own path (so 1–9 hold for both). Not for the CA box.
 import { t } from '../../i18n';
 import { holdsKeyPart, keyMaterialIn } from '../../schema/secrets';
+import { CERT_LABEL } from './parseCert';
 import { certProblem, keyProblem, laidOut } from './pem';
 
 export type BoxKind = 'cert' | 'key';
@@ -177,7 +178,7 @@ export interface SplitParts {
   key: string;
 }
 
-const CERT_BLOCKS = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g;
+const CERT_BLOCKS = new RegExp(`-----BEGIN (${CERT_LABEL})-----[\\s\\S]*?-----END \\1-----`, 'g');
 
 /**
  * Rule 10: a text holding certificate blocks and exactly one private-key block, whole, that a key

@@ -326,8 +326,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // --- Save --------------------------------------------------------------------------------------
   // Save anyway's grounds: only the kind's own checks (which can be stricter than APISIX) refuse the
-  // draft: nothing held, no problem with the id. useSaveAnyway remembers a refusal on them.
-  const onlyLocal = pending.length === 0 && frameIssues.length === 0 && !idMissing && !idRefused;
+  // draft: nothing held, no problem with the id, none it never goes past. useSaveAnyway remembers a
+  // refusal on them.
+  const onlyLocal = pending.length === 0 && frameIssues.length === 0 && !idMissing && !idRefused && !checked.some((issue) => issue.noAnyway);
   // With a key found read-only nothing is sent (useWrite), so nothing is newly offered or advertised;
   // an offer made before stays where the user may be on it, unavailable like Save (EditorHeader).
   const anywayGrounds = onlyLocal && checked.length > 0;
