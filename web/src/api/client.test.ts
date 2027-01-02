@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AdminClient } from './client';
 import { ApiError } from './errors';
-import type { Connection } from './types';
+import type { Connection, Obj } from './types';
 
 interface Call {
   url: string;
@@ -275,6 +275,20 @@ describe('errors', () => {
   it('maps a 200 with a non-JSON body to kind parse', async () => {
     const { api } = setup(() => new Response('<!doctype html><title>app</title>', { status: 200 }));
     expect((await apiError(api.list('routes'))).kind).toBe('parse');
+  });
+});
+
+// APISIX answers the keys of a map in Lua table order: another worker, another order (api/order.ts).
+describe('the order of map-form nodes and labels', () => {
+  const sent = { id: 'u', nodes: { 'b:80': 1, 'a:80': 1 }, labels: { y: '1', x: '1' } };
+  const order = (value: Obj | undefined) => [Object.keys(value?.nodes as Obj), Object.keys(value?.labels as Obj)];
+  const sorted = [['a:80', 'b:80'], ['x', 'y']];
+
+  it('is the same in a list, in one object read and in what a write answers', async () => {
+    const { api } = setup((call) => json(call.url.includes('page=') ? { total: 1, list: [entry('upstreams', 'u', sent)] } : entry('upstreams', 'u', sent)));
+    expect(order((await api.list('upstreams'))[0]?.value)).toEqual(sorted);
+    expect(order((await api.get('upstreams', 'u')).value)).toEqual(sorted);
+    expect(order((await api.replace('upstreams', 'u', sent)).value)).toEqual(sorted);
   });
 });
 
