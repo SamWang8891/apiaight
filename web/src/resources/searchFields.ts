@@ -20,11 +20,10 @@ import {
   referenceUse,
   resolveRef,
   routeHosts,
-  streamEffectivePlugins,
   upstreamSummary,
   type Subsystem,
 } from './resolve';
-import { certainChips, oneOrMany, pluginChips } from './routes/columns';
+import { certainChips, oneOrMany } from './routes/columns';
 import { inheritMissing } from './routes/inherit';
 import { methodsOf } from './routes/methods';
 import { scopedPlugins, type PluginOwner } from './scopedPlugins';
@@ -32,7 +31,7 @@ import { managerName } from './secrets/columns';
 import { servicePlugins } from './services/columns';
 import { expiryOf } from './ssls/filters';
 import { sniNames, statusApplies, typeOf as sslTypeOf, usageOf } from './ssls/usage';
-import { snisOf } from './stream_routes/columns';
+import { snisOf, streamChips } from './stream_routes/columns';
 import { healthOf, schemeOf, typeOf as upstreamTypeOf } from './upstreams/columns';
 
 /** The value of `upstream` for an object with an upstream of its own, which has no ID. */
@@ -154,10 +153,7 @@ function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPl
 
 const routePlugins: PluginsOf = ({ value }, ctx) => ({ chips: certainChips(value, ctx), missing: inheritMissing(value, ctx) });
 
-const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({
-  chips: pluginChips(value, ctx, streamEffectivePlugins(value, ctx)),
-  missing: inheritMissing(asStreamRoute(value), ctx),
-});
+const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({ chips: streamChips(value, ctx), missing: inheritMissing(asStreamRoute(value), ctx) });
 
 const ownPlugins: PluginsOf = ({ value }) => ({ chips: servicePlugins(value) });
 

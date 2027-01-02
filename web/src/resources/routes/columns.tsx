@@ -82,14 +82,13 @@ export function refName(kind: 'services' | 'plugin_configs' | 'stream_routes', f
 
 /**
  * The plugins that run (by default a route's, effectivePlugins), each saying where an inherited one
- * comes from; every one "not run" when `script` names whose script runs instead (but one APISIX runs
- * for the whole instance, which no script stops). Only an HTTP route can have one (routeScript): the
- * stream list passes none.
+ * comes from; every one "not run" when `instead` names what runs in their place: a script, for an HTTP
+ * route alone (routeScript), or the plugins of a stream route's superior (superiorOf).
  */
-export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = effectivePlugins(route, ctx), script?: 'route' | 'service'): PluginChip[] {
+export function pluginChips(route: Obj, ctx: Ctx, plugins: EffectivePlugin[] = effectivePlugins(route, ctx), instead?: PluginChip['notRun']): PluginChip[] {
   return plugins.map(({ name, from, disabled, noEffect }): PluginChip => {
-    // A plugin APISIX runs for the whole instance is not stopped by a script either: never "not run".
-    const notRun = noEffect ? undefined : script;
+    // Nothing stops a plugin APISIX runs for the whole instance: never "not run".
+    const notRun = noEffect ? undefined : instead;
     if (from === 'service') return { name, disabled, noEffect, notRun, from: t('cell.plugin.fromService', { name: refName('services', route.service_id, ctx) ?? '' }) };
     if (from === 'plugin_config') {
       return { name, disabled, noEffect, notRun, from: t('cell.plugin.fromPluginConfig', { name: refName('plugin_configs', route.plugin_config_id, ctx) ?? '' }) };

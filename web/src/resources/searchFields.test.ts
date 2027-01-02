@@ -173,7 +173,8 @@ describe('stream routes', () => {
     ['service=s', ['a', 'b']],
   ])('%s', (text, expected) => expect(ids('stream_routes', items, text, { ctx })).toEqual(expected));
 
-  // LISTS-8. By reading (stream/xrpc/sdk.lua): xRPC takes the inline upstream first, and never merges a service into such a route.
+  // LISTS-8. By reading (stream/xrpc/sdk.lua, stream/router/ip_port.lua): xRPC takes the inline upstream first, never merges
+  // a service into such a route, and runs only the plugins of the route above it.
   describe('one below another (xRPC)', () => {
     const below = { protocol: { name: 'custom', superior_id: 'a' }, service_id: 's', plugins: { 'limit-conn': {} } };
     const subordinates = [itemOf('both', { ...below, upstream: { nodes: { 'own:1': 1 } }, upstream_id: 'u' }), itemOf('neither', below)];
@@ -186,11 +187,15 @@ describe('stream routes', () => {
       ['upstream=s', []],
       ['node=etcd:2379', []],
       ['service=s', ['both', 'neither']],
+      ['plugin=limit-conn', []],
+      ['plugin-off=limit-conn', ['both', 'neither']],
+      ['plugin=ip-restriction', []],
+      ['plugin-off=ip-restriction', []],
     ])('%s', (text, expected) => expect(ids('stream_routes', subordinates, text, { ctx })).toEqual(expected));
 
     it('nothing is undecided while the services load, as it takes nothing from one', () => {
       const loading = ctxOf({ upstreams: ctx.upstreams, loaded: { services: false } });
-      for (const text of ['node=x:1', 'upstream=s']) expect(find('stream_routes', subordinates, text, { ctx: loading }), text).toMatchObject({ ids: [], undecided: { count: 0 } });
+      for (const text of ['node=x:1', 'plugin=ip-restriction']) expect(find('stream_routes', subordinates, text, { ctx: loading }), text).toMatchObject({ ids: [], undecided: { count: 0 } });
     });
   });
 });

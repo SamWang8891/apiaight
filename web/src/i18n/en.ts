@@ -220,6 +220,7 @@ export const en: Record<string, string> = {
   'cell.plugin.noEffect': 'no effect here',
   'cell.plugin.notRunRouteWhy': "the route's script runs instead of plugins",
   'cell.plugin.notRunServiceWhy': "the service's script takes over: APISIX runs it instead of plugins",
+  'cell.plugin.notRunSuperiorWhy': "APISIX runs only the plugins of its superior route",
   'cell.websocketUnknown': 'unknown (Services didn’t load)',
   'cell.plugin.fromService': 'From service {name}',
   'cell.plugin.fromPluginConfig': 'From plugin config {name}',
@@ -1481,6 +1482,8 @@ export const en: Record<string, string> = {
   'svc.up.discard.body': 'Its nodes and settings are removed from this service.',
   'svc.up.discard.bodyHeld': 'Its nodes and settings are removed from this service, with the input not yet in it.',
   'sr.up.noneNote': 'Without an upstream, APISIX closes the connections this stream route matches, unless traffic-split names one.',
+  'sr.up.subordinateNote': 'Without an upstream here, APISIX has nowhere to send what the superior route hands to this one.',
+  'sr.up.subordinateService': "This route has a superior route (Advanced tab), so APISIX uses neither the service's plugins nor its upstream.",
 
   // The stream route editor (web/src/resources/stream_routes)
   'sr.issue.nothing': 'Choose where connections go: add a node, or pick an upstream, or a service that has one. Without one, APISIX closes every connection this stream route matches.',
@@ -1531,6 +1534,8 @@ export const en: Record<string, string> = {
   'sr.overview': 'At a glance',
   'sr.overview.anyConnection': 'Any connection',
   'sr.overview.subordinate': 'Only what its superior route {name} hands to it',
+  'sr.overview.superiorPlugins': "Only its superior route's",
+  'sr.pl.subordinate': "This route has a superior route (Advanced tab), so APISIX runs only that one's plugins, none of these.",
   'sr.overview.port': 'port',
   'sr.overview.from': 'from',
   'sr.overview.sni': 'SNI',

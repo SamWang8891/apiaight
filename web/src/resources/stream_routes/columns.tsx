@@ -3,9 +3,10 @@
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
-import { IdCell, LabelChips, NameDescCell, NotKnown, RefCell, TimeCell, UpstreamCell } from '../cells';
+import { IdCell, LabelChips, NameDescCell, NotKnown, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
+import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
-import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, upstreamSortText, upstreamSummary } from '../resolve';
+import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, superiorOf, upstreamSortText, upstreamSummary } from '../resolve';
 import { pluginChips, pluginsCell, refName } from '../routes/columns';
 import { inheritWaiting } from '../routes/inherit';
 import { readPair } from '../routes/pairs';
@@ -15,6 +16,10 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== 
 
 /** The SNIs the route matches: `sni`, or the list `snis` (the schema refuses both). */
 export const snisOf = (route: Obj): string[] => readPair(route, 'sni', 'snis');
+
+/** A stream route's plugins, for the column and the search alike: of a subordinate (superiorOf) not run, as only its superior's are. */
+export const streamChips = (route: Obj, ctx: Ctx): PluginChip[] =>
+  pluginChips(route, ctx, streamEffectivePlugins(route, ctx), superiorOf(route) === undefined ? undefined : 'superior');
 
 // Headers are getters, so they follow the language table at use (never spread a column). The
 // default columns, with the checkbox (34) and actions (40) columns, fit the 1010px a 1280px window
@@ -93,7 +98,7 @@ export const streamRouteColumns: ColumnDef[] = [
     accessor: (item, ctx) => streamEffectivePlugins(item.value, ctx).map((p) => p.name),
     cell: (item, ctx) => {
       const unknown = inheritWaiting(asStreamRoute(item.value), ctx);
-      return pluginsCell(pluginChips(item.value, ctx, streamEffectivePlugins(item.value, ctx)), unknown && <NotKnown {...unknown} />);
+      return pluginsCell(streamChips(item.value, ctx), unknown && <NotKnown {...unknown} />);
     },
     defaultVisible: true,
     width: 110,

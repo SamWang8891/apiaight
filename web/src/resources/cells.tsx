@@ -168,11 +168,13 @@ export interface PluginChip {
   offIgnored?: boolean;
   /** Whether it is an auth plugin is not known (not built in, the plugin list not loaded): "off" is only what is stored. */
   unclassified?: boolean;
-  /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
-  notRun?: 'route' | 'service';
+  /** The plugin is not run: a script runs instead, the route's own or its service's (resolve.ts routeScript), or only the plugins of a stream route's superior (superiorOf). */
+  notRun?: 'route' | 'service' | 'superior';
   /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
+
+const NOT_RUN_WHY = { route: 'cell.plugin.notRunRouteWhy', service: 'cell.plugin.notRunServiceWhy', superior: 'cell.plugin.notRunSuperiorWhy' } as const;
 
 /**
  * One plugin chip. A name wider than the column ends in an ellipsis; the full name is in the chip's
@@ -183,7 +185,7 @@ const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
     ? noEffectNote(plugin.name)
     : plugin.notRun
-    ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
+    ? t(NOT_RUN_WHY[plugin.notRun])
     : plugin.notApplied
     ? t('cell.plugin.notAppliedWhy')
     : plugin.stillSignsIn

@@ -316,25 +316,26 @@ export function certainPlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
  * A stream route with only what the stream subsystem merges into it. stream_preread_phase merges a
  * route with its service (merge_service_stream_route: the service's plugins it doesn't set, and the
  * service's upstream when it has none) only when the route has no upstream_id of its own; with one,
- * neither its service's plugins nor its upstream apply (apisix/init.lua 1894–1907, 1947). A stream
- * route has no plugin config. Used for every view of a stream route: its plugins, its inherited
- * list, its upstream.
+ * neither its service's plugins nor its upstream apply (apisix/init.lua 1894–1907, 1947). Nor do they to
+ * a subordinate, which never gets there (superiorOf). A stream route has no plugin config. Used for every
+ * view of a stream route: its plugins, its inherited list, its upstream.
  */
 export function asStreamRoute(route: Obj): Obj {
-  const merged = idOf(route.upstream_id) === undefined;
+  const merged = idOf(route.upstream_id) === undefined && superiorOf(route) === undefined;
   return { ...route, plugin_config_id: undefined, ...(merged ? {} : { service_id: undefined }) };
 }
 
 /**
  * The id of a stream route's superior, if it has one: the route whose protocol (xRPC) hands this one
- * its requests. APISIX never matches such a route itself (apisix/stream/router/ip_port.lua 102–106).
+ * its requests. APISIX never matches such a route itself (apisix/stream/router/ip_port.lua 102–106), so
+ * its plugins never run: only those of the route it matched do.
  */
 export const superiorOf = (route: Obj): string | undefined => idOf(dig(route, 'protocol', 'superior_id'));
 
 /**
  * The plugins that run for a stream route: its own, then those of its service that it merges and
  * doesn't set (asStreamRoute), of those only what the stream subsystem runs (plugin.stream_filter,
- * apisix/plugin.lua 675–702: runsOnStream), sorted by name.
+ * apisix/plugin.lua 675–702: runsOnStream), sorted by name. Of a subordinate (superiorOf), its own, which don't.
  */
 export function streamEffectivePlugins(route: Obj, ctx: Ctx): EffectivePlugin[] {
   return effectivePlugins(asStreamRoute(route), ctx).filter((p) => runsOnStream(p.name));
