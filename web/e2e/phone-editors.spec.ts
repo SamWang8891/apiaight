@@ -1,0 +1,465 @@
+// Every page where an object is read and edited, on a phone: each tab of each kind, locked and in Edit with
+// all of its parts open, a new object of each kind and what opens over an editor, all measured (phone.ts) at
+// 320 and at 390px; whole tasks by touch; and the accessibility scan the desktop pages have (axe.ts).
+import type { Locator, Page } from '@playwright/test';
+import { RSA_CA } from '../src/test/certs';
+import { EC_PAIR, RSA_PAIR } from '../src/test/pairs';
+import { scan, still } from './axe';
+import {
+  Admin,
+  banner,
+  echoUpstream,
+  expect,
+  expectNotFound,
+  goto,
+  jsonEditor,
+  nextWrite,
+  openEditor,
+  openNew,
+  openTab,
+  pluginCard,
+  setCode,
+  settled,
+  storedRoute,
+  t,
+  test,
+  toast,
+  uid,
+  unlock,
+  type Json,
+} from './fixtures';
+import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+
+test.use(PHONE);
+
+const PREFIX = 'e2e-phone-ed-';
+const id = (what: string) => `${PREFIX}${what}`;
+const USER = id('consumer').replace(/-/g, '_');
+const ROUTE = t('kind.routes.singular');
+
+const LONG_HOST = 'backend-primary.eu-central-1.internal.example.org';
+const NODES = [
+  { host: LONG_HOST, port: 8443, weight: 10 },
+  { host: '10.0.0.12', port: 8080, weight: 5, priority: 1 },
+  { host: '10.0.0.13', port: 8080, weight: 0 },
+];
+const CHECKS = {
+  active: { type: 'https', http_path: '/healthz', host: 'health.internal.example.org', req_headers: ['User-Agent: probe'], healthy: { interval: 2, http_statuses: [200, 204] }, unhealthy: { http_statuses: [429, 500, 503] } },
+  passive: { type: 'http', healthy: { http_statuses: [200, 201, 202, 302] }, unhealthy: { http_statuses: [500, 502, 503] } },
+};
+/** Plugins whose forms hold every shape a form has: a map, lists of texts, of code and of objects, a choice's own fields, a secret, JSON. */
+const PLUGINS = {
+  'limit-count': { count: 1000, time_window: 60, rejected_msg: 'Too many requests, please try again in a minute', key_type: 'var_combination', key: '$consumer_name $remote_addr', policy: 'redis', redis_host: 'redis-primary.internal.example.org', redis_password: 'hunter2', _meta: { priority: 1200, filter: [['arg_debug', '==', '1']] } },
+  'proxy-rewrite': { regex_uri: ['^/a-very-long-prefix-for-the-partner-api/(.*)', '/partners/$1'], headers: { set: { 'X-Forwarded-Prefix': '/v2', 'X-Request-Origin-Region': 'eu-central-1' }, remove: ['X-Debug', 'X-Internal-Token'] } },
+  'response-rewrite': { filters: [{ regex: 'X-Amzn-Trace-Id', scope: 'global', replace: 'X-Trace-Id' }] },
+  cors: { allow_origins: 'https://www.apiaight.test,https://partners.apiaight.test', _meta: { disable: true } },
+  'request-validation': { body_schema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } } },
+  'serverless-pre-function': { functions: ['return function(conf, ctx) ngx.log(ngx.WARN, "a long line of Lua that does not fit on a phone") end'] },
+};
+
+/** One object of every kind with something on each of its tabs, in an order in which they can be stored. */
+const OBJECTS: [path: string, body: Json][] = [
+  [`upstreams/${id('upstream')}`, { name: 'payments-backend-eu-central-1', desc: 'The payment service in Frankfurt, behind the second firewall', labels: { team: 'payments', region: 'eu-central-1' }, type: 'chash', hash_on: 'header', key: 'x-user-id', scheme: 'https', pass_host: 'rewrite', upstream_host: 'payments.internal.example.org', nodes: NODES, retries: 2, timeout: { connect: 3, send: 10, read: 30 }, keepalive_pool: { size: 64, idle_timeout: 60, requests: 1000 }, checks: CHECKS, tls: { client_cert: EC_PAIR.cert, client_key: EC_PAIR.key } }],
+  [`upstreams/${id('discovered')}`, { type: 'roundrobin', discovery_type: 'nacos', service_name: 'APISIX-NACOS-PAYMENTS', discovery_args: { namespace_id: 'public-production' } }],
+  [`services/${id('service')}`, { name: 'storefront-and-partner-api', desc: 'Everything the shop and its partners call', labels: { team: 'shop' }, hosts: ['shop.example.org', '*.eu-central-1.shop.example.org'], upstream_id: id('upstream'), plugins: { 'limit-count': { count: 50, time_window: 60 } } }],
+  [`plugin_configs/${id('config')}`, { name: 'headers-and-limits', desc: 'Shared by the partner routes', plugins: { 'limit-req': { rate: 10, burst: 5, key: 'remote_addr' } } }],
+  [`consumer_groups/${id('group')}`, { name: 'partners-with-high-volume', labels: { tier: 'gold' }, plugins: { 'limit-count': { count: 100000, time_window: 3600 } } }],
+  ['consumers', { username: USER, desc: 'The mobile app', labels: { team: 'mobile' }, group_id: id('group'), plugins: { 'limit-count': { count: 5, time_window: 60 } } }],
+  [`consumers/${USER}/credentials/${id('credential')}`, { name: 'The app’s key', desc: 'Rotated every quarter', plugins: { 'key-auth': { key: `${PREFIX}key` } } }],
+  [`ssls/${id('ssl')}`, { snis: [`${id('ssl')}.example.org`, 'missing.example.org'], cert: EC_PAIR.cert, key: EC_PAIR.key, certs: [RSA_PAIR.cert], keys: [RSA_PAIR.key], labels: { managed_by: 'certbot' }, client: { ca: RSA_CA, depth: 2, skip_mtls_uri_regex: ['/public/.*'] }, ssl_protocols: ['TLSv1.2', 'TLSv1.3'] }],
+  [`protos/${id('proto')}`, { name: 'greeter', desc: 'The greeter’s messages', content: 'syntax = "proto3";\n\n// A comment long enough to run past the right edge of a phone held upright.\nmessage HelloRequest {\n  string name = 1;\n}\n' }],
+  [`routes/${id('route')}`, { name: 'partner-api-with-a-name-that-goes-on-for-a-while', desc: 'Everything partners call, rewritten to the old paths', labels: { team: 'shop', env: 'production' }, hosts: ['api.shop.example.org', 'partners.eu-central-1.shop.example.org'], uris: ['/v2/*', '/a-very-long-prefix-for-the-partner-api/*'], methods: ['GET', 'POST'], priority: 10, remote_addrs: ['10.0.0.0/8', '2001:db8::/32'], vars: [['http_x_tenant', '~~', '^[a-z0-9-]+$'], ['arg_version', '!', 'in', ['1', '2', 'preview-2026']]], service_id: id('service'), plugin_config_id: id('config'), timeout: { connect: 2, send: 5, read: 30 }, filter_func: 'function(vars) return vars["arg_debug"] ~= "1" end', plugins: PLUGINS, upstream: { type: 'roundrobin', nodes: NODES, checks: { active: CHECKS.active } } }],
+  [`routes/${id('script')}`, { uri: `/${id('script')}`, script: 'local _M = {}\n\nfunction _M.access(api_ctx)\n    ngx.log(ngx.INFO, "a long line of Lua that does not fit on a phone")\nend\n\nreturn _M\n', upstream_id: id('upstream') }],
+  [`routes/${id('grouped')}`, { uri: `/${id('grouped')}`, vars: [['OR', ['arg_name', '==', 'jack'], ['AND', ['arg_age', '>', 18], ['http_x_tenant', 'in', ['a', 'b']]]]], upstream: echoUpstream(), status: 0 }],
+  [`global_rules/${id('rule')}`, { plugins: { prometheus: { prefer_name: true }, 'http-logger': { uri: 'https://logs.internal.example.org:8443/v1/ingest/apisix', auth_header: 'Bearer abc' } } }],
+  ['plugin_metadata/http-logger', { log_format: { '@timestamp': '$time_iso8601', client_ip: '$remote_addr' } }],
+  [`stream_routes/${id('stream')}`, { name: 'mqtt-over-tls', desc: 'Devices in the field', remote_addr: '192.0.2.0/24', server_port: 9100, sni: 'mqtt.eu-central-1.example.org', upstream: { type: 'roundrobin', nodes: NODES.slice(0, 2) }, plugins: { 'mqtt-proxy': { protocol_name: 'MQTT', protocol_level: 4 } } }],
+  [`secrets/vault/${id('secret')}`, { uri: 'https://vault.eu-central-1.internal.example.org:8200', prefix: 'kv/apisix', token: 'hvs.secret' }],
+  [`secrets/aws/${id('secret')}`, { access_key_id: 'AKIAEXAMPLE', secret_access_key: 'abc', region: 'eu-central-1' }],
+  [`secrets/gcp/${id('secret')}`, { auth_config: { client_email: 'apisix@payments-production.iam.gserviceaccount.com', private_key: RSA_PAIR.key, project_id: 'payments-production' }, ssl_verify: true }],
+];
+
+/** The pages that show them, with all tabs, or with those that differ from the ones before. */
+const EDITORS: [what: string, path: string, tabs?: string[]][] = [
+  ['a route', `routes/${id('route')}`],
+  ['a route with a script', `routes/${id('script')}`, [t('rt.tab.general'), t('pl.tab'), t('rt.tab.advanced')]],
+  ['a route with grouped conditions', `routes/${id('grouped')}`, [t('rt.tab.matching')]],
+  ['a service', `services/${id('service')}`],
+  ['an upstream', `upstreams/${id('upstream')}`],
+  ['an upstream found by service discovery', `upstreams/${id('discovered')}`, [t('up.section.nodes')]],
+  ['a consumer', `consumers/${USER}`],
+  ['a credential', `consumers/${USER}/credentials/${id('credential')}`],
+  ['a consumer group', `consumer_groups/${id('group')}`],
+  ['a certificate', `ssls/${id('ssl')}`],
+  ['a global rule', `global_rules/${id('rule')}`],
+  ['a plugin config', `plugin_configs/${id('config')}`],
+  ['plugin metadata', 'plugin_metadata/http-logger'],
+  ['a proto', `protos/${id('proto')}`],
+  ['a stream route', `stream_routes/${id('stream')}`],
+  ['a Vault secret', `secrets/vault%2F${id('secret')}`],
+  ['an AWS secret', `secrets/aws%2F${id('secret')}`],
+  ['a GCP secret', `secrets/gcp%2F${id('secret')}`],
+];
+const NEW = ['routes', 'services', 'upstreams', 'consumers', `consumers/${USER}/credentials`, 'consumer_groups', 'ssls', 'global_rules', 'plugin_configs', 'plugin_metadata', 'protos', 'stream_routes', 'secrets'];
+
+test.beforeAll(async () => {
+  const admin = new Admin();
+  for (const [path, body] of OBJECTS) await admin.put(path, body);
+});
+test.afterAll(async () => {
+  const admin = new Admin();
+  await admin.removePrefixed(PREFIX);
+  await admin.del('plugin_metadata/http-logger');
+});
+
+const main = (page: Page) => page.getByRole('main');
+const button = (page: Page, name: string) => main(page).getByRole('button', { name, exact: true });
+/** The bar with the object's name and its actions. */
+const bar = (page: Page) => page.locator('.ed-head');
+const tabLabels = async (page: Page) => (await main(page).getByRole('tablist').first().getByRole('tab').allTextContents()).map((label) => label.trim());
+
+/** Waits for the code editors, which load by themselves, and for what slides or fades in. */
+async function ready(page: Page): Promise<void> {
+  await settled(page);
+  await expect(page.locator('.ui-code__fallback')).toHaveCount(0);
+  await still(page);
+}
+
+/** Measures what is shown at 320 and then at 390px, where it stays. */
+async function expectFitsBoth(page: Page, what: string): Promise<void> {
+  await ready(page);
+  for (const size of [NARROWEST, PHONE.viewport]) {
+    await page.setViewportSize(size);
+    // An item's summary repeats the fields under it; a select's list has the whole of a long name.
+    await expectFits(page, `${what}, ${size.width}px`, { cutOff: /sf-card__summary|ui-select__value/ });
+  }
+}
+
+/** iOS zooms in on a field one types in whose text is smaller than 16px, and stays so. */
+async function expectNoZoom(page: Page, what: string): Promise<void> {
+  const small = await main(page)
+    .locator('input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, [contenteditable="true"]')
+    .evaluateAll((fields) => fields.filter((f) => f.checkVisibility() && parseFloat(getComputedStyle(f).fontSize) < 16).map((f) => f.getAttribute('aria-label') ?? f.outerHTML.slice(0, 120)));
+  expect.soft(small, `${what}: text one types is 16px`).toEqual([]);
+}
+
+/** Opens all that is folded on a tab: plugin cards, sections, groups of fields. */
+async function openParts(panel: Locator): Promise<void> {
+  const folded = panel.locator('button[aria-expanded="false"]:not([aria-haspopup], [role="combobox"])').first();
+  while (await folded.isVisible()) await folded.tap();
+}
+
+test.describe('every tab fits, locked and in Edit', () => {
+  for (const [what, path, only] of EDITORS) {
+    test(what, async ({ page }) => {
+      await openEditor(page, path);
+      const labels = only ?? (await tabLabels(page));
+      expect(labels.length).toBeGreaterThan(0);
+      for (const state of ['locked', 'in Edit']) {
+        if (state === 'in Edit') await unlock(page);
+        for (const label of labels) {
+          await openParts(await openTab(page, label));
+          await expectFitsBoth(page, `${what}, ${label}, ${state}`);
+          if (state === 'in Edit') await expectNoZoom(page, `${what}, ${label}`);
+        }
+      }
+    });
+  }
+});
+
+test.describe('every tab of a new object fits', () => {
+  for (const path of NEW) {
+    test(path.replace(USER, '…'), async ({ page }) => {
+      await openNew(page, `${path}/~new`);
+      for (const label of await tabLabels(page)) {
+        await openParts(await openTab(page, label));
+        await expectFitsBoth(page, `new, ${path}, ${label}`);
+        await expectNoZoom(page, `new, ${path}, ${label}`);
+      }
+    });
+  }
+});
+
+test.describe('what opens over an editor fits', () => {
+  test('the menu, the JSON, and the question before a delete, which names what uses the object', async ({ page }) => {
+    await openEditor(page, `upstreams/${id('upstream')}`);
+    const choices = async (item?: string) => {
+      await main(page).getByRole('button', { name: t('editor.more') }).tap();
+      if (item) await page.getByRole('menuitem', { name: item }).tap();
+    };
+    await choices();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expectFitsBoth(page, 'the menu');
+    await page.getByRole('menuitem', { name: t('action.viewJson') }).tap();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expectFitsBoth(page, 'the JSON');
+    await page.getByRole('dialog').getByRole('button', { name: t('ui.close') }).first().tap();
+    await choices(t('action.delete'));
+    await expect(page.getByRole('alertdialog')).toContainText('storefront-and-partner-api');
+    await expectFitsBoth(page, 'the question before a delete');
+  });
+
+  test('the list of plugins, a search in it, and nothing found', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=plugins`);
+    await unlock(page);
+    await button(page, t('pl.add')).tap();
+    const picker = page.getByRole('dialog', { name: t('pl.picker.title') });
+    const search = picker.getByRole('combobox', { name: t('pl.picker.search') });
+    await expect(picker.getByRole('option').first()).toBeVisible();
+    await expectFitsBoth(page, 'the list of plugins');
+    await search.fill('limit');
+    await expectFitsBoth(page, 'a search for a plugin');
+    await search.fill('zzzz');
+    await expect(picker).toContainText(t('pl.picker.none', { query: 'zzzz' }));
+    await expectFitsBoth(page, 'no plugin found');
+  });
+
+  test('a new certificate in place of the stored one', async ({ page }) => {
+    await openEditor(page, `ssls/${id('ssl')}`);
+    await unlock(page);
+    await button(page, t('ssl.replace')).first().tap();
+    const dialog = page.getByRole('dialog', { name: t('ssl.replace.title') });
+    await expect(dialog).toBeVisible();
+    await expectFitsBoth(page, 'Replace certificate, empty');
+    await dialog.getByRole('textbox', { name: t('ssl.pem.cert') }).fill(RSA_PAIR.cert);
+    await dialog.getByRole('textbox', { name: t('ssl.pem.key') }).fill(EC_PAIR.key);
+    await expect(dialog).toContainText('rsa-extra.apiaight.test');
+    await expectFitsBoth(page, 'Replace certificate, a pair that does not match');
+  });
+
+  test('what someone else changed meanwhile, line by line', async ({ page, admin }) => {
+    const { id: route } = await storedRoute(admin, PREFIX, { desc: 'loaded', plugins: { 'limit-count': { count: 1, time_window: 60 } } });
+    await openEditor(page, `routes/${route}`);
+    await unlock(page);
+    await main(page).getByRole('textbox', { name: t('rt.general.desc') }).fill('mine');
+    await admin.patch(`routes/${route}`, { desc: 'theirs, and a good deal longer than the one before, so that its line has to go on', plugins: { 'limit-count': { count: 2 } } });
+    await button(page, t('editor.save')).tap();
+    await expect(page.getByRole('dialog', { name: t('editor.conflict.title', { kind: ROUTE, name: route }) })).toContainText('theirs');
+    await expectFitsBoth(page, 'the comparison');
+  });
+
+  test('the notices of a copy', async ({ page }) => {
+    for (const from of [`routes/~new?from=${id('route')}`, `ssls/~new?from=${id('ssl')}`, `consumers/${USER}/credentials/~new?from=${id('credential')}`, `global_rules/~new?from=${id('rule')}`]) {
+      await openNew(page, from);
+      await expectFitsBoth(page, from);
+    }
+  });
+
+  test('an object that is not there', async ({ page }) => {
+    const gone = `routes/${id('gone-with-an-id-that-goes-on-for-a-while')}`;
+    expectNotFound(page, gone);
+    await goto(page, gone);
+    await expect(main(page)).toContainText(t('editor.notFound.body'));
+    await expectFitsBoth(page, 'not found');
+  });
+});
+
+test.describe('a save that is refused fits', () => {
+  test.use({ allowConsole: /^400 PUT .*\/apisix\/admin\/routes\// });
+
+  test('by the checks here: the three buttons have a line to themselves, and the field in question is not under them; then APISIX’s own words', async ({ page, admin }) => {
+    // APISIX takes this host and the local check does not (save-anyway.spec.ts).
+    const { id: route, stored } = await storedRoute(admin, PREFIX, { plugins: { 'proxy-rewrite': { host: 'upstream.test\n' } } });
+    await openEditor(page, `routes/${route}?tab=json`);
+    await unlock(page);
+    await setCode(page, jsonEditor(page, ROUTE), JSON.stringify({ ...stored, vars: [['arg_x', 'bogus', '1']] }, null, 2));
+    await button(page, t('editor.save')).tap();
+    const anyway = button(page, t('editor.anyway.action'));
+    await expect(anyway).toBeVisible();
+    const box = async (of: Locator) => (await of.boundingBox())!;
+    const [discard, send, save] = [await box(button(page, t('editor.discard'))), await box(anyway), await box(button(page, t('editor.save')))];
+    expect([discard.y, send.y]).toEqual([save.y, save.y]);
+    expect(save.y).toBeGreaterThanOrEqual((await box(bar(page).getByRole('heading', { level: 1 }))).y + 20);
+    // Focus goes to what is in question once its tab has loaded, and the page scrolls to it: not under the bar.
+    await expect(button(page, t('editor.save'))).not.toBeFocused();
+    const [inUse, head] = [await box(main(page).locator(':focus')), await box(bar(page))];
+    expect(inUse.y, 'what is in question is below the bar').toBeGreaterThanOrEqual(head.y + head.height);
+    await expectFitsBoth(page, 'Save anyway offered');
+
+    await anyway.tap();
+    await expect(page.getByRole('alertdialog', { name: t('editor.anyway.confirmTitle') })).toBeVisible();
+    await expectFitsBoth(page, 'Save anyway asks');
+    await page.getByRole('alertdialog').getByRole('button', { name: t('editor.anyway.confirm') }).tap();
+    await expect(banner(page, t('editor.rejected'))).toContainText("invalid operator 'bogus'");
+    await expectFitsBoth(page, 'refused by APISIX');
+    expect(await admin.value(`routes/${route}`)).toEqual(stored);
+  });
+});
+
+test.describe('by touch', () => {
+  /** Edit, then `act`, then Save: what is stored afterwards. */
+  async function edited(page: Page, admin: Admin, path: string, act: () => Promise<void>): Promise<Json> {
+    await button(page, t('editor.edit')).tap();
+    await act();
+    const write = await nextWrite(page, () => button(page, t('editor.save')).tap());
+    expect(write.status).toBeLessThan(300);
+    await expect(button(page, t('editor.edit'))).toBeVisible();
+    return admin.must(path);
+  }
+
+  test('an upstream’s nodes: one changed, one added, one removed; neither Edit nor the first change moves what is below', async ({ page, admin }) => {
+    const path = `upstreams/${id(uid())}`;
+    await admin.put(path, { type: 'roundrobin', nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }, { host: '10.0.0.2', port: 80, weight: 1 }] });
+    await openEditor(page, `${path}?tab=nodes`);
+    const below = () => main(page).getByRole('tabpanel').evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const before = await below();
+    const stored = await edited(page, admin, path, async () => {
+      // No field has the focus: a keyboard would cover half of the page.
+      await expect(button(page, t('editor.save'))).toBeFocused();
+      expect(await below(), 'after Edit').toBe(before);
+      const weight = main(page).getByRole('spinbutton', { name: t('up.nodes.weightN', { n: 1 }) });
+      await weight.tap();
+      await weight.fill('3');
+      await expect(main(page).getByText(t('editor.unsaved'))).toBeVisible();
+      expect(await below(), 'after a change').toBe(before);
+
+      // The label stands for its field, as a <label> does.
+      await main(page).getByRole('textbox', { name: t('up.nodes.new') }).tap();
+      await page.keyboard.type('10.0.0.3');
+      const port = main(page).getByLabel(t('up.nodes.portN', { n: 3 }), { exact: true });
+      await port.locator('xpath=ancestor::td').tap({ position: { x: 4, y: 6 } });
+      await expect(port).toBeFocused();
+      await page.keyboard.type('8080');
+      await button(page, t('up.nodes.removeN', { n: 2 })).tap();
+    });
+    expect(stored.nodes).toEqual([
+      { host: '10.0.0.1', port: 80, weight: 3 },
+      { host: '10.0.0.3', port: 8080, weight: 1 },
+    ]);
+  });
+
+  test('a plugin: picked from the list, which opens without a keyboard, and set in its form', async ({ page, admin }) => {
+    const { id: route } = await storedRoute(admin, PREFIX);
+    await openEditor(page, `routes/${route}?tab=plugins`);
+    const stored = await edited(page, admin, `routes/${route}`, async () => {
+      await button(page, t('pl.add')).first().tap();
+      const picker = page.getByRole('dialog', { name: t('pl.picker.title') });
+      const search = picker.getByRole('combobox', { name: t('pl.picker.search') });
+      await expect(search).toBeVisible();
+      await expect(search).not.toBeFocused();
+      await search.tap();
+      await page.keyboard.type('limit-count');
+      await picker.getByRole('option', { name: 'limit-count', exact: true }).tap();
+      await expect(picker).toBeHidden();
+      const card = pluginCard(page, 'limit-count');
+      for (const [field, value] of [['count', '20'], ['time_window', '60']] as const) {
+        await card.getByRole('textbox', { name: new RegExp(`^${field}\\b`) }).tap();
+        await page.keyboard.type(value);
+      }
+    });
+    expect(stored.plugins).toMatchObject({ 'limit-count': { count: 20, time_window: 60 } });
+  });
+
+  test('the JSON', async ({ page, admin }) => {
+    const { id: route, stored: before } = await storedRoute(admin, PREFIX);
+    await openEditor(page, `routes/${route}?tab=json`);
+    const stored = await edited(page, admin, `routes/${route}`, async () => {
+      await ready(page);
+      await setCode(page, jsonEditor(page, ROUTE), JSON.stringify({ ...before, desc: 'typed as JSON' }, null, 2));
+    });
+    expect(stored).toEqual({ ...before, desc: 'typed as JSON' });
+  });
+
+  test('a condition: another operator', async ({ page, admin }) => {
+    const { id: route } = await storedRoute(admin, PREFIX, { vars: [['arg_age', '==', '17']] });
+    await openEditor(page, `routes/${route}?tab=matching`);
+    const stored = await edited(page, admin, `routes/${route}`, async () => {
+      // What a condition's operator means is its label.
+      await expect(main(page).locator(`[data-label="${t('rt.vars.operatorMeans', { meaning: t('rt.vars.op.==') })}"]`)).toBeVisible();
+      await main(page).getByRole('combobox', { name: t('rt.vars.operatorN', { n: 1 }) }).tap();
+      await page.getByRole('option', { name: /^> / }).tap();
+    });
+    expect(stored.vars).toEqual([['arg_age', '>', 17]]);
+  });
+
+  test('leaving with unsaved changes asks: Cancel keeps them, and after Discard the list is there', async ({ page }) => {
+    await openEditor(page, `upstreams/${id('upstream')}`);
+    await button(page, t('editor.edit')).tap();
+    const description = main(page).getByRole('textbox', { name: t('up.general.desc') });
+    await description.tap();
+    await page.keyboard.type('Changed');
+    const back = bar(page).getByRole('link', { name: t('editor.back', { plural: t('kind.upstreams.plural') }) });
+    await back.tap();
+    const question = page.getByRole('alertdialog', { name: t('editor.leave.title') });
+    await expect(question).toBeVisible();
+    await expectFitsBoth(page, 'the question before leaving');
+    await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
+    await expect(question).toHaveCount(0);
+    await expect(description).toHaveValue(/Changed/);
+    await back.tap();
+    await question.getByRole('button', { name: t('editor.leave.confirm'), exact: true }).tap();
+    await expect(main(page).getByRole('heading', { level: 1, name: t('kind.upstreams.plural') })).toBeVisible();
+  });
+
+  test('turning the phone, or a tablet, loses neither what is typed nor the place in it', async ({ page }) => {
+    await openEditor(page, `upstreams/${id('upstream')}?tab=nodes`);
+    await button(page, t('editor.edit')).tap();
+    const host = main(page).getByRole('textbox', { name: t('up.nodes.hostN', { n: 2 }) });
+    await host.fill('a');
+    for (const [size, phone] of [
+      [ON_ITS_SIDE, true],
+      [{ width: 1024, height: 768 }, false],
+      [PHONE.viewport, true],
+    ] as const) {
+      await page.setViewportSize(size);
+      await expect(page.locator('html[data-layout="phone"]')).toHaveCount(phone ? 1 : 0);
+      await expect(host).toBeFocused();
+      await page.keyboard.type('b');
+    }
+    await expect(host).toHaveValue('abbb');
+  });
+
+  test('the name and the actions stay as the page scrolls, in the place of the app’s own bar', async ({ page }) => {
+    await page.setViewportSize(NARROWEST);
+    await openEditor(page, `routes/${id('route')}?tab=matching`);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect.poll(() => bar(page).evaluate((el) => el.getBoundingClientRect().top)).toBe(0);
+    // All along its height: nothing of the app's bar is seen or pressed.
+    expect(await bar(page).evaluate((el) => [4, 26, 48].every((y) => [20, 160, 300].every((x) => el.contains(document.elementFromPoint(x, y)))))).toBe(true);
+    await button(page, t('editor.edit')).tap();
+    await expect(button(page, t('editor.save'))).toBeInViewport();
+  });
+
+  test('a tap opens what the desktop tells in a tooltip: what Locked means, and what a node’s share is', async ({ page }) => {
+    await openEditor(page, `upstreams/${id('upstream')}?tab=nodes`);
+    const tip = page.getByRole('tooltip');
+    await main(page).getByText(t('editor.locked'), { exact: true }).tap();
+    await expect(tip).toContainText(t('editor.lockedHintPhone'));
+    await main(page).getByText(t('up.nodes.standby'), { exact: true }).first().tap();
+    await expect(tip).toContainText(t('up.nodes.standbyTitle'));
+  });
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`axe, ${scheme} theme`, () => {
+    test.use({ colorScheme: scheme });
+
+    test('a route: every tab locked, then every tab in Edit, all parts open', async ({ page }) => {
+      test.setTimeout(180_000);
+      await openEditor(page, `routes/${id('route')}`);
+      const labels = await tabLabels(page);
+      for (const state of ['locked', 'in Edit']) {
+        if (state === 'in Edit') await unlock(page);
+        for (const label of labels) {
+          await openParts(await openTab(page, label));
+          await ready(page);
+          await scan(page, `a route on a phone, ${label}, ${state}`);
+        }
+      }
+    });
+
+    test('an upstream’s health checks, a certificate, and a new route that is not complete', async ({ page }) => {
+      await openEditor(page, `upstreams/${id('upstream')}?tab=health`);
+      await unlock(page);
+      await scan(page, 'health checks on a phone, in Edit');
+      await openEditor(page, `ssls/${id('ssl')}`);
+      await scan(page, 'a certificate on a phone, locked');
+      await unlock(page);
+      await scan(page, 'a certificate on a phone, in Edit');
+      await openNew(page, 'routes/~new');
+      await button(page, t('editor.create')).tap();
+      await expect(toast(page, /./).first()).toBeVisible();
+      await scan(page, 'a new route on a phone, after Create');
+    });
+  });
+}
