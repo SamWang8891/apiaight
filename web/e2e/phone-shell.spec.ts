@@ -348,6 +348,15 @@ test.describe('with the keyboard up', () => {
     await still(page);
     expect(await bottomOf(said)).toBeLessThan(await question.evaluate((e) => e.getBoundingClientRect().top));
     await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
+    await expect(question).toHaveCount(0);
+
+    // One without buttons there has its search box at the top: the toast stays below, above the keyboard.
+    await bar(page).getByRole('button', { name: t('palette.open') }).tap();
+    await expect(page.getByRole('dialog', { name: t('palette.title') })).toBeVisible();
+    await still(page);
+    expect(await bottomOf(said)).toBeGreaterThan(PHONE.viewport.height - 20);
+    await keyboard(page, KEYBOARD);
+    expect(await bottomOf(said)).toBeLessThanOrEqual(PHONE.viewport.height - KEYBOARD);
   });
 });
 
