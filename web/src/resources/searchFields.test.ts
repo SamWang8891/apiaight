@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Item, Kind, PluginInfo } from '../api/types';
+import type { Item, Kind, Obj, PluginInfo } from '../api/types';
 import { redactObject } from '../plugins/secrets';
 import { MASK } from '../schema/secrets';
 import { complete, parseQuery } from '../table/query';
@@ -103,9 +103,42 @@ describe('routes', () => {
       ['health=both', ['both']],
       ['health=off', ['unchecked']],
     ] as const) expect(found(text).ids, text).toEqual(expected);
-    // What decides is the object's own: no list has to be there.
+    // What decides is the object's own: no list has to be there, but for a service with both, whose stream routes may use the inline one.
     const none = ctxOf({ loaded: { services: false, upstreams: false } });
-    expect(found('health=incomplete', none)).toMatchObject({ ids: ['dead'], undecided: { count: 0 } });
+    expect(found('health=incomplete', none)).toMatchObject({ ids: ['dead'], undecided: { count: kind === 'services' ? 1 : 0 } });
+  });
+
+  describe('health of a service whose stream routes use its inline upstream', () => {
+    const WHOLE = { healthy: {}, unhealthy: {} };
+    const service = (checks: Obj, more: Obj = {}) => [itemOf('s1', { upstream: { nodes: {}, checks }, ...more })];
+    const streamRoutes = [itemOf('sr', { service_id: 's1' })];
+    const routes = [itemOf('r', { service_id: 's1' })];
+    const states = (items: Item[], lists: Parameters<typeof ctxOf>[0]) => {
+      const ctx = ctxOf({ upstreams: [itemOf('u1', { nodes: {} })], services: items, ...lists });
+      return ['active', 'both', 'incomplete', 'off'].filter((state) => ids('services', items, `health=${state}`, { ctx }).length > 0);
+    };
+
+    // Counted live: with both, 200 of 200 connections reached the inline one's node, and its bare checks sent no probe.
+    it('beside an upstream_id, which its routes take: as its stream routes use it, and not at all without one', () => {
+      const both = service({ active: {} }, { upstream_id: 'u1' });
+      expect(states(both, { streamRoutes, routes })).toEqual(['incomplete']);
+      expect(states(both, { routes })).toEqual([]);
+      expect(states(service({ active: WHOLE, passive: {} }, { upstream_id: 'u1' }), { streamRoutes, routes })).toEqual(['both']);
+    });
+
+    it('bare passive checks count where only stream routes use it', () => {
+      const bare = service({ active: WHOLE, passive: {} });
+      expect(states(bare, { streamRoutes })).toEqual(['both']);
+      expect(states(bare, { streamRoutes, routes })).toEqual(['incomplete']);
+      expect(states(bare, {})).toEqual(['incomplete']);
+    });
+
+    it('undecided only where who uses it matters, while that is not known', () => {
+      const undecided = (items: Item[], failed: boolean) => find('services', items, 'health=incomplete', { ctx: ctxOf({ loaded: { streamRoutes: false }, failed: { streamRoutes: failed } }) });
+      expect(undecided(service({ active: {} }), false)).toMatchObject({ ids: ['s1'], undecided: { count: 0 } });
+      expect(undecided(service({ active: WHOLE, passive: {} }), false)).toMatchObject({ ids: [], undecided: { count: 1, loading: true } });
+      expect(undecided(service({ active: {} }, { upstream_id: 'u1' }), true)).toMatchObject({ ids: [], undecided: { count: 1, failed: ['stream_routes'] } });
+    });
   });
 
   it('health of a stream route: its passive checks count failed connections whatever is stored in them', () => {

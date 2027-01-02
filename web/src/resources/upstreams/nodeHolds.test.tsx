@@ -425,13 +425,13 @@ const HELD: [string, HeldCase][] = [
   ],
   // Fix round 1, R2.3: a write that puts an integer-like key first moves no row's hold to another row.
   [
-    'a duplicate held in a row, then "7, c.example:80" pasted into "Add a node" (the digits key goes first)',
+    'a duplicate held in a row, then "7" and "c.example:80" pasted, a line each, into "Add a node" (the digits key goes first)',
     {
       nodes: { 'a.example:80': 1, 'b.example:80': 1 },
       reach: async (u) => {
         await typeInto(u, hostN(2), 'a.example', true);
         await u.click(newHost());
-        await u.paste('7, c.example:80');
+        await u.paste('7\nc.example:80');
       },
       field: () => hostN(3),
       typed: 'a.example',

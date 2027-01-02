@@ -114,10 +114,16 @@ export function isIpv6(host: string): boolean {
 export const strayColon = (host: string): boolean => host.includes(':') && !isIpv6(host);
 
 /**
+ * Whether no map key can hold this address: its host has a stray colon, or a bracket not closed yet with a port
+ * beside it, as while `[::1]` is typed over a host: the key `[:80` is read as a host with no port (parseAddr).
+ */
+export const unkeyable = ({ host, port }: Address): boolean => strayColon(host) || (port !== undefined && host.startsWith('[') && !host.endsWith(']'));
+
+/**
  * What became of an address edit on a map: done, or refused because another entry (`other`) has
  * that address, or held: an all-digit host without a port ('digits', until an explicit commit passes
- * commitDigits: JavaScript would move the entry to the top of the map, integer-like keys first), or a
- * host with a stray colon ('colon': no map key can hold it). Leaving a field ends neither.
+ * commitDigits: JavaScript would move the entry to the top of the map, integer-like keys first), or an
+ * address no map key can hold ('colon': unkeyable). Leaving a field ends neither.
  */
 export type AddressEdit = { ok: true; up: Obj } | { ok: false; reason: 'digits' | 'colon' } | { ok: false; reason: 'duplicate'; other: number };
 
@@ -138,7 +144,7 @@ const isDigits = (address: Address): boolean => address.port === undefined && /^
 
 /** Why `address` can't take entry `index`'s place in a map (index = the entry count: a new entry). */
 function refusal(entries: [string, unknown][], index: number, address: Address, commitDigits: boolean): AddressEdit | undefined {
-  if (strayColon(address.host)) return { ok: false, reason: 'colon' };
+  if (unkeyable(address)) return { ok: false, reason: 'colon' };
   const key = addrOf(address.host, address.port);
   const other = entries.findIndex(([k], j) => j !== index && k === key);
   if (other >= 0) return { ok: false, reason: 'duplicate', other };
@@ -277,9 +283,10 @@ export interface PastedNode extends Address {
 
 /**
  * The nodes pasted text lists: on each line addresses, `host:port` or `host port`, each with its weight after
- * its port if it has one. Commas separate them, or spaces where each has a port or is an IP address. Of a
- * line that holds anything else nothing is taken, and it is returned in `bad`: nearly every word reads as a
- * host by chance, in `server web1 10.0.0.1:80 check` as in the header of a table.
+ * its port if it has one. Either each of a line has a port or is an IP address, or all are names without a
+ * port, which only commas separate. Of a line that holds anything else nothing is taken, and it is returned in
+ * `bad`: nearly every word reads as a host by chance, in `server web1 10.0.0.1:80 check` and the CSV row
+ * `web1,10.0.0.1,80` as in the header of a table.
  */
 export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
   const nodes: PastedNode[] = [];
@@ -310,6 +317,9 @@ function takeNumber(node: PastedNode, text: string): boolean {
   return true;
 }
 
+/** Whether a node read from a line is surely meant as one: it has a port, or is an IP address. */
+const isSure = (node: PastedNode): boolean => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host);
+
 function readNodeLine(line: string): PastedNode[] | undefined {
   const nodes: PastedNode[] = [];
   for (const part of line.split(',')) {
@@ -325,9 +335,9 @@ function readNodeLine(line: string): PastedNode[] | undefined {
       nodes.push({ ...at, text: word });
     }
     const beside = nodes.slice(from);
-    if (beside.length > 1 && !beside.every((node) => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host))) return undefined;
+    if (beside.length > 1 && !beside.every(isSure)) return undefined;
   }
-  return nodes;
+  return nodes.every(isSure) || !nodes.some(isSure) ? nodes : undefined;
 }
 
 /** A node's part of the requests: a fraction of 1; standing by for a higher priority; or not counted, its address being listed again below. */

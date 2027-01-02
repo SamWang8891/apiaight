@@ -169,6 +169,15 @@ describe('Connection, stream: the timeouts', () => {
       expect(screen.getByText(t('up.conn.timeoutsHelpBoth'))).toBeInTheDocument();
     });
 
+    it('while the routes have not loaded, or failed to: those of HTTP, as a route may use it', async () => {
+      for (const failed of [false, true]) {
+        const h = open({ ...stream, loaded: { routes: false }, failed: { routes: failed } });
+        expect(await defaults()).toEqual(['60', '60']);
+        expect(screen.getByText(t('up.conn.timeoutsHelp'))).toBeInTheDocument();
+        h.unmount();
+      }
+    });
+
     it('routes alone, and nothing at all: as before', async () => {
       for (const use of [http, {}]) {
         const h = open(use);
