@@ -118,9 +118,6 @@ known gaps:
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
 
-### Other resources
-
-
 ### Keyboard and screen readers
 
 - A toast that comes back from waiting is shown first but comes last in Tab order.
