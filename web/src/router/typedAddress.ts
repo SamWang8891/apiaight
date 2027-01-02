@@ -39,6 +39,9 @@ export function numberTypedEntries(): void {
       // The address the page has already (its bookmark) takes its entry's place; another one comes after it.
       const idx = window.location.href === at.href ? at.index : at.index + 1;
       window.history.replaceState({ ...window.history.state, idx, key: newKey() }, '');
+      // The router scrolls a page back to its place, and has told the browser not to. WebKit still does in an entry
+      // that it added itself, and in those that follow it: Back would end at the wrong place.
+      window.history.scrollRestoration = 'manual';
     }
     noteEntry();
   });

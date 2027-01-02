@@ -14,6 +14,9 @@ const SIZES = [
   ['on its side', ON_ITS_SIDE],
 ] as const;
 
+/** Another page in the same tab: the app is loaded again after it, as by a bookmark or a link of another site. */
+const ELSEWHERE = '/favicon-32x32.png';
+
 const PREFIX = 'e2e-phone-list-';
 const LONG = `${PREFIX}checkout-orders-refunds-and-receipts-public-api`;
 const CONSUMER = `${PREFIX.replaceAll('-', '_')}a_consumer_with_a_rather_long_name`;
@@ -372,6 +375,8 @@ test('on its side, a double tap on what opens over its own button only opens it'
   await page.setViewportSize(ON_ITS_SIDE);
   const kept = () => page.evaluate(() => [window.location.hash, localStorage.getItem('apiaight.table.routes'), document.querySelector<HTMLInputElement>('input[type="search"]')?.value]);
   for (const name of [t('table.sort'), t('table.columns'), t('table.filter.label', { label: t('table.status') }), t('table.suggest.help')]) {
+    // At the top of the page, where there is too little room below, and with nothing open.
+    await page.goto(ELSEWHERE);
     const main = await openCards(page, 'routes');
     const before = await kept();
     const at = (await button(main, name).boundingBox())!;
@@ -428,9 +433,6 @@ async function expectAsLeft(page: Page, main: Locator, { name, at }: { name: str
 }
 
 test.describe('pages', () => {
-  /** Another page in the same tab: the app is loaded again after it, as by a bookmark or a link of another site. */
-  const ELSEWHERE = '/favicon-32x32.png';
-
   test('the next one starts at its top; Back from an object returns to the same card, after a reload too', async ({ page }) => {
     const main = await openCards(page, `routes?q=${PREFIX}`);
     const left = await onPageTwo(page, main);

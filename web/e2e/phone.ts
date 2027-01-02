@@ -79,7 +79,9 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
       if (over && !over.contains(el)) return true;
       return hit !== null && (el.contains(hit) || hit.closest('label')?.control === el || hit.closest('label')?.contains(el) === true);
     };
-    const [wideEnough, highEnough] = [r.width >= least || (lands(-reach, 0) && lands(reach, 0)), r.height >= least || (lands(0, -reach) && lands(0, reach))];
+    // As far apart as its size asks. WebKit has a target up to a pixel beside where it is drawn.
+    const spans = (right: number, down: number) => [0, -1, 1].some((by) => [by - reach, by + reach].every((d) => lands(right * d, down * d)));
+    const [wideEnough, highEnough] = [r.width >= least || spans(1, 0), r.height >= least || spans(0, 1)];
     if (!wideEnough || !highEnough) small.push(`${name(el)} is ${Math.round(r.width)} × ${Math.round(r.height)}px, wants ${least}`);
   }
   for (const [el, [x, y]] of places) el.scrollTo(x, y);
