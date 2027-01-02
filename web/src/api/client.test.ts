@@ -537,6 +537,29 @@ describe('many reads at once', () => {
     expect((await all).map((r) => r.status)).toEqual(['rejected', ...Array<string>(19).fill('fulfilled')]);
   });
 
+  it('reads that fail make room for those that wait', async () => {
+    const stuck = ['r0', 'r1', 'r2', 'r3', 'r4'].map((id) => `GET routes/${id}`);
+    const { api, seen } = slowly((path) => (stuck.includes(path) ? undefined : 1000));
+    const client = api();
+    const all = Promise.allSettled(reads(client, 12));
+    // Something else is answered meanwhile, so those that wait are not given up.
+    void client.replace('routes', 'mine', {});
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(seen.sent).toHaveLength(13);
+    expect((await all).map((r) => r.status)).toEqual([...Array<string>(5).fill('rejected'), ...Array<string>(7).fill('fulfilled')]);
+  });
+
+  it.each(['GET', 'PUT'])('a %s without an answer takes no reads with it that have waited for a moment only', async (method) => {
+    const { api } = slowly((path) => (path.endsWith('stuck') ? undefined : 3000));
+    const client = api();
+    const stuck = apiError(method === 'GET' ? client.get('routes', 'stuck') : client.replace('routes', 'stuck', {}));
+    await vi.advanceTimersByTimeAsync(58_000);
+    const all = Promise.allSettled(reads(client, 12));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await stuck)?.timedOut).toBe(true);
+    expect((await all).map((r) => r.status)).toEqual(Array(12).fill('fulfilled'));
+  });
+
   it('those refused with a key that was changed since take their turn again with the new one', async () => {
     let key = 'old';
     const { api, seen } = slowly(
