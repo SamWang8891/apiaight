@@ -4,7 +4,8 @@
 // menu's trigger when it came from a menu item (the item is gone), else on what had focus; never on
 // `body`. Where the caller has already put focus on purpose (the field to fix, another dialog), it stays.
 // The Toaster does the same for a toast that goes while focus is on it (openedFrom, focusBack).
-import { useRef, type FocusEvent } from 'react';
+import { useLayoutEffect, useRef, type FocusEvent } from 'react';
+import { usePhone } from './phone';
 
 /** Where a dialog was opened from: what had focus, the trigger of the menu it was in, the table around it. */
 export interface Opener {
@@ -24,6 +25,19 @@ export function openedFrom(element: Element | null): Opener {
   const trigger = menu ? (byLabel ?? byControls) : null;
   const table = (trigger ?? element)?.closest<HTMLElement>('table, .tbl-cards') ?? null;
   return { element, trigger, table };
+}
+
+/** A control as a screen reader calls it: its role and its name, without what is hidden from that (the key beside Edit). */
+export function called(control: Element): string {
+  const text = control.cloneNode(true) as Element;
+  for (const hidden of text.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return `${control.getAttribute('role') ?? control.tagName} ${control.getAttribute('aria-label') ?? text.textContent}`;
+}
+
+/** A control of the page that is gone, as the other layout (phone.ts) has built it anew: the same role and name, in the same row if it was in one. */
+export function rebuilt(lost: Element): HTMLElement | undefined {
+  const rowOf = (el: Element) => el.closest<HTMLElement>('[data-row]')?.dataset.row;
+  return [...document.querySelectorAll<HTMLElement>('.shell :is(a, button, [tabindex="0"])')].find((el) => rowOf(el) === rowOf(lost) && called(el) === called(lost));
 }
 
 const usable = (el: Element | null | undefined): el is HTMLElement =>
@@ -58,6 +72,13 @@ export function focusBack(opener: Opener | null) {
  */
 export function useReturnFocus(): { onOpenAutoFocus: () => void; onFocusCapture: (e: FocusEvent<HTMLElement>) => void; onCloseAutoFocus: (e: Event) => void } {
   const returnTo = useRef<Opener | null>(null);
+  // The layout changes under the open dialog: what it was opened from may be another element by now.
+  const phone = usePhone();
+  useLayoutEffect(() => {
+    const from = returnTo.current?.trigger ?? returnTo.current?.element;
+    const now = from && !from.isConnected && rebuilt(from);
+    if (now) returnTo.current = openedFrom(now);
+  }, [phone]);
   return {
     onOpenAutoFocus: () => {
       returnTo.current = openedFrom(document.activeElement);

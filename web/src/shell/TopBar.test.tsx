@@ -310,6 +310,55 @@ describe('turning the phone', () => {
     expect(await button(t('header.connection', { name: 'dev', host: 'apisix.test:9180' }))).toHaveFocus();
   });
 
+  // The question, or the search, stays open; what it was opened from is built anew under it.
+  describe.each([
+    ['turned once', [false]],
+    ['turned there and back', [false, true]],
+  ])('%s, what was opened gives the focus back to', (_how, turns) => {
+    type User = ReturnType<typeof userEvent.setup>;
+    const two = { counts: {}, objects: { routes: [{ id: 'r1', name: 'shop', uri: '/cart/*' }, { id: 'r2', name: 'blog', uri: '/blog/*' }] } };
+    const actions = t('table.actionsFor', { name: 'blog' });
+    const back = t('editor.back', { plural: 'Routes' });
+    const press = async (user: User, name: string) => user.click(await button(name));
+    const choose = async (user: User, menuOf: string, item: string) => {
+      await press(user, menuOf);
+      await user.click(await screen.findByRole('menuitem', { name: item }));
+    };
+    const change = async (user: User) => {
+      await press(user, t('editor.edit'));
+      await user.type(await screen.findByRole('textbox', { name: 'URI' }), 'more');
+    };
+    it.each<[what: string, hash: string, opener: string, ask: (user: User) => Promise<void>, role?: string]>([
+      ['Discard', '#/routes/r1', t('editor.discard'), async (user) => {
+        await change(user);
+        await press(user, t('editor.discard'));
+      }],
+      ['an editor’s menu', '#/routes/r1', t('editor.more'), (user) => choose(user, t('editor.more'), t('action.delete'))],
+      ['an editor’s way back, with unsaved changes', '#/routes/r1', back, async (user) => {
+        await change(user);
+        await user.click(await screen.findByRole('link', { name: back }));
+      }, 'link'],
+      ['a card’s menu', '#/routes', actions, (user) => choose(user, actions, t('action.delete'))],
+      ['the bar of what is selected', '#/routes', t('action.delete'), async (user) => {
+        await user.click(await screen.findByRole('checkbox', { name: t('table.selectRow', { name: 'blog' }) }));
+        await press(user, t('action.delete'));
+      }],
+      ['the search button', '#/routes', t('palette.open'), (user) => press(user, t('palette.open'))],
+    ])('%s', async (_what, hash, opener, ask, role = 'button') => {
+      const turn = onPhone();
+      undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
+      const { user } = await open(hash, two);
+      await ask(user);
+      const asked = () => document.querySelector('[role=alertdialog], [role=dialog]');
+      await waitFor(() => expect(asked()).not.toBeNull());
+      for (const phone of turns) turn(phone);
+      expect(asked()).not.toBeNull();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(asked()).toBeNull());
+      await waitFor(() => expect(screen.getByRole(role, { name: opener })).toHaveFocus());
+    });
+  });
+
   it('gives the focus to nothing when nothing had it', async () => {
     const turn = onPhone();
     await open('#/routes', object);
