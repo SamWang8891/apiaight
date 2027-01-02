@@ -426,20 +426,37 @@ describe('a request that gets no answer', () => {
     expect(err?.message).toBe(t('api.noAnswerToWrite', { seconds: 60 }));
   });
 
+  /**
+   * An answer that comes in parts, one `every` so many ms. Like a browser's, its body fails once the request
+   * is given up.
+   */
+  const inParts =
+    (body: unknown, parts: number, every: number): typeof fetch =>
+    (_, init) => {
+      const text = JSON.stringify(body);
+      const size = Math.ceil(text.length / parts);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(new DOMException('signal is aborted without reason', 'AbortError')));
+          for (let i = 0; i < parts; i++) {
+            setTimeout(() => {
+              if (init?.signal?.aborted) return;
+              controller.enqueue(new TextEncoder().encode(text.slice(i * size, (i + 1) * size)));
+              if (i === parts - 1) controller.close();
+            }, (i + 1) * every);
+          }
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200 }));
+    };
+
   it('an answer that began in time may take as long as it needs', async () => {
-    const body = JSON.stringify({ total: 1, list: [entry('routes', 'r1')] });
-    const slow = new ReadableStream<Uint8Array>({
-      start(stream) {
-        setTimeout(() => {
-          stream.enqueue(new TextEncoder().encode(body));
-          stream.close();
-        }, 300_000);
-      },
-    });
-    const { api } = setup(() => new Response(slow, { headers: { 'Content-Type': 'application/json' } }));
-    const list = api.list('routes');
-    await vi.advanceTimersByTimeAsync(300_000);
-    expect((await list).map((r) => r.id)).toEqual(['r1']);
+    let item: unknown;
+    void new AdminClient(CONN, inParts(entry('routes', 'r1', { id: 'r1', desc: 'größer' }), 5, 50_000)).get('routes', 'r1').then((i) => (item = i.value));
+    await vi.advanceTimersByTimeAsync(249_999);
+    expect(item).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(item).toEqual({ id: 'r1', desc: 'größer' });
   });
 });
 
