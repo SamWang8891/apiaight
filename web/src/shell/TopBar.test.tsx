@@ -64,6 +64,18 @@ describe('the bar', () => {
     expect(where.getByRole('link', { name })).toHaveAttribute('href', href);
   });
 
+  it('the way back goes to the list as it was left: its search, its page, its place', async () => {
+    const { user } = await open('#/routes?q=api');
+    window.location.hash = '#/routes/r1';
+    const back = await bar().findByRole('link', { name: 'Routes' });
+    // jsdom has no Navigation API, which tells what was shown before.
+    const url = (hash: string) => ({ url: `${window.location.href.split('#')[0]}${hash}` });
+    vi.stubGlobal('navigation', { currentEntry: { index: 1 }, entries: () => [url('#/routes?q=api'), url('#/routes/r1')] });
+    undo.push(() => vi.unstubAllGlobals());
+    await user.click(back);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes?q=api'));
+  });
+
   it('at an address no page lives at, names the app', async () => {
     await open('#/nowhere/at/all');
     expect(bar().queryByRole('navigation')).toBeNull();
