@@ -3,6 +3,7 @@
 // (CredentialCount), so that column cannot sort.
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
+import { epochOf } from '../../table/format';
 import { LabelChips, NameDescCell, RefCell, TimeCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
@@ -10,8 +11,6 @@ import { labelPairs, nameOfValue, resolveRef } from '../resolve';
 import { ScopedPluginChips } from '../ScopedPluginChips';
 import { servicePlugins as ownPlugins } from '../services/columns';
 import { CredentialCount } from './CredentialCount';
-
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 /** The consumer's group by name (its id when it has none, or while it is not found). */
 export function groupName(item: Item, ctx: Ctx): string | undefined {
@@ -70,7 +69,7 @@ export const consumerColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -99,7 +98,7 @@ export const consumerColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,
