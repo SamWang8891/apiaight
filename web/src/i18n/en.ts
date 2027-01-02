@@ -743,6 +743,8 @@ export const en: Record<string, string> = {
   'sf.variant.map': 'Key → value map',
   'sf.variant.form': 'Form of {key}',
   'sf.variant.noMatch': "This value doesn't match any of the forms the schema allows, so it is shown as JSON.",
+  'sf.help.all': 'Show all',
+  'sf.help.less': 'Show less',
   'sf.default': 'default: {value}',
   'sf.usual': 'usually {value}',
   'sf.bool.default': 'Default ({value})',
