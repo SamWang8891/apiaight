@@ -24,6 +24,7 @@ import { SelectionDock } from './SelectionDock';
 import { nextSort, sortItems } from './sort';
 import { SortMenu } from './SortMenu';
 import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
+import { StatusWrites } from './StatusCell';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
 import { useFocusKept } from './useFocusKept';
@@ -332,7 +333,7 @@ export function DataTable(props: DataTableProps) {
       )}
       {!props.loading && !props.error && <UndecidedNote undecided={undecided} pluginsFailed={pluginsFailed !== undefined} />}
       <div className="tbl-scroll" ref={list} tabIndex={phone ? -1 : undefined}>
-        {body}
+        <StatusWrites>{body}</StatusWrites>
       </div>
       {showFooter && (
         <div className="tbl-foot">
