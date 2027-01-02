@@ -16,7 +16,7 @@ import type { TabProps } from '../resources/registry';
 import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { Button, useLocked, useViewState } from '../ui';
-import { asStreamRoute, resolveRef } from '../resources/resolve';
+import { asStreamRoute, resolveRef, superiorOf } from '../resources/resolve';
 import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
@@ -275,6 +275,11 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
       {scope === 'service' && draft.script !== undefined && (
         <p className="pl-note pl-note--warn" role="note">
           {t('pl.serviceScript')}
+        </p>
+      )}
+      {scope === 'stream_route' && superiorOf(draft) !== undefined && (
+        <p className="pl-note pl-note--warn" role="note">
+          {t('sr.pl.subordinate')}
         </p>
       )}
       <PluginsTab

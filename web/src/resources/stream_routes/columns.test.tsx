@@ -101,6 +101,17 @@ describe('stream route columns', () => {
     expect(shown.querySelectorAll('.cell-plugin--off')).toHaveLength(0);
   });
 
+  // LISTS-8. By reading: APISIX never matches such a route itself (stream/router/ip_port.lua 102–106), and runs the plugins of the one it matches.
+  it('plugins: of a route below another (xRPC), its own read as not run, with why; nothing of its service, loading or not', () => {
+    const below = itemOf('sr9', { service_id: 'web', protocol: { name: 'redis', superior_id: 'etcd-tcp' }, plugins: { 'limit-conn': {} } });
+    for (const ctx of [CTX, ctxOf({ ...CTX, services: [], loaded: { services: false } })]) {
+      expect(value('plugins', below, ctx)).toEqual(['limit-conn']);
+      const shown = cell('plugins', below, ctx);
+      expect(shown.textContent).toBe(`limit-conn${t('cell.plugin.notRun')}`);
+      expect(shown.querySelector('.cell-plugin--off')).toHaveAttribute('title', `limit-conn: ${t('cell.plugin.notRunSuperiorWhy')}`);
+    }
+  });
+
   it("plugins: until the services are in, its own and that the rest is loading…, or unknown when they failed; nothing of the kind when it takes none", () => {
     const own = itemOf('sr9', { server_port: 9100, service_id: 'web', plugins: { 'limit-conn': {} } });
     const unbound = itemOf('sr10', { server_port: 9100, service_id: 'web', upstream_id: 'web-pool' });
