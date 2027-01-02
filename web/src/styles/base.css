@@ -17,7 +17,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--fs-m);
   line-height: 1.45;
   /* ==, ~~, // and :: as they are typed: JetBrains Mono joins each into one sign. */
   font-variant-ligatures: none;
@@ -35,16 +35,16 @@ h4 {
 }
 
 h1 {
-  font-size: 18px;
+  font-size: var(--fs-xl);
 }
 
 h2 {
-  font-size: 15px;
+  font-size: var(--fs-l);
 }
 
 h3,
 h4 {
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 p {
@@ -70,13 +70,13 @@ kbd,
 pre,
 samp {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 /* Hosts, URIs, IDs and addresses. */
 .mono {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 :focus-visible {
@@ -87,4 +87,22 @@ samp {
 /* Selected text keeps its own colour (syntax colours in code too) on a tint every text colour reads on. */
 ::selection {
   background: var(--selection);
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* A quick second tap on a control is a second tap, not the browser's zoom; pinching still zooms. */
+:root[data-layout='phone'] :is(a, button, input, select, textarea, label, [role='button'], [role='option'], [role='menuitem']) {
+  touch-action: manipulation;
+}
+
+:root[data-layout='phone'] {
+  /* iOS makes the text of wide lines bigger once the phone is on its side. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 100vh counts what is under the browser's bars: a page shorter than the screen would scroll. */
+:root[data-layout='phone'] body {
+  min-height: 100dvh;
 }

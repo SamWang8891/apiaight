@@ -1,10 +1,10 @@
-import { LockKeyhole } from 'lucide-react';
 import { t } from '../../i18n';
 import { NotKnown } from '../cells';
 import { waitingFor } from '../ctx';
 import { ExpiryBadge } from '../expiry';
 import type { Grouping } from '../registry';
 import { routeHostsLoading, routeHostsUnknown, sslExpiries, sslForHost } from '../resolve';
+import { HostCert } from './HostCert';
 import { matchedHosts } from './hosts';
 
 /** The group of routes whose hosts come from a service while the services load (a host never holds parentheses). */
@@ -47,11 +47,9 @@ export const hostGrouping: Grouping = {
       <>
         <span className="cell-group__host mono">{host}</span>
         <span className="tbl-group__count">{items.length}</span>
-        <span className="cell-group__cert" title={waiting ? undefined : match ? shared : t('group.noCert', { host })}>
-          <LockKeyhole size={13} aria-hidden="true" />
-          <span className="ui-sr-only">{t('group.cert')}</span>
+        <HostCert title={waiting ? undefined : match ? shared : t('group.noCert', { host })} others={match?.shared.length ?? 0}>
           {waiting ? <NotKnown waiting={waiting} kind="ssls" /> : <ExpiryBadge notAfter={expiries.length > 0 ? Math.min(...expiries) : undefined} />}
-        </span>
+        </HostCert>
       </>
     );
   },

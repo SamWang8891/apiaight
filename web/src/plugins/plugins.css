@@ -21,8 +21,8 @@
 .pl-note {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .pl-note--warn {
@@ -62,7 +62,7 @@
 .pl-bar__count {
   margin: 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-m);
 }
 
 /* --- Cards: one ruled list --------------------------------------------------------------- */
@@ -131,6 +131,13 @@
   background: var(--bg-sunken);
 }
 
+/* A finger leaves no pointer behind: the look a tap brought would stay. */
+@media (hover: none) {
+  .pl-card__toggle:hover:not(:active) {
+    background: transparent;
+  }
+}
+
 .pl-card:first-child .pl-card__toggle {
   border-top-left-radius: var(--radius-lg);
 }
@@ -164,7 +171,7 @@
   max-width: 40%;
   overflow: hidden;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -176,8 +183,8 @@
   border: 1px solid var(--border);
   border-radius: 3px;
   color: var(--text-2);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   white-space: nowrap;
 }
 
@@ -187,7 +194,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -202,7 +209,7 @@
 /* In place of the on/off switch of a consumer's or credential's auth plugin: it always signs in. */
 .pl-card__signin {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   white-space: nowrap;
 }
 
@@ -213,7 +220,7 @@
   background: var(--danger-bg);
   color: var(--danger);
   font-weight: 600;
-  line-height: 18px;
+  line-height: var(--lh-m);
 }
 
 .pl-card__problems {
@@ -224,7 +231,7 @@
   border-radius: 9px;
   background: var(--danger);
   color: var(--on-danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -287,7 +294,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
   cursor: pointer;
 }
@@ -327,7 +334,7 @@
 .pl-json__error {
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .pl-json__issues {
@@ -337,8 +344,8 @@
   margin: 0;
   padding: 0;
   color: var(--danger);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   list-style: none;
 }
 
@@ -362,8 +369,8 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
   text-align: left;
   cursor: pointer;
 }
@@ -385,7 +392,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -488,14 +495,14 @@
   padding: 6px var(--s2) 4px;
   background: var(--bg-raised);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 600;
 }
 
 .pl-picker__empty {
   margin: var(--s4) 0;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-m);
   text-align: center;
 }
 
@@ -522,7 +529,7 @@
   grid-area: name;
   overflow: hidden;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -535,8 +542,8 @@
   border-radius: 3px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .pl-option--added .pl-option__name {
@@ -548,7 +555,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -565,14 +572,14 @@
 .pl-inherited__title {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
 .pl-inherited__help {
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .pl-inherited__list {
@@ -589,12 +596,12 @@
   gap: var(--s3);
   padding: 6px var(--s3);
   border-bottom: 1px dashed var(--border);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .pl-inherited__name {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -607,8 +614,8 @@
   border-radius: 3px;
   background: var(--neutral-bg);
   color: var(--text);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-s);
 }
 
 .pl-inherited__tag--over {
@@ -619,4 +626,165 @@
 .pl-inherited__why {
   flex: 1 1 240px;
   color: var(--text-2);
+}
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * A card's head is the name with its category, the config under it, whole, then a line with the
+ * switch and the tools; its body takes the card's whole width.
+ */
+
+/* Brought into view, it stops under the bar (shell.css). */
+:root[data-layout='phone'] .pl-card {
+  scroll-margin-top: var(--covered-top);
+}
+
+:root[data-layout='phone'] .pl-card__head {
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 0;
+}
+
+:root[data-layout='phone'] .pl-card__toggle {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 12px var(--s3) var(--s1);
+}
+
+:root[data-layout='phone'] .pl-card__name {
+  min-width: 0;
+  max-width: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .pl-card__cat {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+:root[data-layout='phone'] .pl-card__summary {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Under the name, past the chevron; the docs and Remove at the right. */
+:root[data-layout='phone'] .pl-card__tools {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+  min-height: 44px;
+  padding: 0 var(--s1) var(--s1) 36px;
+}
+
+:root[data-layout='phone'] .pl-card__docs {
+  margin-left: auto;
+}
+
+:root[data-layout='phone'] .pl-card__tools svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .pl-card__signin {
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .pl-card__body {
+  margin: 0;
+  padding: var(--s1) var(--s3) var(--s4);
+  border: 0;
+}
+
+:root[data-layout='phone'] .pl-views__btn {
+  height: 44px;
+  padding: 0 var(--s4);
+}
+
+/* As a section of a tab (resources.css): what it holds on a second line, whole. */
+:root[data-layout='phone'] .pl-metabox__toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  min-height: 44px;
+  padding: 6px 8px 6px 4px;
+}
+
+:root[data-layout='phone'] .pl-metabox__toggle .pl-card__problems {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+:root[data-layout='phone'] .pl-metabox__keys {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .pl-meta__grid,
+:root[data-layout='phone'] .pl-meta__error {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s4);
+}
+
+/* The dialog scrolls, not a list in it; the search stays. */
+:root[data-layout='phone'] .pl-picker__list {
+  max-height: none;
+  overflow: visible;
+}
+
+:root[data-layout='phone'] .pl-picker__search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-raised);
+}
+
+:root[data-layout='phone'] .pl-picker__input {
+  height: 44px;
+  font-size: var(--fs-field);
+}
+
+:root[data-layout='phone'] .pl-picker__cat {
+  position: static;
+}
+
+/* What Enter adds: of use only while typing. */
+:root[data-layout='phone'] .pl-picker__search:not(:focus-within) + .pl-picker__list .pl-option--active:not(:active) {
+  background: none;
+}
+
+:root[data-layout='phone'] .pl-option {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name added' 'desc desc';
+  gap: 2px var(--s2);
+  padding: 10px var(--s2);
+}
+
+:root[data-layout='phone'] .pl-option .pl-option__name {
+  padding: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .pl-option__added {
+  grid-area: added;
+}
+
+:root[data-layout='phone'] .pl-option__desc {
+  overflow: visible;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .pl-inherited__row {
+  flex-wrap: wrap;
+  gap: 2px var(--s2);
+  padding: var(--s2) 0;
 }

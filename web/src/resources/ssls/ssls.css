@@ -40,16 +40,16 @@
 
 .ssl-dl__term {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
-  line-height: 20px;
+  line-height: var(--lh-l);
 }
 
 .ssl-dl__value {
   margin: 0;
   min-width: 0;
   color: var(--text);
-  line-height: 20px;
+  line-height: var(--lh-l);
 }
 
 .ssl-names {
@@ -83,8 +83,8 @@
   border-radius: var(--radius);
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 /* The line on whether a pair's key belongs to its certificate (KeyMatchLine). */
@@ -95,8 +95,8 @@
 .ssl-issue {
   margin: 0;
   color: var(--danger);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
 }
 
 .ssl-keyline {
@@ -147,9 +147,9 @@
 
 .ssl-field__label {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 500;
-  line-height: 16px;
+  line-height: var(--lh-s);
 }
 
 /* --- The dialog ---------------------------------------------------------------------------- */
@@ -172,7 +172,7 @@
 
 .ssl-compare__title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 600;
 }
 
@@ -229,7 +229,7 @@
 
 .ssl-pair__key {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ssl-pair__key--needed {
@@ -256,4 +256,32 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2) var(--s4);
+}
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * Terms take a narrower column; what stood side by side stands one under the other.
+ */
+
+:root[data-layout='phone'] .ssl-dl {
+  gap: var(--s2);
+}
+
+:root[data-layout='phone'] .ssl-dl__row {
+  grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
+}
+
+:root[data-layout='phone'] .ssl-dl__value {
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ssl-compare__pair {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-layout='phone'] .ssl-pair__cert {
+  flex: 1 1 100%;
+}
+
+:root[data-layout='phone'] .ssl-pair__tools {
+  margin-left: auto;
 }

@@ -1,10 +1,10 @@
 import { Ellipsis } from 'lucide-react';
-import { useRef, type ReactNode } from 'react';
+import { useRef } from 'react';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { registry, type ColumnDef } from '../resources/registry';
 import { Button, Menu } from '../ui';
-import { DefaultCell, NameCell, SelectBox } from './cells';
+import { ColumnCell, SelectBox } from './cells';
 import { widthOf } from './columns';
 import type { DataTableProps } from './DataTable';
 import { HeaderCell } from './HeaderCell';
@@ -54,19 +54,12 @@ export function Grid(props: GridProps) {
     table.style.width = `${parseFloat(table.style.width) + delta}px`;
   }
 
-  function cell(column: ColumnDef, item: Item): ReactNode {
-    if (column.cell) return column.cell(item, ctx);
-    const value = column.accessor(item, ctx);
-    if (column.id === 'name') return <NameCell kind={kind} item={item} value={value} parent={parent} />;
-    return <DefaultCell value={value} mono={column.mono} />;
-  }
-
   function itemRow(row: Extract<TableRow, { type: 'item' }>) {
     const { item } = row;
     const isSelected = selected.has(item.id);
     const actions = props.rowActions(item);
     return (
-      <tr key={row.key} className={isSelected ? 'tbl-row tbl-row--selected' : 'tbl-row'}>
+      <tr key={row.key} data-row={row.key} className={isSelected ? 'tbl-row tbl-row--selected' : 'tbl-row'}>
         {selectable && (
           <td className="tbl-cell-check">
             <SelectBox checked={isSelected} onChange={(on) => props.onSelect(item.id, on)} label={t('table.selectRow', { name: nameOf(item) })} />
@@ -74,7 +67,7 @@ export function Grid(props: GridProps) {
         )}
         {columns.map((column) => (
           <td key={column.id} className={column.mono ? 'tbl-cell mono' : 'tbl-cell'}>
-            {cell(column, item)}
+            <ColumnCell column={column} item={item} kind={kind} ctx={ctx} parent={parent} />
           </td>
         ))}
         <td className="tbl-filler" aria-hidden="true" />
@@ -101,7 +94,7 @@ export function Grid(props: GridProps) {
         </>
       );
     return (
-      <tr key={row.key} className="tbl-group">
+      <tr key={row.key} data-row={row.key} className="tbl-group">
         <th scope="rowgroup" role="rowheader" colSpan={span}>
           <div className="tbl-group__inner">{content}</div>
         </th>

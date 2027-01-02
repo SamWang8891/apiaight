@@ -45,7 +45,7 @@
   overflow: auto;
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--fs-s);
   line-height: var(--code-line);
   white-space: pre;
 }
@@ -72,4 +72,126 @@
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* Text one can read a good part of a line of. While it can be edited, 16px, or iOS zooms in on it. */
+:root[data-layout='phone'] .ui-code {
+  --code-line: 20px;
+  --code-size: 13px;
+}
+
+:root[data-layout='phone'] .ui-code:not(.ui-code--readonly) {
+  --code-line: 24px;
+  --code-size: 16px;
+}
+
+:root[data-layout='phone'] .ui-code :is(.cm-editor, .ui-code__fallback) {
+  font-size: var(--code-size);
+}
+
+:root[data-layout='phone'] .ui-code .cm-scroller {
+  line-height: var(--code-line);
+  overscroll-behavior-x: contain;
+}
+
+/* Numbers, marks and folds close together: the text has the room. */
+:root[data-layout='phone'] .ui-code .cm-lineNumbers .cm-gutterElement {
+  min-width: 18px;
+  padding: 0 2px 0 5px;
+  font-size: var(--fs-s);
+}
+
+:root[data-layout='phone'] .ui-code .cm-gutter-lint {
+  width: 14px;
+}
+
+:root[data-layout='phone'] .ui-code .cm-gutter-lint .cm-gutterElement {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+:root[data-layout='phone'] .ui-code .cm-foldGutter .cm-gutterElement {
+  padding: 0 2px;
+}
+
+:root[data-layout='phone'] .ui-code__fallback {
+  padding-left: 38px;
+}
+
+/* As high as its text: the page (or the dialog it is in) scrolls, not one more area inside it. */
+:root[data-layout='phone'] .ui-code :is(.cm-scroller, .ui-code__fallback) {
+  max-height: none;
+}
+
+/* The search panel: each field on a line, the buttons under it. */
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) 52px var(--s2) var(--s2);
+}
+
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search br {
+  display: none;
+}
+
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search .cm-textfield {
+  flex: 1 1 100%;
+  min-width: 0;
+  height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--s2);
+  font-size: var(--fs-field);
+}
+
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search .cm-button {
+  height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--s3);
+  border-radius: var(--radius);
+  font-size: var(--fs-m);
+}
+
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--control-h);
+  margin: 0;
+  font-size: var(--fs-m);
+}
+
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search label input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+:root[data-layout='phone'] .ui-code .cm-panel.cm-search [name='close'] {
+  top: var(--s2);
+  right: var(--s1);
+  width: var(--control-h);
+  height: var(--control-h);
+  font-size: var(--fs-xl);
+}
+
+/* What it offers while one types, and what is wrong with a line. */
+:root[data-layout='phone'] .ui-code .cm-tooltip {
+  max-width: calc(100vw - 2 * var(--s2));
+  font-size: var(--fs-s);
+}
+
+:root[data-layout='phone'] .ui-code .cm-tooltip-autocomplete > ul {
+  max-width: 100%;
+  max-height: 176px;
+  font-size: var(--fs-m);
+}
+
+:root[data-layout='phone'] .ui-code .cm-tooltip-autocomplete > ul > li {
+  padding: 11px var(--s3);
+  line-height: 22px;
 }

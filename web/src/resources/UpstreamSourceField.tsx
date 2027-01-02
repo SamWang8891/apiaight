@@ -5,12 +5,13 @@
 // the other source's key; a switch that removes an inline upstream holding anything asks first,
 // since tabs are remounted on every switch and nothing could bring it back. A service has no service
 // of its own (`allowService={false}`): it offers Existing and Inline only, and may have neither.
-import { useId, useState, type FC } from 'react';
+import { useId, useRef, useState, type FC } from 'react';
 import { isObj } from '../api/sanitize';
 import type { Item, Kind, Obj } from '../api/types';
 import { setPath, setPathRaw } from '../editor/draft';
 import { issueAt, withinPath, type Issue } from '../editor/issues';
 import { t } from '../i18n';
+import { keepFocus } from '../schema-form/fields/focus';
 import { UpstreamForm } from '../upstream/UpstreamForm';
 import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked, useViewState, ViewScope } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
@@ -133,6 +134,9 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
   // What the inline form remembers (the parts a choice took out, useRemoved; the modes chosen) is of one
   // upstream: once that is discarded, the next one starts under a new name, with nothing of it.
   const [discarded, setDiscarded] = useViewState('upstream.discarded', 0);
+  const sourceRef = useRef<HTMLDivElement>(null);
+  /** An edit that takes its own button away, and maybe the source's fields with it: focus goes to the source there is then. */
+  const toSource = (edit: () => void) => keepFocus(edit, () => sourceRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]'));
 
   function apply(next: UpstreamSource) {
     setChosen(next);
@@ -183,7 +187,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
         </div>
       )}
 
-      <div className="res-source">
+      <div className="res-source" ref={sourceRef}>
         {locked && source === 'none' ? (
           <Field label={t('rt.up.source')}>
             <ReadOnlyValue>{t('rt.up.source.none')}</ReadOnlyValue>
@@ -212,7 +216,11 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
             label={t('rt.up.upstream')}
             value={idOf(draft.upstream_id)}
             error={issueAt(issues, 'upstream_id')}
-            onChange={(id) => setDraft(setPath(draft, ['upstream_id'], id))}
+            onChange={(id) => {
+              const pickId = () => setDraft(setPath(draft, ['upstream_id'], id));
+              if (id === undefined) toSource(pickId);
+              else pickId();
+            }}
           />
           {isObj(draft.upstream) && (
             <div className="res-leftover">
@@ -220,10 +228,12 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
               {!locked && (
                 <Button
                   size="sm"
-                  onClick={() => {
-                    setDiscarded((n) => n + 1);
-                    setDraft(setPath(draft, ['upstream'], undefined));
-                  }}
+                  onClick={() =>
+                    toSource(() => {
+                      setDiscarded((n) => n + 1);
+                      setDraft(setPath(draft, ['upstream'], undefined));
+                    })
+                  }
                 >
                   {texts.removeInline}
                 </Button>

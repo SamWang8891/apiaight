@@ -11,8 +11,8 @@
   border-radius: 3px;
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 12px;
-  line-height: 20px;
+  font-size: var(--fs-s);
+  line-height: var(--lh-l);
   /* A long value (a pattern, a URL) takes more lines: it is never cut, and its ✕ stays in sight. */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -91,12 +91,12 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-m);
   outline: none;
 }
 
 .ui-tags__input.mono {
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-tags__input::placeholder {
@@ -129,11 +129,137 @@
   margin-right: -4px;
   padding: 0 4px;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--fs-s);
 }
 
 .ui-btn.ui-kv__add::before {
   content: '';
   position: absolute;
   inset: -4px 0;
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .ui-chip {
+  min-height: 28px;
+  padding: 2px var(--s2);
+  border-radius: 5px;
+}
+
+:root[data-layout='phone'] .ui-chip:has(.ui-chip__remove) {
+  min-height: 36px;
+  padding-right: 0;
+}
+
+/* Its button fills the chip's end; with the gap around the chip that makes a finger's size. */
+:root[data-layout='phone'] .ui-chip__remove {
+  position: relative;
+  align-self: stretch;
+  width: 36px;
+  height: auto;
+  min-height: 30px;
+  margin: -2px 0;
+}
+
+:root[data-layout='phone'] .ui-chip__remove::before {
+  position: absolute;
+  inset: -5px -4px;
+  content: '';
+}
+
+:root[data-layout='phone'] .ui-chip__remove > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Lines of 42px with 2px between them, each chip with 3px above and below it: so their buttons have 44px each. */
+:root[data-layout='phone'] .ui-tags {
+  gap: 2px 6px;
+  padding: 0 var(--s1);
+}
+
+:root[data-layout='phone'] .ui-tags > .ui-chip {
+  margin: 3px 0;
+}
+
+:root[data-layout='phone'] .ui-tags__input {
+  flex-basis: 120px;
+  height: var(--control-h);
+  margin: -1px 0;
+  padding: 0 var(--s2);
+  font-size: var(--fs-field);
+}
+
+:root[data-layout='phone'] .ui-tags__input.mono {
+  font-size: var(--fs-field-mono);
+}
+
+/* Nothing can be typed there: no empty line for it after the chips. */
+:root[data-layout='phone'] .ui-tags--disabled > .ui-chip ~ .ui-tags__input {
+  flex-basis: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+/* An entry is a block: its key under its name, with the button that removes it; its value under its name. */
+:root[data-layout='phone'] .ui-kv {
+  align-items: stretch;
+  gap: 0;
+}
+
+:root[data-layout='phone'] .ui-kv__row {
+  grid-template-columns: minmax(0, 1fr) var(--control-h);
+  gap: var(--s1) 0;
+  align-items: center;
+  padding-bottom: var(--s3);
+}
+
+:root[data-layout='phone'] .ui-kv__row + .ui-kv__row {
+  border-top: 1px solid var(--border);
+}
+
+:root[data-layout='phone'] .ui-kv__name {
+  align-self: end;
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  line-height: var(--lh-s);
+}
+
+/* A masked value is a field of its own, with the button that shows it. */
+:root[data-layout='phone'] .ui-kv__row > :is(.ui-input, .ui-field, .ui-input + .ui-kv__name) {
+  grid-column: 1 / -1;
+}
+
+:root[data-layout='phone'] .ui-kv__row > .ui-input + .ui-kv__name {
+  margin-top: var(--s1);
+}
+
+:root[data-layout='phone'] .ui-kv__remove svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-btn.ui-kv__add {
+  height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--s3);
+  gap: 6px;
+  font-size: var(--fs-m);
+}
+
+:root[data-layout='phone'] .ui-btn.ui-kv__add::before {
+  content: none;
+}
+
+/* A finger leaves no pointer behind (button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .ui-tags:hover:not(:focus-within, .ui-tags--error, .ui-tags--disabled) {
+    border-color: var(--border-strong);
+  }
+
+  :root[data-layout='phone'] .ui-chip__remove:hover:not(:active) {
+    background: transparent;
+    color: var(--text-2);
+  }
 }

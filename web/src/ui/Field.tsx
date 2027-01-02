@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react';
-import type { FC, ReactNode } from 'react';
+import type { FC, MouseEventHandler, ReactNode } from 'react';
 import { t } from '../i18n';
 import { errorId, helpId, labelId } from './fieldIds';
 import { useLocked } from './LockContext';
@@ -17,8 +17,9 @@ export interface FieldProps {
 
 /** Kit-internal extras: an `action` at the end of the label row (KeyValueInput's "Add entry"), and
  * `controlId`, the id the help/error ids are named after (default `htmlFor`), for a control whose
- * label is not this one, such as a Checkbox labelled by its inline text. */
-export const Field: FC<FieldProps & { children: ReactNode; action?: ReactNode; controlId?: string }> = ({
+ * label is not this one, such as a Checkbox labelled by its inline text; `onLabelClick`, for a control
+ * that answers a click on its label itself (Select). */
+export const Field: FC<FieldProps & { children: ReactNode; action?: ReactNode; controlId?: string; onLabelClick?: MouseEventHandler }> = ({
   label,
   help,
   error,
@@ -26,6 +27,7 @@ export const Field: FC<FieldProps & { children: ReactNode; action?: ReactNode; c
   htmlFor,
   action,
   controlId = htmlFor,
+  onLabelClick,
   children,
 }) => {
   // "Required" is an instruction for editing; a locked page shows values, not instructions.
@@ -36,7 +38,7 @@ export const Field: FC<FieldProps & { children: ReactNode; action?: ReactNode; c
       {(label !== undefined || action !== undefined) && (
         <div className="ui-field__head">
           {label !== undefined && (
-            <label className="ui-field__label" htmlFor={htmlFor} id={htmlFor && labelId(htmlFor)}>
+            <label className="ui-field__label" htmlFor={htmlFor} id={htmlFor && labelId(htmlFor)} onClick={onLabelClick}>
               {label}
               {showRequired && (
                 <>

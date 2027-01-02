@@ -213,6 +213,20 @@ describe('an inline upstream left beside an upstream_id: what it means, per kind
     await h.user.click(screen.getByRole('button', { name: t('svc.up.removeInline') }));
     expect(h.value()).toEqual({ name: 'svc', upstream_id: 'u1' });
   });
+
+  it('what goes with its own button leaves the focus on the source: the inline one removed, and the chosen one cleared', async () => {
+    const h = service({ name: 'svc', ...both });
+    screen.getByRole('button', { name: t('svc.up.removeInline') }).focus();
+    await h.user.keyboard('{Enter}');
+    expect(radio('existing')).toHaveFocus();
+    h.unmount();
+    const again = service({ name: 'svc', ...both });
+    screen.getByRole('button', { name: t('ui.select.clear') }).focus();
+    await again.user.keyboard('{Enter}');
+    expect(again.value()).toEqual({ name: 'svc', upstream: both.upstream });
+    expect(radio('inline')).toBeChecked();
+    expect(radio('inline')).toHaveFocus();
+  });
 });
 
 describe('"Resolves to" follows the subsystem (Ruling 4): a service with both an upstream_id and an inline upstream', () => {

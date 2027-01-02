@@ -116,9 +116,20 @@ function Badges() {
         Expired
       </Badge>
       <Badge tone="accent">via service</Badge>
-      <Badge tone="neutral" icon={<Lock />}>
+      <Badge tone="neutral" icon={<Lock />} title="Press Edit to change this route.">
         Locked
       </Badge>
+      <Badge tone="warn" title="This APISIX does not know the plugin, so it does not run.">
+        Unknown
+      </Badge>
+      <Tooltip tap content="api.example.games, m.example.games, a-rather-long-host-name-nobody-broke.internal.example.games">
+        <button type="button" className="ui-gallery__more">
+          +3
+        </button>
+      </Tooltip>
+      <Tooltip tap content="2027-01-02 09:30:05">
+        <time>4m ago</time>
+      </Tooltip>
     </div>
   );
 }

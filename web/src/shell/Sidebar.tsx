@@ -12,22 +12,36 @@ import { NAV_GROUPS } from './nav';
 export function Sidebar() {
   return (
     <aside className="shell-sidebar">
-      <Link to={pathFor('routes')} className="shell-brand" aria-label={t('shell.home')}>
-        <img className="shell-brand__logo" src={logo} width={22} height={22} alt="" />
-        {t('app.name')}
-      </Link>
-      <nav className="shell-nav" aria-label={t('shell.nav')}>
-        {NAV_GROUPS.map((group) => (
-          <Group key={group.label} label={t(group.label)} kinds={group.kinds} />
-        ))}
-      </nav>
+      <Brand />
+      <Kinds />
       <Versions />
     </aside>
   );
 }
 
+// The sidebar's parts, which a phone has in its menu (TopBar.tsx).
+
+export function Brand() {
+  return (
+    <Link to={pathFor('routes')} className="shell-brand" aria-label={t('shell.home')}>
+      <img className="shell-brand__logo" src={logo} width={22} height={22} alt="" />
+      {t('app.name')}
+    </Link>
+  );
+}
+
+export function Kinds() {
+  return (
+    <nav className="shell-nav" aria-label={t('shell.nav')}>
+      {NAV_GROUPS.map((group) => (
+        <Group key={group.label} label={t(group.label)} kinds={group.kinds} />
+      ))}
+    </nav>
+  );
+}
+
 /** This app's version (web/package.json, which names its releases) and the connected APISIX's, once it has answered. */
-function Versions() {
+export function Versions() {
   const apisix = usePing().data?.version;
   return (
     <dl className="shell-versions">

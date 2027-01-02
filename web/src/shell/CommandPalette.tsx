@@ -3,7 +3,7 @@
 // already holds (Ctx) and, while open, the ones it doesn't (plugin metadata, protos, secrets); a list
 // still loading or that failed says so in its place. Results go through the router, so an editor's
 // leave guard asks before they leave it. Nothing here writes to APISIX.
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useList, useSupportsAll } from '../api/hooks';
@@ -11,7 +11,9 @@ import type { Item, Kind } from '../api/types';
 import { t } from '../i18n';
 import { useCtx, type Ctx, type CtxList } from '../resources/ctx';
 import { kindFromSegment, pathFor } from '../router/paths';
-import { composing, Dialog } from '../ui';
+import { Button, composing, Dialog } from '../ui';
+import { isSecondTap } from '../ui/doubleTap';
+import { AS_TYPED, usePhone } from '../ui/phone';
 import { NAV_KINDS } from './nav';
 import { usePaletteActions, type ActionGroup, type PaletteAction } from './paletteActions';
 import { PaletteHints } from './PaletteHints';
@@ -186,6 +188,7 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
   }, [blocked, onClose]);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const phone = usePhone();
   const [query, setQuery] = useState('');
   const { kinds, sources } = useSources();
   const entries = useMemo(() => sources.flatMap((s) => (s.state === 'ready' ? indexOf(s.kind, s.items).entries : [])), [sources]);
@@ -269,11 +272,13 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
   });
   const pointer = useRef('');
   const onHover = useCallback((index: number, e: PointerEvent) => {
+    // A finger that moves scrolls the list, or is on its way to choose: it points at nothing.
+    if (phone && e.pointerType === 'touch') return;
     const at = `${e.clientX},${e.clientY}`;
     if (at === pointer.current) return;
     pointer.current = at;
     latest.current.moveTo(index, true);
-  }, []);
+  }, [phone]);
   const onChoose = useCallback((index: number, newTab: boolean) => {
     const row = latest.current.choices[index];
     if (row) latest.current.run(row, newTab);
@@ -320,11 +325,12 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
   if (blocked) return null;
 
   return (
-    <Dialog open onClose={() => onClose('dismiss')} title={t('palette.title')}>
+    <Dialog open onClose={() => onClose('dismiss')} title={t('palette.title')} fullScreen>
       <div className="cp">
         <div className="cp-search">
           <Search className="cp-search__icon" size={16} aria-hidden="true" />
           <input
+            {...(phone ? { ...AS_TYPED, enterKeyHint: 'go' } : undefined)}
             className="ui-input cp-input"
             role="combobox"
             aria-label={t('palette.input')}
@@ -332,7 +338,7 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
             aria-controls={groups.length > 0 ? listId : undefined}
             aria-autocomplete="list"
             aria-activedescendant={activeId}
-            placeholder={t('palette.placeholder')}
+            placeholder={t(phone ? 'palette.placeholder.phone' : 'palette.placeholder')}
             autoComplete="off"
             spellCheck={false}
             // The dialog opens on the search box; the shell gives focus back when it closes.
@@ -341,6 +347,16 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
           />
+          {phone && (
+            // It comes up where the button that opened this is: the second tap of a double one is not for it, and leaves the focus in the box.
+            <Button
+              variant="ghost"
+              icon={<X size={20} />}
+              aria-label={t('ui.close')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => !isSecondTap(e) && onClose('dismiss')}
+            />
+          )}
         </div>
         {groups.length > 0 && (
           // The box keeps focus while a row is clicked.
@@ -363,7 +379,7 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
         <div className="cp-sr-only" role="status">
           {announced}
         </div>
-        <PaletteHints row={activeRow} newTab={hrefOf(activeRow) !== undefined} slash={!onListPage(pathname)} />
+        {!phone && <PaletteHints row={activeRow} newTab={hrefOf(activeRow) !== undefined} slash={!onListPage(pathname)} />}
       </div>
     </Dialog>
   );

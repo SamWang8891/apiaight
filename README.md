@@ -38,6 +38,10 @@ the same Admin API, built to fix those things.
 - **A JSON tab on every editor.** Fields that no form shows are kept when you save from the form.
 - **Search everything** with the command palette (⌘K or Ctrl K).
 - **Light and dark themes.** Body and secondary text meet WCAG AA contrast (4.5:1) in both.
+- **On a phone too,** upright or on its side: a list becomes cards, the sidebar a menu behind a
+  button, and a dialog a sheet at the bottom. Editing, plugin forms, search, filters and actions on
+  many objects at once all work there by touch. A window up to 768 px wide on a computer gets the
+  same layout.
 - **Several APISIX instances:** save connections (for example staging and production) and switch
   between them. Each browser tab keeps its own: switching in one tab leaves the others where they
   are, and a link opened in a new tab goes to the instance it came from. A connection that you
@@ -56,6 +60,10 @@ A route, with a plugin's form open:
 
 ![A route editor, light theme](docs/screenshots/route-editor-light.png)
 ![A route editor, dark theme](docs/screenshots/route-editor-dark.png)
+
+On a phone: a list, the menu, an upstream's nodes, and a route's plugins in the dark theme:
+
+![The phone layout](docs/screenshots/phone.png)
 
 ## Three ways to run it
 

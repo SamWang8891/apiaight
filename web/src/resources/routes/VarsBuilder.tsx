@@ -10,7 +10,11 @@ import { isLuaArray } from '../../api/lua';
 import { deepEqual } from '../../editor/draft';
 import { t } from '../../i18n';
 import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, useEditingState, useHeld, useLocked, usePending } from '../../ui';
+import { focusLabelled } from '../../ui/blockLabel';
+import { isSecondTouch } from '../../ui/doubleTap';
+import { focusInView } from '../../ui/focusInView';
 import { parseLoss } from '../../ui/jsonText';
+import { AS_TYPED, usePhone } from '../../ui/phone';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { addrProblem } from './validate';
 import {
@@ -66,7 +70,7 @@ export const VarsBuilder: FC<VarsBuilderProps> = ({ value, onChange, error }) =>
   // The button that switches the view goes with it: focus goes on to the first condition (Add without one) or the JSON.
   const [switches, setSwitches] = useState(0);
   useEffect(() => {
-    if (switches > 0) bodyRef.current?.querySelector<HTMLElement>('.rt-vars__variable, .rt-vars__add, .cm-content, .ui-code__fallback')?.focus();
+    if (switches > 0) focusInView(bodyRef.current?.querySelector<HTMLElement>('.rt-vars__variable, .rt-vars__add, .cm-content, .ui-code__fallback'));
   }, [switches]);
   const show = (next: 'rows' | 'json') => {
     setMode(next);
@@ -101,6 +105,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
     if (next !== rows) setRows(next);
   }
   usePending(heldMessage(rows));
+  const phone = usePhone();
   const listId = useId();
   const groupRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ row: number } | { removedAt: number }>();
@@ -111,7 +116,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
       'row' in focus
         ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .rt-vars__variable`)
         : (group.querySelectorAll<HTMLElement>('.rt-vars__remove')[focus.removedAt] ?? group.querySelector<HTMLElement>('.rt-vars__add'));
-    target?.focus();
+    focusInView(target);
   }, [focus]);
 
   function update(next: Row[]) {
@@ -137,7 +142,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
   };
 
   return (
-    <div className="rt-vars__rows" ref={groupRef}>
+    <div className="rt-vars__rows" ref={groupRef} onClick={phone ? focusLabelled : undefined}>
       {rows.length > 0 && (
         <div className="rt-vars__head" aria-hidden="true">
           <span>{t('rt.vars.variable')}</span>
@@ -152,31 +157,46 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
         const problem = result.kind === 'held' ? result : undefined;
         const list = LISTS.has(row.op);
         const messageId = `${listId}-${row.id}-problem`;
+        const tools = (
+          <span className="rt-vars__tools">
+            {/* aria-disabled, not disabled: a row moved to an end leaves the user on a button that is unavailable there. */}
+            <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} aria-disabled={i === 0 || undefined} onClick={() => move(i, i - 1)} />
+            <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} aria-disabled={i === rows.length - 1 || undefined} onClick={() => move(i, i + 1)} />
+            <Button variant="ghost" className="rt-vars__remove" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={(e) => !isSecondTouch(e) && remove(i)} />
+          </span>
+        );
         return (
+          // On a phone a condition is a block, its tools at the top right, and read first; the fields keep their
+          // places here, so they are the same elements in both layouts. data-label: a field's name there, where
+          // the head row is not shown (routes.css).
           <div key={row.id} className="rt-vars__row" data-row={row.id}>
-            <input
-              className="ui-input mono rt-vars__variable"
-              aria-label={t('rt.vars.variableN', { n })}
-              aria-invalid={problem?.on === 'variable' || undefined}
-              aria-describedby={problem?.on === 'variable' ? messageId : undefined}
-              list={listId}
-              placeholder={t('rt.vars.variablePlaceholder')}
-              value={row.variable}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => edit(row.id, { variable: e.target.value })}
-              onBlur={() => variableOf(row) !== row.variable && edit(row.id, { variable: variableOf(row) })}
-            />
+            {phone && tools}
+            <span className="rt-vars__field" data-label={t('rt.vars.variableN', { n })}>
+              <input
+                className="ui-input mono rt-vars__variable"
+                aria-label={t('rt.vars.variableN', { n })}
+                aria-invalid={problem?.on === 'variable' || undefined}
+                aria-describedby={problem?.on === 'variable' ? messageId : undefined}
+                list={listId}
+                placeholder={t('rt.vars.variablePlaceholder')}
+                value={row.variable}
+                spellCheck={false}
+                autoComplete="off"
+                {...(phone ? AS_TYPED : undefined)}
+                onChange={(e) => edit(row.id, { variable: e.target.value })}
+                onBlur={() => variableOf(row) !== row.variable && edit(row.id, { variable: variableOf(row) })}
+              />
+            </span>
             <span className="rt-vars__not">
               <Checkbox aria-label={t('rt.vars.notN', { n })} checked={row.not} onChange={(not) => edit(row.id, { not })}>
                 {t('rt.vars.not')}
               </Checkbox>
             </span>
-            <span className="rt-vars__cell">
+            <span className="rt-vars__cell" data-label={t('rt.vars.operatorMeans', { meaning: t(`rt.vars.op.${row.op}`) })}>
               <Select aria-label={t('rt.vars.operatorN', { n })} mono value={row.op} options={OPERATOR_OPTIONS} onChange={(op) => op && edit(row.id, { op: op as Row['op'] })} />
             </span>
             {list ? (
-              <span className="rt-vars__cell">
+              <span className="rt-vars__cell" data-label={t('rt.vars.value')}>
                 <TagInput
                   aria-label={t('rt.vars.valuesN', { n })}
                   fieldName={t('rt.vars.valuesN', { n })}
@@ -188,23 +208,21 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
                 />
               </span>
             ) : (
-              <input
-                className="ui-input mono"
-                aria-label={t('rt.vars.valueN', { n })}
-                aria-invalid={problem?.on === 'value' || undefined}
-                aria-describedby={problem?.on === 'value' ? messageId : undefined}
-                value={row.text}
-                spellCheck={false}
-                autoComplete="off"
-                onChange={(e) => edit(row.id, { text: e.target.value })}
-              />
+              <span className="rt-vars__field" data-label={t('rt.vars.value')}>
+                <input
+                  className="ui-input mono"
+                  aria-label={t('rt.vars.valueN', { n })}
+                  aria-invalid={problem?.on === 'value' || undefined}
+                  aria-describedby={problem?.on === 'value' ? messageId : undefined}
+                  value={row.text}
+                  spellCheck={false}
+                  autoComplete="off"
+                  {...(phone ? AS_TYPED : undefined)}
+                  onChange={(e) => edit(row.id, { text: e.target.value })}
+                />
+              </span>
             )}
-            <span className="rt-vars__tools">
-              {/* aria-disabled, not disabled: a row moved to an end leaves the user on a button that is unavailable there. */}
-              <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} aria-disabled={i === 0 || undefined} onClick={() => move(i, i - 1)} />
-              <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} aria-disabled={i === rows.length - 1 || undefined} onClick={() => move(i, i + 1)} />
-              <Button variant="ghost" className="rt-vars__remove" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={() => remove(i)} />
-            </span>
+            {!phone && tools}
             {problem && !(list && problem.on === 'value') && (
               <p className="rt-vars__problem" id={messageId}>
                 {problem.message}

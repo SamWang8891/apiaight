@@ -28,7 +28,7 @@
   border-radius: var(--radius) var(--radius) 0 0;
   background: transparent;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -69,7 +69,7 @@
   border-radius: 9px;
   background: var(--danger);
   color: var(--on-danger);
-  font-size: 12px;
+  font-size: var(--fs-s);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -85,4 +85,45 @@
 .ui-tabs__panel:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* One row that scrolls sideways, and glides to the tab that is chosen (tabStrip.ts). */
+:root[data-layout='phone'] .ui-tabs__list {
+  overscroll-behavior-x: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-layout='phone'] .ui-tabs__list {
+    scroll-behavior: smooth;
+  }
+}
+
+:root[data-layout='phone'] .ui-tabs__tab {
+  height: var(--control-h);
+}
+
+/* Where more of the strip follows, it fades out. */
+:root[data-layout='phone'] .ui-tabs__list[data-more] {
+  mask-image: linear-gradient(to right, var(--text) calc(100% - 40px), transparent);
+}
+
+:root[data-layout='phone'] .ui-tabs__list[data-before] {
+  mask-image: linear-gradient(to left, var(--text) calc(100% - 40px), transparent);
+}
+
+:root[data-layout='phone'] .ui-tabs__list[data-before][data-more] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 40px, var(--text) calc(100% - 40px), transparent);
+}
+
+/* A finger leaves no pointer behind (button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .ui-tabs__tab:hover:not(:active) {
+    background: transparent;
+  }
+
+  :root[data-layout='phone'] .ui-tabs__tab:hover:not(:active, [data-state='active']) {
+    color: var(--text-2);
+  }
 }

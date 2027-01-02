@@ -2,12 +2,15 @@ import { Plus, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { t } from '../i18n';
 import { Button } from './Button';
+import { isSecondTouch } from './doubleTap';
 import { Field, type FieldProps } from './Field';
 import { errorId, helpId, nameOfField } from './fieldIds';
+import { focusInView } from './focusInView';
 import { useEditingState, useLocked } from './LockContext';
 import { usePending } from './PendingContext';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from './entryRows';
 import { Input } from './Input';
+import { AS_TYPED, usePhone } from './phone';
 import { ReadOnlyValue } from './ReadOnly';
 import './collection.css';
 
@@ -96,6 +99,7 @@ function heldRows(rows: Row[], rules: EntryRules<string>, field: string): string
  */
 export function KeyValueInput({ label, help, error, required, value, onChange, keyPlaceholder, valuePlaceholder, mono, disabled, refuseKey, fieldName, onRows, secret }: KeyValueInputProps) {
   const locked = useLocked();
+  const phone = usePhone();
   const rules: EntryRules<string> = { ...RULES, refuseKey };
   // Rows being typed belong to the editing session: Save and Discard start them over from the value.
   const [rows, setRows] = useEditingState(() => toRows(value));
@@ -128,7 +132,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
     // After a removal: the Remove button in its place, or the last one (there is always a row).
     const removes = [...group.querySelectorAll<HTMLElement>('.ui-kv__remove')];
     const target = 'row' in focus ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`) : (removes[focus.removedAt] ?? removes.at(-1));
-    target?.focus();
+    focusInView(target);
   }, [focus]);
 
   if (locked) {
@@ -186,9 +190,11 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   const masks = (row: Row): boolean => (entered?.row === row.id ? entered.masks : (secret?.(row.key, row.value) ?? false));
   const valueBox = (row: Row, n: number) => {
     const box = {
+      ...(phone ? AS_TYPED : undefined),
+      id: idOf(row, 'value'),
       'aria-label': t('ui.kv.valueN', { n }),
       'aria-describedby': describedBy,
-      placeholder: valuePlaceholder ?? t('ui.kv.value'),
+      placeholder: phone ? undefined : valueName,
       value: row.value,
       disabled,
       onChange: (e: ChangeEvent<HTMLInputElement>) => edit(row.id, { value: e.target.value }),
@@ -203,11 +209,13 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
 
   const add = !disabled && (
     <Button
-      variant="ghost"
+      variant={phone ? 'secondary' : 'ghost'}
       size="sm"
       className="ui-kv__add"
       icon={<Plus size={13} />}
-      onClick={() => {
+      // On a phone it comes up where the Remove of the last entry was.
+      onClick={(e) => {
+        if (isSecondTouch(e)) return;
         const row = newRow();
         update([...current(), row]);
         setFocus({ row: row.id });
@@ -217,17 +225,53 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
     </Button>
   );
 
+  const remove = (row: Row, i: number) => (
+    <Button
+      variant="ghost"
+      className="ui-kv__remove"
+      icon={<X size={15} />}
+      aria-label={t('ui.kv.remove', { n: i + 1 })}
+      onClick={(e) => {
+        if (isSecondTouch(e)) return;
+        const rest = removeRow(current(), row.id, rules, (entry) => newRow(entry.key, entry.value, true));
+        if (rest.length > 0) {
+          update(rest);
+          setFocus({ removedAt: i });
+        } else {
+          // Never zero rows: the last one is replaced by a blank one, focused.
+          const blank = newRow();
+          update([blank]);
+          setFocus({ row: blank.id });
+        }
+      }}
+    />
+  );
+  // On a phone an entry is a block: each field under its name, the button that removes it at the top, and "Add
+  // entry" after the last one. The fields are the same elements there, so turning the phone keeps the one in use.
+  const keyName = keyPlaceholder ?? t('ui.kv.key');
+  const valueName = valuePlaceholder ?? t('ui.kv.value');
+  const idOf = (row: Row, field: 'key' | 'value') => (phone ? `${fieldId}-${row.id}-${field}` : undefined);
+  const name = (row: Row, field: 'key' | 'value') => (
+    <label className="ui-kv__name" htmlFor={idOf(row, field)}>
+      {field === 'key' ? keyName : valueName}
+    </label>
+  );
+
   return (
-    <Field label={label} help={help} error={shownError} required={required} action={add || undefined} controlId={fieldId}>
+    <Field label={label} help={help} error={shownError} required={required} action={(!phone && add) || undefined} controlId={fieldId}>
       <div className="ui-kv" role="group" aria-label={typeof label === 'string' ? label : undefined} ref={groupRef}>
         {rows.map((row, i) => (
           <div className="ui-kv__row" key={row.id} data-row={row.id}>
+            {phone && name(row, 'key')}
+            {phone && !disabled && remove(row, i)}
             <input
+              {...(phone ? AS_TYPED : undefined)}
+              id={idOf(row, 'key')}
               className={`${inputClass} ui-kv__key`}
               aria-label={t('ui.kv.keyN', { n: i + 1 })}
               aria-invalid={duplicate[i] || noKey[i] || carried[i] || isReason(refused[i]) || undefined}
               aria-describedby={describedBy}
-              placeholder={keyPlaceholder ?? t('ui.kv.key')}
+              placeholder={phone ? undefined : keyName}
               value={row.key}
               disabled={disabled}
               spellCheck={false}
@@ -235,29 +279,12 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
               onChange={(e) => edit(row.id, { key: e.target.value })}
               onBlur={() => commit(row.id)}
             />
+            {phone && name(row, 'value')}
             {valueBox(row, i + 1)}
-            {!disabled && (
-              <Button
-                variant="ghost"
-                className="ui-kv__remove"
-                icon={<X size={15} />}
-                aria-label={t('ui.kv.remove', { n: i + 1 })}
-                onClick={() => {
-                  const rest = removeRow(current(), row.id, rules, (entry) => newRow(entry.key, entry.value, true));
-                  if (rest.length > 0) {
-                    update(rest);
-                    setFocus({ removedAt: i });
-                  } else {
-                    // Never zero rows: the last one is replaced by a blank one, focused.
-                    const blank = newRow();
-                    update([blank]);
-                    setFocus({ row: blank.id });
-                  }
-                }}
-              />
-            )}
+            {!phone && !disabled && remove(row, i)}
           </div>
         ))}
+        {phone && add}
       </div>
     </Field>
   );

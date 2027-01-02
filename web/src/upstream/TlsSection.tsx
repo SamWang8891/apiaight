@@ -6,13 +6,16 @@
 // 284–326; verify and ca_certs are read by set_upstream_ssl_opts on the http path only): verification
 // and CA certificates show only when stored, with a note.
 import { Plus, X } from 'lucide-react';
+import { useRef, type MouseEvent } from 'react';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
 import { waitingFor } from '../resources/ctx';
 import { ResourcePicker } from '../resources/ResourcePicker';
+import { removeEntry } from '../schema-form/fields/focus';
 import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui';
+import { isSecondTouch } from '../ui/doubleTap';
 import { ReadOnlyValue } from '../ui/ReadOnly';
 import { ChoiceSelect, IssueLine, KafkaNote, PemField, StreamNote } from './fields';
 import { isKafka, servesStream } from './meta';
@@ -50,6 +53,17 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
   const cas: unknown[] = Array.isArray(tls.ca_certs) ? tls.ca_certs : [];
   // One id per CA row, following it through removals (an added row gets a new one at the end).
   const [caIds, setCaIds] = useRowIds(cas.length);
+  const casRef = useRef<HTMLDivElement>(null);
+  const addCaRef = useRef<HTMLButtonElement>(null);
+  const removeCa = (i: number, click: MouseEvent) =>
+    removeEntry(click, i, {
+      edit: () => {
+        setCaIds((prev) => withoutId(prev, i));
+        onChange(removeAt(value, ['tls', 'ca_certs'], i));
+      },
+      removes: () => casRef.current?.querySelectorAll<HTMLElement>('.up-cas__remove') ?? [],
+      adds: () => addCaRef.current,
+    });
   const stream = servesStream(value.scheme, subsystem);
   const showVerify = !stream || tls.verify !== undefined;
   const showCas = !stream || tls.ca_certs !== undefined;
@@ -139,7 +153,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
           error={issue('ca_certs')}
           action={
             locked ? undefined : (
-              <Button variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => onChange(setPathRaw(value, ['tls', 'ca_certs'], [...cas, '']))}>
+              <Button ref={addCaRef} variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => onChange(setPathRaw(value, ['tls', 'ca_certs'], [...cas, '']))}>
                 {t('up.tls.addCa')}
               </Button>
             )
@@ -148,7 +162,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
           {cas.length === 0 ? (
             locked && <ReadOnlyValue>{t('up.default', { value: t('up.tls.caDefault') })}</ReadOnlyValue>
           ) : (
-            <div className="up-cas">
+            <div className="up-cas" ref={casRef}>
               {cas.map((pem, i) => (
                 <PemField
                   key={caIds[i] ?? i}
@@ -161,12 +175,10 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="up-cas__remove"
                       icon={<X size={14} />}
                       aria-label={t('up.tls.removeCa', { n: i + 1 })}
-                      onClick={() => {
-                        setCaIds((prev) => withoutId(prev, i));
-                        onChange(removeAt(value, ['tls', 'ca_certs'], i));
-                      }}
+                      onClick={(e) => !isSecondTouch(e) && removeCa(i, e)}
                     />
                   }
                 />

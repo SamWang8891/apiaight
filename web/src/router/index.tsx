@@ -1,12 +1,12 @@
 import { lazy, Suspense } from 'react';
-import { createHashRouter, Navigate, type RouteObject } from 'react-router';
+import { createHashRouter, Navigate, Outlet, ScrollRestoration, type RouteObject } from 'react-router';
 import { ConnectPage } from '../connection/ConnectPage';
 import { RouteErrorPage } from '../shell/ErrorPage';
 import { Shell } from '../shell/Shell';
 import { TooltipProvider } from '../ui';
 import { NEW_SEGMENT, pathFor } from './paths';
 import { CredentialRoute, EditorRoute, ListRoute, NotFound } from './routeElements';
-import { noteEntry, numberTypedEntries } from './typedAddress';
+import { keyFirstEntry, noteEntry, numberTypedEntries } from './typedAddress';
 
 // The UI kit showcase and the schema form playground, in development builds only (the imports are
 // dropped from production bundles).
@@ -16,6 +16,14 @@ const Playground = import.meta.env.DEV ? lazy(() => import('../schema-form/Playg
 const routes: RouteObject[] = [
   {
     path: '/',
+    // On a phone the window scrolls (shell.css): a new page starts at its top, and Back returns to where the
+    // last one was. Elsewhere the shell's main area scrolls, and the window never does.
+    element: (
+      <>
+        <Outlet />
+        <ScrollRestoration />
+      </>
+    ),
     errorElement: <RouteErrorPage />,
     children: [
       { path: 'connect', element: <ConnectPage /> },
@@ -74,6 +82,7 @@ const routes: RouteObject[] = [
  * #/consumers/:username/credentials/~new|:id, and #/__kit and #/__schema in development.
  */
 export function createAppRouter() {
+  keyFirstEntry();
   numberTypedEntries();
   const router = createHashRouter(routes);
   noteEntry();

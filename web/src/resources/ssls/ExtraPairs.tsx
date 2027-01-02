@@ -4,11 +4,14 @@
 // Replace. Rows carry no text inputs; they are keyed by row ids that follow them through add and remove
 // all the same.
 import { Trash2 } from 'lucide-react';
+import { useRef, type MouseEvent } from 'react';
 import type { Item, Obj } from '../../api/types';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { holdsKeyPart } from '../../schema/secrets';
+import { removeEntry } from '../../schema-form/fields/focus';
 import { Button, useEditingState, useLocked } from '../../ui';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { freshIds, useRowIds, withoutId } from '../../upstream/rowIds';
 import { ExpiryBadge } from '../expiry';
 import { Section } from '../Section';
@@ -49,7 +52,7 @@ interface PairRowProps {
   asksKey: boolean;
   problem: string | undefined;
   onEnterKey: () => void;
-  onRemove: () => void;
+  onRemove: (click: MouseEvent) => void;
 }
 
 function PairRow({ n, cert, entered, state, asksKey, problem, onEnterKey, onRemove }: PairRowProps) {
@@ -70,7 +73,7 @@ function PairRow({ n, cert, entered, state, asksKey, problem, onEnterKey, onRemo
               {t('ssl.extra.enterKey')}
             </Button>
           )}
-          <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} aria-label={t('ssl.extra.remove', { n })} onClick={onRemove} />
+          <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} className="ssl-pair__remove" aria-label={t('ssl.extra.remove', { n })} onClick={(e) => !isSecondTouch(e) && onRemove(e)} />
         </span>
       )}
     </li>
@@ -96,6 +99,8 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
   const [ids, setIds] = useRowIds(certs.length);
   // Editing state: which dialog is open ends with the editing session.
   const [opened, setOpened] = useEditingState<Opened | undefined>(undefined);
+  const listRef = useRef<HTMLOListElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
   const problems = [...issuesUnder(issues, 'certs'), ...issuesUnder(issues, 'keys')];
   const whole = issueAt(issues, 'keys') ?? issueAt(issues, 'certs');
   /** A key refused by itself can be entered again; the keys refused as a whole (an Overwrite without them, editor/save.ts), each one not entered yet. */
@@ -118,7 +123,7 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
         )}
         {certs.length === 0 && locked && <p className="ed-note">{t('ssl.extra.none')}</p>}
         {certs.length > 0 && (
-          <ol className="ssl-pairs__list">
+          <ol className="ssl-pairs__list" ref={listRef}>
             {certs.map((cert, i) => {
               const state = states[i] ?? 'needed';
               const problem = issueAt(issues, `keys.${i}`) ?? issueAt(issues, `certs.${i}`);
@@ -132,10 +137,16 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
                   asksKey={state === 'needed' || state === 'stale' || refused(state, i)}
                   problem={problem === whole ? undefined : problem}
                   onEnterKey={() => setOpened({ mode: 'key', index: i })}
-                  onRemove={() => {
-                    setIds(withoutId(ids, i));
-                    setDraft(withPairRemoved(draft, i, isNew, original?.value));
-                  }}
+                  onRemove={(click) =>
+                    removeEntry(click, i, {
+                      edit: () => {
+                        setIds(withoutId(ids, i));
+                        setDraft(withPairRemoved(draft, i, isNew, original?.value));
+                      },
+                      removes: () => listRef.current?.querySelectorAll<HTMLElement>('.ssl-pair__remove') ?? [],
+                      adds: () => addRef.current,
+                    })
+                  }
                 />
               );
             })}
@@ -143,7 +154,7 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
         )}
         {!locked && (
           <span>
-            <Button size="sm" onClick={() => setOpened({ mode: 'add' })}>
+            <Button ref={addRef} size="sm" onClick={() => setOpened({ mode: 'add' })}>
               {t('ssl.extra.add')}
             </Button>
           </span>

@@ -5,14 +5,18 @@
 // host field keeps focus while the node appears. A map-shaped list stays a map through edits (see
 // NodesTable and nodes.ts). Locked, it is a plain table.
 import { Copy, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
 import { HOST } from '../resources/ip';
-import { Button, composing, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
+import { keepFocus, removeEntry } from '../schema-form/fields/focus';
+import { Button, composing, Input, NumberInput, Tooltip, useEditingState, useLocked, usePending, type InputProps } from '../ui';
+import { focusLabelled } from '../ui/blockLabel';
+import { isSecondTouch } from '../ui/doubleTap';
+import { usePhone } from '../ui/phone';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
 import { portByScheme } from './meta';
@@ -137,6 +141,7 @@ function insert(field: HTMLInputElement, text: string) {
  */
 export function NodesTable({ value, onChange, issues, subsystem }: SectionProps) {
   const locked = useLocked();
+  const phone = usePhone();
   // Both end with the editing session (Save, Discard): nothing held may come back on the next Edit.
   /** What map rows (or the new-node field) hold that the map can't take, by row id. */
   const [held, setHeld] = useEditingState<Record<number, Held>>({});
@@ -358,20 +363,36 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     write(keepBoth(value, i, judged(h)));
   }
 
-  /** Removing a row discards what it held, with it. */
-  function remove(i: number) {
+  /** Removing a row discards what it held, with it. What adds a node is a field: only a key goes on to it, as for a finger the keyboard would come up. */
+  function remove(i: number, click: MouseEvent<HTMLButtonElement>) {
+    const body = click.currentTarget.closest('tbody');
     const id = idOf(i);
-    setHeld((prev) => without(prev, id));
-    start.current = without(start.current, id);
-    setIds((prev) => withoutId(prev, i));
-    write(removeNode(value, i));
+    removeEntry(click, i, {
+      edit: () => {
+        setHeld((prev) => without(prev, id));
+        start.current = without(start.current, id);
+        setIds((prev) => withoutId(prev, i));
+        write(removeNode(value, i));
+      },
+      removes: () => body?.querySelectorAll<HTMLElement>('.up-table__actions > button:last-child') ?? [],
+      adds: () => (click.detail === 0 ? body?.querySelector('input') : undefined),
+    });
   }
 
-  function duplicate(i: number) {
+  /** An edit that takes its own button away, or turns it off: focus goes on to the host of row `i`, for a key only too. */
+  function toHost(i: number, { currentTarget, detail }: MouseEvent<HTMLButtonElement>, edit: () => void) {
+    const body = currentTarget.closest('tbody');
+    keepFocus(edit, () => (detail === 0 ? body?.rows[i]?.querySelector('input') : undefined));
+  }
+
+  /** A map takes one copy at a time, without a host: that is to be filled in. */
+  function duplicate(i: number, click: MouseEvent<HTMLButtonElement>) {
     const next = duplicateNode(value, i);
     if (next === value) return;
-    setIds((prev) => withNewIds(prev, i + 1, 1));
-    write(next);
+    toHost(i + 1, click, () => {
+      setIds((prev) => withNewIds(prev, i + 1, 1));
+      write(next);
+    });
   }
 
   /** The host row `i` shows (held text, a map host as typed, else the node's), and the port it holds, if any. */
@@ -541,7 +562,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     const colonHeld = h !== undefined && h.as === undefined && strayColon(h.host);
     if (port === undefined || isNew(i) || (map && !colonHeld)) return null;
     return (
-      <Button size="sm" className="up-keep" aria-label={t('up.nodes.movePortN', { port, n: i + 1 })} onClick={() => movePort(i)}>
+      <Button size="sm" className="up-keep" aria-label={t('up.nodes.movePortN', { port, n: i + 1 })} onClick={(e) => toHost(i, e, () => movePort(i))}>
         {t('up.nodes.movePort', { port })}
       </Button>
     );
@@ -551,24 +572,55 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   const keepButton = (i: number) =>
     otherOf(i) >= 0 &&
     hostText(i) !== '' && (
-      <Button
-        size="sm"
-        className="up-keep"
-        aria-label={i === fresh ? t('up.nodes.keepBothNew') : t('up.nodes.keepBothN', { n: i + 1 })}
-        title={t('up.nodes.keepBothTitle')}
-        onClick={() => keep(i)}
-      >
-        {t('up.nodes.keepBoth')}
-      </Button>
+      <>
+        <Button
+          size="sm"
+          className="up-keep"
+          aria-label={i === fresh ? t('up.nodes.keepBothNew') : t('up.nodes.keepBothN', { n: i + 1 })}
+          title={t('up.nodes.keepBothTitle')}
+          onClick={(e) => toHost(i, e, () => keep(i))}
+        >
+          {t('up.nodes.keepBoth')}
+        </Button>
+        {/* No pointer hovers there to read the title. */}
+        {phone && <p className="up-help">{t('up.nodes.keepBothTitle')}</p>}
+      </>
     );
 
   const nodeRow = (row: NodeRow, i: number) => {
     const n = i + 1;
     const address = shown(i);
     const copyable = canDuplicate(value, i);
+    const copy = (
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<Copy size={14} />}
+        aria-label={t('up.nodes.duplicateN', { n })}
+        title={copyable ? undefined : t('up.nodes.duplicateTaken')}
+        disabled={!copyable}
+        onClick={(e) => duplicate(i, e)}
+      />
+    );
+    const tools = (
+      <td className="up-table__actions">
+        {phone && !copyable ? (
+          <Tooltip tap content={t('up.nodes.duplicateTaken')}>
+            <span className="ed-tipwrap">{copy}</span>
+          </Tooltip>
+        ) : (
+          copy
+        )}
+        <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={(e) => !isSecondTouch(e) && remove(i, e)} />
+      </td>
+    );
     return (
       <tr key={idOf(i)}>
-        <td className="up-table__host">
+        {/* On a phone a node is a block, its tools at the top right, and read first. The fields keep their places
+            here, so they are the same elements in both layouts. data-label: the cell's name there, where the
+            header row is not shown (upstream.css). */}
+        {phone && tools}
+        <td className="up-table__host" data-label={t('up.nodes.hostN', { n })}>
           <HostInput
             aria-label={t('up.nodes.hostN', { n })}
             value={hostText(i)}
@@ -582,7 +634,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           {keepButton(i)}
           {moveButton(i)}
         </td>
-        <td className="up-table__num">
+        <td className="up-table__num" data-label={t('up.nodes.port')}>
           <NumberInput
             aria-label={t('up.nodes.portN', { n })}
             mono
@@ -598,7 +650,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
             onBlur={(e) => leave(i, e)}
           />
         </td>
-        <td className="up-table__num">
+        <td className="up-table__num" data-label={t('up.nodes.weight')}>
           <NumberInput
             aria-label={t('up.nodes.weightN', { n })}
             integer
@@ -608,7 +660,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
             onChange={(v) => write(setNodeField(value, i, 'weight', v))}
           />
         </td>
-        <td className="up-table__num">
+        <td className="up-table__num" data-label={t('up.nodes.priority')}>
           <NumberInput
             aria-label={t('up.nodes.priorityN', { n })}
             integer
@@ -625,22 +677,11 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           />
         </td>
         {shares && (
-          <td className="up-table__share">
+          <td className="up-table__share" data-label={t('up.nodes.share')}>
             <ShareCell share={shares[i]} />
           </td>
         )}
-        <td className="up-table__actions">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Copy size={14} />}
-            aria-label={t('up.nodes.duplicateN', { n })}
-            title={copyable ? undefined : t('up.nodes.duplicateTaken')}
-            disabled={!copyable}
-            onClick={() => duplicate(i)}
-          />
-          <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={() => remove(i)} />
-        </td>
+        {!phone && tools}
       </tr>
     );
   };
@@ -649,11 +690,13 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   // place, so the field keeps focus. It spans host, port and weight; the cells after stay empty.
   const newRow = (
     <tr key={idOf(fresh)} className="up-table__new">
-      <td className="up-table__host" colSpan={3}>
+      {/* Where a node has its tools on a phone: the field keeps its place, and with it focus, as it becomes one. */}
+      {null}
+      <td className="up-table__host" colSpan={3} data-label={t('up.nodes.add')}>
         <HostInput
           aria-label={t('up.nodes.new')}
           value={held[idOf(fresh)]?.host ?? ''}
-          placeholder={t('up.nodes.newPlaceholder')}
+          placeholder={t(phone ? 'up.nodes.newPlaceholderPhone' : 'up.nodes.newPlaceholder')}
           error={heldMessage(fresh)}
           onChange={(e) => editNew(e.target.value)}
           // Enter adds what the field holds, `host:port` read as an address; leaving it adds `host:port` only.
@@ -674,7 +717,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
 
   return (
     <>
-      <table className="up-table">
+      <table className="up-table" onClick={phone ? focusLabelled : undefined}>
         <Head priority shares={shares !== undefined} actions />
         <tbody>{[...rows.map(nodeRow), newRow]}</tbody>
       </table>

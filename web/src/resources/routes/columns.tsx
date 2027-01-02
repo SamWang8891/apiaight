@@ -7,6 +7,7 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
 import { epochOf } from '../../table/format';
+import { TapTitle } from '../../table/TapTitle';
 import { HostsCell, IdCell, LabelChips, MethodChips, MissingRef, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
 import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
@@ -313,9 +314,9 @@ export const routeColumns: ColumnDef[] = [
       const parts = timeoutParts(item.value.timeout);
       if (!parts) return <Empty />;
       return (
-        <span className="tbl-line mono" title={t('cell.timeout', parts)}>
-          {`${parts.connect}/${parts.send}/${parts.read}`}
-        </span>
+        <TapTitle title={t('cell.timeout', parts)}>
+          <span className="tbl-line mono">{`${parts.connect}/${parts.send}/${parts.read}`}</span>
+        </TapTitle>
       );
     },
     defaultVisible: false,

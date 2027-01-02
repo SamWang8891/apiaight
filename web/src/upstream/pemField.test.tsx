@@ -34,6 +34,26 @@ async function settle(file: File) {
   });
 }
 
+describe('the focus after Remove of a CA certificate', () => {
+  const removeN = (n: number) => screen.getByRole('button', { name: t('up.tls.removeCa', { n }) });
+
+  it.each(['by key', 'by mouse'])('%s: on the one in its place, after the last one on the one before, and with none left on "Add a CA certificate"', async (how) => {
+    const h = renderUpstream({ tls: { ca_certs: ['one', 'two', 'three'] } }, { section: 'tls' });
+    const press = async (n: number) => {
+      if (how === 'by mouse') return h.user.click(removeN(n));
+      removeN(n).focus();
+      return h.user.keyboard('{Enter}');
+    };
+    await press(2);
+    expect(h.value()).toEqual({ tls: { ca_certs: ['one', 'three'] } });
+    expect(removeN(2)).toHaveFocus();
+    await press(2);
+    expect(removeN(1)).toHaveFocus();
+    await press(1);
+    expect(screen.getByRole('button', { name: t('up.tls.addCa') })).toHaveFocus();
+  });
+});
+
 describe('a PEM file read that finishes late (F1)', () => {
   it('is applied to the draft as it is then: an edit made meanwhile elsewhere stays', async () => {
     const h = renderUpstream({ tls: { verify: false, ca_certs: [''] } }, { section: 'tls' });

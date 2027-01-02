@@ -3,8 +3,10 @@
 // what it is, never with a private key stored after it, and a certificate the reader can't read says
 // so: APISIX, which parses it with OpenSSL, is the judge of that on save.
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { breakable } from '../../editor/breakable';
 import { t } from '../../i18n';
 import { formatAbsolute } from '../../table/format';
+import { usePhone } from '../../ui/phone';
 import { ExpiryBadge } from '../expiry';
 import { fingerprintOf, knownFingerprint } from './fingerprint';
 import { parseCert } from './parseCert';
@@ -45,10 +47,12 @@ function useFingerprint(pem: string): { value: string | undefined } | undefined 
 const canDigest = (): boolean => globalThis.crypto?.subtle !== undefined;
 
 function Fingerprint({ pem }: { pem: string }) {
+  const phone = usePhone();
   const found = useFingerprint(pem);
   if (!found) return <span className="ssl-muted">{t('ssl.cert.computing')}</span>;
   if (found.value === undefined && !canDigest()) return <span className="ssl-muted">{t('ssl.cert.fingerprintInsecure')}</span>;
-  return <span className="mono ssl-wrap">{found.value ?? t('ui.empty')}</span>;
+  const text = found.value ?? t('ui.empty');
+  return <span className="mono ssl-wrap">{phone ? breakable(text) : text}</span>;
 }
 
 /** Details of the first certificate in `pem`; a note for a reference, one that can't be read, or none. */

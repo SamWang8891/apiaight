@@ -9,9 +9,11 @@ import { Annotation, Compartment, EditorState, type Extension } from '@codemirro
 import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CodeEditorProps } from '../CodeEditor';
+import { codeLines } from '../codeLines';
 import { composing } from '../composing';
 import { changesTo } from './changes';
 import { loadLanguage } from './languages';
+import { linesOf } from './lines';
 import { kitTheme } from './theme';
 
 /** Marks a document change that came from the `value` prop, so it is not echoed to onChange. */
@@ -45,6 +47,12 @@ const base: Extension = [
       event.preventDefault();
       return true;
     },
+  }),
+  // On a phone the page scrolls, not the editor, and bars stay at the page's top: the caret keeps clear of
+  // them as every field does, by the same measure (scroll-margin-top, shell.css). Elsewhere that is 0.
+  EditorView.scrollMargins.of((view) => {
+    const top = parseFloat(getComputedStyle(view.contentDOM).scrollMarginTop);
+    return top > 0 ? { top } : null;
   }),
   kitTheme,
 ];
@@ -99,6 +107,7 @@ export default function CodeEditorImpl({
       }),
     });
     viewRef.current = view;
+    codeLines.set(view.dom, linesOf(view));
     // The loading stand-in had focus: the editor that replaces it takes it.
     if (takeFocusRef.current?.()) view.focus();
     // While a panel is open (search, go to line), Escape is for the panel. A dialog around the editor looks

@@ -6,6 +6,8 @@ import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { composing, Dialog } from '../ui';
+import { isSecondTap } from '../ui/doubleTap';
+import { AS_TYPED, usePhone } from '../ui/phone';
 import { CATEGORIES, catalog } from './catalog';
 import { pluginsAvailable, type Scope } from './scope';
 
@@ -53,6 +55,7 @@ function bestMatch(names: string[], query: string): string | undefined {
 
 export function PluginPicker({ open, onClose, onPick, all, scope, configured }: PluginPickerProps) {
   const ids = useId();
+  const phone = usePhone();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState<string>();
 
@@ -106,8 +109,9 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
         <div className="pl-picker__search">
           <Search size={15} aria-hidden="true" className="pl-picker__icon" />
           <input
-            // Focus goes here when the dialog opens (Radix keeps an element that already has focus).
-            autoFocus
+            // Focus goes here when the dialog opens (Radix keeps an element that already has focus). Not on
+            // a phone: its keyboard would cover half of the list.
+            autoFocus={!phone}
             className="pl-picker__input"
             role="combobox"
             aria-label={t('pl.picker.search')}
@@ -118,6 +122,7 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
             placeholder={t('pl.picker.search')}
             autoComplete="off"
             spellCheck={false}
+            {...(phone ? AS_TYPED : undefined)}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -147,7 +152,8 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
                   aria-describedby={row.description ? `${optionId(row.name)}-desc` : undefined}
                   className={['pl-option', row.name === current && 'pl-option--active', row.added && 'pl-option--added'].filter(Boolean).join(' ')}
                   onMouseMove={() => !row.added && row.name !== current && setActive(row.name)}
-                  onClick={() => pick(row.name)}
+                  // The list may come up over the button that opens it.
+                  onClick={(e) => !isSecondTap(e) && pick(row.name)}
                 >
                   <span id={`${optionId(row.name)}-name`} className="pl-option__name mono">
                     {row.name}

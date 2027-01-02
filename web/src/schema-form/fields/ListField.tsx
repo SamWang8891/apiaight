@@ -5,7 +5,10 @@ import { canonical } from '../../editor/json';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
+import { focusLabelled } from '../../ui/blockLabel';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
+import { usePhone } from '../../ui/phone';
 import type { ArrayNode, Node, ObjectPart } from '../analyze';
 import { holdsPrivateKey, isNeverShownName, isSecretEntry } from '../../schema/secrets';
 import { useFieldError, useFieldId, useLatest } from '../context';
@@ -100,6 +103,7 @@ interface RowProps {
 
 const Row = memo(function Row({ item, value, index, count, path, onItem, onMove, onRemove }: RowProps) {
   const locked = useLocked();
+  const phone = usePhone();
   const id = useFieldId(path);
   // Of an object's form; any other shows the error at this path itself.
   const placed = useFieldError(path);
@@ -117,7 +121,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
         disabled={index === count - 1}
         onClick={() => onMove(index, 1)}
       />
-      <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.list.remove', { n })} onClick={() => onRemove(index)} />
+      <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.list.remove', { n })} onClick={(e) => !isSecondTouch(e) && onRemove(index)} />
     </span>
   );
   const label = t('sf.list.item', { n });
@@ -127,10 +131,13 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
   if (item.kind === 'string') {
     return (
       <div className="sf-row">
-        <div className="sf-row__field">
+        {/* On a phone an item looks as a card does, its tools first; the field keeps its place here, so it is the
+            same element in both layouts. data-label: the item's name there (schema-form.css). */}
+        {phone && actions}
+        <div className="sf-row__field" data-label={label}>
           <NodeField node={item} value={value} name={index} path={path} onChange={onItem} required ariaLabel={label} />
         </div>
-        {actions}
+        {!phone && actions}
       </div>
     );
   }
@@ -170,6 +177,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
  */
 export function ListField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<ListNode>) {
   const locked = useLocked();
+  const phone = usePhone();
   const id = useFieldId(path);
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
@@ -252,7 +260,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
       {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
       {locked && items.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {items.length > 0 && (
-        <div className="sf-list__items" ref={itemsRef}>
+        <div className="sf-list__items" ref={itemsRef} onClick={phone ? focusLabelled : undefined}>
           {items.map((item, i) => (
             <Row
               key={keys[i] ?? i}

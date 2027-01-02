@@ -6,6 +6,7 @@ import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
 import { json, type FakeAdminOptions, type FakeRequest } from '../test/fakeAdmin';
+import { onPhone } from '../test/phone';
 import { pluginFixture } from '../test/pluginFixture';
 import { pluginReplies } from '../test/plugins';
 
@@ -337,6 +338,64 @@ describe('status', () => {
     expect(await toggle('alpha')).not.toHaveAttribute('aria-disabled');
     expect(await toggle('alpha')).toBeChecked();
     expect(await toggle('alpha')).toHaveFocus();
+  });
+
+  // The layout's change builds the rows anew (ui/phone.ts), and a list grouped by host has a route under each of its hosts.
+  describe('while its write is out', () => {
+    afterEach(() => void delete document.documentElement.dataset.layout);
+    const held = async (answer?: () => Response, opts: FakeAdminOptions = {}) => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const app = await open('#/routes', { replies: { 'routes/r1': (req) => (req.method === 'PATCH' ? gate.then(() => answer?.()) : undefined) }, ...opts });
+      return { ...app, release: () => release() };
+    };
+
+    it('the switch stays as it was asked, and busy, when the layout changes; then the answer counts', async () => {
+      const turn = onPhone();
+      const { user, admin, release } = await held();
+      await user.click(await toggle('alpha'));
+      for (const phone of [false, true]) {
+        turn(phone);
+        expect(await toggle('alpha')).not.toBeChecked();
+        expect(await toggle('alpha')).toHaveAttribute('aria-busy', 'true');
+        await user.click(await toggle('alpha'));
+      }
+      expect(await toggle('beta')).not.toHaveAttribute('aria-busy');
+      release();
+      await waitFor(async () => expect(await toggle('alpha')).not.toHaveAttribute('aria-busy'));
+      expect(await toggle('alpha')).not.toBeChecked();
+      turn(false);
+      expect(await toggle('alpha')).not.toBeChecked();
+      expect(requestsTo(admin, 'PATCH')).toEqual([{ path: 'routes/r1', body: { status: 0 } }]);
+      await user.click(await toggle('alpha'));
+      await waitFor(() => expect(requestsTo(admin, 'PATCH').at(-1)).toEqual({ path: 'routes/r1', body: { status: 1 } }));
+    });
+
+    it('a refusal after the change puts it back', async () => {
+      const turn = onPhone();
+      const { user, release } = await held(() => json(500, { error_msg: 'etcd down' }));
+      await user.click(await toggle('alpha'));
+      turn(false);
+      expect(await toggle('alpha')).not.toBeChecked();
+      release();
+      await waitFor(async () => expect(await toggle('alpha')).toBeChecked());
+      expect(await toggle('alpha')).not.toHaveAttribute('aria-busy');
+    });
+
+    it('a route under two of its hosts shows it at both', async () => {
+      localStorage.setItem('apiaight.table.routes.group', 'host');
+      const { user, admin, release } = await held(undefined, { objects: { routes: [{ id: 'r1', name: 'alpha', uri: '/a', hosts: ['a.test', 'b.test'] }] } });
+      const both = () => main().findAllByRole('switch', { name: t('table.status.toggle', { name: 'alpha' }) });
+      const [first, second] = await both();
+      await user.click(first!);
+      expect(second).not.toBeChecked();
+      expect(second).toHaveAttribute('aria-busy', 'true');
+      await user.click(second!);
+      release();
+      await waitFor(() => expect(second).not.toHaveAttribute('aria-busy'));
+      for (const at of await both()) expect(at).not.toBeChecked();
+      expect(requestsTo(admin, 'PATCH')).toHaveLength(1);
+    });
   });
 
   it('bulk Disable on three selected routes sends three PATCHes with {status: 0}', async () => {

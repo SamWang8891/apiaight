@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { Field, type FieldProps } from './Field';
 import { useFieldIds } from './fieldIds';
 import { useLocked, useReveal } from './LockContext';
+import { AS_TYPED, usePhone } from './phone';
 import { ReadOnlyValue } from './ReadOnly';
 import { LabelTip } from './Tooltip';
 import './input.css';
@@ -22,6 +23,7 @@ export type InputProps = Omit<ComponentProps<'input'>, 'value' | 'children'> &
 export function Input({ label, help, error, required, htmlFor, mono, secret: secretProp, id, value, className, type, ...native }: InputProps) {
   const secret = secretProp || type === 'password';
   const locked = useLocked();
+  const phone = usePhone();
   const ids = useFieldIds(id ?? htmlFor, { help, error });
   const [revealed, setRevealed] = useReveal();
   const field = { label, help, error, required, htmlFor: locked ? undefined : ids.id };
@@ -53,6 +55,7 @@ export function Input({ label, help, error, required, htmlFor, mono, secret: sec
 
   const input = (
     <input
+      {...(phone ? AS_TYPED : undefined)}
       {...native}
       id={ids.id}
       value={value}

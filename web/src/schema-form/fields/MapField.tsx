@@ -5,8 +5,11 @@ import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
 import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
-import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
+import { focusLabelled } from '../../ui/blockLabel';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
+import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
+import { usePhone } from '../../ui/phone';
 import type { MapNode } from '../analyze';
 import { KeepsValue, RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, takesAnyValue, type Key, type MapMode } from '../model';
@@ -158,6 +161,7 @@ function MapRows({ id, node, value, path, emit, label, labelId, help, error, fro
   onTaken: () => void;
 }) {
   const locked = useLocked();
+  const phone = usePhone();
   const { describedBy } = useFieldIds(id, { help, error });
   // Rows being typed belong to the editing session (the locked view shows them): Save and Discard
   // start them over from the value.
@@ -212,30 +216,31 @@ function MapRows({ id, node, value, path, emit, label, labelId, help, error, fro
   const outerRow = use(RowNameContext);
   usePending(locked ? undefined : heldRows(rows, refused, rules, fieldName));
 
+  const add = (
+    <Button
+      ref={addRef}
+      variant={phone ? 'secondary' : 'ghost'}
+      size="sm"
+      icon={<Plus size={13} />}
+      aria-describedby={error !== undefined ? errorId(id) : undefined}
+      // On a phone it comes up where the Remove of the last entry was.
+      onClick={(e) => !isSecondTouch(e) && update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
+    >
+      {t('sf.map.add')}
+    </Button>
+  );
+
   return (
     <div className="sf-map" role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
       <div className="sf-list__head">
         {label}
-        {!locked && (
-          <span className="sf-list__action">
-            <Button
-              ref={addRef}
-              variant="ghost"
-              size="sm"
-              icon={<Plus size={13} />}
-              aria-describedby={error !== undefined ? errorId(id) : undefined}
-              onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
-            >
-              {t('sf.map.add')}
-            </Button>
-          </span>
-        )}
+        {!locked && !phone && <span className="sf-list__action">{add}</span>}
       </div>
       {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
       {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
       {locked && rows.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
-        <div className="sf-map__rows" ref={rowsRef}>
+        <div className="sf-map__rows" ref={rowsRef} onClick={phone ? focusLabelled : undefined}>
           {rows.map((row, i) => {
             const n = i + 1;
             // A row the map leaves out though it holds something is flagged on its key: a refused
@@ -255,46 +260,56 @@ function MapRows({ id, node, value, path, emit, label, labelId, help, error, fro
                       ? undefined
                       : t('sf.map.noValue')
                     : (refusal ?? (unchanged ? badKey(node, row.key) : undefined));
+            const removeButton = !locked && (
+              <Button
+                variant="ghost"
+                icon={<X size={15} />}
+                aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
+                onClick={(e) => !isSecondTouch(e) && remove(row.id, i)}
+              />
+            );
             return (
               <div className="sf-map__row" key={row.id} onBlur={() => commit(row.id)}>
-                {locked ? (
-                  <span className="sf-map__key mono">{row.key}</span>
-                ) : (
-                  <Input
-                    aria-label={t('sf.map.keyOf', { n })}
-                    mono
-                    spellCheck={false}
-                    autoComplete="off"
-                    placeholder={t('sf.map.key')}
-                    value={row.key}
-                    error={keyError}
-                    onChange={(e) => update(latestRef.current.rows.map((r) => (r.id === row.id ? changedEntry({ ...r, key: e.target.value }, rules) : r)))}
-                  />
-                )}
+                {/* On a phone an entry is a block as the kit's (KeyValueInput), with Remove at its top; the fields keep
+                    their places here, so they are the same elements in both layouts. data-label: a field's name
+                    there (schema-form.css). */}
+                {phone && removeButton}
+                <div className="sf-map__cell" data-label={t('sf.map.key')}>
+                  {locked ? (
+                    <span className="sf-map__key mono">{row.key}</span>
+                  ) : (
+                    <Input
+                      aria-label={t('sf.map.keyOf', { n })}
+                      mono
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder={phone ? undefined : t('sf.map.key')}
+                      value={row.key}
+                      error={keyError}
+                      onChange={(e) => update(latestRef.current.rows.map((r) => (r.id === row.id ? changedEntry({ ...r, key: e.target.value }, rules) : r)))}
+                    />
+                  )}
+                </div>
                 {/* A row without a key is named by its place in messages, never by its internal path; a keyed one, as around it. */}
                 <RowNameContext value={row.key === '' ? { at: joinPath(path, `~${row.id}`), name: t('sf.map.rowName', { field: fieldName, n }) } : outerRow}>
-                  <RowValue
-                    row={row}
-                    node={node.value}
-                    path={joinPath(path, row.key === '' ? `~${row.id}` : row.key)}
-                    onChange={onValue}
-                    required
-                    ariaLabel={row.key === '' ? t('sf.map.valueOfEntry', { n }) : t('sf.map.valueOf', { key: row.key })}
-                  />
+                  <div className="sf-map__cell" data-label={t('sf.map.value')}>
+                    <RowValue
+                      row={row}
+                      node={node.value}
+                      path={joinPath(path, row.key === '' ? `~${row.id}` : row.key)}
+                      onChange={onValue}
+                      required
+                      ariaLabel={row.key === '' ? t('sf.map.valueOfEntry', { n }) : t('sf.map.valueOf', { key: row.key })}
+                    />
+                  </div>
                 </RowNameContext>
-                {!locked && (
-                  <Button
-                    variant="ghost"
-                    icon={<X size={15} />}
-                    aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
-                    onClick={() => remove(row.id, i)}
-                  />
-                )}
+                {!phone && removeButton}
               </div>
             );
           })}
         </div>
       )}
+      {!locked && phone && <div className="sf-map__add">{add}</div>}
     </div>
   );
 }

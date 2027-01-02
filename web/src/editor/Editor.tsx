@@ -16,6 +16,8 @@ import { registry, useCtx, type TabProps } from '../resources/registry';
 import { findInCtx } from '../resources/resolve';
 import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import { heldField, LockProvider, PendingProvider, Tabs, toast, ViewMemory, ViewScope } from '../ui';
+import { focusInView } from '../ui/focusInView';
+import { usePhone } from '../ui/phone';
 import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
 import { useDraft } from './draft';
@@ -38,6 +40,7 @@ import { useActiveTab } from './useActiveTab';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useMounted } from './useMounted';
 import { tabStrip } from './tabStrip';
+import { usePlaceInEditor } from './usePlaceInEditor';
 import { useSaveRequest } from './useSaveRequest';
 import { SaveRefusalsContext } from './saveRefusals';
 import { objectTitle, pageTitle, useDocumentTitle } from '../shell/documentTitle';
@@ -102,6 +105,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const [original, setOriginal] = useState(item);
   const { draft, setDraft, dirty, reset, baseline } = useDraft(item ? valueOf(item) : (start?.baseline ?? {}), item ? undefined : start?.draft);
   const [locked, setLocked] = useState(!isNew);
+  const phone = usePhone();
   const [newId, setNewId] = useState(start?.newId ?? '');
   /** The kind's own ID control started the draft over (a secret of another manager): nothing is left of a copy for its notice to speak of. */
   const [startedOver, setStartedOver] = useState(false);
@@ -148,6 +152,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   useEffect(() => () => clearTimeout(refocusTimer.current), []);
   const idRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  usePlaceInEditor(bodyRef, phone);
   /** Where focus goes after the next lock change made by the user. */
   const focusNext = useRef<'edit' | 'field' | undefined>(undefined);
   /** False once the page is gone: a create answered after that must not navigate back to it. */
@@ -276,8 +281,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     const target = focusNext.current;
     focusNext.current = undefined;
     if (target === 'edit') editRef.current?.focus();
+    // On a phone a field that takes focus brings up the keyboard, over half the page: focus stays in the bar, where Edit was.
+    else if (target === 'field' && phone) saveRef.current?.focus({ preventScroll: true });
     else if (target === 'field') bodyRef.current?.querySelector<HTMLElement>('input, textarea, select, button[role="switch"], .cm-content')?.focus();
-  }, [locked]);
+  }, [locked, phone]);
 
   // After a create, or a menu, moved the page here (F6, FOCUS_MAIN): focus goes where a navigation puts it, the main region, as
   // the command palette's navigation does; never body. Unless the user is on something already.
@@ -302,11 +309,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       return !at || at === document.body || at === next.pressed || at.tagName === 'MAIN';
     };
     const back = () => returnFocus(next.left, next.place, next.pressed, next.anyway ? anywayRef.current : undefined, saveRef.current);
-    if (!lost()) return;
     if (!next.toProblem) {
-      back();
+      if (lost()) back();
+      // On a phone one mostly saves from far below the banner that says why nothing was stored: the page goes up to it.
+      if (phone) bodyRef.current?.querySelector('.ed-banner')?.scrollIntoView?.({ block: 'nearest' });
       return;
     }
+    if (!lost()) return;
     // A local refusal showed the tab with the first problem (F1): its first flagged control takes focus
     // once it is there. The tab may still be loading (LazyPanel's busy status), and a card may open for
     // the refusal a render later; while that lasts it is waited for, then where the user was.
@@ -318,7 +327,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const first = panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
       // A group of options is flagged as a whole: the option Tab stops at takes the focus for it.
       const flagged = first?.role === 'radiogroup' ? first.querySelector<HTMLElement>('[tabindex="0"]') : first;
-      flagged?.focus();
+      focusInView(flagged);
       if (flagged && document.activeElement === flagged) return;
       const loading = !panel || panel.querySelector('[role="status"][aria-busy="true"]') !== null;
       if (tries++ < (loading ? 60 : 5)) {
@@ -365,8 +374,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const holding = pending.length > 0 ? heldField(pending[0], bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')) : undefined;
       const first = pending.length > 0 ? active : tabIds.find((tab) => byTabAll.has(tab));
       if (first !== undefined && first !== active) goTab(first);
-      if (holding) holding.focus();
-      else if (first === undefined && idRef.current) idRef.current.focus();
+      if (holding) focusInView(holding);
+      else if (first === undefined && idRef.current) focusInView(idRef.current);
       // Typing in a field of this tab: back to it.
       else if (left && first === active) returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
       // Once the tab with the problem shows, its first flagged control takes focus; else where the user was (F1).

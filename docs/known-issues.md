@@ -31,6 +31,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
   the dashboard takes it for that save, and your next save overwrites it without asking.
 - Text copied out of View JSON with the quotes around it is not found by a list's search when it holds
   both a quote (`\"`) and a line break (`\n`), as a script can. Copy it without the outer quotes.
+- When the line "Can't reach the Admin API" over a page comes or goes, a table under it moves by more than a
+  row. A click on a status switch in that very moment can switch the object next to the one you meant.
+  So can the first click on a page just opened, in the moment the line "Still looking through plugin
+  settings…" over a searched list goes, and a slow double click with a turn of the wheel in it.
 
 ### Private keys
 
@@ -85,6 +89,17 @@ known gaps:
 - Text that only quotes the first line of a private key (`-----BEGIN PRIVATE KEY-----`), in
   instructions for example, is treated as a key from that line to its end: it is not shown, and the
   JSON views mask it from that line on.
+
+### On a phone
+
+- The phone layout was tried in Chromium and WebKit set up as phones, not yet on a real one. If the
+  on-screen keyboard covers something, or a field does not bring it up, please open an issue.
+- A long press does not select the text on a card, because the whole card is a link. Copy an ID with
+  the button beside it, and anything else from View JSON in the card's menu.
+- A tablet wider than 768 px gets the desktop's layout.
+- Reloading a list while other lists are still loading can put it back about 100 px too far down: the
+  requests cut off by the reload show "Can't reach the Admin API" for a moment as the page goes, and
+  the place is kept with that line in it.
 
 ### Routes
 

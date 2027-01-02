@@ -1,8 +1,9 @@
 // An address the router did not change itself: typed in the address bar, or a bookmark of the app. Set
 // through window.location here, as the browser does it: a new history entry, without the router's state.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
+import App from '../App';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
@@ -66,6 +67,27 @@ describe('a typed address', () => {
     expect(main().getByText(t('editor.unsaved'))).toBeInTheDocument();
   });
 
+  it('is an entry of its own, with a place and a page of the list of its own', async () => {
+    await open('#/services');
+    const key = () => (window.history.state as { key?: string }).key;
+    await type('#/routes');
+    const first = key();
+    await type('#/services');
+    expect(first).toEqual(expect.any(String));
+    expect(key()).toEqual(expect.any(String));
+    expect(key()).not.toBe(first);
+    await moved(() => window.history.back());
+    expect(key()).toBe(first);
+  });
+
+  it('has the app, not the browser, put back the place it was left at', async () => {
+    await open('#/services');
+    // As WebKit has it for such an entry, whatever the one before it was told; jsdom has neither.
+    window.history.scrollRestoration = 'auto';
+    await type('#/routes');
+    expect(window.history.scrollRestoration).toBe('manual');
+  });
+
   it('Back from a page opened by one asks too, and Cancel leaves the page its address', async () => {
     const { user, answer, edit } = await open('#/services');
     await user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name: /^Routes/ }));
@@ -96,5 +118,37 @@ describe('a typed address', () => {
     await moved(() => window.history.back());
     await question();
     expect(window.location.hash).toBe('#/routes/r1');
+  });
+});
+
+// The first entry of a loaded page: the browser brings it without a key as well.
+describe('the app opened anew', () => {
+  const key = () => (window.history.state as { key?: string } | null)?.key;
+  const services = () => screen.findByRole('heading', { level: 1, name: 'Services' });
+
+  it('has an entry with a place and a page of its own, which a reload finds again', async () => {
+    const { unmount } = await open('#/services');
+    const first = key();
+    expect(first).toEqual(expect.any(String));
+    unmount();
+    render(<App />);
+    await services();
+    expect(key()).toBe(first);
+
+    // Opened by a bookmark, in the same tab.
+    const { unmount: close } = await open('#/services');
+    expect(key()).toEqual(expect.any(String));
+    expect(key()).not.toBe(first);
+    close();
+  });
+
+  it('keeps what else the entry holds', async () => {
+    window.history.replaceState({ usr: { a: 1 }, idx: 3 }, '', '/#/services');
+    const { unmount } = await open('#/services');
+    unmount();
+    window.history.replaceState({ usr: { a: 1 }, idx: 3 }, '', '/#/services');
+    render(<App />);
+    await services();
+    expect(window.history.state).toEqual({ usr: { a: 1 }, idx: 3, key: expect.any(String) as string });
   });
 });

@@ -3,9 +3,11 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
+import { onPhone, tapTwice } from '../../test/phone';
 import { LockProvider, PendingProvider, TooltipProvider, type PendingEntry } from '../../ui';
+import { followTaps } from '../../ui/doubleTap';
 import { VarsBuilder } from './VarsBuilder';
 
 function renderVars(initial: unknown, { locked = false }: { locked?: boolean } = {}) {
@@ -437,5 +439,60 @@ describe('VarsBuilder locked', () => {
     h.relock(false);
     expect(screen.queryByRole('textbox', { name: t('rt.vars.valueN', { n: 2 }) })).not.toBeInTheDocument();
     expect(h.held()).toEqual([]);
+  });
+});
+
+describe('on a phone, where a condition is a block', () => {
+  beforeAll(followTaps);
+  beforeEach(() => {
+    document.documentElement.dataset.layout = 'phone';
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete document.documentElement.dataset.layout;
+  });
+
+  it('every field has a label one sees, the operator’s with what it means; a tap on one goes to its field', async () => {
+    const { user, container } = renderVars([['arg_a', '~~', 'x'], ['arg_b', 'in', ['1', '2']]]);
+    const labels = [...container.querySelectorAll<HTMLElement>('[data-row]')].map((row) => [...row.querySelectorAll<HTMLElement>('[data-label]')].map((cell) => cell.dataset.label));
+    const operator = (op: string) => t('rt.vars.operatorMeans', { meaning: t(`rt.vars.op.${op}`) });
+    expect(labels).toEqual([
+      [t('rt.vars.variableN', { n: 1 }), operator('~~'), t('rt.vars.value')],
+      [t('rt.vars.variableN', { n: 2 }), operator('in'), t('rt.vars.value')],
+    ]);
+    await user.click(valueBox(1).parentElement!);
+    expect(valueBox(1)).toHaveFocus();
+    await user.click(valuesBox(2).closest('[data-label]')!);
+    expect(valuesBox(2)).toHaveFocus();
+  });
+
+  it('after Remove the focus is on the Remove that came in its place, and after the last one on Add', async () => {
+    const { user } = renderVars([['arg_a', '==', 'x'], ['arg_b', '==', 'y']]);
+    const button = (name: string) => screen.getByRole('button', { name });
+    await user.click(button(t('rt.vars.removeN', { n: 1 })));
+    expect(variable(1)).toHaveValue('arg_b');
+    expect(button(t('rt.vars.removeN', { n: 1 }))).toHaveFocus();
+    await user.click(button(t('rt.vars.removeN', { n: 1 })));
+    expect(button(t('rt.vars.add'))).toHaveFocus();
+  });
+
+  it('a double tap on Remove takes one condition, though the next one comes up under the finger', async () => {
+    const { user, value } = renderVars([['arg_a', '==', 'x'], ['arg_b', '==', 'y'], ['arg_c', '==', 'z']]);
+    await tapTwice(user, () => screen.getByRole('button', { name: t('rt.vars.removeN', { n: 1 }) }));
+    expect(value()).toEqual([['arg_b', '==', 'y'], ['arg_c', '==', 'z']]);
+  });
+
+  it('turning the phone moves only the tools, which come first on a phone; the field in use keeps its text and focus', async () => {
+    const turn = onPhone();
+    const { user, container } = renderVars([['arg_a', '==', 'x']]);
+    const box = variable(1);
+    await user.type(box, 'bc');
+    const toolsFirst = () => container.querySelector('[data-row]')!.firstElementChild!.contains(screen.getByRole('button', { name: t('rt.vars.removeN', { n: 1 }) }));
+    expect(toolsFirst()).toBe(true);
+    turn(false);
+    expect(toolsFirst()).toBe(false);
+    expect(variable(1)).toBe(box);
+    expect(box).toHaveValue('arg_abc');
+    expect(box).toHaveFocus();
   });
 });
