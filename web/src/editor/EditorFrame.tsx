@@ -60,8 +60,10 @@ function NewEditor({ kind, parent, duplicateFrom, initial }: { kind: Kind; paren
 function StoredEditor({ kind, id, parent }: { kind: Kind; id: string; parent?: Parent }) {
   const query = useItem(kind, id, parent);
   const [creating, setCreating] = useState(false);
-  // The locked editor gave way to what the page is now that the object is gone.
+  // The locked editor gave way to what the page is now that the object is gone. Until a read finds it again:
+  // what is then typed stays when it is deleted once more.
   const [left, setLeft] = useState(false);
+  if (left && query.isSuccess) setLeft(false);
   // The query keeps the deleted object's data; its 404 is newer (a success clears the error).
   const removed = query.data !== undefined && isAbsent(query.error);
   const onRemoved = useCallback(() => {
@@ -70,7 +72,7 @@ function StoredEditor({ kind, id, parent }: { kind: Kind; id: string; parent?: P
   }, [kind]);
   if (!creating && registry[kind].createWhenMissing && isAbsent(query.error) && !query.data) setCreating(true);
   if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={removed ? undefined : query.data} onStored={() => setCreating(false)} />;
-  if (query.data && !(left && removed)) {
+  if (query.data && !left) {
     const notice = removed && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
     return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={removed} onRemoved={onRemoved} />;
   }
