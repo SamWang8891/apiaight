@@ -69,6 +69,12 @@ describe('sslIssues: field formats', () => {
     ]);
   });
 
+  it('desc: 256 characters as APISIX counts them, one for each code point (checked live)', () => {
+    for (const desc of ['a'.repeat(256), '😀'.repeat(256), 'é'.repeat(256)]) expect(paths({ cert: CERT, snis: ['a.test'], desc }), desc.slice(0, 2)).toEqual([]);
+    // A family of four is seven code points, whatever it looks like.
+    for (const desc of ['a'.repeat(257), '😀'.repeat(257), '👨‍👩‍👧‍👦'.repeat(37)]) expect(paths({ cert: CERT, snis: ['a.test'], desc }), desc.slice(0, 2)).toEqual(['desc']);
+  });
+
   it('ssl_protocols: up to three of the enum, each once; [] is stored (checked live)', () => {
     expect(issues({ cert: CERT, snis: ['a.test'], ssl_protocols: [] })).toEqual([]);
     expect(issues({ cert: CERT, snis: ['a.test'], ssl_protocols: ['TLSv1.2', 'TLSv1.3'] })).toEqual([]);
