@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import type { Ctx } from '../resources/ctx';
 import { Button, escapeFallback, type Option } from '../ui';
 import { usePhone } from '../ui/phone';
+import { TapShield } from '../ui/TapShield';
 import { SelectBox } from './cells';
 import type { FilterDef } from './filter';
 import { useRoomBelow } from './useRoomBelow';
@@ -45,6 +46,7 @@ export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChi
           </span>
         </Button>
       </Popover.Trigger>
+      {phone && open && <TapShield onTap={() => setOpen(false)} />}
       <Popover.Portal>
         <Popover.Content
           className="ui-popover tbl-menu"

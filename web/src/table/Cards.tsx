@@ -7,6 +7,7 @@ import { Button, Menu } from '../ui';
 import { ColumnCell, SelectBox } from './cells';
 import type { GridProps } from './Grid';
 import type { TableRow } from './rows';
+import { useTapSpent } from './useTapSpent';
 import './cards.css';
 
 const SKELETON_CARDS = 5;
@@ -31,6 +32,9 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
   const fields = columns.filter((column) => column !== status && column.id !== title.id);
   const cell = (column: ColumnDef, item: Item) => <ColumnCell column={column} item={item} kind={kind} ctx={ctx} parent={parent} />;
   const cls = selectable ? 'tbl-card tbl-card--selectable' : 'tbl-card';
+  // The tap that closes a tooltip opens no card. What has a place of its own on one still takes it: the next
+  // card's count, its switch.
+  useTapSpent((on) => document.querySelector('.ui-tooltip--tap') !== null && on.closest('.tbl-card__title a') !== null);
 
   if (!rows) {
     return (

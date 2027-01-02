@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { ColumnDef } from '../resources/registry';
 import { Button, escapeFallback } from '../ui';
+import { TapShield } from '../ui/TapShield';
 import { useTapTrigger } from '../ui/tapTrigger';
 import { turnSort, type SortRule } from './sort';
 import { useRoomBelow } from './useRoomBelow';
@@ -38,6 +39,7 @@ export function SortMenu({ columns, sort, onSort }: SortMenuProps) {
           {by ? by.header : t('table.sort')}
         </Button>
       </DropdownMenu.Trigger>
+      {open && <TapShield onTap={() => setOpen(false)} />}
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="ui-popover ui-menu tbl-sortmenu" align="end" sideOffset={4} collisionPadding={8} onKeyDown={escapeFallback(() => setOpen(false))}>
           <DropdownMenu.RadioGroup value={by ? by.id : DEFAULT_ORDER} onValueChange={(id) => onSort(id === DEFAULT_ORDER ? [] : turnSort(sort, id))}>

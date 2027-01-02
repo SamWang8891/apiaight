@@ -8,6 +8,7 @@ import type { SearchEnv } from './filter';
 import type { SearchField } from './query';
 import { countValues, suggest, type Suggestion, type Suggestions } from './suggest';
 import { useRoomBelow } from './useRoomBelow';
+import { useTapSpent } from './useTapSpent';
 
 /** True while the user types into a field, where "/" is a character, not a shortcut. */
 function typing(target: EventTarget | null): boolean {
@@ -52,6 +53,8 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
   const options = suggestions?.options ?? [];
   const current = active < options.length ? active : -1;
   useRoomBelow(input, suggestions !== undefined);
+  // The box itself, with the caret and its buttons, and the list are still there to be tapped.
+  useTapSpent((on) => suggestions !== undefined && !input.current?.parentElement?.contains(on) && !on.closest('.tbl-suggest'));
 
   useEffect(() => {
     if (!shortcut) return;
