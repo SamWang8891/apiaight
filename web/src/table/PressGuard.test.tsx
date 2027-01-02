@@ -15,8 +15,8 @@ import { DataTable } from './DataTable';
 const ROW = 40;
 const NOTE = 30;
 let clock = 0;
-/** Where the list begins: under the note, if there is one. */
-const listTop = () => 100 + (document.querySelector('.note') ? NOTE : 0);
+/** Where the list begins: under the note, if there is one, a test's or the list's own. */
+const listTop = () => 100 + (document.querySelector('.note, .tbl-searching') ? NOTE : 0);
 let scrolled = 0;
 /** How many rows there is room for. */
 let room = 0;
@@ -46,6 +46,7 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => (onPhone() ? scroll() : 0));
 });
 afterEach(() => {
+  vi.useRealTimers();
   delete root.dataset.layout;
   vi.restoreAllMocks();
 });
@@ -202,6 +203,23 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
     clock += 1;
     press('b');
     expect(written()).toEqual(['b']);
+  });
+
+  it('is ignored for 300 ms after the list’s own note came, with no change of the rows', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const items = [A, B, C, route('d', { service_id: 's1' })];
+    const ui = <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf({ loaded: { services: false } })} rowActions={() => []} items={items} />;
+    const { admin } = renderWithProviders(ui, { path: '/routes?q=-plugin%3Dgzip', objects: { routes: [] } });
+    const writes = () => admin.requests.filter(({ method }) => method === 'PATCH').length;
+    clock += 500;
+    act(() => void vi.advanceTimersByTime(500));
+    expect(document.querySelector('.tbl-searching')).toBeInTheDocument();
+    clock += 299;
+    press('a');
+    expect(writes()).toBe(0);
+    clock += 1;
+    press('a');
+    expect(writes()).toBe(1);
   });
 
   it('counts at once where the row was under the finger before the note went too', () => {
