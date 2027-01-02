@@ -9,7 +9,7 @@ import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
 import { json, type FakeAdminOptions } from '../test/fakeAdmin';
-import { getToasts } from '../ui/toast';
+import { getToasts, toastsRaised } from '../ui/toast';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
@@ -21,6 +21,17 @@ afterEach(() => {
 
 const ROUTE: Obj = { id: 'r1', name: 'web', uri: '/a', upstream: { type: 'roundrobin', nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] } };
 const button = (name: string) => main().getByRole('button', { name });
+
+/** The user comes back to the page a minute later: everything on it is read again. */
+async function comeBack() {
+  const now = Date.now() + 60_000;
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
 
 /** Route r1 being edited, with "/mine" typed after its URI. */
 async function edited(opts: Omit<FakeAdminOptions, 'objects'> = {}) {
@@ -173,6 +184,32 @@ describe('Overwrite with mine', () => {
   });
 });
 
+describe('Reload theirs, with the dialog open for a while', () => {
+  /** A conflict about "theirs 1", then `meanwhile`, found by a read in the background. */
+  async function conflictThen(meanwhile: (admin: Awaited<ReturnType<typeof edited>>['admin']) => unknown) {
+    const { user, admin } = await edited();
+    admin.touch('routes', 'r1', { uri: '/theirs-1' });
+    await user.click(button(t('editor.save')));
+    const dialog = await screen.findByRole('dialog');
+    await meanwhile(admin);
+    await comeBack();
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+  }
+
+  it('loads the latest version, as it says: the one read since, not the one in the dialog', async () => {
+    await conflictThen((admin) => admin.touch('routes', 'r1', { uri: '/theirs-2' }));
+    expect(await main().findByText('/theirs-2')).toBeInTheDocument();
+    expect(getToasts().at(-1)?.message).toBe(t('editor.conflict.reloaded', { name: 'web' }));
+  });
+
+  it('shows Not found when the object was deleted since', async () => {
+    const before = toastsRaised();
+    await conflictThen((admin) => admin.fetch('http://apisix.test:9180/apisix/admin/routes/r1', { method: 'DELETE', headers: { 'X-API-KEY': 'other' } }));
+    expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'r1' }) })).toBeInTheDocument();
+    expect(toastsRaised()).toBe(before);
+  });
+});
+
 // A read in the background and a save answered together: a new key was rolled out over APISIX's nodes, say.
 describe('a key rejected by a read just when a save ends well', () => {
   it.each(['the read first', 'the save first'])('the save counts, and the page gives way to Connect: %s', async (order) => {
@@ -187,12 +224,8 @@ describe('a key rejected by a read just when a save ends well', () => {
       },
     });
     out = true;
-    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
-    act(() => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-    });
-    await waitFor(() => expect(reads).not.toEqual([]));
+    await comeBack();
+    expect(reads).not.toEqual([]);
     await user.click(button(t('editor.save')));
     await waitFor(() => expect(saves).not.toEqual([]));
     await act(async () => {

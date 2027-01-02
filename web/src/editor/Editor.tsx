@@ -500,13 +500,14 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     onStored?.(holder);
   }
 
-  function reloadTheirs(theirs: Item) {
+  /** `shown`: their version as the conflict dialog has it. A read since may have brought a newer one, or found the object deleted. */
+  function reloadTheirs(shown: Item) {
+    const theirs = item && (item.modifiedIndex ?? 0) > (shown.modifiedIndex ?? 0) ? item : shown;
     setConflict(undefined);
-    queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, theirs.id, parent)), theirs);
     setOriginal(theirs);
     reset(valueOf(theirs));
     lock(true);
-    toast.info(t('editor.conflict.reloaded', { name: def.nameOf(theirs) }));
+    if (!removed) toast.info(t('editor.conflict.reloaded', { name: def.nameOf(theirs) }));
   }
 
   useEditorKeys({ locked, canEdit: !readOnly, onEdit: unlock, onSave: () => requestSave() });
