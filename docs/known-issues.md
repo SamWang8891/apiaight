@@ -70,6 +70,14 @@ known gaps:
   instructions for example, is treated as a key from that line to its end: it is not shown, and the
   JSON views mask it from that line on.
 
+### On a phone
+
+- The phone layout was tried in Chromium and WebKit set up as phones, not yet on a real one. If the
+  on-screen keyboard covers something, or a field does not bring it up, please open an issue.
+- A long press does not select the text on a card, because the whole card is a link. Copy an ID with
+  the button beside it, and anything else from View JSON in the card's menu.
+- A tablet wider than 768 px gets the desktop's layout.
+
 ### Routes
 
 - Grouped by host, the routes list can say "No certificate is served for" an IP address. That holds

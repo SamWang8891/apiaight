@@ -38,6 +38,10 @@ the same Admin API, built to fix those things.
 - **A JSON tab on every editor.** Fields that no form shows are kept when you save from the form.
 - **Search everything** with the command palette (⌘K or Ctrl K).
 - **Light and dark themes.** Body and secondary text meet WCAG AA contrast (4.5:1) in both.
+- **On a phone too,** upright or on its side: a list becomes cards, the sidebar a menu behind a
+  button, and a dialog a sheet at the bottom. Editing, plugin forms, search, filters and actions on
+  many objects at once all work there by touch. A window up to 768 px wide on a computer gets the
+  same layout.
 - **Several APISIX instances:** save connections (for example staging and production) and switch
   between them. A key can be kept for one browser tab only.
 - **A viewer key gives a read-only UI.**
