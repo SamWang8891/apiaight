@@ -366,9 +366,13 @@ A settings mistake stops the server at start (exit 2) with a message naming the 
 machine that is down does not: the server tries the tunnel at start and logs the outcome (the
 start-up line names the tunnel with `ssh=` and `ssh_host_keys=`, and a second line says whether it
 connected), and connects again when a request needs it. One SSH connection serves every request; a
-dropped one is replaced on the next request, and so is one that stays silent for 10 seconds while a
-request needs it. When the tunnel cannot be used, proxied requests answer `502`, and the app says
-"APISIX can't be reached from the apiaight server" followed by the server's sentence, such as:
+dropped one is replaced on the next request, and so is one that stays silent for 10 to 15 seconds
+while a request needs it. A read is then sent again over the new one. A save that was already on its
+way is never sent twice: the app says that the connection broke before APISIX answered, and that a
+change may have been made all the same.
+
+When the tunnel cannot be used, proxied requests answer `502`, and the app says "APISIX can't be
+reached from the apiaight server" followed by the server's sentence, such as:
 
 ```
 apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
