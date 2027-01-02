@@ -200,8 +200,8 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     if (e.key === null || e.key === (mode === 'static' ? STORAGE_KEYS.connections : STORAGE_KEYS.server)) catchUp();
   };
   // Back from the back/forward cache, where a page gets no storage events. A later page of this tab may have
-  // disconnected it meanwhile (not to be told when nothing can be saved). If that one was on another
-  // connection, the tab is on this page's again.
+  // disconnected it meanwhile: then no connection is saved as the tab's (when nothing can be saved, that says
+  // nothing). If that one was on another connection, the tab is on this page's again.
   const onShow = (e: PageTransitionEvent) => {
     if (!e.persisted) return;
     if (unsaved.length === 0 && !load().active) state = { ...state, active: undefined };

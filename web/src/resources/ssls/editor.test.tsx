@@ -8,7 +8,7 @@ import type { Obj } from '../../api/types';
 import { resetReadOnlyKeys } from '../../api/write';
 import { t } from '../../i18n';
 import { resetApp } from '../../test/app';
-import { EC_IPV6, RSA_LEAF } from '../../test/certs';
+import { EC_IPV6, RSA_CA, RSA_LEAF } from '../../test/certs';
 import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
 import { json, type FakeAdminOptions } from '../../test/fakeAdmin';
 import { deferredFile } from '../../test/deferredFile';
@@ -439,6 +439,50 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
       await overwriteIn(user, dialog);
       await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
       expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: RSA_LEAF, key: NEW_KEY } });
+    });
+
+    /** The draft changed in the JSON tab, where the page was opened. */
+    const changeJson = async (user: UserEvent, change: (shown: Obj) => Obj) => {
+      const box = await jsonEditor(t('kind.ssls.singular'));
+      const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify(change(shown)));
+    };
+
+    it('they took a private key out of the client CA: the dialog says that their CA stays, and mine does not put the key back', async () => {
+      const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=general', [{ ...STORED, client: { ca: RSA_CA + SEED_KEY } }]);
+      await user.keyboard('e');
+      await user.type(main().getByRole('textbox', { name: t('ssl.general.desc') }), 'note');
+      admin.touch('ssls', 'apiaight-test', { client: { ca: RSA_CA } });
+      await save(user);
+      const dialog = await conflict();
+      expect(dialog).toHaveTextContent(t('editor.conflict.keepsCa'));
+      expect(dialog).not.toHaveTextContent(t('editor.conflict.keepsCerts'));
+      await overwriteIn(user, dialog);
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      expect(writesOf(admin)[0]?.body).toEqual({ desc: 'note' });
+      expect(admin.stored('ssls')[0]?.client).toEqual({ ca: RSA_CA });
+    });
+
+    it('they took a private key out of an additional certificate while I added a pair: nothing is sent, its row says why, and without it mine is saved', async () => {
+      const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=json', [{ ...STORED, certs: [EC_PAIR.cert + EC_PAIR.key], keys: [EC_PAIR.key] }]);
+      await user.keyboard('e');
+      // The JSON tab shows a note for the key in the text; what it stands for stays (jsonVeil).
+      await changeJson(user, (shown) => ({ ...shown, certs: [...(shown.certs as string[]), RSA_LEAF], keys: [EC_PAIR.key, NEW_KEY] }));
+      admin.touch('ssls', 'apiaight-test', { certs: [EC_PAIR.cert] });
+      await save(user);
+      await overwriteIn(user, await conflict());
+      await waitFor(() => expect(tab(t('ssl.tab.certificate'))).toHaveAttribute('aria-selected', 'true'));
+      await settled();
+      expect(writesOf(admin)).toEqual([]);
+      expect(main().getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent(t('editor.conflict.keyBack'));
+
+      await user.click(main().getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
+      await save(user);
+      await overwriteIn(user, await conflict());
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      expect(writesOf(admin)[0]?.body).toEqual({ certs: [RSA_LEAF], keys: [NEW_KEY] });
     });
 
     // Mine is for the key stored when I loaded it, so the tab has no reason of its own to ask for one.

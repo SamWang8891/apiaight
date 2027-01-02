@@ -1,7 +1,8 @@
 import { ChevronUp, CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import { Toast } from 'radix-ui';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../i18n';
+import { focusBack, openedFrom, type Opener } from './dialogFocus';
 import { useModalOpen } from './modal';
 import { dismissToast, getToasts, MAX_VISIBLE, subscribeToasts, type ToastItem, type ToastTone } from './toast';
 import { LabelTip } from './Tooltip';
@@ -37,7 +38,9 @@ const HashLink: LinkComponent = ({ to, ...rest }) => <a href={`#${to}`} {...rest
  * completion, an overlay opened before the toast) is neither a dismissal nor marked handled: it does
  * what it does with no toast on screen (an overlay below closes through ui/escape.ts).
  *
- * When the last toast is dismissed with focus on it, focus goes back to where it came from.
+ * A press on ✕ or on a toast's link leaves the focus where it is, in the field one types in. Focus that
+ * is on a toast when that one goes (dragged off, or its page left), or on the last one, goes back to where
+ * it came from; after ✕ or Escape from the keyboard with others left, it stays with those.
  */
 export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   const items = useSyncExternalStore(subscribeToasts, getToasts, getToasts);
@@ -66,33 +69,44 @@ export function Toaster({ link = HashLink }: { link?: LinkComponent }) {
   });
   const viewport = useRef<HTMLOListElement>(null);
   /** What had focus when it moved into the toasts (Radix's region around the viewport). */
-  const cameFrom = useRef<HTMLElement | null>(null);
+  const cameFrom = useRef<Opener | null>(null);
   useEffect(() => {
     const moved = ({ target, relatedTarget: from }: FocusEvent) => {
       const region = viewport.current?.parentElement;
-      if (region?.contains(target as Node) && from instanceof HTMLElement && !region.contains(from)) cameFrom.current = from;
+      if (region?.contains(target as Node) && from instanceof HTMLElement && !region.contains(from)) cameFrom.current = openedFrom(from);
+    };
+    // Heard before React takes the toast off the page, and the focus with it. After ✕ or Escape, Radix has
+    // moved it from the toast to the list already.
+    const changed = () => {
+      const left = getToasts();
+      const focused = document.activeElement;
+      const on = focused?.closest('.ui-toast')?.getAttribute('data-toast-id');
+      const loses = on ? !left.some((item) => String(item.id) === on) : left.length === 0 && viewport.current?.parentElement?.contains(focused);
+      if (loses) focusBack(cameFrom.current);
+      if (left.length === 0) cameFrom.current = null;
     };
     document.addEventListener('focusin', moved);
-    return () => document.removeEventListener('focusin', moved);
+    const unsubscribe = subscribeToasts(changed);
+    return () => {
+      document.removeEventListener('focusin', moved);
+      unsubscribe();
+    };
   }, []);
-  const dismiss = (id: number) => {
-    dismissToast(id);
-    if (getToasts().length > 0) return;
-    if (viewport.current?.parentElement?.contains(document.activeElement)) cameFrom.current?.focus({ preventScroll: true });
-    cameFrom.current = null;
-  };
   return (
     <Toast.Provider key={round.id} label={t('ui.toast.label')} swipeDirection="right">
       {waiting.length > 0 && <MoreRow count={waiting.length} errors={waiting.filter((item) => item.tone === 'error').length} onShow={show} />}
       {visible.map((item) => (
-        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} link={link} onDismiss={dismiss} />
+        <OneToast key={item.id} item={item} order={order.get(item.id) ?? 0} link={link} />
       ))}
       <Toast.Viewport ref={viewport} className={modal ? 'ui-toast-viewport ui-toast-viewport--modal' : 'ui-toast-viewport'} label={t('ui.toast.region')} />
     </Toast.Provider>
   );
 }
 
-function OneToast({ item, order, link: Link, onDismiss }: { item: ToastItem; order: number; link: LinkComponent; onDismiss: (id: number) => void }) {
+/** For a press that is to leave the focus where it is. */
+const keepsFocus = (e: MouseEvent) => e.preventDefault();
+
+function OneToast({ item, order, link: Link }: { item: ToastItem; order: number; link: LinkComponent }) {
   const { id, tone, message, action, count } = item;
   const Icon = ICONS[tone];
   /** Set while Radix closes this toast for an Escape that was not about it: that close is ignored. */
@@ -109,7 +123,7 @@ function OneToast({ item, order, link: Link, onDismiss }: { item: ToastItem; ord
       onOpenChange={(open) => {
         if (open) return;
         if (declined.current) declined.current = false;
-        else onDismiss(id);
+        else dismissToast(id);
       }}
       // An Escape pressed elsewhere is not marked handled (CodeMirror, a field, an overlay below take it:
       // ui/escape.ts); Radix then closes this toast, which is declined.
@@ -129,14 +143,14 @@ function OneToast({ item, order, link: Link, onDismiss }: { item: ToastItem; ord
         )}
       </Toast.Description>
       {action && (
-        <Toast.Action asChild altText={action.label}>
+        <Toast.Action asChild altText={action.label} onMouseDown={keepsFocus}>
           <Link className="ui-toast__action" to={action.to}>
             {action.label}
           </Link>
         </Toast.Action>
       )}
       <LabelTip label={t('ui.toast.dismiss')}>
-        <Toast.Close className="ui-toast__close" aria-label={t('ui.toast.dismiss')}>
+        <Toast.Close className="ui-toast__close" aria-label={t('ui.toast.dismiss')} onMouseDown={keepsFocus}>
           <X aria-hidden="true" size={14} />
         </Toast.Close>
       </LabelTip>

@@ -555,10 +555,11 @@ export const en: Record<string, string> = {
   'editor.conflict.overwrite': 'Overwrite with mine',
   'editor.conflict.keepsCerts':
     'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
-  'editor.conflict.keepsClean':
+  'editor.conflict.keepsCa': 'Overwriting leaves their client CA certificate in place, as you did not change yours.',
+  'editor.conflict.keepsUpstreamCerts':
     "Overwriting leaves the upstream's certificates as they have them: the ones you loaded hold a private key, which was taken out in the meantime.",
-  'editor.conflict.holdsKey':
-    'Nothing was saved: a certificate text of your version also holds a private key, and it was taken out of APISIX in the meantime. Replace that text with one that holds only certificates, then save again.',
+  'editor.conflict.keyBack':
+    'This certificate text also holds a private key that APISIX no longer has in it: your version would store the key again, where everyone who can read the Admin API sees it. Put the certificate alone in its place, then save again.',
   'editor.conflict.needKey':
     'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours on the Certificate tab, then save again.',
   'editor.conflict.needKeys':
@@ -1854,6 +1855,8 @@ export const en: Record<string, string> = {
   'ssl.issue.reenterKeys': 'The additional certificates changed: enter the private key of each again. APISIX keeps the stored keys until they are sent, and needs one per certificate.',
   'ssl.issue.needKeys': 'Each additional certificate needs its private key: enter them below.',
   'ssl.issue.caRequired': 'mTLS needs the CA certificate that signs the client certificates.',
+  'ssl.issue.trustedLater':
+    'APISIX reads a block labelled TRUSTED CERTIFICATE only when it is the first certificate in the text, and leaves out a later one. Write CERTIFICATE in its BEGIN and END lines.',
   'ssl.issue.caLength': 'A CA certificate is PEM text of 128 to 65536 characters.',
   'ssl.issue.depth': 'Depth is a whole number, 0 or more.',
   'ssl.issue.skipEmpty': 'Give at least one URI pattern, or remove the list.',

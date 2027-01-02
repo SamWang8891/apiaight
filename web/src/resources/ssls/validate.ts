@@ -2,18 +2,20 @@
 // in apisix/schema_def.lua (901–994, with certificate_scheme 407–410 and private_key_schema
 // 412–415) and check_ssl_conf in apisix/ssl.lua (184–236), which admin/ssl.lua runs (22–29).
 // Nothing stricter (addendum rule 10), but for a private key inside a certificate's text, which APISIX
-// would store in clear (certCheck): APISIX parses the certificates and keys with OpenSSL, which this
-// file doesn't try to repeat (our certificate reader is not OpenSSL), and it does not check that a key
-// belongs to its certificate (ssl.lua 131). Advice beyond that is given where a value is typed (the SNI
-// box, the certificate dialog). Pure; the registry uses it as the SSL's `validate`.
+// would store in clear, and a certificate there that it would leave out (certCheck): APISIX parses the
+// certificates and keys with OpenSSL, which this file doesn't try to repeat (our certificate reader is
+// not OpenSSL), and it does not check that a key belongs to its certificate (ssl.lua 131). Advice beyond
+// that is given where a value is typed (the SNI box, the certificate dialog). Pure; the registry uses it
+// as the SSL's `validate`.
 import { isLuaArray, isLuaObject } from '../../api/lua';
 import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsKeyPart, MASK, withoutPrivateKeys } from '../../schema/secrets';
+import { holdsKeyPart, MASK, withoutPrivateKeys, type CertTexts } from '../../schema/secrets';
 import type { ValidateEnv } from '../registry';
 import { hostProblem, labelsRefused } from '../routes/validate';
+import { leavesOutTrusted } from './parseCert';
 
 /**
  * A `$secret://` or `$env://` reference (case-insensitive for env): APISIX's validator skips any
@@ -52,20 +54,28 @@ type Add = (path: string, message: string, noAnyway?: boolean) => void;
 /** Checks a certificate field's text; `length` is what to say of one that is no PEM text by its length. */
 type CheckCert = (path: string, text: unknown, length: string) => void;
 
-/** Every certificate text of an SSL: the main one, the additional ones and the client CA. */
-const certTexts = (ssl: Obj | undefined): unknown[] => [ssl?.cert, ...(Array.isArray(ssl?.certs) ? (ssl.certs as unknown[]) : []), isObj(ssl?.client) ? ssl.client.ca : undefined];
+/** Every certificate text of an SSL at its path: the main one, the additional ones and the client CA. */
+export const certTexts = (ssl: Obj): CertTexts => [
+  ['cert', ssl.cert],
+  ...(Array.isArray(ssl.certs) ? (ssl.certs as unknown[]) : []).map((text, i): [string, unknown] => [`certs.${i}`, text]),
+  ['client.ca', isObj(ssl.client) ? ssl.client.ca : undefined],
+];
 
 /**
  * The check of a certificate's text. One that also holds a private key, or a part of one, is refused
  * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
  * and returns it with every GET (checked live in all three places). Not a text the object was loaded
- * with: another tool stored it, and the tabs say so, but it stops no other change.
+ * with: another tool stored it, and the tabs say so, but it stops no other change. Whether APISIX still
+ * holds that text is for the save to see (editor/save.ts). A text of which APISIX would leave a certificate
+ * out (leavesOutTrusted) is refused under the same exception, but Save anyway may go past it.
  */
 function certCheck(original: Obj | undefined, add: Add): CheckCert {
-  const loaded = certTexts(original);
+  const loaded = certTexts(original ?? {}).map(([, text]) => text);
   return (path, text, length) => {
-    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
+    const isNew = !loaded.includes(text);
+    if (isNew && holdsKeyPart(text)) add(path, t('ssl.cert.holdsKey'), true);
     else if (!pemOk(text, CERT_MIN)) add(path, length);
+    else if (isNew && !isSecretRef(text) && leavesOutTrusted(text as string)) add(path, t('ssl.issue.trustedLater'));
   };
 }
 

@@ -20,7 +20,10 @@ beforeEach(() => {
     const event = new Event('copy', { bubbles: true, cancelable: true });
     Object.assign(event, { clipboardData: { setData: (_type: string, text: string) => (copied = text) } });
     const selection = document.getSelection();
-    if (selection?.anchorNode?.dispatchEvent(event)) copied = selection.toString();
+    const focused = document.activeElement;
+    // A text field with focus has a selection of its own, and is asked instead.
+    const field = focused instanceof HTMLTextAreaElement ? focused : undefined;
+    if ((field ?? selection?.anchorNode)?.dispatchEvent(event) && !field) copied = selection?.toString();
     return true;
   };
 });
@@ -45,6 +48,20 @@ describe('copyText without navigator.clipboard', () => {
     expect(screen.getByRole('button')).toHaveFocus();
     expect(document.getSelection()?.toString()).toBe('some words');
     expect(document.body.innerHTML).toBe(before);
+  });
+
+  it('copies the text, and nothing else, while a text field has focus that answers a copy itself (a code editor does)', async () => {
+    render(<textarea aria-label="field" onCopy={(e) => e.clipboardData.setData('text/plain', 'its own')} />);
+    const field = screen.getByRole('textbox');
+    field.focus();
+    await copyText(TEXT);
+    expect(copied).toBe(TEXT);
+    expect(field).toHaveFocus();
+  });
+
+  it('says so when nothing was asked for a text to copy, whatever the browser answers', async () => {
+    document.execCommand = () => true;
+    await expect(copyText(TEXT)).rejects.toThrow(t('ui.copy.refused'));
   });
 
   it('says so when the browser refuses', async () => {

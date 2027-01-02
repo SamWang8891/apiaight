@@ -312,7 +312,7 @@ describe('the upstream editor', () => {
         await main().findByRole('heading', { level: 1, name: 'o1' });
         await page.user.keyboard('e');
         await page.user.type(await main().findByRole('textbox', { name: t('up.general.desc') }), 'mine');
-        expect(await overwrite(page)).toContain(t('editor.conflict.keepsClean'));
+        expect(await overwrite(page)).toContain(t('editor.conflict.keepsUpstreamCerts'));
         await waitFor(() => expect(writesOf(page.admin)).toHaveLength(1));
         expect(writesOf(page.admin)[0]?.body).toMatchObject({ desc: 'mine', tls: CLEAN });
       });
@@ -324,8 +324,8 @@ describe('the upstream editor', () => {
         await page.user.click(main().getByRole('button', { name: t('up.tls.replaceKey') }));
         await page.user.click(main().getByRole('textbox', { name: t('up.tls.key') }));
         await page.user.paste(RSA_PKCS1_KEY);
-        expect(await overwrite(page)).not.toContain(t('editor.conflict.keepsClean'));
-        await waitFor(() => expect(main().getByRole('textbox', { name: t('up.tls.cert') })).toHaveAccessibleDescription(t('editor.conflict.holdsKey')));
+        expect(await overwrite(page)).not.toContain(t('editor.conflict.keepsUpstreamCerts'));
+        await waitFor(() => expect(main().getByRole('textbox', { name: t('up.tls.cert') })).toHaveAccessibleDescription(t('editor.conflict.keyBack')));
         expect(writesOf(page.admin)).toEqual([]);
       });
     });

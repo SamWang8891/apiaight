@@ -4,7 +4,7 @@
 import { isObj } from '../api/sanitize';
 import type { Kind, Obj } from '../api/types';
 import { deepEqual, getPath, setPathRaw, type Path } from '../editor/draft';
-import { holdsKeyPart } from '../schema/secrets';
+import { addedKeyTexts } from '../schema/secrets';
 import { certTexts } from './validate';
 import { obj } from './values';
 
@@ -18,24 +18,25 @@ function pathIn(kind: Kind): Path | undefined {
 const fieldsOf = (path: string): string[] => (path === 'tls.client_cert' ? ['client_cert', 'client_key', 'client_cert_id'] : ['ca_certs']);
 
 /**
- * `draft` as it may be stored over `current`. For a certificate text that holds a private key and is no
- * longer stored: theirs, if I didn't change mine since it was `loaded` (also when they left none); else, or
- * with no upstream of theirs to take it from, `holdsKey`, the path of the text that can't be sent.
+ * `draft` as it may be stored over `current`. For a certificate text that would put a private key back
+ * (addedKeyTexts): theirs, if I didn't change mine since it was `loaded` (also when they left none); else, or
+ * with no upstream of theirs to take it from, `keyBack`, the path of the text that can't be sent.
+ * Only for such a text, unlike an SSL (editor/save.ts sslToStore), where theirs stay whatever they changed: an SSL's
+ * keys can't be read back, so its certificates can't be written without them, while an upstream comes whole,
+ * its client key too (encrypted), and overwriting it means mine.
  */
-export function upstreamToStore(kind: Kind, draft: Obj, loaded: Obj, current: Obj): { value: Obj; keepsTheirs: boolean } | { holdsKey: string } {
+export function upstreamToStore(kind: Kind, draft: Obj, loaded: Obj, current: Obj): { value: Obj; keepsTheirs: boolean } | { keyBack: string } {
   const at = pathIn(kind);
   const mine = at && getPath(draft, at);
   if (!isObj(mine)) return { value: draft, keepsTheirs: false };
   const theirs = getPath(current, at ?? []);
   const was = obj(obj(getPath(loaded, at ?? [])).tls);
   const now = obj(obj(theirs).tls);
-  const stored = certTexts(theirs).map(([, text]) => text);
   const tls = obj(mine.tls);
   const taken = new Set<string>();
-  for (const [path, text] of certTexts(mine)) {
-    if (!holdsKeyPart(text) || stored.includes(text)) continue;
+  for (const path of addedKeyTexts(certTexts(mine), certTexts(theirs))) {
     const fields = fieldsOf(path);
-    if (!isObj(theirs) || !fields.every((field) => deepEqual(tls[field], was[field]))) return { holdsKey: [...(at ?? []), path].join('.') };
+    if (!isObj(theirs) || !fields.every((field) => deepEqual(tls[field], was[field]))) return { keyBack: [...(at ?? []), path].join('.') };
     for (const field of fields) taken.add(field);
   }
   if (taken.size === 0) return { value: draft, keepsTheirs: false };

@@ -19,7 +19,7 @@ import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { HOST, isIPv6 } from '../resources/ip';
 import { labelsRefused } from '../resources/labels';
-import { holdsKeyPart } from '../schema/secrets';
+import { addedKeyTexts, type CertTexts } from '../schema/secrets';
 import { parseAddr } from './nodes';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -163,7 +163,7 @@ function checkTimeout(up: Obj, add: Add): void {
 }
 
 /** Every certificate text of an upstream: the client certificate and the CA certificates. */
-export function certTexts(up: unknown): [path: string, text: unknown][] {
+export function certTexts(up: unknown): CertTexts {
   const tls = obj(obj(up).tls);
   return [['tls.client_cert', tls.client_cert], ...(Array.isArray(tls.ca_certs) ? tls.ca_certs : []).map((pem, i): [string, unknown] => [`tls.ca_certs.${i}`, pem])];
 }
@@ -184,8 +184,7 @@ function checkTls(up: Obj, add: Add, conf: boolean, stored: unknown): void {
   if (tls.client_cert_id !== undefined && cert && key) add('tls.client_cert_id', t('up.issue.certBoth'));
   if (conf && (up.scheme === 'ws' || up.scheme === 'wss') && tls.ca_certs !== undefined) add('tls.ca_certs', t('up.issue.caWs'));
   if (Array.isArray(tls.ca_certs)) tls.ca_certs.forEach((pem, i) => !str(pem) && add(`tls.ca_certs.${i}`, t('up.issue.pem')));
-  const loaded = certTexts(stored).map(([, text]) => text);
-  for (const [path, text] of certTexts(up)) if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
+  for (const path of addedKeyTexts(certTexts(up), certTexts(stored))) add(path, t('ssl.cert.holdsKey'), true);
 }
 
 /** health_checker (schema_def.lua 315–325): active checks, with or without passive ones. */

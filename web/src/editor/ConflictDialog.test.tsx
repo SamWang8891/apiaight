@@ -7,6 +7,7 @@ import { MASK_CHANGED } from '../plugins/secrets';
 import { MASK } from '../schema/secrets';
 import { pluginFixture } from '../test/pluginFixture';
 import { ConflictDialog } from './ConflictDialog';
+import type { Kept } from './save';
 
 const noop = () => {};
 
@@ -58,14 +59,17 @@ describe('ConflictDialog', () => {
     }
   });
 
-  it('says which certificates overwriting leaves as they are, only when it keeps theirs (an SSL)', () => {
-    const ssl = (keepsCerts: boolean) => {
-      render(<ConflictDialog kind="SSL" name="a" resource="ssls" plugins={{}} loaded={{ cert: 'C1' }} theirs={{ cert: 'C2' }} keepsCerts={keepsCerts} onOverwrite={noop} onReload={noop} onCancel={noop} />);
+  it('says what of theirs overwriting leaves as it is, only when it keeps something', () => {
+    const ssl = (keeps: Kept[]) => {
+      render(<ConflictDialog kind="SSL" name="a" resource="ssls" plugins={{}} loaded={{ cert: 'C1' }} theirs={{ cert: 'C2' }} keeps={keeps} onOverwrite={noop} onReload={noop} onCancel={noop} />);
       return screen.getByRole('dialog', { name: t('editor.conflict.title', { kind: 'SSL', name: 'a' }) });
     };
-    expect(ssl(true)).toHaveTextContent(t('editor.conflict.keepsCerts'));
-    cleanup();
-    expect(ssl(false)).not.toHaveTextContent(t('editor.conflict.keepsCerts'));
+    const ALL = ['keepsCerts', 'keepsCa', 'keepsUpstreamCerts'] as const;
+    for (const keeps of [[], ['keepsCerts'], ['keepsCerts', 'keepsCa'], ['keepsUpstreamCerts']] satisfies Kept[][]) {
+      const dialog = ssl(keeps);
+      expect(ALL.filter((kept) => dialog.textContent?.includes(t(`editor.conflict.${kept}`)))).toEqual(keeps);
+      cleanup();
+    }
   });
 
   it('offers overwrite, reload and cancel', () => {
