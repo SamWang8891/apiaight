@@ -3,7 +3,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { scan, still } from './axe';
 import { echoRoute, env, expect, goto, saveConnections, t, tabNamed, test, toast, uid, unlock } from './fixtures';
-import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
 
@@ -84,6 +84,24 @@ test.describe('the menu', () => {
     await expect(menuButton(page)).toBeFocused();
     await expect.poll(() => scrolled(page), 'a new page starts at its top').toBe(0);
     await expectFree(page, 'after the menu');
+  });
+
+  test('a double tap on its button opens it, and no more: the logo that comes up there is not pressed', async ({ page }) => {
+    await frame(page, 'upstreams');
+    const at = page.url();
+    await doubleTap(page, menuButton(page));
+    await expect(menu(page)).toBeVisible();
+    expect(page.url()).toBe(at);
+  });
+
+  test('an address typed by hand starts at its top as well, every time', async ({ page }) => {
+    await scrolledFrame(page, 'routes');
+    for (const of of ['upstreams', 'services', 'protos']) {
+      await page.evaluate((hash) => void (window.location.hash = hash), `#/${of}/no/such/page`);
+      await expect.poll(() => scrolled(page), of).toBe(0);
+      await page.evaluate(() => window.scrollTo(0, 200));
+      await expect.poll(() => scrolled(page)).toBe(200);
+    }
   });
 
   test('a tap beside it only closes it: the page stays where it was, and what is under the finger is not pressed', async ({ page }) => {

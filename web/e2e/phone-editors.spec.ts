@@ -30,7 +30,7 @@ import {
   unlock,
   type Json,
 } from './fixtures';
-import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
 
@@ -234,6 +234,8 @@ test.describe('what opens over an editor fits', () => {
     await openEditor(page, `routes/${route}`);
     await unlock(page);
     await main(page).getByRole('textbox', { name: t('rt.general.desc') }).fill('mine');
+    // Save is where Edit was: at once, it would be the second tap of a double one (ui/doubleTap.ts).
+    await page.waitForTimeout(600);
     await admin.patch(`routes/${route}`, { desc: 'theirs, and a good deal longer than the one before, so that its line has to go on', plugins: { 'limit-count': { count: 2 } } });
     await button(page, t('editor.save')).tap();
     await expect(page.getByRole('dialog', { name: t('editor.conflict.title', { kind: ROUTE, name: route }) })).toContainText('theirs');
@@ -424,6 +426,14 @@ test.describe('by touch', () => {
       }
     });
     expect(stored.plugins).toMatchObject({ 'limit-count': { count: 20, time_window: 60 } });
+  });
+
+  test('a double tap on Add plugin opens the list, and adds nothing: its second tap lands on a plugin', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=plugins`);
+    await tapEdit(page);
+    await doubleTap(page, button(page, t('pl.add')).first());
+    await expect(page.getByRole('dialog', { name: t('pl.picker.title') })).toBeVisible();
+    await expect(main(page).getByText(t('editor.unsaved'))).toHaveCount(0);
   });
 
   test('the JSON', async ({ page, admin }) => {

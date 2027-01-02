@@ -1,5 +1,5 @@
 // What the phone specs share: a phone's screen and touch, and the measures every page on it has to pass.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { afterFrames, expect } from './fixtures';
 
 /** An upright phone: `test.use(PHONE)`. */
@@ -8,6 +8,17 @@ export const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, ha
 export const NARROWEST = { width: 320, height: 568 } as const;
 /** The phone on its side. */
 export const ON_ITS_SIDE = { width: 844, height: 390 } as const;
+
+/** Two quick taps on the middle of `where`, the second on whatever is there by then. */
+export async function doubleTap(page: Page, where: Locator): Promise<void> {
+  const box = (await where.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.touchscreen.tap(x, y);
+  await page.waitForTimeout(150);
+  await page.touchscreen.tap(x, y);
+  // What they open has come, and a tap after this is one of its own (ui/doubleTap.ts).
+  await page.waitForTimeout(600);
+}
 
 /** What the measures below find, as lines naming the element. Runs in the page. */
 function measure(): { wide: string[]; cut: string[]; small: string[] } {

@@ -6,6 +6,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { composing, Dialog } from '../ui';
+import { isSecondTap } from '../ui/doubleTap';
 import { AS_TYPED, usePhone } from '../ui/phone';
 import { CATEGORIES, catalog } from './catalog';
 import { pluginsAvailable, type Scope } from './scope';
@@ -151,7 +152,8 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
                   aria-describedby={row.description ? `${optionId(row.name)}-desc` : undefined}
                   className={['pl-option', row.name === current && 'pl-option--active', row.added && 'pl-option--added'].filter(Boolean).join(' ')}
                   onMouseMove={() => !row.added && row.name !== current && setActive(row.name)}
-                  onClick={() => pick(row.name)}
+                  // The list may come up over the button that opens it.
+                  onClick={(e) => !isSecondTap(e) && pick(row.name)}
                 >
                   <span id={`${optionId(row.name)}-name`} className="pl-option__name mono">
                     {row.name}

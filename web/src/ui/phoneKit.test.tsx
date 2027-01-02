@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
+import { followTaps } from './doubleTap';
 import { Button, ConfirmDialog, Dialog, Input, KeyValueInput, Menu, NumberInput, Select, TagInput, type MenuItem, type Option, type SelectProps } from './index';
 import { followLayout } from './phone';
 
@@ -335,6 +336,35 @@ describe('Dialog', () => {
     expect(screen.getByRole('textbox', { name: 'Host' })).toHaveFocus();
     rerender(<ConfirmDialog open title="Delete it?" confirmLabel="Delete" onConfirm={noop} onCancel={noop} />);
     expect(screen.getByRole('button', { name: t('ui.cancel') })).toHaveFocus();
+  });
+
+  it('a question takes no answer from the second tap of a double one that lands on its action; any other counts at once', async () => {
+    followTaps();
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>Delete…</Button>
+          <ConfirmDialog open={open} title="Delete it?" confirmLabel="Delete" onConfirm={onConfirm} onCancel={() => setOpen(false)} />
+        </>
+      );
+    }
+    render(<Page />);
+    const tap = (name: string, clientX: number) => user.pointer({ keys: '[TouchA]', target: screen.getByRole('button', { name }), coords: { clientX, clientY: 800 } });
+    await tap('Delete…', 300);
+    await tap('Delete', 304);
+    expect(onConfirm).not.toHaveBeenCalled();
+    await tap('Delete', 250);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    await tap(t('ui.cancel'), 100);
+
+    await tap('Delete…', 300);
+    await tap('Delete', 304);
+    screen.getByRole('button', { name: 'Delete' }).focus();
+    await user.keyboard('{Enter}');
+    expect(onConfirm).toHaveBeenCalledTimes(2);
   });
 
   it('gives focus back where it was opened from', async () => {
