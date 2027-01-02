@@ -1,9 +1,10 @@
 // Where requests go: a fixed list of nodes, or the nodes a service registry reports. The switch
-// between the two removes the other's fields (APISIX takes exactly one). A switch to discovery
-// with nothing typed yet is editing state, kept through a tab switch until the editing session ends
-// (useSessionViewState), since the upstream then holds neither; locked, the stored value decides.
+// between the two removes the other's fields (APISIX takes exactly one), and puts back what it removed
+// from its own side before (useRemoved.ts). A switch to discovery with nothing typed yet is editing state,
+// kept through a tab switch until the editing session ends (useSessionViewState), since the upstream then
+// holds neither; locked, the stored value decides.
 import { isObj } from '../api/sanitize';
-import { setPath, setPathRaw } from '../editor/draft';
+import { setPathRaw } from '../editor/draft';
 import { t } from '../i18n';
 import { Segmented, useLocked, useSessionViewState } from '../ui';
 import { Discovery } from './Discovery';
@@ -12,6 +13,7 @@ import { portByScheme } from './meta';
 import type { SectionProps } from './values';
 import { rowsOf, usesDiscovery } from './nodes';
 import { NodesTable } from './NodesTable';
+import { useRemoved } from './useRemoved';
 
 type Mode = 'nodes' | 'discovery';
 const DISCOVERY_FIELDS = ['discovery_type', 'service_name', 'discovery_args'];
@@ -20,6 +22,7 @@ export function NodesSection(p: SectionProps) {
   const { value, onChange, issues } = p;
   const locked = useLocked();
   const [chosen, setChosen] = useSessionViewState<Mode | undefined>('upstream.target', undefined);
+  const { remove, putBack } = useRemoved('target');
   const neither = value.nodes === undefined && !usesDiscovery(value);
   const mode: Mode = usesDiscovery(value) ? 'discovery' : neither && !locked ? (chosen ?? 'nodes') : 'nodes';
   // APISIX stores an upstream whose node list is empty (only its schema and check_upstream_conf
@@ -31,10 +34,10 @@ export function NodesSection(p: SectionProps) {
     if (next === mode) return;
     setChosen(next as Mode);
     if (next === 'discovery') {
-      onChange(setPath(value, ['nodes'], undefined));
+      onChange(putBack(remove(value, 'nodes', [['nodes']]), 'discovery'));
     } else {
-      const cleared = DISCOVERY_FIELDS.reduce((v, key) => setPath(v, [key], undefined), value);
-      onChange(setPathRaw(cleared, ['nodes'], []));
+      const up = putBack(remove(value, 'discovery', DISCOVERY_FIELDS.map((key) => [key])), 'nodes');
+      onChange(up.nodes === undefined ? setPathRaw(up, ['nodes'], []) : up);
     }
   }
 

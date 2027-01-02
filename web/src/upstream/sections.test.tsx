@@ -28,6 +28,10 @@ describe('load balancing', () => {
 
     await choose(h.user, t('up.balance.type'), t('up.balance.roundrobin'));
     expect(h.value()).toEqual({ type: 'roundrobin', nodes: [] });
+    // What it removed comes back with it (UPSTREAM-12).
+    await choose(h.user, t('up.balance.type'), t('up.balance.least_conn'));
+    await choose(h.user, t('up.balance.type'), t('up.balance.chash'));
+    expect(h.value()).toEqual({ type: 'chash', hash_on: 'header', key: 'X-User-Id', nodes: [] });
   });
 
   it('turns slow start on and off for round robin', async () => {
@@ -38,6 +42,8 @@ describe('load balancing', () => {
     expect(h.value()).toEqual({ type: 'roundrobin', warm_up_conf: { slow_start_time_seconds: 30, min_weight_percent: 10 } });
     await h.user.click(screen.getByRole('switch', { name: t('up.warm.title') }));
     expect(h.value()).toEqual({ type: 'roundrobin' });
+    await h.user.click(screen.getByRole('switch', { name: t('up.warm.title') }));
+    expect(h.value()).toEqual({ type: 'roundrobin', warm_up_conf: { slow_start_time_seconds: 30, min_weight_percent: 10 } });
   });
 });
 
@@ -106,6 +112,50 @@ describe('health checks', () => {
 
     await h.user.click(screen.getByRole('switch', { name: t('up.hc.active') }));
     expect(h.value()).toEqual({ x_future: 1 });
+  });
+
+  // UPSTREAM-12: a switch turned off and on again gives back what it removed, and what runs when it is on is run.
+  it('a probe type chosen by mistake costs nothing: back at the type that reads them, its values are back', async () => {
+    const shared = { http_method: 'POST', req_headers: ['A: b'], host: 'h.test', healthy: { http_statuses: [200] }, unhealthy: { http_failures: 3, tcp_failures: 2 } };
+    const active = { ...shared, type: 'https', http_path: '/h', https_verify_certificate: false };
+    const h = renderUpstream({ checks: { active } }, { section: 'health' });
+    const now = () => (h.value().checks as Obj).active;
+    const type = (next: string) => choose(h.user, t('up.hc.type'), next);
+    await type('tcp');
+    expect(now()).toEqual({ type: 'tcp', host: 'h.test', healthy: {}, unhealthy: { tcp_failures: 2 } });
+    await type('http');
+    expect(now()).toEqual({ ...shared, type: 'http', http_path: '/h' });
+    await type('https');
+    expect(now()).toEqual(active);
+    // Cleared by hand, a value is not brought back by a later round.
+    await h.user.clear(screen.getByRole('textbox', { name: t('up.hc.path') }));
+    await type('tcp');
+    await type('https');
+    expect(now()).toEqual({ ...shared, type: 'https', https_verify_certificate: false });
+  });
+
+  it('active checks turned off and on again come back, the passive ones with them; passive ones alone too', async () => {
+    const checks = { active: { http_path: '/h', healthy: { interval: 9 }, unhealthy: {} }, passive: { healthy: {}, unhealthy: { http_failures: 3 } } };
+    const h = renderUpstream({ x_future: 1, checks }, { section: 'health' });
+    const toggle = (name: string) => h.user.click(screen.getByRole('switch', { name: t(name) }));
+    await toggle('up.hc.active');
+    expect(h.value()).toEqual({ x_future: 1 });
+    await toggle('up.hc.active');
+    expect(h.value()).toEqual({ x_future: 1, checks });
+    await toggle('up.hc.passive');
+    expect(h.value()).toEqual({ x_future: 1, checks: { active: checks.active } });
+    await toggle('up.hc.active');
+    await toggle('up.hc.active');
+    expect(h.value()).toEqual({ x_future: 1, checks: { active: checks.active } });
+    await toggle('up.hc.passive');
+    expect(h.value()).toEqual({ x_future: 1, checks });
+  });
+
+  it('a check stored without its parts gets them when it is turned on again', async () => {
+    const h = renderUpstream({ checks: { active: { http_path: '/h' } } }, { section: 'health' });
+    await h.user.click(screen.getByRole('switch', { name: t('up.hc.active') }));
+    await h.user.click(screen.getByRole('switch', { name: t('up.hc.active') }));
+    expect(h.value()).toEqual({ checks: { active: { http_path: '/h', ...BOTH } } });
   });
 
   it('clearing a probe field keeps active checks on', async () => {
@@ -335,6 +385,9 @@ describe('connection', () => {
     await choose(h.user, t('up.conn.passHost'), /^node/);
     expect(h.value()).toEqual({ pass_host: 'node' });
     expect(screen.queryByRole('textbox', { name: req(t('up.conn.upstreamHost')) })).not.toBeInTheDocument();
+    // Back at "rewrite", so is its host (UPSTREAM-12).
+    await choose(h.user, t('up.conn.passHost'), /^rewrite/);
+    expect(h.value()).toEqual({ pass_host: 'rewrite', upstream_host: 'api.example.com' });
   });
 
   it('writes the keepalive pool and retries', async () => {
@@ -385,6 +438,28 @@ describe('TLS', () => {
     expect(h.value()).toEqual({ tls: { verify: true } });
     await choose(h.user, t('up.tls.verify'), t('up.tls.verifyDefault'));
     await waitFor(() => expect(h.value()).toEqual({}));
+  });
+
+  it('None removes both sources where the draft holds both', async () => {
+    const h = renderUpstream({ tls: { client_cert_id: 'c1', client_cert: 'CERT', client_key: 'KEY' } }, { section: 'tls', ctx });
+    await h.user.click(screen.getByRole('radio', { name: t('up.tls.mode.none') }));
+    expect(h.value()).toEqual({});
+  });
+
+  it('each source of the client certificate comes back as it was when it is chosen again', async () => {
+    const stored = { tls: { client_cert: 'CERT', client_key: 'ENCRYPTED', verify: true } };
+    const h = renderUpstream(stored, { section: 'tls', ctx });
+    const source = (mode: string) => h.user.click(screen.getByRole('radio', { name: t(`up.tls.mode.${mode}`) }));
+    await source('ssl');
+    await h.user.click(screen.getByRole('combobox', { name: t('up.tls.ssl') }));
+    await h.user.click(await screen.findByRole('option', { name: /mtls-client/ }));
+    await source('none');
+    expect(h.value()).toEqual({ tls: { verify: true } });
+    await source('inline');
+    expect(h.value()).toEqual(stored);
+    expect(screen.getByText(t('up.tls.keyStored'))).toBeInTheDocument();
+    await source('ssl');
+    expect(h.value()).toEqual({ tls: { verify: true, client_cert_id: 'c1' } });
   });
 
   it('the SSL object picker says loading, not "not found", until the SSL list has loaded', () => {

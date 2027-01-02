@@ -586,7 +586,8 @@ describe('pasted lines that hold more than an address', () => {
 });
 
 describe('service discovery', () => {
-  it('switching to discovery removes the nodes, and switching back removes the discovery fields', async () => {
+  // UPSTREAM-12 (the last expectation changed): what a switch removed comes back with it.
+  it('switching to discovery removes the nodes, and switching back removes the discovery fields and puts the nodes back', async () => {
     const h = renderUpstream({ type: 'roundrobin', nodes: [{ host: 'a', port: 1, weight: 1 }], x_future: 1 }, { section: 'nodes' });
     await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
     expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1 });
@@ -597,7 +598,18 @@ describe('service discovery', () => {
     expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, discovery_type: 'consul', service_name: 'web' });
 
     await h.user.click(screen.getByRole('radio', { name: t('up.target.nodes') }));
-    expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, nodes: [] });
+    expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, nodes: [{ host: 'a', port: 1, weight: 1 }] });
+    await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
+    expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, discovery_type: 'consul', service_name: 'web' });
+  });
+
+  it('what was removed by hand before a switch does not come back with it; an upstream that had no nodes gets an empty list', async () => {
+    const h = renderUpstream({ discovery_type: 'dns', service_name: 'web', discovery_args: { a: 'b' } }, { section: 'nodes' });
+    await h.user.clear(screen.getByRole('textbox', { name: t('up.discovery.service') }));
+    await h.user.click(screen.getByRole('radio', { name: t('up.target.nodes') }));
+    expect(h.value()).toEqual({ nodes: [] });
+    await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
+    expect(h.value()).toEqual({ discovery_type: 'dns', discovery_args: { a: 'b' } });
   });
 
   it('shows the nacos arguments for nacos and keeps other arguments as key-value pairs', async () => {

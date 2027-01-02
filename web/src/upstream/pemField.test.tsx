@@ -264,6 +264,13 @@ describe('the client key box', () => {
     expect(key()).toHaveValue('fzL1kq/encrypted+by+APISIX==');
   });
 
+  it('a stored key that is not in the draft can be kept after all (the JSON tab took it out)', async () => {
+    const h = renderUpstream({ tls: { client_cert: 'CERT' } }, { section: 'tls', stored: { tls: { client_cert: 'CERT', client_key: 'ENCRYPTED' } } });
+    await h.user.click(screen.getByRole('button', { name: t('up.tls.keepKey') }));
+    expect(h.value()).toEqual({ tls: { client_cert: 'CERT', client_key: 'ENCRYPTED' } });
+    expect(screen.getByText(t('up.tls.keyStored'))).toBeInTheDocument();
+  });
+
   it('Keep the stored key leaves the focus on Replace key', async () => {
     const h = renderUpstream({ tls: { client_cert: RSA_LEAF, client_key: 'KEY' } }, { section: 'tls' });
     await h.user.click(replaceKey());
