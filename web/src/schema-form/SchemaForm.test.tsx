@@ -505,6 +505,39 @@ describe('SchemaForm: values', () => {
     expect(marked(not)).toEqual([]);
   });
 
+  // Elsewhere an emptied box deletes its key, which for a required one reads "Required".
+  describe('a required text that may be empty, as empty text does something of its own there', () => {
+    it.each<[string, string, Obj, string]>([
+      ['response-rewrite deletes what the regex matches', 'response-rewrite', { filters: [{ regex: 'secret', replace: 'x' }] }, 'replace'],
+      ['data-mask deletes what the regex matches', 'data-mask', { request: [{ type: 'header', name: 'a', action: 'regex', regex: '.+', value: 'x' }] }, 'value'],
+      ['data-mask blanks the value', 'data-mask', { request: [{ type: 'header', name: 'a', action: 'replace', value: 'x' }] }, 'value'],
+      ['an external plugin that takes no configuration', 'ext-plugin-pre-req', { conf: [{ name: 'p', value: 'x' }] }, 'value'],
+    ])('%s: a box emptied, or left empty, is empty text', async (_, plugin, full, key) => {
+      const [list, items] = Object.entries(full)[0] as [string, Obj[]];
+      const item = (value: unknown) => ({ [list]: [{ ...items[0], [key]: value }] });
+      const box = () => screen.getByRole('textbox', { name: new RegExp(`^${key}`) });
+      const form = renderSchemaForm(schemaOf(plugin), full);
+      await form.user.clear(box());
+      expect(form.value()).toEqual(item(''));
+      expect(fieldErrors(schemaOf(plugin), form.value(), { luaTables: true })).toEqual([]);
+      form.unmount();
+      const fresh = renderSchemaForm(schemaOf(plugin), item(undefined));
+      await fresh.user.click(box());
+      await fresh.user.tab();
+      expect(fresh.value()).toEqual(item(''));
+    });
+
+    it('not where the same field may be left out, nor in any other field', async () => {
+      const removed = { type: 'header', name: 'a', action: 'remove' };
+      const form = renderSchemaForm(schemaOf('data-mask'), { request: [{ ...removed, value: 'x' }] });
+      await form.user.clear(screen.getByRole('textbox', { name: 'value' }));
+      expect(form.value()).toEqual({ request: [removed] });
+      await form.user.clear(screen.getByRole('textbox', { name: /^name/ }));
+      await form.user.tab();
+      expect(form.value()).toEqual({ request: [{ type: 'header', action: 'remove' }] });
+    });
+  });
+
   // No 3.20 schema has a condition on such a field; a custom plugin's may.
   it.each<[string, Obj, unknown]>([
     ['a group', { type: 'object', properties: { verify: { type: 'boolean' } } }, { verify: true }],

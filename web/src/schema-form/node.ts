@@ -52,6 +52,8 @@ export interface StringNode {
   maxLength?: number;
   /** What an `anyOf` of strings accepts, by title or format (ip-restriction: IPv4, IPv4/CIDR, …). */
   accepts?: string[];
+  /** Empty text does something of its own where the text is required (response-rewrite's `replace`), so an empty box stands for it. */
+  mayBeEmpty?: boolean;
 }
 
 export interface NumberNode {
