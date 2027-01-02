@@ -273,10 +273,15 @@ func TestProxyNeverForwardsTheBrowsersAddress(t *testing.T) {
 	h, _ := server(t, testConfig(t, up.URL, nil))
 	r := appRequest("GET", "/apisix/admin/routes", nil)
 	r.Header.Set("X-API-KEY", "client-key")
-	names := []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded"}
+	names := []string{
+		"X-Real-IP", "X-Client-IP", "True-Client-IP", "CF-Connecting-IP", "CF-Connecting-IPv6", "CF-Pseudo-IPv4",
+		"X-Azure-ClientIP", "X-Azure-SocketIP", "X-Envoy-External-Address", "CloudFront-Viewer-Address", "X-Remote-Addr",
+		"X-Original-Forwarded-For", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded",
+	}
 	for _, name := range names {
 		r.Header.Set(name, "203.0.113.9")
 	}
+	r.Header.Set("Traceparent", "00-1-1-01")
 	serve(h, r)
 	got := up.last(t).Header
 	for _, name := range names {
@@ -284,8 +289,8 @@ func TestProxyNeverForwardsTheBrowsersAddress(t *testing.T) {
 			t.Errorf("APISIX saw %s: %s", name, got.Get(name))
 		}
 	}
-	if got.Get("X-API-KEY") != "client-key" {
-		t.Errorf("APISIX saw X-API-KEY %q, want the client's", got.Get("X-API-KEY"))
+	if got.Get("X-API-KEY") != "client-key" || got.Get("Traceparent") != "00-1-1-01" {
+		t.Errorf("APISIX saw X-API-KEY %q and Traceparent %q, want the client's", got.Get("X-API-KEY"), got.Get("Traceparent"))
 	}
 }
 

@@ -194,10 +194,7 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 			out.Del("Authorization")
 			out.Del("Cookie")
 			out.Del("X-Apiaight-Request")
-			// Where a proxy in front puts the browser's address: X-Real-IP, CF-Connecting-IP, True-Client-IP
-			// (X-Forwarded-For is already gone). On a connection from 127.0.0.1, as through an SSH tunnel,
-			// APISIX believes the one its real_ip_header names and would check allow_admin against it.
-			maps.DeleteFunc(out, func(name string, _ []string) bool { return strings.HasSuffix(name, "-Ip") })
+			maps.DeleteFunc(out, func(name string, _ []string) bool { return holdsAddress(name) })
 			if cfg.AdminKey != "" {
 				out.Set("X-API-KEY", cfg.AdminKey)
 				// APISIX reads ?api_key= before the header (apisix/admin/init.lua, check_token).
@@ -250,6 +247,18 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 			refuse(w, true, http.StatusBadGateway, "upstream", "apiaight: "+message)
 		},
 	}
+}
+
+// holdsAddress reports whether a proxy in front may put the browser's address in the header name:
+// X-Real-IP, CF-Connecting-IPv6, X-Azure-ClientIP, X-Envoy-External-Address, X-Original-Forwarded-For …
+// (X-Forwarded-For itself is already gone). On a connection from 127.0.0.1, as through an SSH tunnel,
+// APISIX believes the one its real_ip_header names and would check allow_admin against it. The Admin
+// API reads no header with such a name.
+func holdsAddress(name string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc([]string{"ip", "ipv4", "ipv6", "addr", "address", "forwarded-for"}, func(end string) bool {
+		return strings.HasSuffix(name, end)
+	})
 }
 
 // noAnswer is the sentence about a request that was sent and not answered. A write may have been
