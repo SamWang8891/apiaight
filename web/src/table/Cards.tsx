@@ -1,9 +1,10 @@
 import { Ellipsis } from 'lucide-react';
-import { useId } from 'react';
+import { useId, type MouseEvent } from 'react';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { registry, type ColumnDef } from '../resources/registry';
 import { Button, Menu } from '../ui';
+import { isStrayTap, pressesSoFar } from '../ui/doubleTap';
 import { ColumnCell, SelectBox } from './cells';
 import type { GridProps } from './Grid';
 import type { TableRow } from './rows';
@@ -18,6 +19,21 @@ type GroupRow = Extract<TableRow, { type: 'group' }>;
 export interface CardsProps extends Pick<GridProps, 'kind' | 'ctx' | 'parent' | 'rowActions' | 'groupHeader' | 'ungroupedLabel' | 'columns' | 'rows' | 'selectable' | 'selected' | 'onSelect'> {
   /** The column a card is headed by (columns.ts titleColumn), whether or not it is among the visible `columns`. */
   title: ColumnDef;
+}
+
+/** After how many presses each card came up. */
+const since = new WeakMap<Element, number>();
+const cameUp = (card: HTMLLIElement | null) => void (card && since.set(card, pressesSoFar()));
+
+/**
+ * A card can come up where something else was just tapped: an editor's back arrow, as the list returns to its
+ * place, or the button to the next page. The second tap of a double one on that is for nothing on the card.
+ */
+function dropStray(e: MouseEvent) {
+  const card = (e.target as Element).closest('.tbl-card');
+  if (!card || !isStrayTap(e, since.get(card) ?? 0)) return;
+  e.preventDefault();
+  e.stopPropagation();
 }
 
 /**
@@ -73,7 +89,7 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
     const isSelected = selected.has(item.id);
     const actions = rowActions(item);
     return (
-      <li key={key} data-row={key} className={isSelected ? `${cls} tbl-card--selected` : cls}>
+      <li key={key} ref={cameUp} data-row={key} className={isSelected ? `${cls} tbl-card--selected` : cls}>
         {selectable && (
           // The label makes the whole corner the checkbox's.
           <label className="tbl-card__check">
@@ -136,5 +152,9 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
       groups.at(-1)?.items.push(row);
     }
   }
-  return <div className="tbl-cards">{groups.map(({ head, items }) => list(items, head))}</div>;
+  return (
+    <div className="tbl-cards" onClickCapture={dropStray}>
+      {groups.map(({ head, items }) => list(items, head))}
+    </div>
+  );
 }

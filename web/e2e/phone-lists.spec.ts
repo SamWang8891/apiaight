@@ -440,6 +440,8 @@ test.describe('pages', () => {
     await page.evaluate((y) => window.scrollTo(0, y), left.at);
 
     const open = async () => {
+      // Within half a second of the last tap there, which brought the page or the object up, it would be the second of a double one (ui/doubleTap.ts).
+      await page.waitForTimeout(600);
       await main.getByRole('link', { name: left.name, exact: true }).tap();
       await expectObject(page, left.name);
     };
