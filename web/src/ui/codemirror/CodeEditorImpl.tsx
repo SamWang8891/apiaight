@@ -9,6 +9,7 @@ import { Annotation, Compartment, EditorState, type Extension } from '@codemirro
 import { drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CodeEditorProps } from '../CodeEditor';
+import { composing } from '../composing';
 import { changesTo } from './changes';
 import { loadLanguage } from './languages';
 import { kitTheme } from './theme';
@@ -107,10 +108,14 @@ export default function CodeEditorImpl({
     // The loading stand-in had focus: the editor that replaces it takes it.
     if (takeFocusRef.current?.()) view.focus();
     // While a panel is open (search, go to line), Escape is for the panel. A dialog around the editor looks
-    // for it on the document before anything inside sees it, so this looks one step earlier.
+    // for it on the document before anything inside sees it, so this looks one step earlier. One that belongs to
+    // an input method is for neither, and the panel does not ask; the text does (CodeMirror's own check).
     const escape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !(e.target instanceof Element) || !view.dom.contains(e.target)) return;
-      if (closeSearchPanel(view) || e.target.closest('.cm-panel')) e.preventDefault();
+      const inPanel = e.target.closest('.cm-panel') !== null;
+      if (composing(e)) {
+        if (inPanel) e.stopPropagation();
+      } else if (closeSearchPanel(view) || inPanel) e.preventDefault();
     };
     window.addEventListener('keydown', escape, true);
     return () => {

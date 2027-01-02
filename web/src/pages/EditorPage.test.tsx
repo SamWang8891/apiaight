@@ -374,4 +374,22 @@ describe('the ⋯ menu', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/routes'));
     expect(writesOf(admin)).toEqual([{ method: 'DELETE', path: 'routes/r1', body: undefined }]);
   });
+
+  it('Delete that is answered when the user is on another page already leaves them there', async () => {
+    let answer = () => {};
+    const out = new Promise<undefined>((done) => (answer = () => done(undefined)));
+    const { user, admin } = await openEditor('#/upstreams', { objects: objects(), replies: { 'routes/r1': (req) => (req.method === 'DELETE' ? out : undefined) } });
+    await main().findByRole('link', { name: 'pool' });
+    act(() => void (window.location.hash = '#/routes/r1'));
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    await user.click(main().getByRole('button', { name: t('editor.more') }));
+    await user.click(await screen.findByRole('menuitem', { name: t('action.delete') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('delete.confirm', { kind: 'Route' }) }));
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    answer();
+    await waitFor(() => expect(admin.stored('routes')).toEqual([]));
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(window.location.hash).toBe('#/upstreams');
+  });
 });

@@ -124,6 +124,18 @@ describe('CodeEditor', () => {
       expect(closed).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['while it composes', { isComposing: true }],
+      ['in Safari, just after it (key code 229)', { keyCode: 229 }],
+    ])('that an input method takes in the search field closes neither: %s', async (_when, its) => {
+      const { closed, panel } = await inDialog(openSearchPanel);
+      const field = panel()?.querySelector('input') as HTMLInputElement;
+      act(() => field.focus());
+      fireEvent.keyDown(field, { key: 'Escape', ...its });
+      expect(panel()).toBeInTheDocument();
+      expect(closed).not.toHaveBeenCalled();
+    });
+
     it('in the text, with search open: closes search first', async () => {
       const { user, closed, content, panel } = await inDialog(openSearchPanel);
       act(() => content.focus());

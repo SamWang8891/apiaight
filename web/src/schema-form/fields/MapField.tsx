@@ -11,7 +11,7 @@ import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { usePhone } from '../../ui/phone';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
-import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
+import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, takesAnyValue, type Key, type MapMode } from '../model';
 import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
 import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
@@ -107,21 +107,28 @@ function sameMap(a: Obj, b: Obj): boolean {
 const isSecret = (key: string, value: unknown): boolean => isSecretEntry(key, value, false);
 
 /**
- * A row's value: the map's field, as a secret one under a key that says so. Which of the two is settled as
- * the field is entered, so it is not swapped under the cursor as its text changes.
+ * A row's value: the map's field, as a secret one under a key that says so. The two are different fields,
+ * so neither is swapped for the other while focus is in it (the text typed there can decide), nor while it
+ * holds input, which would be lost, and no longer hold Save, as the key beside it is renamed.
  */
 function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row: Row }) {
-  const [entered, setEntered] = useState<boolean>();
-  const secret = entered ?? isSecret(row.key, row.value);
+  const wanted = isSecret(row.key, row.value);
+  const [shown, setShown] = useState(wanted);
+  const [typing, setTyping] = useState(false);
+  const [holds, setHolds] = useState(false);
+  const secret = typing || holds ? shown : wanted;
+  if (secret !== shown) setShown(secret);
   return (
     <div
       className="sf-map__value"
-      onFocus={() => setEntered(secret)}
+      onFocus={() => setTyping(true)}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setEntered(undefined);
+        if (!e.currentTarget.contains(e.relatedTarget)) setTyping(false);
       }}
     >
-      <NodeField {...field} node={secret ? secretForm(field.node) : field.node} name={row.id} value={row.value} />
+      <PendingScope onChange={(entries) => setHolds(entries.length > 0)}>
+        <NodeField {...field} node={secret ? secretForm(field.node) : field.node} name={row.id} value={row.value} />
+      </PendingScope>
     </div>
   );
 }
@@ -362,7 +369,7 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
       setKept(shown);
       mode = shown;
     } else {
-      // The renderer going away tells nothing as it unmounts (PendingContext): it holds nothing from here.
+      // The renderer goes away, and what it held with it.
       setShown(mode);
       setHolds(false);
       if (taken !== undefined) setTaken(undefined);
@@ -400,6 +407,7 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
  */
 export function MapField(props: FieldProps<MapNode>) {
   const { node, value, name, path, onChange, prop, required, ariaLabel } = props;
+  const locked = useLocked();
   const { mode, track, focus, onRows, taken, onTaken } = useMapMode(node, value);
   const id = useFieldId(path);
   const error = useFieldError(path);
@@ -447,12 +455,18 @@ export function MapField(props: FieldProps<MapNode>) {
   const refused = Object.keys(text)
     .map((k) => badKey(node, k))
     .find((m) => m !== undefined);
+  const saysText = !locked && takesAnyValue(node) && (
+    <>
+      {help}
+      <span className="sf-meta">{t('sf.map.text')}</span>
+    </>
+  );
   return (
     <div className="sf-map" role="group" aria-labelledby={labelId} {...focus}>
       <PendingScope onChange={track}>
         <KeyValueInput
           label={label}
-          help={help}
+          help={saysText || help}
           error={error ?? refused}
           required={false}
           mono

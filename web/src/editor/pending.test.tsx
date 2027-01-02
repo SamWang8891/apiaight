@@ -11,6 +11,7 @@ import { t } from '../i18n';
 import type { TabDef } from '../resources/registry';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
+import { json } from '../test/fakeAdmin';
 import { Section } from '../resources/Section';
 import { SchemaForm } from '../schema-form/SchemaForm';
 import { Input, NumberInput, TagInput, usePending } from '../ui';
@@ -73,6 +74,42 @@ describe('pending input', () => {
     expect(writesOf(admin)).toEqual([]);
     expect(tab(/^Hold/)).toHaveAttribute('aria-selected', 'true');
     expect(main().getByRole('textbox', { name: 'held' })).toHaveFocus();
+  });
+
+  // The route's own General tab: its check and the box refuse the same number, and the field shows one message.
+  it('counts once what the check of the draft refuses too', async () => {
+    const { user } = await openEditor('#/routes/r1', { objects: { routes: [{ ...ROUTE, priority: 1.5 }] } });
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    await user.keyboard('e');
+    const box = await main().findByRole('spinbutton', { name: t('rt.general.priority') });
+    expect(box).toHaveValue('1.5');
+    const general = () => tab(new RegExp(`^${t('rt.tab.general')}`));
+    await waitFor(() => expect(general()).toHaveAccessibleName(`${t('rt.tab.general')} ${t('ui.tabs.errors', { count: 1 })}`));
+    // Only the box refuses this, as the draft keeps 1.5: still one message, and one problem.
+    await user.type(box, 'x');
+    expect(general()).toHaveAccessibleName(`${t('rt.tab.general')} ${t('ui.tabs.errors', { count: 1 })}`);
+    await user.click(button(t('editor.save')));
+    expect(getToasts().at(-1)?.message).toContain(t('editor.fixOne'));
+    await user.clear(box);
+    expect(general()).toHaveAccessibleName(t('rt.tab.general'));
+  });
+
+  it('blocks Save also in a field that shows what APISIX said of its value', async () => {
+    const refusal = 'invalid configuration: property "priority" validation failed: too high';
+    const { user, admin } = await openEditor('#/routes/r1', {
+      objects: { routes: [{ ...ROUTE, priority: 1 }] },
+      replies: { 'routes/r1': (req) => (req.method === 'PUT' ? json(400, { error_msg: refusal }) : undefined) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    await user.keyboard('e');
+    const box = () => main().findByRole('spinbutton', { name: t('rt.general.priority') });
+    await user.type(await box(), '0');
+    await user.click(button(t('editor.save')));
+    await waitFor(async () => expect(await box()).toHaveAccessibleDescription(refusal));
+    await user.type(await box(), 'x');
+    await user.click(button(t('editor.save')));
+    expect(getToasts().at(-1)?.message).toContain(t('editor.fixOne'));
+    expect(writesOf(admin)).toHaveLength(1);
   });
 
   it('blocks Cmd/Ctrl-S the same way', async () => {

@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
+import { dismissToast, getToasts } from '../ui/toast';
 import type { ServerConfig } from './bootstrap';
 import { ConnectionsProvider, createConnectionStore, needsKey, STORAGE_KEYS, useConnections } from './store';
 
@@ -140,7 +142,7 @@ describe('useConnections (static mode)', () => {
       one = result.current.add({ name: 'one', baseUrl: 'http://one' }, true);
       result.current.add({ name: 'two', baseUrl: 'http://two' }, true);
     });
-    act(() => result.current.setActive(one.id));
+    act(() => void result.current.setActive(one.id));
     expect(result.current.active?.name).toBe('one');
     expect(startsOn()).toMatchObject({ id: one.id });
     act(() => result.current.disconnect());
@@ -219,7 +221,7 @@ describe('a key entered for a saved connection', () => {
       result.current.add({ name: 'two', baseUrl: 'http://two', key: 'other' }, true);
     });
     const [one, two] = result.current.list;
-    act(() => result.current.setActive(one!.id));
+    act(() => void result.current.setActive(one!.id));
     act(() => result.current.changeKey('new', true));
     expect(result.current.list).toEqual([{ ...one, key: 'new' }, two]);
     expect(result.current.active).toEqual({ ...one, key: 'new' });
@@ -260,6 +262,110 @@ describe('a key entered for a saved connection', () => {
     localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([{ id: 'constructor', name: 'x', baseUrl: 'http://x', sessionOnly: true }]));
     sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ other: KEY }));
     expect(needsKey(setup().result.current.list[0]!)).toBe(true);
+  });
+});
+
+describe('a storage that takes nothing more', () => {
+  const DEV = { id: 'dev', name: 'dev', baseUrl: 'http://dev.test:9180', key: 'dev-key' };
+  const told = () => getToasts().map((item) => item.message);
+  const notSaved = (name: string) => t('connect.notSaved', { name });
+  afterEach(() => getToasts().forEach((item) => dismissToast(item.id)));
+
+  /** A full one takes a value as long as the one before, or shorter; a blocked one takes none. */
+  function refuses(area: Storage, full = true) {
+    const spy = vi.spyOn(Storage.prototype, 'setItem');
+    const setItem = spy.getMockImplementation()!;
+    return spy.mockImplementation(function (this: Storage, key, value) {
+      if (this === area && (!full || value.length > (this.getItem(key)?.length ?? 0))) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    });
+  }
+  function connected() {
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([DEV]));
+    localStorage.setItem(STORAGE_KEYS.active, 'dev');
+    return setup();
+  }
+  const names = (c: { list: { name: string }[] }) => c.list.map((o) => o.name);
+
+  it('full: a connection that was added works until the page is gone, whatever changes meanwhile, and the user is told', () => {
+    const { result } = connected();
+    refuses(localStorage);
+    act(() => void result.current.add(staging, true));
+    expect(told()).toEqual([notSaved('staging')]);
+    const { id } = result.current.active!;
+    act(() => void result.current.setActive('dev'));
+    expect(names(result.current)).toEqual(['dev', 'staging']);
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.connections })));
+    expect(names(result.current)).toEqual(['dev', 'staging']);
+    act(() => void result.current.setActive(id));
+    expect(result.current.active).toMatchObject(staging);
+    act(() => result.current.remove(id));
+    expect(names(result.current)).toEqual(['dev']);
+    // Told once, when it was entered.
+    expect(told()).toEqual([notSaved('staging')]);
+  });
+
+  it('full, then not: it is saved with the next change', () => {
+    const { result } = connected();
+    const spy = refuses(localStorage);
+    act(() => void result.current.add(staging, true));
+    spy.mockRestore();
+    act(() => void result.current.setActive('dev'));
+    expect(names(setup().result.current)).toEqual(['dev', 'staging']);
+    // Nothing of it is left behind: what another tab removes now is gone.
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([DEV]));
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.connections })));
+    expect(names(result.current)).toEqual(['dev']);
+  });
+
+  it('full: a longer key for a connection that is saved stays for this page, too', () => {
+    const { result } = connected();
+    refuses(localStorage);
+    act(() => result.current.changeKey(KEY, true));
+    expect(told()).toEqual([notSaved('dev')]);
+    act(() => void result.current.setActive('dev'));
+    expect(result.current.active?.key).toBe(KEY);
+  });
+
+  it('full: what another tab removes stays removed, also when its new key could not be saved', () => {
+    const { result } = connected();
+    const spy = refuses(localStorage);
+    act(() => result.current.changeKey(KEY, true));
+    spy.mockRestore();
+    localStorage.setItem(STORAGE_KEYS.connections, '[]');
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.connections })));
+    expect(result.current.list).toEqual([]);
+    act(() => void result.current.add(staging, true));
+    expect(names(result.current)).toEqual(['staging']);
+    expect(everythingInLocalStorage()).not.toContain('dev.test');
+  });
+
+  it('full for this tab: a key kept for it stays as long as the page does', () => {
+    const { result } = connected();
+    refuses(sessionStorage);
+    act(() => void result.current.add(staging, false));
+    expect(told()).toEqual([notSaved('staging')]);
+    const { id } = result.current.active!;
+    act(() => void result.current.setActive('dev'));
+    act(() => void result.current.setActive(id));
+    expect(result.current.active?.key).toBe(KEY);
+    expect(everythingInLocalStorage()).not.toContain(KEY);
+  });
+
+  it("blocked: the same, and the key for apiaight's own server is not remembered either", () => {
+    refuses(localStorage, false);
+    const { result } = setup();
+    act(() => void result.current.add(staging, true));
+    act(() => void result.current.add({ ...DEV, name: 'two' }, true));
+    expect(names(result.current)).toEqual(['staging', 'two']);
+    expect(told()).toEqual([notSaved('staging'), notSaved('two')]);
+    // Back from the back/forward cache: that nothing is saved does not mean it was disconnected.
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })));
+    expect(result.current.active?.name).toBe('two');
+    const server = setup({ adminBase: '/apisix/admin', keyRequired: true }).result;
+    act(() => void server.current.add({ name: '', baseUrl: '', key: KEY }, true));
+    expect(server.current.active?.key).toBe(KEY);
+    expect(told().at(-1)).toBe(notSaved(location.host));
   });
 });
 
@@ -498,7 +604,7 @@ describe('several browser tabs', () => {
       act(() => reloaded.current.remove('prod'));
       expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections)!)).toEqual([{ ...DEV, key: 'new-key' }]);
       expect(open().active?.key).toBe('own-key');
-      act(() => reloaded.current.setActive('dev'));
+      act(() => void reloaded.current.setActive('dev'));
       expect(reloaded.current.active).toEqual({ ...DEV, key: 'new-key' });
       expect(open().active?.key).toBe('new-key');
     });
@@ -556,6 +662,46 @@ describe('several browser tabs', () => {
     expect(open().active?.key).toBe('key-of-this-tab');
   });
 
+  describe('a page that comes back from the back/forward cache, where nobody told it anything', () => {
+    const show = (persisted = true) => act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+
+    it('reads what is saved again', () => {
+      save([DEV, PROD], 'dev');
+      const { result } = setup();
+      save([{ ...DEV, key: 'new-key' }]);
+      show(false);
+      expect(result.current.list).toHaveLength(2);
+      show();
+      expect(result.current.list).toEqual([{ ...DEV, key: 'new-key' }]);
+      expect(result.current.active?.key).toBe('new-key');
+    });
+
+    it('is on the connection it was on, also after a reload, when a later page of its tab chose another', () => {
+      save([DEV, PROD], 'dev');
+      const { result } = setup();
+      const { active } = result.current;
+      open().setActive('prod');
+      show();
+      expect(result.current.active).toBe(active);
+      expect(open().active?.id).toBe('dev');
+    });
+
+    it('is disconnected when a later page of its tab was', () => {
+      save([DEV, PROD], 'dev');
+      const { result } = setup();
+      open().disconnect();
+      show();
+      expect(result.current.active).toBeUndefined();
+
+      const server: ServerConfig = { adminBase: '/apisix/admin', keyRequired: true };
+      const byKey = setup(server).result;
+      act(() => void byKey.current.add({ name: '', baseUrl: '', key: KEY }, true));
+      open(server).disconnect();
+      show();
+      expect(byKey.current.active).toBeUndefined();
+    });
+  });
+
   it('a change keeps what another tab saved, also in a page that was not told (back/forward cache)', () => {
     save([DEV], 'dev');
     const asleep = open();
@@ -568,7 +714,7 @@ describe('several browser tabs', () => {
     save([DEV, PROD], 'dev');
     const store = createConnectionStore();
     save([DEV]);
-    store.getSnapshot().setActive('prod');
+    expect(store.getSnapshot().setActive('prod')).toBeUndefined();
     expect(store.getSnapshot().active?.id).toBe('dev');
     expect(store.getSnapshot().list.map((c) => c.id)).toEqual(['dev']);
   });

@@ -122,7 +122,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   const [entered, setEntered] = useState<{ row: number; masks: boolean }>();
   /** What the field's help and error are named after, so every input can be described by them. */
   const fieldId = useId();
-  usePending(locked ? undefined : heldRows(rows, rules, nameOfField(fieldName, label, undefined)));
+  usePending(locked ? undefined : heldRows(rows, rules, nameOfField(fieldName, label, undefined)), error);
 
   useEffect(() => {
     if (!focus || !groupRef.current) return;

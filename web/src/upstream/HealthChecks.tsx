@@ -16,9 +16,10 @@ import { t } from '../i18n';
 import { Section } from '../resources/Section';
 import { Switch } from '../ui';
 import { ActionWarning } from './ActionWarning';
-import { hasPart, lackOf, withParts, type CheckBlock, type CheckPart } from './checkParts';
-import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
+import { checksRunIn, hasPart, lackOf, MAX_NUMBER, outOfRange, withParts, type CheckBlock, type CheckPart } from './checkParts';
+import { ChoiceSelect, IssueLine, KafkaNote, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
+import { isKafka } from './meta';
 import { hostUnused, rewrittenHost } from './probeHost';
 import { useRemoved } from './useRemoved';
 import { byDefault, num, obj, str, type SectionProps } from './values';
@@ -71,7 +72,9 @@ function Part({ title, summary, issues, open, three, children }: { title: string
   );
 }
 
-export function HealthChecks({ value, onChange, issues, subsystem }: SectionProps) {
+export function HealthChecks({ value, onChange, issues, subsystem: serves }: SectionProps) {
+  const subsystem = checksRunIn(value, serves);
+  const kafka = isKafka(value.scheme, serves);
   const checks = obj(value.checks);
   const active = checks.active === undefined ? undefined : obj(checks.active);
   const activeType = str(active?.type) ?? 'http';
@@ -107,7 +110,7 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
       /** `text` when APISIX does not run the part, as it is not stored: what then stands for the default of a value in it. */
       off: (part: CheckPart, text: string) => (lack === 'both' || lack === part ? text : undefined),
       /** What APISIX does not do for the block, as it lacks a part. */
-      lacking: lack && (
+      lacking: !kafka && lack && (
         <ActionWarning text={t(`up.hc.warn.${which}.${lack}`)} action={t(`up.hc.turnOn.${which}`)} onAct={() => write(withParts(conf))} within=".up-block" focus='[role="switch"]' />
       ),
     };
@@ -158,9 +161,11 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
   const http = activeType !== 'tcp';
   const rewritten = rewrittenHost(value);
   const unused = hostUnused(value);
+  const unstartable = active === undefined ? [] : outOfRange(active);
 
   return (
     <div className="ed-stack up-hc">
+      {kafka && <KafkaNote />}
       <SwitchBlock
         title={t('up.hc.active')}
         checked={active !== undefined}
@@ -169,6 +174,7 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
         onToggle={(on) => (on ? turnOn('active') : onChange(remove(value, 'active', [['checks', 'active'], ['checks', 'passive']])))}
       >
         <IssueLine message={issueAt(issues, 'checks') ?? issueAt(issues, 'checks.active')} />
+        {unstartable.length > 0 && !kafka && <p className="up-warn">{t('up.hc.warn.active.range', { fields: unstartable.join(', ') })}</p>}
         {active !== undefined && a.lacking}
         {active !== undefined && (
           <div className="up-sections">
@@ -200,8 +206,8 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
                 onChange={(e) => a.set(['host'], e.target.value)}
               />
               {number(a, ['port'], t('up.hc.port'), { min: 1, max: 65535, byDefault: t('up.hc.portDefault') })}
-              {number(a, ['timeout'], t('up.hc.timeout'), { integer: false, min: 0, byDefault: 1, help: t('up.conn.seconds') })}
-              {number(a, ['concurrency'], t('up.hc.concurrency'), { byDefault: 10, help: t('up.hc.concurrencyHelp') })}
+              {number(a, ['timeout'], t('up.hc.timeout'), { integer: false, min: 0, max: MAX_NUMBER, byDefault: 1, help: t('up.conn.seconds') })}
+              {number(a, ['concurrency'], t('up.hc.concurrency'), { min: 0, max: MAX_NUMBER, byDefault: 10, help: t('up.hc.concurrencyHelp') })}
               {activeType === 'https' && (
                 <Switch
                   label={t('up.hc.verifyCert')}
@@ -229,12 +235,12 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
               )}
             </Part>
             <Part title={t('up.hc.healthy')} summary={healthySummary(active)} issues={countUnder(issues, 'active', (k) => k === 'healthy')}>
-              {number(a, ['healthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, off: a.off('healthy', t('up.hc.off.interval')), help: t('up.hc.intervalHealthy') })}
+              {number(a, ['healthy', 'interval'], t('up.hc.interval'), { min: 1, max: MAX_NUMBER, byDefault: 1, off: a.off('healthy', t('up.hc.off.interval')), help: t('up.hc.intervalHealthy') })}
               {number(a, ['healthy', 'successes'], t('up.hc.successes'), { min: 1, max: 254, byDefault: 2 })}
               {http && statuses(a, 'healthy', '200, 302')}
             </Part>
             <Part title={t('up.hc.unhealthy')} summary={unhealthySummary(active)} issues={countUnder(issues, 'active', (k) => k === 'unhealthy')}>
-              {number(a, ['unhealthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, off: a.off('unhealthy', t('up.hc.off.interval')), help: t('up.hc.intervalUnhealthy') })}
+              {number(a, ['unhealthy', 'interval'], t('up.hc.interval'), { min: 1, max: MAX_NUMBER, byDefault: 1, off: a.off('unhealthy', t('up.hc.off.interval')), help: t('up.hc.intervalUnhealthy') })}
               {http && number(a, ['unhealthy', 'http_failures'], t('up.hc.httpFailures'), { min: 1, max: 254, byDefault: 5 })}
               {number(a, ['unhealthy', 'tcp_failures'], t('up.hc.tcpFailures'), { min: 1, max: 254, byDefault: 2 })}
               {number(a, ['unhealthy', 'timeouts'], t('up.hc.timeouts'), { min: 1, max: 254, byDefault: 3 })}

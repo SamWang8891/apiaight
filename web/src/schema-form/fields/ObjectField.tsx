@@ -135,7 +135,7 @@ export function ObjectBody({ node, value, path, emit }: { node: ObjectNode; valu
     (key: Key, v: unknown) => {
       const next = setKey(latestRef.current, String(key), v);
       if (holding.current.size > 0) {
-        // Only fields shown now count (one gone some other way told no one), and of those, any the change hides.
+        // Only fields shown now count, and of those, any the change hides.
         const now = blockFields(objectView(node, latestRef.current));
         const then = blockFields(objectView(node, next));
         for (const [at, entries] of holding.current) {

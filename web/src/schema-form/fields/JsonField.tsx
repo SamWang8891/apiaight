@@ -6,6 +6,7 @@ import { CodeEditor, Field, Textarea, useEditingState, useLocked, usePending, us
 import { parseLoss } from '../../ui/jsonText';
 import type { Node } from '../analyze';
 import { useEncryptPaths, useFieldError, useFieldId, useFieldName } from '../context';
+import { isEmpty, savedAsText } from '../model';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../../schema/keyNotes';
 import { hideNeverShown, isNeverShownName, keyPath, redactSecrets } from '../../schema/secrets';
 import { jsonType } from '../node';
@@ -21,9 +22,10 @@ function veiledText(value: unknown, notes: KeyNotes, under: string | undefined):
   return { text: toText(veiled.value), notes: veiled.notes };
 }
 
-/** Whether `text` is `value` written as JSON, its notes read back (so a new value from outside need not replace it). */
+/** Whether `text` is `value` written as JSON, its notes read back (so a new value from outside need not replace it). `under` is none where the JSON is the whole form. */
 function says(text: string, value: unknown, notes: KeyNotes, under: string | undefined): boolean {
-  if (text.trim() === '') return value === undefined;
+  // No text takes the value away; the whole form is an empty object then (SchemaForm).
+  if (text.trim() === '') return value === undefined || (under === undefined && isEmpty(value));
   try {
     const back = unveilValue(JSON.parse(text), notes, { under, before: value });
     return back.ok && JSON.stringify(back.value) === JSON.stringify(value);
@@ -82,7 +84,7 @@ export function JsonField({
   const [historyEpoch, setHistoryEpoch] = useState(0);
   /** Why the text typed is not emitted: shown on the field, and held for Save. */
   const [invalid, setInvalid] = useEditingState<{ error: string; held: string } | undefined>(undefined);
-  usePending(locked ? undefined : invalid?.held);
+  usePending(locked ? undefined : invalid?.held, placed);
   const [synced, setSynced] = useEditingState(value);
   const [revealed, setRevealed] = useReveal();
   const encrypt = useEncryptPaths();
@@ -101,14 +103,23 @@ export function JsonField({
 
   const key = prop?.key ?? ariaLabel ?? path;
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
-  const fullHelp = note ? (
-    <>
-      <span className="sf-note-line">{note}</span>
-      {help}
-    </>
-  ) : (
-    help
-  );
+  // Options of any kind (ai-proxy's request_body): text that reads as a number is likely one by mistake, as
+  // 1.2.0's form wrote them all as text.
+  const asText = useMemo(() => (node.kind === 'json' && node.schema.additionalProperties === true ? savedAsText(value) : []), [node, value]);
+  const lines = [note, asText.length > 0 ? t('sf.json.asText', { keys: asText.join(', ') }) : undefined].filter((line) => line !== undefined);
+  const fullHelp =
+    lines.length > 0 ? (
+      <>
+        {lines.map((line) => (
+          <span key={line} className="sf-note-line">
+            {line}
+          </span>
+        ))}
+        {help}
+      </>
+    ) : (
+      help
+    );
 
   if (locked) {
     // The stored value, never text typed before the lock (it could hold a secret in clear).

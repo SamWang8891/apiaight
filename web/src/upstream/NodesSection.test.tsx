@@ -6,6 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { editableControls } from '../test/schemaForm';
 import { renderUpstream } from '../test/upstream';
+import { rowsOf } from './nodes';
 import { upstreamIssues } from './validate';
 
 const newHost = () => screen.getByRole('textbox', { name: t('up.nodes.new') });
@@ -315,7 +316,7 @@ describe('host:port typed by hand', () => {
     await h.user.tab();
     await h.user.type(newHost(), '[[::1]:9000');
     await h.user.tab();
-    expect(h.value().nodes).toEqual({ 'a:80': 1, 'fe80::1:8080': 1, '[::1]:9000': 1 });
+    expect(h.value().nodes).toEqual({ 'a:80': 1, '[fe80::1:8080]': 1, '[::1]:9000': 1 });
     expect(host(2)).toHaveValue('fe80::1:8080');
     expect(h.held()).toEqual([]);
   });
@@ -564,6 +565,41 @@ describe('map-shaped nodes stay a map through edits', () => {
   });
 });
 
+describe('a map: hosts that cannot work', () => {
+  it('a newly typed IPv6 address without a port is stored in brackets and shown as typed; one stored without them stays', async () => {
+    const h = renderUpstream({ nodes: { '::1': 2 } }, { section: 'nodes' });
+    await h.user.type(newHost(), 'fe80::1{Enter}');
+    expect(h.value().nodes).toEqual({ '::1': 2, '[fe80::1]': 1 });
+    expect(host(2)).toHaveValue('fe80::1');
+    await h.user.type(newHost(), '[[fe80::2]{Enter}');
+    await h.user.click(newHost());
+    await h.user.paste('fe80::3, fe80::4');
+    expect(Object.keys(h.value().nodes as Obj)).toEqual(['::1', '[fe80::1]', '[fe80::2]', '[fe80::3]', '[fe80::4]']);
+  });
+
+  it.each([
+    ['a space after it', '172.27.0.4 :24600', '172.27.0.4 ', 'up.nodes.hostNoName'],
+    ['a port after a space', '10.0.0.5 80', '10.0.0.5 80', 'up.nodes.hostNoName'],
+    ['a path', 'web/a:80', 'web/a', 'up.nodes.hostNoName'],
+    ['a service name as port', 'web:http', 'web:http', 'up.nodes.hostColon'],
+  ])('%s: said at the host, and nothing is blocked', (_, key, shown, why) => {
+    const up = { nodes: { 'a:80': 1, [key]: 1 } };
+    renderUpstream(up, { section: 'nodes' });
+    expect(host(2)).toHaveValue(shown);
+    expect(host(2)).toHaveAccessibleDescription(t(why));
+    expect(host(1)).not.toHaveAccessibleDescription();
+    expect(upstreamIssues(up)).toEqual([]);
+  });
+
+  it('not while a new node is being typed; once it is left', async () => {
+    const h = renderUpstream({ nodes: { 'a:80': 1 } }, { section: 'nodes' });
+    await h.user.type(newHost(), 'b c');
+    expect(host(2)).not.toHaveAccessibleDescription();
+    await h.user.tab();
+    expect(host(2)).toHaveAccessibleDescription(t('up.nodes.hostNoName'));
+  });
+});
+
 describe('pasted lines that hold more than an address', () => {
   const ARRAY = { nodes: [{ host: 'a', port: 80, weight: 1 }] };
   const notAdded = (list: string) => screen.queryByText(t('up.nodes.skippedBad', { list }));
@@ -602,6 +638,48 @@ describe('pasted lines that hold more than an address', () => {
     await h.user.click(newHost());
     await h.user.paste('10.0.0.1:80 5');
     expect(screen.queryByText(/weight=5;/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an array', ARRAY],
+    ['a map', { nodes: { 'a:80': 1 } }],
+  ])('%s: a list with other words beside the addresses adds none of them, and columns are read', async (_, up) => {
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('NAME ENDPOINTS AGE\n- 10.0.0.1:80\n10.0.0.2 8080 3');
+    const rows = rowsOf(h.value().nodes).map(({ host: at, port, weight }) => [at, port, weight]);
+    expect(rows).toEqual([['a', 80, 1], ['10.0.0.2', 8080, 3]]);
+    expect(notAdded('"NAME ENDPOINTS AGE", "- 10.0.0.1:80"')).toBeInTheDocument();
+  });
+
+  // Counted live: one of 7/1/1 listed again with weight 1 takes the requests from 477/62/61 to 200/199/201.
+  it('an array: an address it has, or that came earlier in the paste, is left out and named, as in a map', async () => {
+    const up = { scheme: 'https', nodes: [{ host: '10.0.0.1', port: 80, weight: 7 }, { host: '::1', port: 81, weight: 1 }, { host: 'b.example', weight: 1 }] };
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('10.0.0.1:80 2\n[::1]:81\n10.0.0.3:80\n10.0.0.3:80 4\nb.example:443\nb.example:80');
+    expect(h.value().nodes).toEqual([...up.nodes, { host: '10.0.0.3', port: 80, weight: 1 }, { host: 'b.example', port: 80, weight: 1 }]);
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"10.0.0.1:80", "[::1]:81", "10.0.0.3:80", "b.example:443"' }))).toBeInTheDocument();
+  });
+
+  it('an array: the same address at another priority is another node', async () => {
+    const up = { nodes: [{ host: '10.0.0.1', port: 80, weight: 1, priority: -1 }] };
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('10.0.0.1:80\n10.0.0.1:80');
+    expect(h.value().nodes).toEqual([...up.nodes, { host: '10.0.0.1', port: 80, weight: 1 }]);
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"10.0.0.1:80"' }))).toBeInTheDocument();
+  });
+
+  it('an array: one address with its port, pasted into "Add a node", too; typed there, it is added as before', async () => {
+    const h = renderUpstream(ARRAY, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('a:80');
+    expect(h.changes).not.toHaveBeenCalled();
+    expect(newHost()).toHaveValue('');
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"a:80"' }))).toBeInTheDocument();
+    await h.user.type(newHost(), 'a:80{Enter}');
+    expect(h.value().nodes).toEqual([...ARRAY.nodes, ...ARRAY.nodes]);
   });
 
   it('names the first lines, then says how many more there are', async () => {

@@ -33,11 +33,17 @@ const METHODS: Record<Kind, { post: boolean; patch: boolean }> = {
 const PAGE_SIZE = 500;
 const SMALL_PAGE = { page: '1', page_size: '10' };
 /**
- * Seconds a request may wait for its answer to begin; how long the answer then takes to arrive is not
- * limited. Without it a page on a stalled connection reads "loading" or "Saving…" until the browser
- * gives up, minutes later. apiaight's server waits as long for APISIX (server/proxy.go ResponseHeaderTimeout).
+ * Seconds without a sign of an answer after which a request is given up: before the answer begins, or before
+ * its next part. How long all of it takes is not limited: a long list on a slow line. Without it a page on a
+ * stalled connection reads "loading" or "Saving…" until the browser gives up, minutes later. apiaight's
+ * server waits as long for APISIX (server/proxy.go ResponseHeaderTimeout).
  */
 const ANSWER_WITHIN_S = 60;
+/**
+ * How many reads a client has out at once. A browser opens six connections to a host (HTTP/1.1) and holds
+ * further requests back, where their time would run before they are sent. One connection is left for a write.
+ */
+const READS_AT_ONCE = 5;
 
 type Query = Record<string, string>;
 
@@ -62,6 +68,11 @@ export class AdminClient {
   private readonly plugins = new Map<string, Promise<Record<string, PluginInfo>>>();
   /** Resource schemas by name ('upstream', 'route', …), fetched once per client. */
   private readonly schemas = new Map<string, Promise<Obj>>();
+  /** How many reads are out, and those that wait for one of them to end (READS_AT_ONCE). */
+  private reading = 0;
+  private waiting: { go: () => void; giveUp: (error: ApiError) => void }[] = [];
+  /** Signs of an answer so far, to any request: the beginning of one, or a part of it. */
+  private signs = 0;
 
   constructor(conn: Connection, fetchImpl?: typeof fetch, key: () => string | undefined = () => conn.key) {
     this.conn = conn;
@@ -212,9 +223,10 @@ export class AdminClient {
 
   /**
    * Whether this APISIX has the kind: false only on APISIX's own answer that it hasn't (admin/init.lua
-   * 191–199, 215–218): 404 "Unsupported resource type: …" on a version without the kind, 400 "stream
-   * mode is disabled…" for stream_routes when stream mode is off. Any other failure (another 4xx, a
-   * proxy's page, auth, network, 5xx) rejects: not known, and asked again.
+   * 191–199, 215–218): 404 "Unsupported resource type: …" on a version without the kind ("not found" up to
+   * 3.3; later ones say that of a method a kind lacks, never of its list), 400 "stream mode is disabled…"
+   * for stream_routes when stream mode is off. Any other failure (another 4xx, a proxy's page, auth,
+   * network, 5xx) rejects: not known, and asked again.
    */
   async supports(kind: Kind): Promise<boolean> {
     // Credentials have no list of their own, but APISIX 3.11+ routes the bare /credentials path to
@@ -225,7 +237,7 @@ export class AdminClient {
     } catch (err) {
       if (err instanceof ApiError && err.kind === 'http') {
         const message = err.errorMsg ?? '';
-        if (err.status === 404 && message.startsWith('Unsupported resource type')) return false;
+        if (err.status === 404 && (message === 'not found' || message.startsWith('Unsupported resource type'))) return false;
         if (err.status === 400 && kind === 'stream_routes' && message.startsWith('stream mode is disabled')) return false;
       }
       throw err;
@@ -236,6 +248,19 @@ export class AdminClient {
     const { body } = await this.request('GET', 'plugins', subsystem ? { all: 'true', subsystem } : { all: 'true' });
     if (!isObj(body)) throw notAdminApi();
     return body as Record<string, PluginInfo>;
+  }
+
+  /** Settles when a read may go out: at once, or when one that is out has ended. */
+  private async turn(): Promise<void> {
+    if (this.reading < READS_AT_ONCE) this.reading++;
+    else await new Promise<void>((go, giveUp) => this.waiting.push({ go, giveUp }));
+  }
+
+  /** A read has ended: the next one takes its place. */
+  private endTurn(): void {
+    const next = this.waiting.shift();
+    if (next) next.go();
+    else this.reading--;
   }
 
   private async page(kind: Kind, path: string, page: number): Promise<Page> {
@@ -250,6 +275,7 @@ export class AdminClient {
     body?: Obj,
   ): Promise<{ body: unknown; headers: Headers }> {
     const search = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query).toString()}` : '';
+    if (method === 'GET') await this.turn();
     const headers: Record<string, string> = {};
     const key = this.key();
     if (key) headers['X-API-KEY'] = key;
@@ -259,8 +285,19 @@ export class AdminClient {
     let res: Response;
     let text: string;
     const wait = new AbortController();
-    const timer = setTimeout(() => wait.abort(), ANSWER_WITHIN_S * 1000);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let signs = this.signs;
+    const startClock = () => {
+      clearTimeout(timer);
+      signs = this.signs;
+      timer = setTimeout(() => wait.abort(), ANSWER_WITHIN_S * 1000);
+    };
+    const onSign = () => {
+      this.signs++;
+      startClock();
+    };
     try {
+      startClock();
       res = await this.fetchImpl(`${this.adminUrl}/${path}${search}`, {
         method,
         headers,
@@ -269,10 +306,9 @@ export class AdminClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: wait.signal,
       });
-      clearTimeout(timer);
-      text = await res.text();
+      onSign();
+      text = await readText(res, onSign);
     } catch (err) {
-      clearTimeout(timer);
       const timedOut = wait.signal.aborted;
       // A write may have been carried out although its answer never came.
       const message = timedOut
@@ -280,7 +316,12 @@ export class AdminClient {
         : `Network error: ${err instanceof Error ? err.message : 'request failed'}`;
       const error = new ApiError('network', message, { cause: err, timedOut });
       noteUnreached(this.conn.id, error);
+      // No other request was answered meanwhile either: those that wait would only take as long again, in turn.
+      if (timedOut && signs === this.signs) for (const { giveUp } of this.waiting.splice(0)) giveUp(error);
       throw error;
+    } finally {
+      clearTimeout(timer);
+      if (method === 'GET') this.endTurn();
     }
     const status = res.status;
     const parsed = parseJson(text);
@@ -312,6 +353,20 @@ export class AdminClient {
       throw new ApiError('http', httpMessage(status, errorMsg), { status, errorMsg });
     }
     return { body: parsed, headers: res.headers };
+  }
+}
+
+/** The body of an answer, as `text()` gives it. `onPart` is called for each part as it arrives. */
+async function readText(res: Response, onPart: () => void): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    onPart();
+    text += decoder.decode(value, { stream: true });
   }
 }
 

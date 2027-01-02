@@ -167,6 +167,11 @@ export function StreamNote() {
   return <p className="up-warn">{t('up.stream.noEffect')}</p>;
 }
 
+/** Above settings a Kafka upstream has no use for (isKafka): shown locked and editing, blocks nothing. */
+export function KafkaNote({ text = t('up.kafka.noEffect') }: { text?: string }) {
+  return <p className="up-warn">{text}</p>;
+}
+
 /** A titled block with its on/off switch beside the title (active checks, slow start); help is for editing only. */
 export function SwitchBlock({ title, checked, disabled, onToggle, help, children }: { title: string; checked: boolean; disabled?: boolean; onToggle: (on: boolean) => void; help: string; children: ReactNode }) {
   const id = useId();
@@ -316,7 +321,7 @@ export function PemField({
   const [held, setHeld] = useEditingState<string | undefined>(undefined);
   const [fileWhy, setFileWhy] = useEditingState<string | undefined>(undefined);
   const heldWhy = held === undefined ? undefined : keyWhy(held);
-  usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }));
+  usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }), error);
   /** The key box shows; else what stands for a key that is set. */
   const open = secret && (!value || replacing);
   /** A key's text: whole, or all there is of it (`file`), it closes the box; else the box stays open for the rest. */
@@ -465,7 +470,8 @@ export function PemField({
           mono
           rows={4}
           value={certText}
-          placeholder="-----BEGIN …-----"
+          // An error takes the help's place: the empty box itself says what it stands over.
+          placeholder={hidden ? t('up.tls.keyInCert') : '-----BEGIN …-----'}
           onChange={typeCert}
           // Leaving masks the key blocks of text that was not taken (the SSL boxes' marker line); it stays held.
           onBlur={() => held !== undefined && setHeld(masked(held))}

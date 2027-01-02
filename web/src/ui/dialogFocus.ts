@@ -3,10 +3,11 @@
 // where it was opened from as its focus moves in, and when it closes puts focus back there: on the
 // menu's trigger when it came from a menu item (the item is gone), else on what had focus; never on
 // `body`. Where the caller has already put focus on purpose (the field to fix, another dialog), it stays.
+// The Toaster does the same for a toast that goes while focus is on it (openedFrom, focusBack).
 import { useRef, type FocusEvent } from 'react';
 
 /** Where a dialog was opened from: what had focus, the trigger of the menu it was in, the table around it. */
-interface Opener {
+export interface Opener {
   element: Element | null;
   /** When `element` was a menu item: its menu's trigger (a row's ⋯, the editor's ⋯), which outlives the menu. */
   trigger: HTMLElement | null;
@@ -14,7 +15,7 @@ interface Opener {
   table: HTMLElement | null;
 }
 
-function openedFrom(element: Element | null): Opener {
+export function openedFrom(element: Element | null): Opener {
   const menu = element?.closest('[role="menu"]');
   // Radix labels a menu by its trigger, and the trigger names the menu it controls while it is open.
   const labelledBy = menu?.getAttribute('aria-labelledby');
@@ -35,7 +36,7 @@ const usable = (el: Element | null | undefined): el is HTMLElement =>
  * strip's selected tab takes focus instead. When that is gone (its row was deleted), the table's
  * first row action; then the page's `main`; then its heading (the Connect page has no `main`).
  */
-function focusBack(opener: Opener | null) {
+export function focusBack(opener: Opener | null) {
   const back = opener?.trigger ?? opener?.element;
   const tab = usable(back) && back.getAttribute('role') === 'tab' && back.getAttribute('aria-selected') !== 'true';
   const candidates = [
