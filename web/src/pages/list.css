@@ -126,9 +126,7 @@
 }
 
 :root[data-layout='phone'] .list-refs__list a {
-  display: flex;
-  align-items: center;
-  gap: 0 6px;
-  min-height: 44px;
+  display: block;
+  padding: 12px 0;
   overflow-wrap: anywhere;
 }
