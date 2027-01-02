@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
 import { composing, keepWhileComposing } from './composing';
 import { Field, type FieldProps } from './Field';
+import { byTouch } from './doubleTap';
 import { escapeFallback } from './escape';
 import { labelId, useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
@@ -58,8 +59,8 @@ export function Select({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
 
-  /** The filter has focus as the list opens. Not on a phone: its keyboard would cover half the list before one asks for it. */
-  const filterFirst = searchable && !phone;
+  /** Whether the list itself takes focus and keys: on a phone also beside a filter. */
+  const listKeys = !searchable || phone;
 
   const selected = options.find((o) => o.value === value);
   const filtered = searchable ? options.filter((o) => matches(o, query)) : options;
@@ -97,8 +98,10 @@ export function Select({
     }
   }
 
+  /** Keys in the filter, and on the list where that takes them. */
   function onListKey(e: KeyboardEvent) {
     if (composing(e)) return;
+    const typing = e.target === searchRef.current;
     const last = filtered.length - 1;
     const moves: Record<string, () => number> = {
       ArrowDown: () => Math.min(last, active + 1),
@@ -109,14 +112,18 @@ export function Select({
       PageUp: () => Math.max(0, active - 8),
     };
     const move = moves[e.key];
-    if (move && !(searchable && (e.key === 'Home' || e.key === 'End'))) {
+    if (move && !(typing && (e.key === 'Home' || e.key === 'End'))) {
       e.preventDefault();
       setActive(Math.max(0, move()));
-    } else if (e.key === 'Enter' || (!searchable && e.key === ' ')) {
+    } else if (e.key === 'Enter' || (!typing && e.key === ' ')) {
       e.preventDefault();
       choose(filtered[active]);
     } else if (e.key === 'Tab') {
-      setOpen(false);
+      // On a phone the filter, its close button and the list take turns (Radix keeps focus among them).
+      if (!(searchable && phone)) setOpen(false);
+    } else if (!typing && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // The filter has focus by the time the browser types it.
+      searchRef.current?.focus();
     }
   }
 
@@ -182,7 +189,8 @@ export function Select({
             aria-labelledby={labelledBy}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
-              (filterFirst ? searchRef.current : listRef.current)?.focus();
+              // Opened by touch on a phone, the filter waits: its keyboard would cover half the list before one asks for it.
+              (searchable && !(phone && byTouch()) ? searchRef.current : listRef.current)?.focus();
               // The selected option, once Radix has placed the list: until then it is as tall as all its options.
               requestAnimationFrame(showActive);
             }}
@@ -233,9 +241,9 @@ export function Select({
               id={listId}
               role="listbox"
               aria-label={typeof label === 'string' ? label : ariaLabel}
-              tabIndex={filterFirst ? -1 : 0}
-              aria-activedescendant={filterFirst ? undefined : activeId}
-              onKeyDown={filterFirst ? undefined : onListKey}
+              tabIndex={listKeys ? 0 : -1}
+              aria-activedescendant={listKeys ? activeId : undefined}
+              onKeyDown={listKeys ? onListKey : undefined}
               className="ui-select__list"
             >
               {filtered.map((option, i) => (

@@ -8,7 +8,7 @@ import { registry, type ColumnDef } from '../resources/registry';
 import { pathFor } from '../router/paths';
 import { ctxOf, itemOf } from '../test/ctx';
 import { onPhone } from '../test/phone';
-import { renderWithProviders } from '../test/providers';
+import { locationOf, renderWithProviders } from '../test/providers';
 import { followTaps } from '../ui/doubleTap';
 import { titleColumn } from './columns';
 import { DataTable, type DataTableProps } from './DataTable';
@@ -242,6 +242,33 @@ describe('a double tap', () => {
     expect(screen.getByRole('checkbox', { name: 'h0' })).not.toBeChecked();
     await tap(user, screen.getByText('h0'), 300);
     expect(screen.getByRole('checkbox', { name: 'h0' })).toBeChecked();
+  });
+
+  // An editor's back arrow: the list comes back at its place, and a card lies where the arrow was. So does one of the next page where its button was.
+  it.each<[string, (web: HTMLElement) => Element]>([
+    ['name', (web) => within(web).getByRole('link', { name: 'web' })],
+    ['checkbox', (web) => within(web).getByRole('checkbox')],
+    ['checkbox’s corner', (web) => within(web).getByRole('checkbox').closest('label')!],
+    ['switch', (web) => within(web).getByRole('switch')],
+    ['menu', (web) => within(web).getByRole('button', { name: t('table.actionsFor', { name: 'web' }) })],
+  ])('on what was there before a card does not press the card’s %s; a tap on a card that was there does', async (_what, control) => {
+    await tap(userEvent.setup(), document.body, 500);
+    const { user, router, admin } = renderList({ bulkActions: [NOOP] });
+    const web = card('web');
+    const pressed = () => locationOf(router) !== '/routes' || web.querySelector('[role=checkbox][aria-checked=true]') !== null || screen.queryByRole('menu') !== null || admin.requests.some(({ method }) => method !== 'GET');
+    await tap(user, control(web), 500);
+    expect(pressed()).toBe(false);
+    await tap(user, control(web), 500);
+    expect(pressed()).toBe(true);
+  });
+
+  it('on a card’s own checkbox selects and deselects it: both were meant for it', async () => {
+    const { user } = renderList({ bulkActions: [NOOP] });
+    const box = within(card('web')).getByRole('checkbox');
+    await tap(user, box, 300);
+    expect(box).toBeChecked();
+    await tap(user, box, 300);
+    expect(box).not.toBeChecked();
   });
 });
 

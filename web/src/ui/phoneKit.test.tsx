@@ -80,6 +80,17 @@ describe('Menu', () => {
     expect(screen.getByRole('menu')).toBeInTheDocument();
     expect(shield()).toBeNull();
   });
+
+  it('a click that no pointer made (voice control, a screen reader) always counts, also after a mouse whose own one never came', async () => {
+    const { user, trigger } = setup();
+    // The press opens it; the layer that comes up under the pointer then takes the release, and its click.
+    await user.pointer({ keys: '[MouseLeft>]', target: trigger });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.pointer({ keys: '[/MouseLeft]', target: document.body });
+    act(() => trigger.click());
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
 });
 
 const schemes: Option[] = ['http', 'https', 'grpc', 'grpcs'].map((s) => ({ value: s, label: s }));
@@ -92,16 +103,67 @@ function Scheme(props: Partial<SelectProps>) {
 describe('Select', () => {
   const trigger = () => screen.getByRole('combobox', { name: 'Scheme' });
 
-  it('with a filter: the list has focus, not the filter, so that no keyboard covers the list before one asks for it', async () => {
+  const filter = () => screen.getByRole('textbox', { name: t('ui.select.search') });
+  const list = () => screen.getByRole('listbox', { name: 'Scheme' });
+  const tap = (user: ReturnType<typeof userEvent.setup>, target = trigger()) => user.pointer({ keys: '[TouchA]', target });
+
+  it.each(['{Enter}', ' '])('with a filter, opened by touch: the list has focus, not the filter, so that no keyboard covers the list before one asks for it (and %j chooses)', async (choose) => {
     const user = userEvent.setup();
     render(<Scheme searchable />);
-    await user.click(trigger());
-    const list = screen.getByRole('listbox', { name: 'Scheme' });
-    expect(list).toHaveFocus();
+    await tap(user);
+    expect(list()).toHaveFocus();
     // The list takes the keys a keyboard sends it there.
-    await user.keyboard('{ArrowDown}{Enter}');
+    await user.keyboard(`{ArrowDown}${choose}`);
     expect(trigger()).toHaveTextContent('grpc');
     expect(trigger()).toHaveFocus();
+  });
+
+  it('so it is when its label is tapped', async () => {
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    await tap(user, screen.getByText('Scheme', { selector: 'label' }));
+    expect(list()).toHaveFocus();
+  });
+
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]>([
+    ['a mouse', (user) => user.click(trigger())],
+    ['Enter', (user) => user.type(trigger(), '{Enter}', { skipClick: true })],
+    ['an arrow key', (user) => user.type(trigger(), '{ArrowDown}', { skipClick: true })],
+  ])('opened with %s, the filter has focus, as on the desktop', async (_how, openIt) => {
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    // What was touched before it does not count.
+    await tap(user);
+    await user.keyboard('{Escape}');
+    await openIt(user);
+    expect(filter()).toHaveFocus();
+    await user.keyboard('grp{Enter}');
+    expect(trigger()).toHaveTextContent('grpc');
+  });
+
+  it('opened by touch, what is typed goes to the filter', async () => {
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    await tap(user);
+    await user.keyboard('grp');
+    expect(filter()).toHaveFocus();
+    expect(filter()).toHaveValue('grp');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['grpc', 'grpcs']);
+  });
+
+  it('Tab and Shift+Tab move between its filter, its close button and the list', async () => {
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    await tap(user);
+    const round = [list(), filter(), screen.getByRole('button', { name: t('ui.close') }), list()];
+    for (const next of round.slice(1)) {
+      await user.tab();
+      expect(next).toHaveFocus();
+    }
+    for (const next of round.reverse().slice(1)) {
+      await user.tab({ shift: true });
+      expect(next).toHaveFocus();
+    }
   });
 
   it('filters, and closes with a button of its own, its value as it was', async () => {

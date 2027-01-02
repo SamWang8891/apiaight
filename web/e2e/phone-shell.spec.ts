@@ -246,6 +246,8 @@ test.describe('the search', () => {
     await expect(async () => {
       await searchButton(page).tap();
       await expect(searchBox(page)).toBeFocused();
+      // At once, it would be the second tap of a double one (ui/doubleTap.ts).
+      await page.waitForTimeout(600);
       await search(page).getByRole('button', { name: t('ui.close'), exact: true }).tap();
       await searchButton(page).tap();
       await expect(page.locator('html')).toHaveAttribute('data-focus-at-tap', 'combobox', { timeout: 500 });

@@ -20,6 +20,7 @@ import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { UnreachableBanner } from './UnreachableBanner';
 import { usePalette } from './usePalette';
+import { useTurnedFocus } from './useTurnedFocus';
 import './shell.css';
 
 // The palette and its search load on first open; the hotkey, the header button and the load boundary
@@ -62,6 +63,7 @@ function Body({ connId }: { connId: string }) {
   const main = useRef<HTMLElement>(null);
   const palette = usePalette(main);
   const phone = usePhone();
+  useTurnedFocus();
   // The palette's code comes ahead, once the page has had its turn: what is typed right after Cmd/Ctrl-K is
   // lost until it is there, and a phone's keyboard waits for the search box (PaletteLoader.tsx).
   useEffect(() => {

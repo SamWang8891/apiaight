@@ -4,9 +4,9 @@ import { usePhone } from './phone';
 /**
  * A strip of tabs on a phone, where it is wider than the screen: the active tab stays in view, in the middle
  * as far as the strip goes, and `data-before` and `data-more` on the strip say on which sides there is more
- * of it (tabs.css fades those).
+ * of it (tabs.css fades those). `count`: how many tabs there are.
  */
-export function useTabStrip(active: string): RefObject<HTMLDivElement | null> {
+export function useTabStrip(active: string, count: number): RefObject<HTMLDivElement | null> {
   const phone = usePhone();
   const strip = useRef<HTMLDivElement>(null);
   const shown = useRef(false);
@@ -20,20 +20,21 @@ export function useTabStrip(active: string): RefObject<HTMLDivElement | null> {
     };
     mark();
     el.addEventListener('scroll', mark, { passive: true });
-    // Turned upright, the strip may end before the active tab.
-    const resized = () => {
-      toActive(el, 'instant');
+    const resized = (changes: ResizeObserverEntry[]) => {
+      // Turned upright, the strip may end before the active tab.
+      if (changes.some(({ target }) => target === el)) toActive(el, 'instant');
       mark();
     };
     const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : undefined;
-    sizes?.observe(el);
+    // The tabs too: a badge makes one wider, and the strip longer than the screen.
+    for (const box of [el, ...el.children]) sizes?.observe(box);
     return () => {
       el.removeEventListener('scroll', mark);
       sizes?.disconnect();
       el.removeAttribute('data-before');
       el.removeAttribute('data-more');
     };
-  }, [phone]);
+  }, [phone, count]);
 
   useLayoutEffect(() => {
     const el = strip.current;

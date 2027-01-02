@@ -5,10 +5,16 @@ import { Tabs } from './index';
 // jsdom lays nothing out: a strip 300px wide with six tabs of 100px in it, which scrolls.
 
 let width = 300;
+/** By how much a badge makes the tabs wider. */
+let wider = 0;
 const TAB = 100;
 const names = ['General', 'Matching', 'Upstream', 'Plugins', 'Advanced', 'JSON'];
 let scrolled = 0;
-let resized: () => void = () => {};
+let observers: { callback: ResizeObserverCallback; observed: Set<Element> }[] = [];
+/** Tells those who watch `el` that its size has changed. */
+const resized = (el: Element) => {
+  for (const { callback, observed } of observers) if (observed.has(el)) callback([{ target: el } as ResizeObserverEntry], {} as ResizeObserver);
+};
 const asked = vi.fn<(to: ScrollToOptions) => void>();
 
 const isStrip = (el: Element) => el.getAttribute('role') === 'tablist';
@@ -16,14 +22,21 @@ const isStrip = (el: Element) => el.getAttribute('role') === 'tablist';
 beforeEach(() => {
   scrolled = 0;
   width = 300;
+  wider = 0;
+  observers = [];
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      constructor(callback: () => void) {
-        resized = callback;
+      observed = new Set<Element>();
+      constructor(callback: ResizeObserverCallback) {
+        observers.push({ callback, observed: this.observed });
       }
-      observe() {}
-      disconnect() {}
+      observe(el: Element) {
+        this.observed.add(el);
+      }
+      disconnect() {
+        this.observed.clear();
+      }
     },
   );
   document.documentElement.dataset.layout = 'phone';
@@ -31,7 +44,7 @@ beforeEach(() => {
     return isStrip(this) ? width : 0;
   });
   vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
-    return isStrip(this) ? names.length * TAB : 0;
+    return isStrip(this) ? names.length * TAB + wider : 0;
   });
   vi.spyOn(Element.prototype, 'scrollLeft', 'get').mockImplementation(() => scrolled);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -54,7 +67,7 @@ afterEach(() => {
   delete document.documentElement.dataset.layout;
 });
 
-const strip = (active: string) => <Tabs active={active} onChange={() => {}} tabs={names.map((name) => ({ id: name, label: name, content: name.toLowerCase() }))} />;
+const strip = (active: string, tabs = names) => <Tabs active={active} onChange={() => {}} tabs={tabs.map((name) => ({ id: name, label: name, content: name.toLowerCase() }))} />;
 const list = () => screen.getByRole('tablist');
 const sides = () => [list().hasAttribute('data-before'), list().hasAttribute('data-more')];
 
@@ -99,9 +112,26 @@ describe('a strip of tabs wider than a phone', () => {
     render(strip('JSON'));
     expect(scrolled).toBe(0);
     width = 300;
-    act(() => resized());
+    act(() => resized(list()));
     expect(scrolled).toBe(300);
     expect(sides()).toEqual([true, false]);
+  });
+
+  it('says that more follow once a tab gets wider (a badge), and stays where it is', () => {
+    width = 600;
+    const { rerender } = render(strip('General'));
+    expect(sides()).toEqual([false, false]);
+    asked.mockClear();
+    wider = 20;
+    act(() => resized(screen.getByRole('tab', { name: 'Plugins' })));
+    expect(sides()).toEqual([false, true]);
+    expect(asked).not.toHaveBeenCalled();
+
+    // So does a tab that came later.
+    rerender(strip('General', [...names, 'Credentials']));
+    wider = 0;
+    act(() => resized(screen.getByRole('tab', { name: 'Credentials' })));
+    expect(sides()).toEqual([false, false]);
   });
 
   it('on the desktop it is left alone', () => {

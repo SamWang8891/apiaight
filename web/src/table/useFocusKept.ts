@@ -12,8 +12,12 @@ const next = (table: HTMLElement): HTMLElement | null =>
   document.querySelector<HTMLElement>('main h1[tabindex]') ??
   document.querySelector<HTMLElement>('main');
 
-/** A control as a screen reader calls it: its role and its name. */
-const called = (control: Element): string => `${control.getAttribute('role') ?? control.tagName} ${control.getAttribute('aria-label') ?? control.textContent}`;
+/** A control as a screen reader calls it: its role and its name, without what is hidden from that (the key beside Edit). */
+export function called(control: Element): string {
+  const text = control.cloneNode(true) as Element;
+  for (const hidden of text.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return `${control.getAttribute('role') ?? control.tagName} ${control.getAttribute('aria-label') ?? text.textContent}`;
+}
 
 /**
  * Where it goes when the other layout (ui/phone.ts) has built the rows and the bars anew: the same control, in its
