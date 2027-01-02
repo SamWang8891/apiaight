@@ -83,6 +83,8 @@ export interface Row {
   text: string;
   /** The values of a list operator (strings only: a list with a number stays JSON). */
   list: string[];
+  /** The list a scalar operator took the first value of, as `text`: back with an operator that takes a list (edited). */
+  kept?: string[];
   /** The value was a number: kept a number while the text is one (only <, <=, > and >= convert with tonumber). */
   wasNumber: boolean;
   /** Edited by the user: it emits what it shows, no longer the stored condition as written. */
@@ -190,10 +192,13 @@ export function rowsFor(value: unknown, rows: Row[]): Row[] {
 /** A row changed by the user: it emits what it shows from now on; a good condition it makes becomes its `last`. */
 export function edited(row: Row, patch: Partial<Omit<Row, 'id' | 'touched' | 'last'>>): Row {
   let next: Row = { ...row, ...patch, touched: true };
-  // Switching between a list operator and a scalar one carries the value across.
+  // Switching between a list operator and a scalar one carries the value across: of a list its first one, and the
+  // list is kept, to be back with the next list operator unless another value was typed by then.
   if (patch.op !== undefined && LISTS.has(patch.op) !== LISTS.has(row.op)) {
-    if (LISTS.has(patch.op) && next.list.length === 0 && next.text.trim() !== '') next = { ...next, list: [next.text.trim()], text: '' };
-    else if (!LISTS.has(patch.op) && next.text === '' && next.list.length > 0) next = { ...next, text: next.list[0] ?? '', list: [] };
+    if (!LISTS.has(patch.op)) {
+      if (next.list.length > 0) next = { ...next, text: next.list[0] ?? '', list: [], kept: next.list };
+    } else if (next.kept && (next.text === '' || next.text === next.kept[0])) next = { ...next, text: '', list: next.kept, kept: undefined };
+    else if (next.text.trim() !== '') next = { ...next, text: '', list: [next.text.trim()], kept: undefined };
   }
   const result = resultOf(next, 0);
   if (result.kind === 'ok') return { ...next, last: result.condition };
