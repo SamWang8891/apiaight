@@ -366,7 +366,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
-    if (!isNew && !dirty && !agreed) {
+    if (!isNew && !dirty) {
       endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
