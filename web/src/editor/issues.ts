@@ -16,6 +16,11 @@ export interface Issue {
    * the path: nothing in the draft there.
    */
   missing?: boolean;
+  /**
+   * Save anyway never goes past it: this check is not stricter than APISIX, which would answer with a
+   * crash (HTTP 500) that says nothing of the problem.
+   */
+  noAnyway?: boolean;
 }
 
 /** The message of the issue at exactly `path`. */

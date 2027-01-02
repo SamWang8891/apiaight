@@ -155,8 +155,23 @@ describe('sslIssues: additional pairs, as APISIX counts them after the save (ssl
 
   it('a key still to enter is an issue at its place (keys are strings: private_key_schema)', () => {
     expect(issues({ cert: CERT, snis: ['a.test'], certs: [RSA_LEAF, RSA_LEAF], keys: [null, KEY] }, { original: STORED.value })).toEqual([
-      { path: 'keys.0', message: t('ssl.issue.keyMissing', { n: 1 }) },
+      { path: 'keys.0', message: t('ssl.issue.keyMissing', { n: 1 }), noAnyway: true },
     ]);
+  });
+
+  // A PATCH of one answers 500 and says nothing of why (checked live): APISIX encrypts the keys before it checks them.
+  it.each<[string, Obj, string[]]>([
+    ['a key that is no text', { key: 5 }, ['key']],
+    ['null for it', { key: null }, ['key']],
+    ['keys that are no list', { keys: 'x' }, ['keys']],
+    ['null for them', { keys: null }, ['keys']],
+    ['one that is no text', { keys: [5] }, ['keys.0']],
+    ['one still to enter', { keys: [null] }, ['keys.0']],
+    ['keys APISIX refuses in words: too short, or one too many', { key: 'short', keys: ['short', KEY] }, []],
+  ])('Save anyway never sends %s', (_, more, never) => {
+    const found = issues({ cert: CERT, snis: ['a.test'], certs: [RSA_LEAF], ...more }, { original: STORED.value });
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.filter((issue) => issue.noAnyway).map((issue) => issue.path)).toEqual(never);
   });
 
   it('a client certificate is not counted (check_ssl_conf returns before the count, ssl.lua 201–203)', () => {
