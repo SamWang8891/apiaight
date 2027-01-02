@@ -98,14 +98,6 @@ known gaps:
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
-- While a `$secret://` or `$env://` reference is being typed, the bare prefix is described as "no
-  spaces, nothing after it" rather than as not complete yet.
-- On a new certificate, a private key given as a `$secret://` or `$env://` reference is called a
-  private key after a tab switch ("Private key entered, not shown"; after Replace key, "The private
-  key entered before stays, not shown, …"), and it is not shown again; enter it again to be sure
-  which reference is used. While a reference you just entered stands, the line "The reference
-  entered before stays until a whole key is entered here" leaves out that emptying the box goes back
-  to the key entered before it.
 
 ### Consumers and credentials
 
@@ -245,9 +237,6 @@ Paths are relative to the repository root.
   (`web/src/resources/ssls/sniCover.ts`).
 - `ipValue` (`web/src/resources/ssls/sniCover.ts`) accepts a dotted-quad tail outside the last group
   and reads `010.0.0.1` as decimal; it cannot make a real SAN cover a wrong SNI.
-- The key box's words (`kept`, `web/src/resources/ssls/pemBox.ts`) choose `ssl.key.stays` ("the
-  private key entered before") whenever the value is the key that stood, also when that is a
-  reference; `ssl.key.refStays` does not say that emptying the box goes back to the key that stood.
 
 **Private keys**
 - Where the gaps listed under "Private keys" above sit: the fields that show text as typed
@@ -261,9 +250,7 @@ Paths are relative to the repository root.
   the end of the text, so a half key in a form field is masked and saved as typed
   (`web/src/schema-form/fields/StringField.tsx`, `SecretText.tsx`) and quoted prose is masked from
   its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas (a list of
-  free text: at its line ends) before anything looks for a key; the SSL boxes' `keyBlocks`
-  (`web/src/resources/ssls/pemBox.ts`) ends a block without its own END line at the next
-  `-----BEGIN` line, which leaves the tail of a key after a pasted certificate.
+  free text: at its line ends) before anything looks for a key.
 - Text typed and kept as it is, refused or not, is never masked on leaving in
   `web/src/ui/KeyValueInput.tsx` (`ui.pending.duplicateKey` quotes a repeated key),
   `web/src/upstream/NodesTable.tsx` (`up.pending.duplicate` quotes the address as typed),
@@ -339,8 +326,6 @@ Paths are relative to the repository root.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.
 - `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case.
-- SSL: no test for "held edit of a stored CA, Discard and switch, the stored value is sent
-  unchanged".
 - PEM box property tests: `web/src/resources/ssls/pemBoxes.page.property.test.tsx` asserts the
   counts of the certificate box's actions only, so not that `keep` and `remove` ran, and judges
   holds only at saves; in `pemBoxes.property.test.tsx` the dialog's `save` does not press the primary
