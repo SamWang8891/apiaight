@@ -41,8 +41,11 @@ export interface Connections {
   /** The key this tab has for a connection by now: not always that of `conn`, as read earlier. For another address never. */
   keyOf: (conn: Connection) => string | undefined;
   remove: (id: string) => void;
-  /** Makes a saved connection active, as it is saved: with the key that was remembered for it, if any. */
-  setActive: (id: string) => void;
+  /**
+   * Makes a saved connection active, as it is saved (with the key that was remembered for it, if any), and
+   * returns it. Undefined when it is not saved any more: then the active one stays.
+   */
+  setActive: (id: string) => SavedConnection | undefined;
   /** Leaves the active connection; saved connections stay (server-managed: forgets the key). */
   disconnect: () => void;
   /** True when ./config.json was found (Docker mode). */
@@ -138,11 +141,11 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
   };
 
   const setActive = (id: string) => {
-    if (mode !== 'static') return;
+    if (mode !== 'static') return state.active;
     const list = current();
-    // Not there any more when another tab removed it: this tab stays where it is.
-    const saved = list.find((c) => c.id === id) ?? state.active;
-    commit({ list, active: sameKey(saved, state.active) ? state.active : saved });
+    const saved = list.find((c) => c.id === id);
+    commit({ list, active: !saved || sameKey(saved, state.active) ? state.active : saved });
+    return saved;
   };
 
   const disconnect = () => {
@@ -165,10 +168,10 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     configError,
   });
 
-  // Another tab saved, removed or changed a connection: take its list. This tab stays on its connection, even
-  // when that is gone: it may hold an editor with unsaved changes, which nobody was asked about.
-  const onStorage = (e: StorageEvent) => {
-    if (mode === 'serverAuto' || (e.key !== null && e.key !== (mode === 'static' ? STORAGE_KEYS.connections : STORAGE_KEYS.server))) return;
+  // Another tab may have saved, removed or changed a connection: take its list. This tab stays on its connection,
+  // even when that is gone: it may hold an editor with unsaved changes, which nobody was asked about.
+  const catchUp = () => {
+    if (mode === 'serverAuto') return;
     if (mode === 'static') {
       const list = readList() ?? [];
       state = { list, active: withNewKey(state.active, list.find((c) => c.id === state.active?.id)) };
@@ -178,6 +181,17 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     }
     snapshot = build();
     for (const listener of listeners) listener();
+  };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === (mode === 'static' ? STORAGE_KEYS.connections : STORAGE_KEYS.server)) catchUp();
+  };
+  // Back from the back/forward cache, where a page gets no storage events. A later page of this tab may have
+  // disconnected it meanwhile. If that one was on another connection, the tab is on this page's again.
+  const onShow = (e: PageTransitionEvent) => {
+    if (!e.persisted) return;
+    if (!load().active) state = { ...state, active: undefined };
+    catchUp();
+    keepPlace();
   };
 
   // This tab is in front: a link opened from it in a new tab (Cmd-click) has no sessionStorage to go by,
@@ -191,13 +205,17 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
 
   let state = load();
   let snapshot = build();
-  // From the start: a reload stays on the connection this tab opened on, whatever the others choose.
-  if (mode === 'static' && state.active) saveTab(state);
+  /** A reload stays on the connection this tab is on, whatever the others choose. */
+  const keepPlace = () => {
+    if (mode === 'static' && state.active) saveTab(state);
+  };
+  keepPlace();
 
   return {
     subscribe: (listener) => {
       if (listeners.size === 0) {
         window.addEventListener('storage', onStorage);
+        window.addEventListener('pageshow', onShow);
         for (const use of USES) window.addEventListener(use, onUse, true);
         if (document.hasFocus()) onUse();
       }
@@ -206,6 +224,7 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
         listeners.delete(listener);
         if (listeners.size > 0) return;
         window.removeEventListener('storage', onStorage);
+        window.removeEventListener('pageshow', onShow);
         for (const use of USES) window.removeEventListener(use, onUse, true);
       };
     },

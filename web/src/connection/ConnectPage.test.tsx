@@ -355,6 +355,16 @@ describe('saved connections', () => {
     expect(adminRequests(admin.requests).every((r) => r.url.origin === 'http://apisix.test:9180')).toBe(true);
   });
 
+  it('one that another tab removed, which this page was not told of, opens nothing in its name', async () => {
+    saveConnections([DEV_CONN, other], DEV_CONN.id);
+    const { user } = await openConnect();
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([DEV_CONN]));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'prod' }) }));
+    expect(screen.queryByText('prod')).not.toBeInTheDocument();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(window.location.hash).toBe('#/connect');
+  });
+
   it('Remove says which one, also when another has the same name', async () => {
     const at = (path: string) => ({ id: path, name: 'prod', baseUrl: `https://gw.example.com/${path}`, key: 'k' });
     saveConnections([at('blue'), at('green')], 'blue');

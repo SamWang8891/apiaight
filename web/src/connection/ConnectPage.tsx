@@ -383,10 +383,11 @@ function SavedList({ onConnect, onNeedsKey }: { onConnect: (id: string) => void;
                 size="sm"
                 aria-label={t('connect.useNamed', { name: c.name })}
                 onClick={() => {
-                  setActive(c.id);
-                  // Without its key, this page asks for it next.
-                  if (needsKey(c)) onNeedsKey();
-                  else onConnect(c.id);
+                  const conn = setActive(c.id);
+                  // Removed in another tab meanwhile: the list shows that now.
+                  if (!conn) return;
+                  if (needsKey(conn)) onNeedsKey();
+                  else onConnect(conn.id);
                 }}
               >
                 {t('connect.use')}

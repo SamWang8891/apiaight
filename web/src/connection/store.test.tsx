@@ -140,7 +140,7 @@ describe('useConnections (static mode)', () => {
       one = result.current.add({ name: 'one', baseUrl: 'http://one' }, true);
       result.current.add({ name: 'two', baseUrl: 'http://two' }, true);
     });
-    act(() => result.current.setActive(one.id));
+    act(() => void result.current.setActive(one.id));
     expect(result.current.active?.name).toBe('one');
     expect(startsOn()).toMatchObject({ id: one.id });
     act(() => result.current.disconnect());
@@ -219,7 +219,7 @@ describe('a key entered for a saved connection', () => {
       result.current.add({ name: 'two', baseUrl: 'http://two', key: 'other' }, true);
     });
     const [one, two] = result.current.list;
-    act(() => result.current.setActive(one!.id));
+    act(() => void result.current.setActive(one!.id));
     act(() => result.current.changeKey('new', true));
     expect(result.current.list).toEqual([{ ...one, key: 'new' }, two]);
     expect(result.current.active).toEqual({ ...one, key: 'new' });
@@ -498,7 +498,7 @@ describe('several browser tabs', () => {
       act(() => reloaded.current.remove('prod'));
       expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections)!)).toEqual([{ ...DEV, key: 'new-key' }]);
       expect(open().active?.key).toBe('own-key');
-      act(() => reloaded.current.setActive('dev'));
+      act(() => void reloaded.current.setActive('dev'));
       expect(reloaded.current.active).toEqual({ ...DEV, key: 'new-key' });
       expect(open().active?.key).toBe('new-key');
     });
@@ -556,6 +556,46 @@ describe('several browser tabs', () => {
     expect(open().active?.key).toBe('key-of-this-tab');
   });
 
+  describe('a page that comes back from the back/forward cache, where nobody told it anything', () => {
+    const show = (persisted = true) => act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })));
+
+    it('reads what is saved again', () => {
+      save([DEV, PROD], 'dev');
+      const { result } = setup();
+      save([{ ...DEV, key: 'new-key' }]);
+      show(false);
+      expect(result.current.list).toHaveLength(2);
+      show();
+      expect(result.current.list).toEqual([{ ...DEV, key: 'new-key' }]);
+      expect(result.current.active?.key).toBe('new-key');
+    });
+
+    it('is on the connection it was on, also after a reload, when a later page of its tab chose another', () => {
+      save([DEV, PROD], 'dev');
+      const { result } = setup();
+      const { active } = result.current;
+      open().setActive('prod');
+      show();
+      expect(result.current.active).toBe(active);
+      expect(open().active?.id).toBe('dev');
+    });
+
+    it('is disconnected when a later page of its tab was', () => {
+      save([DEV, PROD], 'dev');
+      const { result } = setup();
+      open().disconnect();
+      show();
+      expect(result.current.active).toBeUndefined();
+
+      const server: ServerConfig = { adminBase: '/apisix/admin', keyRequired: true };
+      const byKey = setup(server).result;
+      act(() => void byKey.current.add({ name: '', baseUrl: '', key: KEY }, true));
+      open(server).disconnect();
+      show();
+      expect(byKey.current.active).toBeUndefined();
+    });
+  });
+
   it('a change keeps what another tab saved, also in a page that was not told (back/forward cache)', () => {
     save([DEV], 'dev');
     const asleep = open();
@@ -568,7 +608,7 @@ describe('several browser tabs', () => {
     save([DEV, PROD], 'dev');
     const store = createConnectionStore();
     save([DEV]);
-    store.getSnapshot().setActive('prod');
+    expect(store.getSnapshot().setActive('prod')).toBeUndefined();
     expect(store.getSnapshot().active?.id).toBe('dev');
     expect(store.getSnapshot().list.map((c) => c.id)).toEqual(['dev']);
   });
