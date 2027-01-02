@@ -600,6 +600,33 @@ func slowLink(t *testing.T, addr string, perSecond int) string {
 	})
 }
 
+// Both end the same way on the channel, with io.EOF. HTTP takes that for the end of an answer without a
+// length, so it stays as it is when it came from the target.
+func TestTunnelConnectionTellsALostSSHConnectionFromATargetThatHangsUp(t *testing.T) {
+	hangsUp := startRawServer(t, func(conn net.Conn) { conn.Close() })
+	stays := startRawServer(t, func(conn net.Conn) { io.Copy(io.Discard, conn) })
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+	tun, _ := openTunnel(t, tunnelConfig(s))
+	buf := make([]byte, 1)
+
+	conn, err := dial(t, tun, hangsUp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Read(buf); err != io.EOF {
+		t.Errorf("the target hung up: Read says %v, want io.EOF itself", err)
+	}
+
+	if conn, err = dial(t, tun, stays); err != nil {
+		t.Fatal(err)
+	}
+	s.DropAll()
+	_, err = conn.Read(buf)
+	assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH connection was lost: ")
+	_, err = conn.Write(buf)
+	assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH connection was lost: ")
+}
+
 // On a slow link the reply to a keepalive waits behind a large answer. That connection is busy, not
 // dead.
 func TestTunnelKeepsABusyConnectionWhoseKeepaliveReplyIsLate(t *testing.T) {

@@ -3,12 +3,14 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
+import { EC_PAIR } from '../../test/pairs';
 import { SEED_CERT } from '../../test/sslSeed';
 import { CertDetails } from './CertDetails';
 import { fingerprintOf } from './fingerprint';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  delete document.documentElement.dataset.layout;
 });
 
 describe('the SHA-256 fingerprint', () => {
@@ -17,5 +19,13 @@ describe('the SHA-256 fingerprint', () => {
     expect(await fingerprintOf(SEED_CERT)).toBeUndefined();
     render(<CertDetails pem={SEED_CERT} />);
     expect(screen.getByRole('definition', { name: t('ssl.cert.fingerprint') })).toHaveTextContent(t('ssl.cert.fingerprintInsecure'));
+  });
+
+  it('on a phone goes on in another line between two bytes, never inside one; it is the same text', async () => {
+    document.documentElement.dataset.layout = 'phone';
+    const fingerprint = (await fingerprintOf(EC_PAIR.cert))!;
+    render(<CertDetails pem={EC_PAIR.cert} />);
+    const shown = screen.getByText(fingerprint);
+    expect(shown.innerHTML.split('<wbr>')).toEqual(fingerprint.match(/..:?/g));
   });
 });
