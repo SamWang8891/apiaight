@@ -1,7 +1,8 @@
 // What another browser tab does to the saved connections, seen from a tab that is at work.
+import { focusManager } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
@@ -15,6 +16,7 @@ const objects = { routes: [ROUTE], upstreams: [{ id: 'u1', name: 'pool', nodes: 
 const undo: (() => void)[] = [];
 afterEach(() => {
   for (const u of undo.splice(0)) u();
+  focusManager.setFocused(undefined);
   resetApp();
   resetReadOnlyKeys();
 });
@@ -67,6 +69,21 @@ describe('a key entered anew in another tab', () => {
     await user.click(main().getByRole('button', { name: t('editor.save') }));
     await main().findByRole('button', { name: t('editor.edit') });
     expect(admin.stored('routes')[0]?.uri).toBe('/cart/*more');
+  });
+
+  it('reads again what an editor was refused with the old one', async () => {
+    let old = false;
+    const { admin } = await editRoute({ replies: { services: (req) => (old && req.key !== 'new-key' ? refused() : undefined) } });
+    old = true;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(await main().findByRole('alert')).toHaveTextContent(t('editor.keyRejected'));
+    const from = admin.requests.length;
+    await otherTabSaves(ANEW);
+    expect(admin.requests.slice(from).map((r) => [r.key, r.url.pathname.split('/').at(-1)])).toEqual([['new-key', 'services']]);
   });
 
   it('may write, though the one before was found read-only', async () => {

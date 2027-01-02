@@ -373,6 +373,27 @@ describe('save', () => {
       expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections) ?? '')).toEqual([{ ...DEV_CONN, key: 'new-key' }]);
     });
 
+    // The sidebar's counts stayed away until the next look at the page; each is asked for once.
+    it('a new key reads again what was refused with the one before it, and nothing else', async () => {
+      const { user, admin } = await openRoute();
+      await unlockAndSetUri(user, '/b');
+      admin.rotateKey('new-key');
+      await comeBack();
+      const from = admin.requests.length;
+      const refused = admin.requests.filter((r) => r.key !== 'new-key' && r.url.pathname.endsWith('/services')).at(-1);
+      await enterKey(user, 'new-key');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      const again = admin.requests.slice(from).filter((r) => r.key === 'new-key').map((r) => r.url.href);
+      expect(again).toContain(refused?.url.href);
+      expect(again.filter((href) => href === refused?.url.href)).toHaveLength(1);
+      expect(main().queryByRole('alert')).not.toBeInTheDocument();
+      expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');
+      // Nothing more to ask for.
+      const done = admin.requests.length;
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(admin.requests).toHaveLength(done);
+    });
+
     it('a new key may write, though the one before it was found read-only', async () => {
       const refuseViewer = (req: FakeRequest) =>
         req.method === 'PUT' && req.key !== 'new-key' ? json(401, { error_msg: 'failed to check token', description: 'invalid method for role viewer' }) : undefined;
