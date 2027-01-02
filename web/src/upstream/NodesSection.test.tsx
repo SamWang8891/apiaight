@@ -565,6 +565,85 @@ describe('map-shaped nodes stay a map through edits', () => {
   });
 });
 
+// Half of an address is often one already (`::`, `2001:db8::a`), and a map writes each as it is typed, with brackets in its key.
+describe('a map: an IPv6 address typed key by key', () => {
+  /** Types into the field that has the focus, which shows after each key what was typed so far. */
+  async function typeKeys(user: UserEvent, text: string) {
+    for (let n = 1; n <= text.length; n++) {
+      const key = text.charAt(n - 1);
+      await user.keyboard(key === '[' ? '[[' : key);
+      expect(document.activeElement, `after ${text.slice(0, n)}`).toHaveValue(text.slice(0, n));
+    }
+  }
+  const bracketed = (text: string) => (text.startsWith('[') ? text : `[${text}]`);
+
+  describe.each([
+    '::1',
+    '::',
+    '1::',
+    'fe80::1',
+    '::ffff:10.0.0.1',
+    '64:ff9b::192.0.2.33',
+    '2001:db8::a:1',
+    '2001:db8:0:0:0:0:0:1',
+    '[::1]',
+    '[::ffff:10.0.0.1]',
+  ])('%s', (text) => {
+    it('in "Add a node", without a port and with one typed after it', async () => {
+      const h = renderUpstream({ nodes: { 'a.test:80': 2 } }, { section: 'nodes' });
+      await h.user.click(newHost());
+      await typeKeys(h.user, text);
+      expect(h.value().nodes).toEqual({ 'a.test:80': 2, [bracketed(text)]: 1 });
+      await h.user.tab();
+      expect(port(2)).toHaveFocus();
+      await typeKeys(h.user, '9080');
+      await h.user.tab();
+      expect(h.value().nodes).toEqual({ 'a.test:80': 2, [`${bracketed(text)}:9080`]: 1 });
+      expect(host(2)).toHaveValue(text);
+      expect(host(2)).not.toHaveAccessibleDescription();
+      expect(h.held()).toEqual([]);
+    });
+
+    it.each([
+      ['with a port', 'old.test:80', ':80'],
+      ['without one', 'old.test', ''],
+    ])('over the host of a node %s', async (_, old, rest) => {
+      for (const clears of [false, true]) {
+        const h = renderUpstream({ nodes: { [old]: 2, 'b.test:81': 1 } }, { section: 'nodes' });
+        if (clears) await h.user.clear(host(1));
+        else await h.user.tripleClick(host(1));
+        await typeKeys(h.user, text);
+        await h.user.tab();
+        expect(h.value().nodes).toEqual({ [`${bracketed(text)}${rest}`]: 2, 'b.test:81': 1 });
+        expect(host(1)).toHaveValue(text);
+        expect(port(1)).toHaveValue(rest.slice(1));
+        expect(h.held()).toEqual([]);
+        h.unmount();
+      }
+    });
+  });
+
+  it('past an address another node has: the one typed in the end is added', async () => {
+    const h = renderUpstream({ nodes: { '[::1]': 2 } }, { section: 'nodes' });
+    await h.user.click(newHost());
+    await typeKeys(h.user, '::12');
+    expect(h.value().nodes).toEqual({ '[::1]': 2, '[::12]': 1 });
+    expect(h.held()).toEqual([]);
+  });
+
+  it('a bracket left open over the host of a node with a port is held and says why: the key would be read as another host', async () => {
+    const h = renderUpstream({ nodes: { 'a.test:80': 2 } }, { section: 'nodes' });
+    await h.user.tripleClick(host(1));
+    await h.user.keyboard('[[');
+    await h.user.tab();
+    expect(h.value().nodes).toEqual({ 'a.test:80': 2 });
+    expect(host(1)).toHaveValue('[');
+    expect(port(1)).toHaveValue('80');
+    expect(host(1)).toHaveAccessibleDescription(t('up.nodes.colonHeld'));
+    expect(h.held()).toHaveLength(1);
+  });
+});
+
 describe('a map: hosts that cannot work', () => {
   it('a newly typed IPv6 address without a port is stored in brackets and shown as typed; one stored without them stays', async () => {
     const h = renderUpstream({ nodes: { '::1': 2 } }, { section: 'nodes' });

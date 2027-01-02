@@ -36,6 +36,7 @@ import {
   setNodeField,
   sharesOf,
   strayColon,
+  unkeyable,
   wordsOf,
   type Address,
   type NodeRow,
@@ -121,9 +122,10 @@ function insert(field: HTMLInputElement, text: string) {
  * naming the node: an address another row has (the row goes back to its address from before the edit, a
  * row this edit added back to "Add a node" while nothing else was typed into it; the user changes it or
  * keeps both, which stores an array); an all-digit host without a port (JavaScript would move an integer
- * key to the top of the map under the cursor); a host with a stray colon (not an IPv6 address); a held
- * address whose clash another row's edit resolved. Leaving a node's field writes nothing and never splits
- * or rewrites what it shows. Enter is the explicit commit: in a host holding a port it moves the port to
+ * key to the top of the map under the cursor); a host with a stray colon (not an IPv6 address) or, beside a
+ * port, an open bracket; a held address whose clash another row's edit resolved. An IPv6 address, half of which
+ * is often one already, shows as typed beside its bracketed key. Leaving a node's field writes nothing and never
+ * splits or rewrites what it shows. Enter is the explicit commit: in a host holding a port it moves the port to
  * Port, in a held map row it takes what the row holds (an all-digit host as the host name), in "Add a
  * node" it adds the node; "Move <port> to Port" does what Enter does. A node begun in "Add a node" takes the
  * port its host holds however it is committed, by leaving the field too (`begun`): no host name holds ":",
@@ -177,8 +179,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     const h = held[idOf(i)];
     if (!h || !isObj(value.nodes)) return -1;
     const at = judged(h);
-    // A host with a stray colon is no address yet: nothing can have it.
-    if (strayColon(at.host)) return -1;
+    // One no key can hold is no address yet: nothing can have it.
+    if (unkeyable(at)) return -1;
     const key = addrOf(at.host, at.port);
     return rows.findIndex((row, j) => j !== i && (row.addr ?? addrOf(row.host ?? '', row.port)) === key);
   };
@@ -194,8 +196,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           .map(({ i, h }) => {
             const node = i === fresh ? t('up.pending.newNode') : t('up.pending.node', { n: i + 1 });
             const at = judged(h);
-            // Text with a stray colon is named as typed (it is no address the map could hold).
-            const addr = strayColon(at.host) ? h.host : addrOf(at.host, at.port);
+            // Text that is no address the map could hold is named as typed.
+            const addr = unkeyable(at) ? h.host : addrOf(at.host, at.port);
             if (at.host === '') return t('up.pending.noHost', { node });
             return otherOf(i) >= 0 ? t('up.pending.duplicate', { node, addr }) : t('up.pending.unsaved', { node, addr });
           })
@@ -243,6 +245,15 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     onChange(up);
   };
 
+  /** An IPv6 host written to a map is bracketed in its key: the field keeps showing it as typed, so the next key goes on from there. */
+  function showAsTyped(id: number, { host, port }: Address) {
+    setTypedAs((prev) => {
+      const next = without(prev, id);
+      if (isIpv6(host) && !host.startsWith('[')) next[id] = { text: host, key: addrOf(host, port) };
+      return next;
+    });
+  }
+
   /**
    * Map row `i` at the address `h` is judged as: the draft after it. Refused, the row holds `h` (its text
    * as typed); a duplicate goes back to the row's address from before the edit (a row this edit added,
@@ -257,13 +268,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     const edit = setMapAddress(value, i, address, { commitDigits });
     if (edit.ok) {
       hold(i, undefined);
-      // An IPv6 host is bracketed in its key: the field keeps showing it as typed.
-      const key = addrOf(address.host, address.port);
-      setTypedAs((prev) => {
-        const next = without(prev, id);
-        if (isIpv6(address.host) && !address.host.startsWith('[')) next[id] = { text: address.host, key };
-        return next;
-      });
+      showAsTyped(id, address);
       return { up: edit.up, ok: true };
     }
     hold(i, h);
@@ -321,6 +326,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
       return false;
     }
     hold(fresh, undefined);
+    showAsTyped(idOf(fresh), judged(h));
     if (!commit) setBegun(idOf(fresh));
     start.current[idOf(fresh)] = 'new';
     appendedFromNew(1);
@@ -522,7 +528,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     const at = judged(h);
     const other = otherOf(i);
     if (other >= 0) return t(at.host === '' ? 'up.nodes.needsHostToo' : 'up.nodes.dupOf', { n: other + 1 });
-    if (strayColon(at.host)) return t('up.nodes.colonHeld');
+    if (unkeyable(at)) return t('up.nodes.colonHeld');
     if (at.port === undefined && /^\d+$/.test(at.host)) return t('up.nodes.digitsHeld');
     return notYet(i);
   };

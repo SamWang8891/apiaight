@@ -114,10 +114,16 @@ export function isIpv6(host: string): boolean {
 export const strayColon = (host: string): boolean => host.includes(':') && !isIpv6(host);
 
 /**
+ * Whether no map key can hold this address: its host has a stray colon, or a bracket not closed yet with a port
+ * beside it, as while `[::1]` is typed over a host: the key `[:80` is read as a host with no port (parseAddr).
+ */
+export const unkeyable = ({ host, port }: Address): boolean => strayColon(host) || (port !== undefined && host.startsWith('[') && !host.endsWith(']'));
+
+/**
  * What became of an address edit on a map: done, or refused because another entry (`other`) has
  * that address, or held: an all-digit host without a port ('digits', until an explicit commit passes
- * commitDigits: JavaScript would move the entry to the top of the map, integer-like keys first), or a
- * host with a stray colon ('colon': no map key can hold it). Leaving a field ends neither.
+ * commitDigits: JavaScript would move the entry to the top of the map, integer-like keys first), or an
+ * address no map key can hold ('colon': unkeyable). Leaving a field ends neither.
  */
 export type AddressEdit = { ok: true; up: Obj } | { ok: false; reason: 'digits' | 'colon' } | { ok: false; reason: 'duplicate'; other: number };
 
@@ -138,7 +144,7 @@ const isDigits = (address: Address): boolean => address.port === undefined && /^
 
 /** Why `address` can't take entry `index`'s place in a map (index = the entry count: a new entry). */
 function refusal(entries: [string, unknown][], index: number, address: Address, commitDigits: boolean): AddressEdit | undefined {
-  if (strayColon(address.host)) return { ok: false, reason: 'colon' };
+  if (unkeyable(address)) return { ok: false, reason: 'colon' };
   const key = addrOf(address.host, address.port);
   const other = entries.findIndex(([k], j) => j !== index && k === key);
   if (other >= 0) return { ok: false, reason: 'duplicate', other };
