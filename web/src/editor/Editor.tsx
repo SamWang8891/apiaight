@@ -148,6 +148,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const mounted = useMounted();
   /** Set at once by a save that writes: a second request in the same tick (Cmd/Ctrl-S twice) sees it before `saving` renders. */
   const inFlight = useRef(false);
+  /** Saves of this edit whose answer was lost: what they left stored is the user's own, not someone else's (saveResource). */
+  const lostSaves = useRef<{ id?: string; draft: Obj }[]>([]);
   /** Set by a refused save until the task ends: two presses in one task are one refusal (one count, one toast). */
   const refusedNow = useRef(false);
 
@@ -228,6 +230,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
   function lock(remount: boolean) {
     stopEdits();
+    lostSaves.current = [];
     focusNext.current = 'edit';
     setLocked(true);
     setSession((n) => n + 1);
@@ -374,7 +377,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed, lost: lostSaves.current }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -451,7 +454,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       setFailure(refusal);
       if (!mounted.current) tellAfterLeaving(refusal);
       // What the page and the lists hold may be out of date now.
-      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
+      if (!result.read && maybeStored(error)) {
+        lostSaves.current.push({ id: isNew ? createId : id, draft });
+        void invalidate(kind, parent);
+      }
       goToField(refusal.path);
     }
   }

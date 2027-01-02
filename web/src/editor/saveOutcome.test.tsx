@@ -8,7 +8,7 @@ import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
-import { json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { errorPage, json, type FakeAdminOptions } from '../test/fakeAdmin';
 import { getToasts, toastsRaised } from '../ui/toast';
 
 const undo: (() => void)[] = [];
@@ -76,6 +76,35 @@ describe('a write that was carried out although its answer was lost', () => {
     expect(writesOf(admin)).toHaveLength(1);
   });
 
+  it('an edit that is typed on: Save goes on from what it stored, and asks nothing', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    // Twice, so that the second loss does not forget the first.
+    for (const more of ['/2', '/3']) {
+      lost.by(admin, 'routes', 'r1');
+      await user.click(button(t('editor.save')));
+      await main().findByText(t('editor.unreachable'));
+      await user.type(await main().findByRole('textbox', { name: 'URI' }), more);
+    }
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine/2/3');
+  });
+
+  it('an edit that is typed on: someone else’s save after it is still asked about', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    admin.touch('routes', 'r1', { desc: 'theirs' });
+    await user.type(await main().findByRole('textbox', { name: 'URI' }), '/2');
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('theirs');
+    expect(writesOf(admin)).toHaveLength(1);
+  });
+
   it('an edit: Discard shows what is stored now, the change included', async () => {
     const { lost, replies } = losing('PUT', 'routes/r1');
     const { user, admin } = await edited({ replies });
@@ -85,6 +114,22 @@ describe('a write that was carried out although its answer was lost', () => {
     await user.click(button(t('editor.discard')));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
     expect(await main().findByText('/a/mine')).toBeInTheDocument();
+  });
+
+  it('is forgotten once the edit ends: the same content, stored by someone else later, is asked about', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    await user.type(await main().findByRole('textbox', { name: 'URI' }), '/2');
+    await user.click(button(t('editor.save')));
+    await user.click(await main().findByRole('button', { name: t('editor.edit') }));
+    await user.type(await main().findByRole('textbox', { name: 'URI' }), '/3');
+    admin.touch('routes', 'r1', { uri: '/a/mine' });
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
   });
 
   describe('a create', () => {
@@ -101,6 +146,30 @@ describe('a write that was carried out although its answer was lost', () => {
       const { user } = await created('#/upstreams/~new');
       await user.click(button(t('editor.create')));
       expect((await main().findByText(t('editor.unreachable'))).closest('[role="alert"]')).toHaveTextContent(t('editor.lookInList'));
+    });
+
+    it('with an ID, typed on: Create again stores the whole of it, and does not call the ID taken', async () => {
+      undo.push(overrideDef('upstreams', { tabs: [GENERAL_TAB], validate: () => [] }));
+      let lose = true;
+      const { user, admin } = await openEditor('#/upstreams/~new', {
+        objects: { upstreams: [] },
+        replies: {
+          'upstreams/u1': async (req) => {
+            if (req.method !== 'PUT' || !lose) return undefined;
+            lose = false;
+            await admin.fetch('http://apisix.test:9180/apisix/admin/upstreams/u1', { method: 'PUT', headers: { 'X-API-KEY': 'other' }, body: JSON.stringify(req.body) });
+            return errorPage(504);
+          },
+        },
+      });
+      await user.type(await main().findByRole('textbox', { name: 'Name' }), 'pool');
+      await user.type(main().getByRole('textbox', { name: /^ID/ }), 'u1');
+      await user.click(button(t('editor.create')));
+      await main().findByText(t('editor.unclear'));
+      await user.type(await main().findByRole('textbox', { name: 'Name' }), ' 2');
+      await user.click(button(t('editor.create')));
+      await waitFor(() => expect(window.location.hash).toBe('#/upstreams/u1'));
+      expect(admin.stored('upstreams')).toMatchObject([{ id: 'u1', name: 'pool 2' }]);
     });
 
     it('with an ID: nothing to look for, as Create again looks whether that ID is taken', async () => {
