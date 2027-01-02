@@ -12,6 +12,7 @@ import { t } from '../i18n';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { SchemaForm } from '../schema-form/SchemaForm';
 import { Button, LockProvider, PendingScope, Switch, useHeld, useLocked, useViewState, type PendingEntry } from '../ui';
+import { isSecondTouch } from '../ui/doubleTap';
 import { catalog } from './catalog';
 import { ConfigJson } from './ConfigJson';
 import { MetaForm } from './MetaForm';
@@ -157,7 +158,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
               <BookOpen size={15} aria-hidden="true" />
             </a>
           )}
-          {!locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('pl.card.remove', { name })} onClick={() => onRemove(name)} />}
+          {!locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('pl.card.remove', { name })} onClick={(e) => !isSecondTouch(e) && onRemove(name)} />}
         </div>
       </div>
       {open && (

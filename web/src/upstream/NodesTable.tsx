@@ -14,6 +14,7 @@ import { t } from '../i18n';
 import { HOST } from '../resources/ip';
 import { Button, composing, Input, NumberInput, Tooltip, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { focusLabelled } from '../ui/blockLabel';
+import { isSecondTouch } from '../ui/doubleTap';
 import { usePhone } from '../ui/phone';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
@@ -593,7 +594,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
         ) : (
           copy
         )}
-        <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={() => remove(i)} />
+        <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={(e) => !isSecondTouch(e) && remove(i)} />
       </td>
     );
     return (

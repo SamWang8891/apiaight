@@ -30,3 +30,12 @@ export function isSecondTap(click: { detail: number }): boolean {
   if (!before || last?.pointerType !== 'touch') return false;
   return last.timeStamp - before.timeStamp < SOON && Math.hypot(last.clientX - before.clientX, last.clientY - before.clientY) < NEAR;
 }
+
+/**
+ * Whether a click is the second of a finger's double tap. For a button that may well be clicked several times
+ * in a row, as the Remove of a list, where the next entry comes up in place of the one removed: a mouse's
+ * clicks all count there, however quick, and a finger's do from half a second on.
+ */
+export function isSecondTouch(click: { detail: number }): boolean {
+  return last?.pointerType === 'touch' && !!before && last.timeStamp - before.timeStamp < SOON && isSecondTap(click);
+}

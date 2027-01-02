@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { t } from '../i18n';
 import { Button } from './Button';
+import { isSecondTouch } from './doubleTap';
 import { Field, type FieldProps } from './Field';
 import { errorId, helpId, nameOfField } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
@@ -211,7 +212,9 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
       size="sm"
       className="ui-kv__add"
       icon={<Plus size={13} />}
-      onClick={() => {
+      // On a phone it comes up where the Remove of the last entry was.
+      onClick={(e) => {
+        if (isSecondTouch(e)) return;
         const row = newRow();
         update([...current(), row]);
         setFocus({ row: row.id });
@@ -227,7 +230,8 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
       className="ui-kv__remove"
       icon={<X size={15} />}
       aria-label={t('ui.kv.remove', { n: i + 1 })}
-      onClick={() => {
+      onClick={(e) => {
+        if (isSecondTouch(e)) return;
         const rest = removeRow(current(), row.id, rules, (entry) => newRow(entry.key, entry.value, true));
         if (rest.length > 0) {
           update(rest);

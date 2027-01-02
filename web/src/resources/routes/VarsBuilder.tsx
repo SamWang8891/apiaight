@@ -11,6 +11,7 @@ import { deepEqual } from '../../editor/draft';
 import { t } from '../../i18n';
 import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, useEditingState, useHeld, useLocked, usePending } from '../../ui';
 import { focusLabelled } from '../../ui/blockLabel';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { parseLoss } from '../../ui/jsonText';
 import { AS_TYPED, usePhone } from '../../ui/phone';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
@@ -160,7 +161,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
             {/* aria-disabled, not disabled: a row moved to an end leaves the user on a button that is unavailable there. */}
             <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} aria-disabled={i === 0 || undefined} onClick={() => move(i, i - 1)} />
             <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} aria-disabled={i === rows.length - 1 || undefined} onClick={() => move(i, i + 1)} />
-            <Button variant="ghost" className="rt-vars__remove" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={() => remove(i)} />
+            <Button variant="ghost" className="rt-vars__remove" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={(e) => !isSecondTouch(e) && remove(i)} />
           </span>
         );
         return (

@@ -1,13 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import { onPhone } from '../test/phone';
+import { onPhone, tapTwice } from '../test/phone';
 import { renderUpstream } from '../test/upstream';
+import { followTaps } from '../ui/doubleTap';
 
 // The node list on a phone, where a node is a block: the header row is not shown, and each cell says what it is.
 
+beforeAll(followTaps);
 beforeEach(() => {
   document.documentElement.dataset.layout = 'phone';
 });
@@ -65,12 +67,24 @@ describe('a node as a block', () => {
     }
   });
 
+  it('a double tap on Remove takes one node, though the next one comes up under the finger', async () => {
+    const h = renderUpstream(NODES, { section: 'nodes' });
+    await tapTwice(h.user, () => screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
+    expect(h.value().nodes).toEqual((NODES.nodes as Obj[]).slice(1));
+  });
+
   it('on the desktop a click beside a field stays what it was', async () => {
     delete document.documentElement.dataset.layout;
     const h = renderUpstream(NODES, { section: 'nodes' });
     await h.user.click(host(2).closest('td')!);
     expect(document.body).toHaveFocus();
   });
+});
+
+it('a double tap on Remove takes one CA certificate', async () => {
+  const h = renderUpstream({ tls: { ca_certs: ['one', 'two', 'three'] } }, { section: 'tls' });
+  await tapTwice(h.user, () => screen.getByRole('button', { name: t('up.tls.removeCa', { n: 1 }) }));
+  expect(h.value()).toEqual({ tls: { ca_certs: ['two', 'three'] } });
 });
 
 describe('what a pointer learns by resting on it', () => {

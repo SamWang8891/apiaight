@@ -6,6 +6,7 @@ import { isObj, testPattern } from '../../schema/refs';
 import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
 import { focusLabelled } from '../../ui/blockLabel';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { usePhone } from '../../ui/phone';
@@ -222,7 +223,8 @@ function MapRows({ id, node, value, path, emit, label, labelId, help, error, fro
       size="sm"
       icon={<Plus size={13} />}
       aria-describedby={error !== undefined ? errorId(id) : undefined}
-      onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
+      // On a phone it comes up where the Remove of the last entry was.
+      onClick={(e) => !isSecondTouch(e) && update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
     >
       {t('sf.map.add')}
     </Button>
@@ -263,7 +265,7 @@ function MapRows({ id, node, value, path, emit, label, labelId, help, error, fro
                 variant="ghost"
                 icon={<X size={15} />}
                 aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
-                onClick={() => remove(row.id, i)}
+                onClick={(e) => !isSecondTouch(e) && remove(row.id, i)}
               />
             );
             return (

@@ -9,6 +9,7 @@ import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { holdsKeyPart } from '../../schema/secrets';
 import { Button, useEditingState, useLocked } from '../../ui';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { freshIds, useRowIds, withoutId } from '../../upstream/rowIds';
 import { ExpiryBadge } from '../expiry';
 import { Section } from '../Section';
@@ -70,7 +71,7 @@ function PairRow({ n, cert, entered, state, asksKey, problem, onEnterKey, onRemo
               {t('ssl.extra.enterKey')}
             </Button>
           )}
-          <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} aria-label={t('ssl.extra.remove', { n })} onClick={onRemove} />
+          <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} aria-label={t('ssl.extra.remove', { n })} onClick={(e) => !isSecondTouch(e) && onRemove()} />
         </span>
       )}
     </li>

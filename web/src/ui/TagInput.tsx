@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, type ClipboardEvent, type ComponentProps,
 import { flushSync } from 'react-dom';
 import { t } from '../i18n';
 import { composing } from './composing';
+import { isSecondTouch } from './doubleTap';
 import { Field, type FieldProps } from './Field';
 import { nameOfField, useFieldIds } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
@@ -125,7 +126,7 @@ export function TagInput({
                 className="ui-chip__remove"
                 aria-label={t('ui.tags.remove', { tag })}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={(e) => removeTag(e, () => onChange(value.filter((_, j) => j !== i)), inputRef.current)}
+                onClick={(e) => !isSecondTouch(e) && removeTag(e, () => onChange(value.filter((_, j) => j !== i)), inputRef.current)}
               >
                 <X aria-hidden="true" size={12} strokeWidth={2.5} />
               </button>

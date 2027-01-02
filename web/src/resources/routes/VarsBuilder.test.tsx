@@ -3,10 +3,11 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
-import { onPhone } from '../../test/phone';
+import { onPhone, tapTwice } from '../../test/phone';
 import { LockProvider, PendingProvider, TooltipProvider, type PendingEntry } from '../../ui';
+import { followTaps } from '../../ui/doubleTap';
 import { VarsBuilder } from './VarsBuilder';
 
 function renderVars(initial: unknown, { locked = false }: { locked?: boolean } = {}) {
@@ -442,6 +443,7 @@ describe('VarsBuilder locked', () => {
 });
 
 describe('on a phone, where a condition is a block', () => {
+  beforeAll(followTaps);
   beforeEach(() => {
     document.documentElement.dataset.layout = 'phone';
   });
@@ -472,6 +474,12 @@ describe('on a phone, where a condition is a block', () => {
     expect(button(t('rt.vars.removeN', { n: 1 }))).toHaveFocus();
     await user.click(button(t('rt.vars.removeN', { n: 1 })));
     expect(button(t('rt.vars.add'))).toHaveFocus();
+  });
+
+  it('a double tap on Remove takes one condition, though the next one comes up under the finger', async () => {
+    const { user, value } = renderVars([['arg_a', '==', 'x'], ['arg_b', '==', 'y'], ['arg_c', '==', 'z']]);
+    await tapTwice(user, () => screen.getByRole('button', { name: t('rt.vars.removeN', { n: 1 }) }));
+    expect(value()).toEqual([['arg_b', '==', 'y'], ['arg_c', '==', 'z']]);
   });
 
   it('turning the phone moves only the tools, which come first on a phone; the field in use keeps its text and focus', async () => {

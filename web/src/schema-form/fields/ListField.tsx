@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
 import { focusLabelled } from '../../ui/blockLabel';
+import { isSecondTouch } from '../../ui/doubleTap';
 import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { usePhone } from '../../ui/phone';
 import type { ArrayNode, Node, ObjectPart } from '../analyze';
@@ -120,7 +121,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
         disabled={index === count - 1}
         onClick={() => onMove(index, 1)}
       />
-      <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.list.remove', { n })} onClick={() => onRemove(index)} />
+      <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.list.remove', { n })} onClick={(e) => !isSecondTouch(e) && onRemove(index)} />
     </span>
   );
   const label = t('sf.list.item', { n });

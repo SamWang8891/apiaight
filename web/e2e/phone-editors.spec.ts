@@ -434,6 +434,37 @@ test.describe('by touch', () => {
     await expect(main(page).getByText(t('editor.unsaved'))).toHaveCount(0);
   });
 
+  test('a double tap on Remove takes one: a host, a condition, a label, a node, a plugin', async ({ page, admin }) => {
+    const path = `routes/${id(uid())}`;
+    const nodes = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'].map((host) => ({ host, port: 80, weight: 1 }));
+    const vars = ['a', 'b', 'c', 'd'].map((name) => [`arg_${name}`, '==', '1']);
+    await admin.put(path, {
+      uri: `/${path}`,
+      hosts: ['a.test', 'b.test', 'c.test', 'd.test'],
+      vars,
+      labels: { a: '1', b: '2', c: '3', d: '4' },
+      upstream: { type: 'roundrobin', nodes },
+      plugins: { cors: {}, gzip: {}, 'key-auth': {}, 'real-ip': { source: 'arg_ip' } },
+    });
+    await openEditor(page, `${path}?tab=general`);
+    await tapEdit(page);
+    const first = (name: RegExp) => main(page).getByRole('button', { name }).first();
+    for (const [tab, what, name] of [
+      ['rt.tab.general', 'labels', /^Remove entry/],
+      ['rt.tab.matching', 'hosts', /^Remove a\.test$|^Remove b\.test$/],
+      ['rt.tab.matching', 'vars', /^Remove condition/],
+      ['rt.tab.upstream', 'nodes', /^Remove node/],
+      ['pl.tab', 'plugins', /^Remove /],
+    ] as const) {
+      await openTab(page, t(tab));
+      const all = main(page).getByRole('button', { name });
+      const before = await all.count();
+      await first(name).scrollIntoViewIfNeeded();
+      await doubleTap(page, first(name));
+      await expect(all, what).toHaveCount(before - 1);
+    }
+  });
+
   test('the JSON', async ({ page, admin }) => {
     const { id: route, stored: before } = await storedRoute(admin, PREFIX);
     await openEditor(page, `routes/${route}?tab=json`);
