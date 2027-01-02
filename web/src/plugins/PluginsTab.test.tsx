@@ -423,6 +423,19 @@ describe('_meta', () => {
     expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'No' } } });
   });
 
+  // The form has no field for it, so it is not the form's to drop: APISIX stores an empty one, and on a consumer any value.
+  it.each([
+    ['route', 'cors', '{"_meta":{},"max_age":5}', '{"_meta":{},"max_age":59}'],
+    ['route', 'cors', '{"_meta":[],"max_age":5}', '{"_meta":[],"max_age":59}'],
+    ['consumer', 'key-auth', '{"_meta":"x","key":"k"}', '{"_meta":"x","key":"k9"}'],
+  ] as const)('%s, %s: an edit in the form keeps the _meta stored in %s', async (scope, name, before, after) => {
+    const { user, value } = renderPluginsTab({ scope, value: { [name]: JSON.parse(before) as Obj }, validate: false });
+    const el = await card(name);
+    await user.click(toggle(el, name));
+    await user.type(name === 'cors' ? within(el).getByRole('spinbutton', { name: 'max_age' }) : within(el).getByLabelText(/^key\b(?!-)/), '9');
+    expect(JSON.stringify(value()?.[name])).toBe(after);
+  });
+
   it('error_response: switching between text and JSON converts the value ({"message": text})', async () => {
     const { user, value, el } = await openMeta('route', { 'key-auth': { _meta: { error_response: 'Denied' } } });
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
