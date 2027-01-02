@@ -199,9 +199,6 @@ Paths are relative to the repository root.
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty
   tables under a failing combinator therefore costs one check per place.
-- `web/src/schema-form/fields/EnumField.tsx` treats a stored `""` as no stored value: for an enum
-  that has `""` as a member, a field whose draft holds a private key offers no "Keep the stored
-  value", and Replace with the box left empty removes the property instead of restoring `""`.
 
 **Lists and tables**
 - `useTableState` (`web/src/table/tableState.ts`) writes `localStorage` inside a state updater.
