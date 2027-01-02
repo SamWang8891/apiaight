@@ -296,6 +296,8 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
   `0400`). A PKCS#8 key with a passphrase (`BEGIN ENCRYPTED PRIVATE KEY`) cannot be read:
   `ssh-keygen -p -f <key file>` saves it in OpenSSH's form, with the same passphrase or a new one.
+  For an ed25519 key, do that on Linux: macOS's own `ssh-keygen` cannot read it, and calls the right
+  passphrase incorrect.
 - **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
   then `SSH_USER`, a way to sign in, and the host key are all required.
 

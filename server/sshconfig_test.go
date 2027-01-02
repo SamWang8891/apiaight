@@ -257,7 +257,7 @@ func TestEncryptedKeyWithItsPassphraseLoads(t *testing.T) {
 // with a cipher other than ssh-keygen's default (ssh-keygen -Z aes256-gcm@openssh.com).
 func TestKeyEncryptedInAFormThatCannotBeRead(t *testing.T) {
 	pkcs8 := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("any")})
-	const pkcs8Want = "SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form"
+	const pkcs8Want = "SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form (on Linux if it is an ed25519 key: macOS's own ssh-keygen cannot read that)"
 	openSSH, _ := newKey(t, "right")
 	block, _ := pem.Decode(openSSH)
 	block.Bytes = bytes.Replace(block.Bytes, []byte("aes256-ctr"), []byte("aes256-gcm"), 1)

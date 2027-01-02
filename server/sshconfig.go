@@ -170,7 +170,7 @@ func loadSigner(file, passphrase, passphraseSource string) (ssh.Signer, error) {
 	case err == nil:
 		return signer, nil
 	case block != nil && block.Type == "ENCRYPTED PRIVATE KEY":
-		return nil, errors.New("SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form")
+		return nil, errors.New("SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form (on Linux if it is an ed25519 key: macOS's own ssh-keygen cannot read that)")
 	case !errors.As(err, &missing):
 		return nil, errors.New("SSH_KEY_FILE: the file is not a private key apiaight can read (OpenSSH, PEM or PKCS#8; a .pub file holds only the public half)")
 	case passphrase == "":
