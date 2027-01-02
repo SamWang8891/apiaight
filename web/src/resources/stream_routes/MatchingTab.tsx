@@ -2,17 +2,19 @@
 // optional and all that are set must match (match_addrs in apisix/stream/router/ip_port.lua): the
 // address and port APISIX accepted the connection on, the client's address, and the TLS server
 // names (one is written as `sni`, several as `snis`; routes with SNIs are tried first). An address is
-// written as typed and flagged at once when APISIX would refuse it (streamAddressProblem).
+// written as typed and flagged at once when APISIX would refuse it (streamAddressProblem); an SNI with a
+// port, which no TLS client sends, is taken with a note (sniNotes).
 import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Field, Input, NumberInput, TagInput, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
+import { Noted } from '../Noted';
 import type { TabProps } from '../registry';
 import { superiorOf } from '../resolve';
 import { readPair, writePair } from '../routes/pairs';
-import { hostProblem } from '../routes/validate';
+import { hostProblem, sniNotes } from '../routes/validate';
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -88,15 +90,17 @@ export function MatchingTab({ draft, setDraft, issues }: TabProps) {
         {locked && snis.length === 0 ? (
           <Unset label={t('sr.match.snis')} meaning={t('sr.match.anySni')} error={sniError} />
         ) : (
-          <TagInput
-            label={t('sr.match.snis')}
-            mono
-            help={locked ? undefined : t('sr.match.snisHelp')}
-            error={sniError}
-            value={snis}
-            validate={hostProblem}
-            onChange={(next) => setDraft(writePair(draft, 'sni', 'snis', next))}
-          />
+          <Noted notes={sniNotes(snis)}>
+            <TagInput
+              label={t('sr.match.snis')}
+              mono
+              help={locked ? undefined : t('sr.match.snisHelp')}
+              error={sniError}
+              value={snis}
+              validate={hostProblem}
+              onChange={(next) => setDraft(writePair(draft, 'sni', 'snis', next))}
+            />
+          </Noted>
         )}
       </div>
     </div>
