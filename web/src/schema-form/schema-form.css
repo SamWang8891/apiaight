@@ -591,18 +591,25 @@
   overflow-wrap: anywhere;
 }
 
+/* What a group holds is under its name, and Remove beside that. */
 :root[data-layout='phone'] .sf-group__head {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 var(--s2);
 }
 
 :root[data-layout='phone'] .sf-group__toggle {
+  justify-self: start;
   min-height: 44px;
   margin-left: -4px;
 }
 
+:root[data-layout='phone'] .sf-group__toggle ~ button {
+  grid-area: 1 / 2;
+}
+
 :root[data-layout='phone'] .sf-group__summary {
-  flex: 1 1 100%;
+  grid-column: 1;
   padding-left: 19px;
   overflow: visible;
   overflow-wrap: anywhere;
@@ -767,6 +774,7 @@
 
 /* As large as the kit's own (collection.css). */
 :root[data-layout='phone'] .sf-row__actions svg,
+:root[data-layout='phone'] .sf-group__toggle ~ button svg,
 :root[data-layout='phone'] .sf-map__row > button svg {
   width: 18px;
   height: 18px;

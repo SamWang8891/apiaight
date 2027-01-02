@@ -820,6 +820,12 @@
 }
 
 /* What stands between the facts and the tabs, apart from them. */
+:root[data-layout='phone'] .ed-json__warn {
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
+  overflow-wrap: anywhere;
+}
+
 :root[data-layout='phone'] .ed-banner,
 :root[data-layout='phone'] .ed-copynote,
 :root[data-layout='phone'] .ed-anyway,
