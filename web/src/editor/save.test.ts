@@ -9,7 +9,7 @@ import { errorPage, fakeAdmin, json, type FakeAdminOptions } from '../test/fakeA
 import { RSA_CA, RSA_LEAF } from '../test/certs';
 import { RSA_PAIR } from '../test/pairs';
 import { setPath } from './draft';
-import { mergePatch, saveResource } from './save';
+import { mergePatch, saveResource, type LostSave } from './save';
 
 function setup(opts: FakeAdminOptions) {
   const admin = fakeAdmin({ counts: {}, ...opts });
@@ -191,6 +191,22 @@ describe('saveResource, create never overwrites (APISIX takes a PUT to an id tha
     for (const [stored, lostId] of [[{ id: 'r1', uri: '/a' }, 'r2'], [{ id: 'r1', uri: '/theirs' }, 'r1']] as const) {
       expect(await create(stored, lostId)).toMatchObject({ result: { ok: false, exists: { id: 'r1' } }, stored });
     }
+  });
+
+  it('an earlier Create is that only where it was found: the same content written there again is someone else’s', async () => {
+    let down = true;
+    const { admin, client, writes } = setup({ objects: { routes: [{ id: 'r1', uri: '/one' }] }, replies: { 'routes/r1': (req) => (req.method === 'PUT' && down ? 'network' : undefined) } });
+    const create = (uri: string, lost: LostSave[]) => saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft: { uri }, lost });
+    const second = await create('/two', [{ id: 'r1', draft: { uri: '/one' } }]);
+    if (second.ok || !('error' in second)) throw new Error('expected a lost answer');
+    expect(second.lost).toEqual([{ id: 'r1', draft: { uri: '/one' }, at: expect.any(Number) as number }, { id: 'r1', draft: { uri: '/two' } }]);
+    down = false;
+    const sent = writes().length;
+    admin.touch('routes', 'r1', { uri: '/one' });
+    expect(await create('/three', second.lost ?? [])).toMatchObject({ ok: false, exists: { id: 'r1' } });
+    expect(writes()).toHaveLength(sent);
+    admin.touch('routes', 'r1', { uri: '/two' });
+    expect(await create('/three', second.lost ?? [])).toMatchObject({ ok: true, item: { value: { uri: '/three' } } });
   });
 
   it('a GET that fails for another reason refuses too, saying why; nothing is written', async () => {

@@ -1,10 +1,10 @@
 // Objects (fields, required sets, conditions, dependencies, display order) and arrays.
 import type { Obj } from '../api/types';
-import { deref, isObj } from '../schema/refs';
+import { deref, isObj, testPattern } from '../schema/refs';
 import { ANNOTATIONS, json, num, strings, text, type Ctx } from './analyze-ctx';
 import { isFreeText } from './analyze-scalars';
 import { discriminator } from './analyze-variants';
-import { ANY_SCHEMA, isWide, type ArrayBounds, type MapNode, type Conditional, type Node, type ObjectNode, type ObjectPart, type Prop } from './node';
+import { ANY_SCHEMA, isLimit, isWide, type ArrayBounds, type MapNode, type Conditional, type Node, type ObjectNode, type ObjectPart, type Prop } from './node';
 
 /**
  * Display order: required fields (in the schema's `required` order), then the one-line fields of
@@ -149,6 +149,20 @@ function combinatorPart(which: 'oneOf' | 'anyOf', list: unknown[], part: ObjectP
   }
 }
 
+/** A map's value, whose text fields take empty text where the schema does: a header can be empty, and its key/value editor saves it so. */
+function mapValue(node: Node): Node {
+  switch (node.kind) {
+    case 'string':
+      return node.enum || node.minLength || (node.pattern !== undefined && !testPattern(node.pattern, '')) ? node : { ...node, mayBeEmpty: true };
+    case 'number':
+      return node.orText && !node.id && !isLimit(node) ? { ...node, mayBeEmpty: true } : node;
+    case 'variant':
+      return { ...node, options: node.options.map((o) => ({ ...o, node: mapValue(o.node) })) };
+    default:
+      return node;
+  }
+}
+
 const SCHEMA_VALUED = /schema/i;
 const LITERAL_NAME = /^[A-Za-z_][\w-]*$/;
 
@@ -171,7 +185,7 @@ export function objectNode(s: Obj, ctx: Ctx): Node {
     const nodes = schemas.map((v) => ctx.at(v, ctx));
     const value = nodes.length === 1 && nodes[0] ? nodes[0] : json(s, ctx);
     if (value.kind === 'json' && nodes.length > 1) return json(s, ctx);
-    const node: MapNode = { kind: 'map', value, patterns: patternProps.map(([p]) => p) };
+    const node: MapNode = { kind: 'map', value: mapValue(value), patterns: patternProps.map(([p]) => p) };
     if (num(s.minProperties) !== undefined) node.minProperties = num(s.minProperties);
     return node;
   }

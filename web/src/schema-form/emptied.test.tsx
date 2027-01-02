@@ -54,6 +54,32 @@ describe('the form itself', () => {
   });
 });
 
+// The key/value editor stores "" for an emptied value; the rows, which show the same map when one value has two lines, are to do the same.
+describe("a text value emptied in a map's rows is empty text, as in the key/value editor", () => {
+  const rows = (name: string) => within(screen.getByRole('group', { name: new RegExp(`^${name}`) }));
+  it.each<[plugin: string, name: string, settings: (headers: Obj) => Obj]>([
+    ['response-rewrite', 'set', (headers) => ({ headers: { set: headers } })],
+    ['proxy-rewrite', 'set', (headers) => ({ headers: { set: headers } })],
+    ['forward-auth', 'extra_headers', (headers) => ({ uri: 'http://a', extra_headers: headers })],
+  ])('%s', async (plugin, name, settings) => {
+    const form = renderSchemaForm(schemaOf(plugin), settings({ 'X-Lines': 'a\nb', 'X-Api': 'k', Cookie: 'sid=1' }));
+    for (const header of ['X-Api', 'Cookie']) await form.user.clear(rows(name).getByLabelText(t('sf.map.valueOf', { key: header })));
+    await form.user.click(rows(name).getByRole('button', { name: t('sf.map.add') }));
+    await form.user.type(rows(name).getByRole('textbox', { name: t('sf.map.keyOf', { n: 4 }) }), 'X-New');
+    await form.user.tab();
+    expect(form.held()).toEqual([]);
+    expect(form.value()).toEqual(settings({ 'X-Lines': 'a\nb', 'X-Api': '', Cookie: '', 'X-New': '' }));
+  });
+
+  it('not where the schema refuses empty text, or takes a number only: a value is asked for', async () => {
+    const schema: Obj = { type: 'object', properties: { names: { type: 'object', additionalProperties: { type: 'string', minLength: 1 } }, sizes: { type: 'object', additionalProperties: { type: 'integer' } } } };
+    const form = renderSchemaForm(schema, { names: { a: 'x\ny', b: 'z' }, sizes: { c: 1 } });
+    await form.user.clear(rows('names').getByLabelText(t('sf.map.valueOf', { key: 'b' })));
+    await form.user.clear(rows('sizes').getByLabelText(t('sf.map.valueOf', { key: 'c' })));
+    expect(form.held()).toEqual([t('ui.pending.noValue', { field: 'names', key: 'b' }), t('ui.pending.noValue', { field: 'sizes', key: 'c' })]);
+  });
+});
+
 describe("a custom plugin's card", () => {
   const withMeta = (own: Obj): Obj => ({ ...own, properties: { _meta: (schemaOf('echo').properties as Obj)._meta } });
   const open = async (own: Obj, conf: Obj) => {
