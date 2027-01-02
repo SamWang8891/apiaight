@@ -3,7 +3,7 @@
 // so the editor frame can mask a locked object without loading the form.
 import type { Obj } from '../api/types';
 import { holdsKeyPart, holdsPrivateKey, withoutPrivateKeys } from '../ui/privateKeys';
-import { expand, isObj, testPattern } from './refs';
+import { expand, isObj, ownValue, testPattern } from './refs';
 
 // The detection of a PEM private key lives with the kit, which needs it too (fix round 1, Y2).
 export { holdsKeyPart, holdsPrivateKey, withoutPrivateKeys };
@@ -131,7 +131,10 @@ function maskStrings(value: unknown): unknown {
 function childSchema(root: Obj, at: Obj | undefined, key: string): { schema?: Obj; declared: boolean } {
   if (!at) return { declared: false };
   const all = expand(root, at);
-  for (const s of all) if (isObj(s.properties) && isObj(s.properties[key])) return { schema: s.properties[key], declared: true };
+  for (const s of all) {
+    const schema = isObj(s.properties) ? ownValue(s.properties, key) : undefined;
+    if (isObj(schema)) return { schema, declared: true };
+  }
   for (const s of all) {
     if (isObj(s.patternProperties)) for (const [pattern, sub] of Object.entries(s.patternProperties)) if (isObj(sub) && testPattern(pattern, key)) return { schema: sub, declared: false };
     if (isObj(s.additionalProperties)) return { schema: s.additionalProperties, declared: false };

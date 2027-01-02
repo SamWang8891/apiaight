@@ -148,7 +148,7 @@ function childSchemas(root: Obj, schemas: Obj[], seg: Segment): Obj[] {
       continue;
     }
     const props = s.properties;
-    if (isObj(props) && props[seg] !== undefined) {
+    if (isObj(props) && Object.hasOwn(props, seg)) {
       out.push(...expand(root, props[seg]));
       continue;
     }
