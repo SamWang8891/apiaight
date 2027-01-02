@@ -12,7 +12,7 @@ import { setPath, setPathRaw } from '../editor/draft';
 import { issueAt, withinPath, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { UpstreamForm } from '../upstream/UpstreamForm';
-import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked } from '../ui';
+import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked, useViewState, ViewScope } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
 import { waitingFor, type Ctx } from './ctx';
 import { superiorOf, type Subsystem } from './resolve';
@@ -130,12 +130,19 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
   const [asking, setAsking] = useState<UpstreamSource>();
   // Whether a field of the inline form holds input it has not emitted: leaving it then asks too.
   const [inlineHeld, setInlineHeld] = useState(false);
+  // What the inline form remembers (the parts a choice took out, useRemoved; the modes chosen) is of one
+  // upstream: once that is discarded, the next one starts under a new name, with nothing of it.
+  const [discarded, setDiscarded] = useViewState('upstream.discarded', 0);
 
   function apply(next: UpstreamSource) {
     setChosen(next);
     setAsking(undefined);
     const d = withSource(draft, next);
     if (d.upstream_id !== draft.upstream_id || d.upstream !== draft.upstream) setDraft(d);
+  }
+  function discard(next: UpstreamSource) {
+    setDiscarded((n) => n + 1);
+    apply(next);
   }
   function choose(next: string) {
     const to = next as UpstreamSource;
@@ -211,7 +218,13 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
             <div className="res-leftover">
               <p className="res-source__note">{texts.alsoInline}</p>
               {!locked && (
-                <Button size="sm" onClick={() => setDraft(setPath(draft, ['upstream'], undefined))}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setDiscarded((n) => n + 1);
+                    setDraft(setPath(draft, ['upstream'], undefined));
+                  }}
+                >
                   {texts.removeInline}
                 </Button>
               )}
@@ -223,16 +236,18 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
       {source === 'inline' && (
         <div>
           <PendingScope onChange={(entries) => setInlineHeld(entries.length > 0)}>
-            <UpstreamForm
-              layout="sections"
-              value={isObj(draft.upstream) ? draft.upstream : {}}
-              onChange={(up: Obj) => setDraft(setPathRaw(draft, ['upstream'], up))}
-              issues={withinPath(issues, 'upstream')}
-              ctx={ctx}
-              subsystem={subsystem}
-              owner={kind === 'services' && original ? { kind, id: original.id } : undefined}
-              stored={isObj(original?.value.upstream) ? original.value.upstream : undefined}
-            />
+            <ViewScope name={`inline${discarded}`}>
+              <UpstreamForm
+                layout="sections"
+                value={isObj(draft.upstream) ? draft.upstream : {}}
+                onChange={(up: Obj) => setDraft(setPathRaw(draft, ['upstream'], up))}
+                issues={withinPath(issues, 'upstream')}
+                ctx={ctx}
+                subsystem={subsystem}
+                owner={kind === 'services' && original ? { kind, id: original.id } : undefined}
+                stored={isObj(original?.value.upstream) ? original.value.upstream : undefined}
+              />
+            </ViewScope>
           </PendingScope>
         </div>
       )}
@@ -244,7 +259,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
         confirmLabel={t('rt.up.discard.confirm')}
         cancelLabel={t('rt.up.discard.cancel')}
         danger
-        onConfirm={() => asking && apply(asking)}
+        onConfirm={() => asking && discard(asking)}
         onCancel={() => setAsking(undefined)}
       />
     </div>

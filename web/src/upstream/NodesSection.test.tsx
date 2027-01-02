@@ -571,6 +571,8 @@ describe('a map: hosts that cannot work', () => {
     await h.user.type(newHost(), 'fe80::1{Enter}');
     expect(h.value().nodes).toEqual({ '::1': 2, '[fe80::1]': 1 });
     expect(host(2)).toHaveValue('fe80::1');
+    await h.user.tab();
+    expect(host(2)).not.toHaveAccessibleDescription();
     await h.user.type(newHost(), '[[fe80::2]{Enter}');
     await h.user.click(newHost());
     await h.user.paste('fe80::3, fe80::4');
@@ -582,11 +584,12 @@ describe('a map: hosts that cannot work', () => {
     ['a port after a space', '10.0.0.5 80', '10.0.0.5 80', 'up.nodes.hostNoName'],
     ['a path', 'web/a:80', 'web/a', 'up.nodes.hostNoName'],
     ['a service name as port', 'web:http', 'web:http', 'up.nodes.hostColon'],
+    ['an IPv6 address without brackets', '::1', '::1', 'up.issue.ipv6Brackets'],
   ])('%s: said at the host, and nothing is blocked', (_, key, shown, why) => {
     const up = { nodes: { 'a:80': 1, [key]: 1 } };
     renderUpstream(up, { section: 'nodes' });
     expect(host(2)).toHaveValue(shown);
-    expect(host(2)).toHaveAccessibleDescription(t(why));
+    expect(host(2)).toHaveAccessibleDescription(t(why, { host: key }));
     expect(host(1)).not.toHaveAccessibleDescription();
     expect(upstreamIssues(up)).toEqual([]);
   });

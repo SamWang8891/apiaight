@@ -2,12 +2,14 @@
 // stream route editor words it. Its route behaviour is covered by routes/tabs.test.tsx, through the
 // route editor's Upstream tab, which is a thin user of it.
 import { cleanup, screen, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { ctxOf, itemOf } from '../test/ctx';
 import { editableControls } from '../test/schemaForm';
 import { renderTab, type TabOptions } from '../test/tab';
+import { ViewMemory } from '../ui';
 import { upstreamIssues } from '../upstream/validate';
 import { isObj } from '../api/sanitize';
 import type { TabProps } from './registry';
@@ -123,6 +125,64 @@ describe('allowService={false} (a service)', () => {
     await h.user.click(radio('existing'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(radio('existing')).toBeChecked();
+  });
+
+  // The parts a choice in the form took out are kept for it (upstream/useRemoved.ts), as the editor's page remembers them.
+  describe('what was kept of an inline upstream', () => {
+    const Remembering = (p: TabProps) => (
+      <ViewMemory>
+        <ServiceSource {...p} />
+      </ViewMemory>
+    );
+    const NODES = { nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] };
+    const passHost = async (user: UserEvent, value: string) => {
+      await user.click(await screen.findByRole('combobox', { name: t('up.conn.passHost') }));
+      await user.click(await screen.findByRole('option', { name: t(`up.conn.pass.${value}`) }));
+    };
+    const upstreamHost = () => screen.getByRole('textbox', { name: new RegExp(`^${t('up.conn.upstreamHost')}`) });
+    async function leaveAndReturn(user: UserEvent, asks: boolean) {
+      await user.click(radio('existing'));
+      if (asks) await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('rt.up.discard.confirm') }));
+      await user.click(radio('inline'));
+      await screen.findByRole('textbox', { name: t('up.nodes.new') });
+    }
+    const openConnection = async (user: UserEvent) => {
+      const head = screen.getByRole('button', { name: new RegExp(`^${t('up.section.connection')}`) });
+      if (head.getAttribute('aria-expanded') === 'false') await user.click(head);
+    };
+
+    it('"Discard and switch" forgets it: the next one starts with nothing of the discarded one', async () => {
+      const h = renderTab('services', Remembering, { name: 'svc', upstream: { ...NODES, pass_host: 'rewrite', upstream_host: 'old.internal' } }, inlineIssues, { ctx: CTX });
+      await passHost(h.user, 'node');
+      expect(h.value().upstream).toEqual({ ...NODES, pass_host: 'node' });
+      await leaveAndReturn(h.user, true);
+      await openConnection(h.user);
+      await passHost(h.user, 'rewrite');
+      expect(h.value().upstream).toEqual({ pass_host: 'rewrite' });
+      expect(upstreamHost()).toHaveValue('');
+    });
+
+    it('nor does the next one start on the service discovery the discarded one was on', async () => {
+      const h = renderTab('services', Remembering, { name: 'svc', upstream: NODES }, inlineIssues, { ctx: CTX });
+      await h.user.click(await screen.findByRole('radio', { name: t('up.target.discovery') }));
+      await h.user.type(await screen.findByRole('textbox', { name: t('up.discovery.service') }), 'web');
+      await h.user.click(radio('existing'));
+      await h.user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('rt.up.discard.confirm') }));
+      await h.user.click(radio('inline'));
+      expect(await screen.findByRole('radio', { name: t('up.target.nodes') })).toBeChecked();
+    });
+
+    it('a switch that discards nothing, and so asks nothing, keeps it', async () => {
+      const h = renderTab('services', Remembering, { name: 'svc', upstream: { pass_host: 'rewrite', upstream_host: 'old.internal' } }, inlineIssues, { ctx: CTX });
+      await passHost(h.user, 'pass');
+      await h.user.click(screen.getByRole('combobox', { name: t('up.conn.passHost') }));
+      await h.user.click(await screen.findByRole('option', { name: t('up.default', { value: 'pass' }) }));
+      expect(h.value()).toEqual({ name: 'svc', upstream: {} });
+      await leaveAndReturn(h.user, false);
+      await openConnection(h.user);
+      await passHost(h.user, 'rewrite');
+      expect(upstreamHost()).toHaveValue('old.internal');
+    });
   });
 
   it('an inline upstream resolves to its nodes', () => {
