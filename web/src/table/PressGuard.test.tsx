@@ -13,8 +13,10 @@ import { DataTable } from './DataTable';
 // browser has them so is proven in e2e/stray-press.spec.ts.
 
 const ROW = 40;
+const NOTE = 30;
 let clock = 0;
-let listTop = 0;
+/** Where the list begins: under the note, if there is one. */
+const listTop = () => 100 + (document.querySelector('.note') ? NOTE : 0);
 let scrolled = 0;
 /** How many rows there is room for. */
 let room = 0;
@@ -29,15 +31,14 @@ beforeAll(followTaps);
 beforeEach(() => {
   // Long after the presses of the test before.
   clock += 60_000;
-  listTop = 100;
   scrolled = 0;
   room = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
   // Every row is as high, and one after the other from the list's top.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     const row = this.closest('[data-row]');
-    if (row) return new DOMRect(0, listTop - scroll() + rows().indexOf(row) * ROW, 400, ROW);
-    return this.matches('.tbl-scroll') ? new DOMRect(0, listTop - (onPhone() ? scroll() : 0), 400, 400) : new DOMRect();
+    if (row) return new DOMRect(0, listTop() - scroll() + rows().indexOf(row) * ROW, 400, ROW);
+    return this.matches('.tbl-scroll') ? new DOMRect(0, listTop() - (onPhone() ? scroll() : 0), 400, 400) : new DOMRect();
   });
   vi.spyOn(Element.prototype, 'scrollTop', 'get').mockImplementation(function (this: Element) {
     return this.matches('.tbl-scroll') && !onPhone() ? scroll() : 0;
@@ -55,7 +56,7 @@ const [A, B, C, D] = ['a', 'b', 'c', 'd'].map((name) => route(name)) as [Item, I
 
 const switchOf = (name: string) => screen.getByRole('switch', { name: t('table.status.toggle', { name }) });
 /** The middle of the row now at this place, counted from 0. */
-const middle = (place: number) => listTop - scrolled + (place + 0.5) * ROW;
+const middle = (place: number) => listTop() - scrolled + (place + 0.5) * ROW;
 
 function fire(what: 'pointerDown' | 'click', on: Element, clientY: number, detail = 1): void {
   const event = createEvent[what](on, { clientX: 300, clientY, detail, pointerType: 'touch' });
@@ -69,17 +70,23 @@ function press(name: string): void {
   fire('click', switchOf(name), y);
 }
 
-function renderRows(items: Item[], loading = false) {
-  let set: (items: Item[]) => void = () => {};
+/** `note`: with one over the list, as while a search still waits for something. */
+function renderRows(items: Item[], { loading = false, note = false } = {}) {
+  let set: (items: Item[], note: boolean) => void = () => {};
   function Live() {
-    const [state, setState] = useState({ items, loading });
-    set = (items) => setState({ items, loading: false });
-    return <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} {...state} />;
+    const [{ note: noted, ...state }, setState] = useState({ items, loading, note });
+    set = (items, note) => setState({ items, loading: false, note });
+    return (
+      <>
+        {noted && <p className="note" />}
+        <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} {...state} />
+      </>
+    );
   }
   const { admin } = renderWithProviders(<Live />, { path: '/routes', objects: { routes: [] } });
   return {
     /** The list is loaded anew. */
-    show: (items: Item[]) => act(() => set(items)),
+    show: (items: Item[], note = false) => act(() => set(items, note)),
     /** Whose status was written. */
     written: () => admin.requests.filter(({ method }) => method === 'PATCH').map(({ url }) => url.pathname.split('/').pop()),
   };
@@ -90,7 +97,9 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
 
   // First: nothing has been pressed in this file by then.
   it.runIf(layout === 'phone')('counts at once as the list first appears, if nobody has pressed anything yet', () => {
-    const { show, written } = renderRows([], true);
+    const { show, written } = renderRows([], { loading: true });
+    show([A, B], true);
+    // Nor does a note that goes as the list has come.
     show([A, B]);
     press('a');
     expect(written()).toEqual(['a']);
@@ -98,7 +107,7 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
 
   it('is ignored if the list appeared only just before, and the page was in use: it was not for what came up', () => {
     fire('pointerDown', document.body, 5);
-    const { show, written } = renderRows([], true);
+    const { show, written } = renderRows([], { loading: true });
     clock += 5000;
     show([A, B]);
     clock += 299;
@@ -180,12 +189,28 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
     expect(written()).toEqual([]);
   });
 
-  it('counts at once if only what is over the list went: in the list the row is where it was', () => {
-    const { show, written } = renderRows([A, B, C]);
+  it.each([
+    ['went', true],
+    ['came', false],
+  ])('is ignored for 300 ms if a note over the list %s with the change, so that the row moved under the finger', (_how, note) => {
+    const { show, written } = renderRows([A, B, C], { note });
+    clock += 5000;
+    show([A, B, C, D], !note);
+    clock += 299;
+    press('b');
+    expect(written()).toEqual([]);
+    clock += 1;
+    press('b');
+    expect(written()).toEqual(['b']);
+  });
+
+  it('counts at once where the row was under the finger before the note went too', () => {
+    const { show, written } = renderRows([A, B, C], { note: true });
     clock += 5000;
     show([A, B, C, D]);
-    listTop -= 30;
-    press('b');
+    const low = middle(1) + ROW / 4;
+    fire('pointerDown', switchOf('b'), low);
+    fire('click', switchOf('b'), low);
     expect(written()).toEqual(['b']);
   });
 
@@ -224,6 +249,17 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
     fire('pointerDown', switchOf('a'), middle(0));
     clock += 1000;
     show([B, C]);
+    fire('click', switchOf('b'), middle(0));
+    fire('click', switchOf('c'), middle(1));
+    expect(written()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('nor is one that follows a real press at once', () => {
+    const { show, written } = renderRows([A, B, C]);
+    clock += 5000;
+    press('a');
+    show([B, C]);
+    clock += 150;
     fire('click', switchOf('b'), middle(0));
     fire('click', switchOf('c'), middle(1));
     expect(written()).toEqual(['a', 'b', 'c']);

@@ -71,7 +71,13 @@ for (const [layout, use] of [
     test.use(use);
     const finger = use === PHONE;
     /** `count`: how often the system says the mouse was clicked there. */
-    const press = (page: Page, [x, y]: [number, number], count = 1) => (finger ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { clickCount: count }));
+    const press = async (page: Page, [x, y]: [number, number], count = 1) => {
+      if (finger) return page.touchscreen.tap(x, y);
+      await page.mouse.move(x, y);
+      // Not mouse.click: with a count it presses that many times.
+      await page.mouse.down({ clickCount: count });
+      await page.mouse.up({ clickCount: count });
+    };
 
     for (const [how, query, prefs, group] of [
       ['a filter takes the row away', '&f.status=enabled', undefined, undefined],
@@ -174,6 +180,18 @@ for (const [layout, use] of [
       }).toPass({ timeout: 40_000 });
     });
 
+    test('pressed on and on, every 350 ms, the switch is not ignored without end: after a second it is for the one that is there', async ({ page, admin }) => {
+      const { of, ids } = await made(admin);
+      const writes = recordWrites(page);
+      const main = await open(page, `routes?q=${of}&f.status=enabled`, ids[0]!);
+      const at = await centre(switchOf(main, ids[0]!));
+      for (let i = 1; i <= 4; i++) {
+        await press(page, at, i);
+        await page.waitForTimeout(350);
+      }
+      await expect.poll(() => patched(writes).slice(0, 2)).toEqual([off(ids[0]!), off(ids[1]!)]);
+    });
+
     if (finger)
       test('a finger that was put down before the rows moved, and lifted after, switches neither the one that was there nor the one that came', async ({ page, admin }) => {
         const { of, ids } = await made(admin);
@@ -219,6 +237,42 @@ for (const [layout, use] of [
     });
   });
 }
+
+test('the note over a list that goes as the plugins have come moves the table: a press just then does not switch the next row', async ({ page, admin }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const writes = recordWrites(page);
+  await expect(async () => {
+    writes.length = 0;
+    await page.goto('/favicon-32x32.png');
+    const { of, ids } = await made(admin);
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    await page.route(
+      (url) => url.pathname.startsWith('/apisix/admin/plugins'),
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+    );
+    const main = await open(page, `routes?q=${of}`, ids[0]!);
+    await expect(main.getByText(t('table.search.plugins'))).toBeVisible();
+    // Whoever has not pressed anything yet may press at once.
+    await main.getByRole('heading', { level: 1 }).click();
+    const box = (await switchOf(main, ids[0]!).boundingBox())!;
+    const low: [number, number] = [box.x + box.width / 2, box.y + box.height - 2];
+    await follow(page, low);
+    letGo();
+    await moved(page);
+    await page.mouse.click(...low);
+    expect(await waited(page)).toBeLessThan(250);
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.waitForTimeout(400);
+    expect.soft(await rowAt(page, low), 'another row is there').toBe(ids[1]);
+    expect.soft(patched(writes)).toEqual([]);
+    await page.mouse.click(...low);
+    await expect.poll(() => patched(writes)).toEqual([off(ids[1]!)]);
+  }).toPass({ timeout: 40_000 });
+});
 
 test('Space twice on a switch whose row leaves reaches no other row: nothing else is written, or selected', async ({ page, admin }) => {
   const { of, ids } = await made(admin);
