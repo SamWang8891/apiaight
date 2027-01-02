@@ -426,20 +426,131 @@ describe('a request that gets no answer', () => {
     expect(err?.message).toBe(t('api.noAnswerToWrite', { seconds: 60 }));
   });
 
-  it('an answer that began in time may take as long as it needs', async () => {
-    const body = JSON.stringify({ total: 1, list: [entry('routes', 'r1')] });
-    const slow = new ReadableStream<Uint8Array>({
-      start(stream) {
-        setTimeout(() => {
-          stream.enqueue(new TextEncoder().encode(body));
-          stream.close();
-        }, 300_000);
-      },
-    });
-    const { api } = setup(() => new Response(slow, { headers: { 'Content-Type': 'application/json' } }));
-    const list = api.list('routes');
-    await vi.advanceTimersByTimeAsync(300_000);
-    expect((await list).map((r) => r.id)).toEqual(['r1']);
+  /**
+   * An answer that comes in parts, one `every` so many ms; with `stalls` it never ends. Like a browser's, its
+   * body fails once the request is given up.
+   */
+  const inParts =
+    (body: unknown, parts: number, every: number, stalls = false): typeof fetch =>
+    (_, init) => {
+      const text = JSON.stringify(body);
+      const size = Math.ceil(text.length / parts);
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(new DOMException('signal is aborted without reason', 'AbortError')));
+          for (let i = 0; i < parts; i++) {
+            setTimeout(() => {
+              if (init?.signal?.aborted) return;
+              controller.enqueue(new TextEncoder().encode(text.slice(i * size, (i + 1) * size)));
+              if (i === parts - 1 && !stalls) controller.close();
+            }, (i + 1) * every);
+          }
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200 }));
+    };
+
+  it('an answer that began in time may take as long as it needs, while more of it comes', async () => {
+    let item: unknown;
+    void new AdminClient(CONN, inParts(entry('routes', 'r1', { id: 'r1', desc: 'größer' }), 5, 50_000)).get('routes', 'r1').then((i) => (item = i.value));
+    await vi.advanceTimersByTimeAsync(249_999);
+    expect(item).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(item).toEqual({ id: 'r1', desc: 'größer' });
+  });
+
+  it('one that stops half-way is given up 60 seconds later', async () => {
+    let err: ApiError | undefined;
+    void apiError(new AdminClient(CONN, inParts(entry('routes', 'r1'), 3, 10_000, true)).get('routes', 'r1')).then((e) => (err = e));
+    await vi.advanceTimersByTimeAsync(89_999);
+    expect(err).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(err?.timedOut).toBe(true);
+  });
+});
+
+// A browser opens six connections to a host (HTTP/1.1) and holds back what goes beyond, without a word.
+describe('many reads at once', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    resetReachability();
+  });
+
+  /** Answers each request `after` ms (undefined: never), and notes which were sent and how many were out at once. */
+  function slowly(after: (path: string) => number | undefined, answer: (init?: RequestInit) => Response = () => json(entry('routes', 'r'))) {
+    const seen = { sent: [] as string[], most: 0 };
+    let out = 0;
+    const api = (key?: () => string) =>
+      new AdminClient(
+        CONN,
+        (input, init) => {
+          const path = `${init?.method} ${(input as string).replace(`${ADMIN}/`, '')}`;
+          seen.sent.push(path);
+          seen.most = Math.max(seen.most, ++out);
+          return new Promise((resolve, reject) => {
+            const wait = after(path);
+            if (wait !== undefined) setTimeout(() => (out--, resolve(answer(init))), wait);
+            init?.signal?.addEventListener('abort', () => (out--, reject(new DOMException('signal is aborted without reason', 'AbortError'))));
+          });
+        },
+        key,
+      );
+    return { api, seen };
+  }
+  const reads = (api: AdminClient, count: number) => Array.from({ length: count }, (_, i) => api.get('routes', `r${i}`));
+
+  it('go out five at a time, and the 60 seconds of each begin when it goes', async () => {
+    const { api, seen } = slowly(() => 50_000);
+    let done = 0;
+    for (const read of reads(api(), 12)) void read.then(() => done++);
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(done).toBe(10);
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(done).toBe(12);
+    expect(seen.most).toBe(5);
+    expect(seen.sent).toEqual(Array.from({ length: 12 }, (_, i) => `GET routes/r${i}`));
+  });
+
+  it('a write goes out at once all the same', async () => {
+    const { api, seen } = slowly(() => 50_000);
+    const client = api();
+    void Promise.all(reads(client, 12));
+    await vi.advanceTimersByTimeAsync(0);
+    void client.replace('routes', 'mine', {});
+    expect(seen.sent.slice(5)).toEqual(['PUT routes/mine']);
+  });
+
+  it('when nothing is answered at all, those that wait fail with those that are out, not after them', async () => {
+    const { api, seen } = slowly(() => undefined);
+    const failed: ApiError[] = [];
+    for (const read of reads(api(), 12)) void apiError(read).then((e) => failed.push(e));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(failed.map((e) => e.timedOut)).toEqual(Array(12).fill(true));
+    expect(seen.sent).toHaveLength(5);
+  });
+
+  it('when others are answered meanwhile, only the one that is not fails', async () => {
+    const { api } = slowly((path) => (path === 'GET routes/r0' ? undefined : 20_000));
+    const all = Promise.allSettled(reads(api(), 20));
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect((await all).map((r) => r.status)).toEqual(['rejected', ...Array<string>(19).fill('fulfilled')]);
+  });
+
+  it('those refused with a key that was changed since take their turn again with the new one', async () => {
+    let key = 'old';
+    const { api, seen } = slowly(
+      () => 100,
+      (init) => (new Headers(init?.headers).get('X-API-KEY') === 'new' ? json(entry('routes', 'r')) : json({ error_msg: 'failed to check token' }, 401)),
+    );
+    const all = Promise.all(reads(api(() => key), 12));
+    await vi.advanceTimersByTimeAsync(50);
+    key = 'new';
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await all).toHaveLength(12);
+    // The five that were out with the old key; those that waited went with the new one.
+    expect(seen.sent).toHaveLength(17);
+    expect(seen.most).toBe(5);
   });
 });
 
@@ -651,7 +762,7 @@ describe('supports', () => {
   // Task 16b item 66: only APISIX's own answer for a missing resource or a disabled subsystem
   // (admin/init.lua 191-199, 215-218) says "not supported"; any other refusal is not known, and asked again.
   it.each([
-    ['a 404 of another kind', () => json({ error_msg: 'not found' }, 404)],
+    ["a 404 of another kind, such as the gateway's", () => json({ error_msg: '404 Route Not Found' }, 404)],
     ['a 408', () => json({ error_msg: 'timeout' }, 408)],
     ['a 429', () => json({ error_msg: 'too many requests' }, 429)],
     ['a proxy page', () => new Response('<html>404 Not Found</html>', { status: 404, headers: { 'Content-Type': 'text/html' } })],
@@ -663,6 +774,8 @@ describe('supports', () => {
 
   it("is false only for APISIX's own answers: Unsupported resource type (any kind), stream mode disabled (stream routes)", async () => {
     expect(await setup(() => json({ error_msg: 'Unsupported resource type: protos' }, 404)).api.supports('protos')).toBe(false);
+    // APISIX 3.0 to 3.3.
+    expect(await setup(() => json({ error_msg: 'not found' }, 404)).api.supports('secrets')).toBe(false);
     expect(await setup(() => json({ error_msg: 'stream mode is disabled, can not add stream routes' }, 400)).api.supports('stream_routes')).toBe(false);
     await expect(setup(() => json({ error_msg: 'stream mode is disabled, can not add stream routes' }, 400)).api.supports('routes')).rejects.toBeInstanceOf(ApiError);
   });

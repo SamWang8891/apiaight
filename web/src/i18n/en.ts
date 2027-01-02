@@ -668,6 +668,8 @@ export const en: Record<string, string> = {
   'connect.thisTab': 'Key for this tab only',
   'connect.note':
     'Connections and keys are kept in this browser only. Requests go straight from this browser to the Admin API.',
+  // A toast, once connected.
+  'connect.notSaved': "{name} couldn't be saved: this browser's storage is full or blocked. It works until you close or reload this tab.",
   'connect.retry': 'Try again',
   'connect.serverKeyRejected.title': "The server's Admin API key was rejected",
   'connect.serverKeyRejected.body':
