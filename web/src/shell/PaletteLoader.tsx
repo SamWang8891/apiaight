@@ -3,7 +3,7 @@
 // while drawing, only the palette goes: it closes with a message, and the page underneath, with any
 // unsaved draft, stays as it was. React.lazy keeps a failed load forever, so a failed load is
 // replaced by a new one (as editor/LazyPanel.tsx does on Retry).
-import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { toast } from '../ui/toast';
 import type { CommandPaletteProps } from './CommandPalette';
@@ -48,7 +48,8 @@ export function lazyPalette(load: () => Promise<{ default: ComponentType<Command
   let ahead: Promise<void> | undefined;
 
   function Palette({ onClose }: CommandPaletteProps) {
-    const Loaded = current;
+    // The one it opened with: another, come ahead since, would start over and lose what is typed.
+    const [Loaded] = useState(() => current);
     return (
       <PaletteBoundary
         onError={(error) => {
