@@ -89,6 +89,17 @@ describe('a create-when-missing page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'theirs' })).toBeInTheDocument();
   });
 
+  it('after its entry was deleted, a read that fails does not say that it was stored meanwhile', async () => {
+    const stored = () => json(200, { key: '/apisix/consumer_groups/fresh', value: { id: 'fresh', name: 'stored', plugins: {} }, modifiedIndex: 9 });
+    open([stored, notFound, () => json(500, { error_msg: 'etcd down' })]);
+    await screen.findByRole('button', { name: t('editor.edit') });
+    await refocus();
+    expect(screen.getByRole('button', { name: t('editor.create') })).toBeInTheDocument();
+    await refocus();
+    expect(screen.getByRole('button', { name: t('editor.create') })).toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: t('editor.foundMeanwhile.title') })).toBeNull();
+  });
+
   it('a first read that fails for another reason than 404 shows the load error, not the create form', async () => {
     open([() => json(500, { error_msg: 'etcd down' })]);
     expect(await screen.findByRole('alert')).toHaveTextContent(t('editor.loadFailed', { kind: t('kind.consumer_groups.singular'), id: 'fresh' }));
@@ -230,5 +241,41 @@ describe('a page opened again after it found its object deleted', () => {
     await read();
     expect(nameBox()).toHaveValue('web!');
     expect(screen.getByRole('note', { name: t('editor.removed.title') })).toBeInTheDocument();
+  });
+
+  it('a plugin metadata entry, stored again, is shown: no form to create it, and nothing about "stored meanwhile"', async () => {
+    const { user } = await visitedTwice('plugin_metadata/http-logger', { plugin_metadata: [{ id: 'http-logger', log_format: { host: '$host' } }] }, { log_format: { host: '$host' } });
+    expect(await screen.findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: t('editor.foundMeanwhile.title') })).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('editor.edit') }));
+    expect(screen.getByRole('button', { name: t('editor.save') })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a route', 'routes/r1', 'Route', { routes: [{ id: 'r1', name: 'web', uri: '/a' }] }, t('editor.edit')],
+    ['a plugin metadata entry', 'plugin_metadata/http-logger', 'Plugin Metadata', { plugin_metadata: [{ id: 'http-logger', log_format: {} }] }, t('editor.create')],
+  ])('%s: loading until the first answer, which decides', async (_, path, kind, objects, button) => {
+    undo.push(overrideDef('routes', { tabs: [GENERAL_TAB], validate: () => [] }));
+    let answer: (() => void) | undefined;
+    let hold = false;
+    const { admin } = await openEditor(`#/${path}`, {
+      objects,
+      replies: { [path]: () => (hold ? new Promise<undefined>((resolve) => (answer = () => resolve(undefined))) : undefined) },
+    });
+    await screen.findByRole('button', { name: t('editor.edit') });
+    await admin.fetch(`http://apisix.test:9180/apisix/admin/${path}`, { method: 'DELETE', headers: { 'X-API-KEY': 'other' } });
+    later60s();
+    await refocus();
+    expect(screen.queryByRole('button', { name: t('editor.edit') })).toBeNull();
+    await goTo('#/services');
+    hold = true;
+    await goTo(`#/${path}`);
+    expect(screen.getByRole('status', { name: t('editor.loading', { kind }) })).toBeInTheDocument();
+    answer?.();
+    await sleep();
+    // Still deleted: as a first visit would find it.
+    if (button === t('editor.create')) expect(screen.getByRole('button', { name: button })).toBeInTheDocument();
+    else expect(screen.getByRole('heading', { level: 1, name: t('editor.notFound.title', { kind, id: 'r1' }) })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('editor.edit') })).toBeNull();
   });
 });

@@ -59,26 +59,27 @@ function NewEditor({ kind, parent, duplicateFrom, initial }: { kind: Kind; paren
  */
 function StoredEditor({ kind, id, parent }: { kind: Kind; id: string; parent?: Parent }) {
   const query = useItem(kind, id, parent);
+  const { createWhenMissing } = registry[kind];
   const [creating, setCreating] = useState(false);
-  // The locked editor gave way to what the page is now that the object is gone. Until a read finds it again:
-  // what is then typed stays when it is deleted once more.
-  const [left, setLeft] = useState(false);
+  // The object is gone, and the page shows that: an earlier visit found it so, or the locked editor gave way.
+  // Until a read finds it again: what is then typed stays when it is deleted once more.
+  const [left, setLeft] = useState(() => isAbsent(query.error));
   if (left && query.isSuccess) setLeft(false);
-  // The query keeps the deleted object's data; its 404 is newer (a success clears the error).
-  const removed = query.data !== undefined && isAbsent(query.error);
-  const onRemoved = useCallback(() => {
-    if (registry[kind].createWhenMissing) setCreating(true);
-    else setLeft(true);
-  }, [kind]);
-  if (!creating && registry[kind].createWhenMissing && isAbsent(query.error) && !query.data) setCreating(true);
-  if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={removed ? undefined : query.data} onStored={() => setCreating(false)} />;
+  const onRemoved = useCallback(() => setLeft(true), []);
+  // All there is comes from an earlier visit and is being asked for again: a 404 among it may be out of date.
+  const earlier = query.isFetching && !query.isFetchedAfterMount;
+  const absent = isAbsent(query.error) && !earlier;
+  if (!creating && createWhenMissing && absent && (left || !query.data)) setCreating(true);
+  // The data kept beside an error may be from before the object was deleted: only an answer tells of it.
+  if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={query.isSuccess ? query.data : undefined} onStored={() => setCreating(false)} />;
   if (query.data && !left) {
-    const notice = removed && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
-    return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={removed} onRemoved={onRemoved} />;
+    // The query keeps the deleted object's data; its 404 is newer (a success clears the error).
+    const notice = absent && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
+    return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={absent} onRemoved={onRemoved} />;
   }
   // An id no path can hold (kind refused, api/segments.ts) names no object either.
-  if (isAbsent(query.error) || query.error?.kind === 'refused') return <NotFoundState kind={kind} id={id} parent={parent} />;
-  if (query.error) return <LoadErrorState kind={kind} id={id} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
+  if (absent || query.error?.kind === 'refused') return <NotFoundState kind={kind} id={id} parent={parent} />;
+  if (query.error && !earlier) return <LoadErrorState kind={kind} id={id} error={query.error} retrying={query.isFetching} onRetry={() => void query.refetch()} />;
   return <EditorSkeleton kind={kind} id={id} />;
 }
 
