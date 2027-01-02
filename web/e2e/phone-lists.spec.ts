@@ -412,8 +412,7 @@ test.describe('pages', () => {
     ['the arrow', (page: Page) => page.getByRole('main').getByRole('link', { name: t('editor.back', { plural: t('kind.routes.plural') }), exact: true })],
   ] as const;
   for (const [which, linkOn] of WAYS_BACK) {
-    const title = `${which} on an object’s page leads back to the same card; unsaved changes are asked about first`;
-    const body = async ({ page }: { page: Page }) => {
+    test(`${which} on an object’s page leads back to the same card; unsaved changes are asked about first`, async ({ page }) => {
       const link = linkOn(page);
       // Opened by its address, an object has no list to go back to: the link leads to the whole of it.
       await goto(page, `routes/${MANY[0]}`);
@@ -440,8 +439,7 @@ test.describe('pages', () => {
       await question.getByRole('button', { name: t('editor.leave.confirm'), exact: true }).tap();
       await expectAsLeft(page, main, left);
       expect(await entry(), 'no second entry for the list').toBe(list);
-    };
-    test(title, body);
+    });
   }
 });
 

@@ -116,6 +116,13 @@
   white-space: nowrap;
 }
 
+/* A finger leaves no pointer behind (ui/button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .list-toggle:not(.list-toggle--on):hover {
+    border-color: var(--border-strong);
+  }
+}
+
 /* What uses an object, in the delete dialog: each link is a row a finger can hit. */
 :root[data-layout='phone'] .list-refs__list {
   padding: 0;
