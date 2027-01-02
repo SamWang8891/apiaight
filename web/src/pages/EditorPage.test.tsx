@@ -387,6 +387,8 @@ describe('the ⋯ menu', () => {
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('delete.confirm', { kind: 'Route' }) }));
     act(() => window.history.back());
     await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    // The address changes a moment before the page does.
+    await main().findByRole('link', { name: 'pool' });
     answer();
     await waitFor(() => expect(admin.stored('routes')).toEqual([]));
     await act(() => new Promise((done) => setTimeout(done, 50)));
