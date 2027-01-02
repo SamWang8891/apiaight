@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { isObj } from '../api/sanitize';
 import { useConnections } from '../connection/store';
+import { rebuilt } from '../ui/dialogFocus';
 import { usePhone } from '../ui/phone';
 import { overlayOpen, usePaletteHotkey } from './usePaletteHotkey';
 
@@ -77,9 +78,15 @@ export function usePalette(main: RefObject<HTMLElement | null>) {
     if (nothingFocused()) main.current?.focus({ preventScroll: true });
   }, [location.key, main]);
 
+  // The layout changes under the open palette: the button it was opened with is another element by now.
+  const phone = usePhone();
+  useLayoutEffect(() => {
+    const from = returnTo.current;
+    if (from && !from.isConnected) returnTo.current = rebuilt(from) ?? from;
+  }, [phone]);
+
   // On a phone the palette covers the page: the browser's Back, which would change only what nobody sees,
   // closes the palette with it.
-  const phone = usePhone();
   const byHistory = useNavigationType() === NavigationType.Pop;
   const at = useRef(location);
   useEffect(() => {

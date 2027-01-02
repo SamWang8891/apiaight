@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { called } from '../table/useFocusKept';
-import { openedFrom } from '../ui/dialogFocus';
+import { openedFrom, rebuilt } from '../ui/dialogFocus';
 import { onLayoutChange, usePhone } from '../ui/phone';
 import { overlayOpen } from './usePaletteHotkey';
 
@@ -24,8 +23,7 @@ export function useTurnedFocus(): void {
     const lost = had.current;
     had.current = null;
     if (!lost || lost.isConnected || document.activeElement !== document.body || overlayOpen()) return;
-    const same = [...document.querySelectorAll<HTMLElement>('.shell :is(a, button, [tabindex="0"])')].find((el) => called(el) === called(lost));
-    for (const el of [same, document.querySelector<HTMLElement>('main h1[tabindex]'), document.querySelector<HTMLElement>('main')]) {
+    for (const el of [rebuilt(lost), document.querySelector<HTMLElement>('main h1[tabindex]'), document.querySelector<HTMLElement>('main')]) {
       el?.focus({ preventScroll: true });
       if (document.activeElement !== document.body) return;
     }
