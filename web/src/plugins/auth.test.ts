@@ -153,6 +153,8 @@ describe('sign-in plugins of consumers and credentials', () => {
       ['jwe-decrypt', { key: 'k', secret: KEY32 }],
       ['jwe-decrypt', { key: 'k', secret: btoa(KEY32).replace(/=+$/, ''), is_base64_encoded: true }],
       ['jwe-decrypt', { key: 'k', secret: btoa(KEY32), is_base64_encoded: true }],
+      // Marked off it is stored unchecked, and Lua takes every value but false for true.
+      ...[null, 0, 1, '', 'yes'].map((encoded): [string, Obj] => ['jwe-decrypt', { key: 'k', secret: btoa(KEY32), is_base64_encoded: encoded }]),
       // What a reference stands for is not known.
       ['jwe-decrypt', { key: 'k', secret: '$secret://vault/1/jo/key' }],
       ['jwt-auth', { key: 'k', secret: '$env://JWT', base64_secret: true }],
