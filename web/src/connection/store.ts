@@ -7,9 +7,9 @@ import { serverBaseUrl, type ServerConfig } from './bootstrap';
 export const STORAGE_KEYS = {
   /** localStorage: JSON array of saved connections; a session-only one is stored without its key. */
   connections: 'apiaight.connections',
-  /** localStorage: id of the connection where a new tab starts, that of the tab last in front. */
+  /** localStorage: the connection where a new tab starts, that of the tab last in front, as `{ id, name, baseUrl }`. 1.2.0 wrote its id alone. */
   active: 'apiaight.activeConnection',
-  /** sessionStorage: this tab's connection as `{ id, name, baseUrl }`, '' once disconnected. A reload goes by it, not by `active`, which every tab writes. */
+  /** sessionStorage: this tab's connection, the same way; '' once disconnected. A reload goes by it, not by `active`, which every tab writes. */
   tab: 'apiaight.tabConnection',
   /** sessionStorage: JSON map id → `{ key, baseUrl }`, for connections added without "remember": the key goes to that address only. */
   sessionKeys: 'apiaight.sessionKeys',
@@ -67,6 +67,9 @@ interface State {
 
 /** The single connection of server-managed mode without a key to ask for; with one, its id starts like this. */
 export const SERVER_CONNECTION_ID = 'server';
+
+/** What tells that a tab is in use. */
+const USES = ['focus', 'pointerdown', 'keydown'] as const;
 
 /**
  * Creates the connection store for one app. Static mode (no `server`, or a `configError`): any number of saved
@@ -170,10 +173,12 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
   };
 
   // This tab is in front: a link opened from it in a new tab (Cmd-click) has no sessionStorage to go by,
-  // and must open on this tab's connection, not on the one chosen last in some other tab.
-  const onFocus = () => {
-    const id = mode === 'static' ? savedId(state) : undefined;
-    if (id !== undefined) write('localStorage', STORAGE_KEYS.active, id);
+  // and must open on this tab's connection, not on the one chosen last in some other tab. A press counts as
+  // well: on macOS, Cmd-click works in a window that stays behind, which gets no focus.
+  const onUse = () => {
+    if (mode !== 'static' || !state.active) return;
+    const place = JSON.stringify(placeOf(state.active));
+    if (read('localStorage', STORAGE_KEYS.active) !== place) write('localStorage', STORAGE_KEYS.active, place);
   };
 
   let state = load();
@@ -185,15 +190,15 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     subscribe: (listener) => {
       if (listeners.size === 0) {
         window.addEventListener('storage', onStorage);
-        window.addEventListener('focus', onFocus);
-        if (document.hasFocus()) onFocus();
+        for (const use of USES) window.addEventListener(use, onUse, true);
+        if (document.hasFocus()) onUse();
       }
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
         if (listeners.size > 0) return;
         window.removeEventListener('storage', onStorage);
-        window.removeEventListener('focus', onFocus);
+        for (const use of USES) window.removeEventListener(use, onUse, true);
       };
     },
     getSnapshot: () => snapshot,
@@ -233,7 +238,10 @@ function read(area: 'localStorage' | 'sessionStorage', key: string): string | un
 }
 
 function readJson(area: 'localStorage' | 'sessionStorage', key: string): unknown {
-  const raw = read(area, key);
+  return parse(read(area, key));
+}
+
+function parse(raw: string | undefined): unknown {
   try {
     return raw === undefined ? undefined : (JSON.parse(raw) as unknown);
   } catch {
@@ -318,22 +326,18 @@ function readList(): SavedConnection[] | undefined {
 
 function loadStatic(): State {
   const list = readList() ?? [];
-  const tab = read('sessionStorage', STORAGE_KEYS.tab);
-  const place = parseSaved(readJson('sessionStorage', STORAGE_KEYS.tab));
-  const id = place?.id ?? tab ?? read('localStorage', STORAGE_KEYS.active);
-  const saved = list.find((c) => c.id === id);
+  const raw = read('sessionStorage', STORAGE_KEYS.tab) ?? read('localStorage', STORAGE_KEYS.active);
+  const place = parseSaved(parse(raw));
+  const saved = list.find((c) => c.id === (place?.id ?? raw));
   if (!place) return { list, active: saved };
   const conn = saved && withOwnKey(saved, readSessionKeys().get(place.id));
-  // Removed by another tab, or not at the address this tab was on: no key that is known to be for that one.
+  // Removed by another tab, or not at that address (any more): its key is asked for.
   return { list, active: conn?.baseUrl === place.baseUrl ? conn : { ...placeOf(place), sessionOnly: true } };
 }
 
-/** The id of this tab's connection, while it is saved (another tab may have removed it). */
-const savedId = ({ list, active }: State): string | undefined => list.find((c) => c.id === active?.id)?.id;
-
 function saveStatic(state: State): void {
   write('localStorage', STORAGE_KEYS.connections, JSON.stringify(state.list.map(stored)));
-  write('localStorage', STORAGE_KEYS.active, savedId(state));
+  write('localStorage', STORAGE_KEYS.active, state.active && JSON.stringify(placeOf(state.active)));
   saveTab(state);
 }
 

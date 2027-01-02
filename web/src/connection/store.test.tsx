@@ -30,6 +30,9 @@ function everythingInLocalStorage(): string {
   return all;
 }
 
+/** The connection that a new tab starts on, as localStorage names it: never with its key. */
+const startsOn = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.active) ?? 'null') as unknown;
+
 describe('useConnections (static mode)', () => {
   it('starts empty, not server-managed', () => {
     const { result } = setup();
@@ -54,7 +57,7 @@ describe('useConnections (static mode)', () => {
     expect(first).toMatchObject(staging);
     expect(result.current.list.map((c) => c.id)).toEqual([first.id, second.id]);
     expect(result.current.active?.id).toBe(second.id);
-    expect(localStorage.getItem(STORAGE_KEYS.active)).toBe(second.id);
+    expect(startsOn()).toEqual({ id: second.id, name: staging.name, baseUrl: staging.baseUrl });
   });
 
   it('add(..., true) keeps the key in localStorage, so a new tab still has it', () => {
@@ -139,7 +142,7 @@ describe('useConnections (static mode)', () => {
     });
     act(() => result.current.setActive(one.id));
     expect(result.current.active?.name).toBe('one');
-    expect(localStorage.getItem(STORAGE_KEYS.active)).toBe(one.id);
+    expect(startsOn()).toMatchObject({ id: one.id });
     act(() => result.current.disconnect());
     expect(result.current.active).toBeUndefined();
     expect(result.current.list).toHaveLength(2);
@@ -382,6 +385,54 @@ describe('several browser tabs', () => {
     expect(inOtherTab(open).active?.id).toBe('dev');
   });
 
+  it.each(['pointerdown', 'keydown'])('so it does when that tab is used without a focus event, as by Cmd-click in a window that stays behind (%s)', (use) => {
+    save([DEV, PROD], 'dev');
+    setup();
+    inOtherTab(() => open().setActive('prod'));
+    // Wherever in the page, and whatever that part of it does with the event.
+    const link = document.body.appendChild(document.createElement('a'));
+    link.addEventListener(use, (e) => e.stopPropagation());
+    link.dispatchEvent(new Event(use, { bubbles: true }));
+    link.remove();
+    expect(inOtherTab(open).active?.id).toBe('dev');
+  });
+
+  it('a new tab opened from one on a connection that another tab removed asks for its key, and is not on the one that tab is on', () => {
+    save([DEV, PROD], 'dev');
+    setup();
+    inOtherTab(() => {
+      open().setActive('prod');
+      open().remove('dev');
+    });
+    window.dispatchEvent(new Event('focus'));
+    const { active, list } = inOtherTab(open);
+    expect(active).toEqual({ id: 'dev', name: 'dev', baseUrl: DEV.baseUrl, sessionOnly: true });
+    expect(list.map((c) => c.id)).toEqual(['prod']);
+    expect(everythingInLocalStorage()).not.toContain(DEV.key);
+  });
+
+  it("nor is one opened from a tab with a key of its own, once the key was entered in another tab, which went on from there", () => {
+    save([{ id: 'dev', name: 'dev', baseUrl: DEV.baseUrl, sessionOnly: true }, PROD], 'dev');
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: { key: 'key-of-this-tab', baseUrl: DEV.baseUrl } }));
+    setup();
+    inOtherTab(() => {
+      const there = open();
+      there.add({ name: 'dev', baseUrl: DEV.baseUrl, key: DEV.key }, true, there.active);
+      there.setActive('prod');
+    });
+    window.dispatchEvent(new Event('focus'));
+    expect(inOtherTab(open).active).toMatchObject({ name: 'dev', baseUrl: DEV.baseUrl });
+  });
+
+  it('a tab that is on no connection leaves the choice alone', () => {
+    save([DEV, PROD], 'dev');
+    const { result } = setup();
+    act(() => result.current.disconnect());
+    inOtherTab(() => open().setActive('prod'));
+    window.dispatchEvent(new Event('focus'));
+    expect(inOtherTab(open).active?.id).toBe('prod');
+  });
+
   it("a connection removed in another tab stays this tab's until it disconnects; its list follows", () => {
     save([DEV, PROD], 'dev');
     const { result } = setup();
@@ -390,8 +441,6 @@ describe('several browser tabs', () => {
     expect(result.current.list.map((c) => c.id)).toEqual(['prod']);
     // The same object: the client made for it, with what it cached, is kept (shell/Shell.tsx).
     expect(result.current.active).toBe(active);
-    window.dispatchEvent(new Event('focus'));
-    expect(localStorage.getItem(STORAGE_KEYS.active)).not.toBe('dev');
   });
 
   it('a key this tab only lacked, kept for this tab only, changes nothing for the others', () => {

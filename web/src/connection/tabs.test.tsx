@@ -27,6 +27,20 @@ const otherTabSaves = (list: object[]) =>
     await new Promise((done) => setTimeout(done, 50));
   });
 
+it('a link opened in a new tab from a connection that is not saved any more: only its key is asked for, then the page opens', async () => {
+  // As the tab that it was opened from left it (store.test.tsx).
+  saveConnections([{ id: 'prod', name: 'prod', baseUrl: 'http://prod.test:9180', key: 'prod-key' }]);
+  localStorage.setItem(STORAGE_KEYS.active, JSON.stringify({ id: DEV_CONN.id, name: DEV_CONN.name, baseUrl: DEV_CONN.baseUrl }));
+  const user = userEvent.setup();
+  const { admin } = renderApp({ hash: '#/routes/r1', key: 'admin-key', objects });
+  expect(await screen.findByText(t('connect.keyFor', { name: 'dev' }))).toBeInTheDocument();
+  expect(screen.getByText(DEV_CONN.baseUrl)).toBeInTheDocument();
+  await user.type(screen.getByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
+  expect(await screen.findByRole('heading', { level: 1, name: 'shop' })).toBeInTheDocument();
+  expect(window.location.hash).toBe('#/routes/r1');
+  expect([...new Set(admin.requests.filter((r) => r.key !== null).map((r) => r.url.origin))]).toEqual([DEV_CONN.baseUrl]);
+});
+
 describe('a connection removed or replaced in another tab', () => {
   it('leaves an editor with unsaved changes open, and its save goes to the same APISIX', async () => {
     undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
