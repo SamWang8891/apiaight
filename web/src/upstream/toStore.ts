@@ -21,9 +21,12 @@ const fieldsOf = (path: string): string[] => (path === 'tls.client_cert' ? ['cli
  * `draft` as it may be stored over `current`. For a certificate text that would put a private key back
  * (addedKeyTexts): theirs, if I didn't change mine since it was `loaded` (also when they left none); else, or
  * with no upstream of theirs to take it from, `keyBack`, the path of the text that can't be sent.
- * Only for such a text, unlike an SSL (editor/save.ts sslToStore), where theirs stay whatever they changed: an SSL's
- * keys can't be read back, so its certificates can't be written without them, while an upstream comes whole,
- * its client key too (encrypted), and overwriting it means mine.
+ *
+ * An SSL's rule (editor/save.ts sslToStore) differs on purpose. It is saved as a PATCH, without the keys it can't read
+ * back: what I didn't change stays theirs, a client CA they only renewed too. An upstream is sent whole, its
+ * client key included (encrypted): there Overwrite means mine, but for a text that puts a key back. And where they
+ * turned the feature off, an SSL refuses such a text, as mine asks for client certificates again; an
+ * upstream leaves the certificate off. Shared is only which texts those are.
  */
 export function upstreamToStore(kind: Kind, draft: Obj, loaded: Obj, current: Obj): { value: Obj; keepsTheirs: boolean } | { keyBack: string } {
   const at = pathIn(kind);
