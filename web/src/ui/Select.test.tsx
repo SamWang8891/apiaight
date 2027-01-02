@@ -130,6 +130,17 @@ describe('Select', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  it.each<[string, Omit<Parameters<typeof Harness>[0], 'onChange'>, string]>([
+    ['a text label', {}, 'Balancer'],
+    ['a label with markup, as in the plugin forms', { label: <b>policy</b>, required: true }, `policy (${t('ui.required')})`],
+    ['no label of its own', { label: undefined, 'aria-label': 'Operator' }, 'Operator'],
+  ])('with %s, the open list and what holds it are named as the field', async (_how, props, name) => {
+    const user = userEvent.setup();
+    render(<Harness {...props} searchable onChange={() => {}} />);
+    await user.click(screen.getByRole('combobox', { name }));
+    expect(screen.getByRole('dialog', { name })).toContainElement(screen.getByRole('listbox', { name }));
+  });
+
   it('with searchable, says so when nothing matches', async () => {
     const { user, trigger } = setup({ searchable: true });
     await user.click(trigger);
