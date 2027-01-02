@@ -1,24 +1,37 @@
 // What the page says and does when a save did not simply work: the object changed again or is gone, no
 // answer came, or something other than APISIX answered.
-import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Kind, Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, writesOf } from '../test/editor';
-import { json, type FakeAdminOptions } from '../test/fakeAdmin';
-import { getToasts } from '../ui/toast';
+import { errorPage, json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { getToasts, toastsRaised } from '../ui/toast';
 
 const undo: (() => void)[] = [];
 afterEach(() => {
   for (const u of undo.splice(0)) u();
+  focusManager.setFocused(undefined);
   resetApp();
   resetReadOnlyKeys();
 });
 
 const ROUTE: Obj = { id: 'r1', name: 'web', uri: '/a', upstream: { type: 'roundrobin', nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] } };
 const button = (name: string) => main().getByRole('button', { name });
+
+/** The user comes back to the page a minute later: everything on it is read again. */
+async function comeBack() {
+  const now = Date.now() + 60_000;
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+}
 
 /** Route r1 being edited, with "/mine" typed after its URI. */
 async function edited(opts: Omit<FakeAdminOptions, 'objects'> = {}) {
@@ -63,6 +76,35 @@ describe('a write that was carried out although its answer was lost', () => {
     expect(writesOf(admin)).toHaveLength(1);
   });
 
+  it('an edit that is typed on: Save goes on from what it stored, and asks nothing', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    // Twice, so that the second loss does not forget the first.
+    for (const more of ['/2', '/3']) {
+      lost.by(admin, 'routes', 'r1');
+      await user.click(button(t('editor.save')));
+      await main().findByText(t('editor.unreachable'));
+      await user.type(await main().findByRole('textbox', { name: 'URI' }), more);
+    }
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine/2/3');
+  });
+
+  it('an edit that is typed on: someone else’s save after it is still asked about', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    admin.touch('routes', 'r1', { desc: 'theirs' });
+    await user.type(await main().findByRole('textbox', { name: 'URI' }), '/2');
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('theirs');
+    expect(writesOf(admin)).toHaveLength(1);
+  });
+
   it('an edit: Discard shows what is stored now, the change included', async () => {
     const { lost, replies } = losing('PUT', 'routes/r1');
     const { user, admin } = await edited({ replies });
@@ -72,6 +114,22 @@ describe('a write that was carried out although its answer was lost', () => {
     await user.click(button(t('editor.discard')));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
     expect(await main().findByText('/a/mine')).toBeInTheDocument();
+  });
+
+  it('is forgotten once the edit ends: the same content, stored by someone else later, is asked about', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    await user.type(await main().findByRole('textbox', { name: 'URI' }), '/2');
+    await user.click(button(t('editor.save')));
+    await user.click(await main().findByRole('button', { name: t('editor.edit') }));
+    await user.type(await main().findByRole('textbox', { name: 'URI' }), '/3');
+    admin.touch('routes', 'r1', { uri: '/a/mine' });
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
   });
 
   describe('a create', () => {
@@ -88,6 +146,30 @@ describe('a write that was carried out although its answer was lost', () => {
       const { user } = await created('#/upstreams/~new');
       await user.click(button(t('editor.create')));
       expect((await main().findByText(t('editor.unreachable'))).closest('[role="alert"]')).toHaveTextContent(t('editor.lookInList'));
+    });
+
+    it('with an ID, typed on: Create again stores the whole of it, and does not call the ID taken', async () => {
+      undo.push(overrideDef('upstreams', { tabs: [GENERAL_TAB], validate: () => [] }));
+      let lose = true;
+      const { user, admin } = await openEditor('#/upstreams/~new', {
+        objects: { upstreams: [] },
+        replies: {
+          'upstreams/u1': async (req) => {
+            if (req.method !== 'PUT' || !lose) return undefined;
+            lose = false;
+            await admin.fetch('http://apisix.test:9180/apisix/admin/upstreams/u1', { method: 'PUT', headers: { 'X-API-KEY': 'other' }, body: JSON.stringify(req.body) });
+            return errorPage(504);
+          },
+        },
+      });
+      await user.type(await main().findByRole('textbox', { name: 'Name' }), 'pool');
+      await user.type(main().getByRole('textbox', { name: /^ID/ }), 'u1');
+      await user.click(button(t('editor.create')));
+      await main().findByText(t('editor.unclear'));
+      await user.type(await main().findByRole('textbox', { name: 'Name' }), ' 2');
+      await user.click(button(t('editor.create')));
+      await waitFor(() => expect(window.location.hash).toBe('#/upstreams/u1'));
+      expect(admin.stored('upstreams')).toMatchObject([{ id: 'u1', name: 'pool 2' }]);
     });
 
     it('with an ID: nothing to look for, as Create again looks whether that ID is taken', async () => {
@@ -168,5 +250,61 @@ describe('Overwrite with mine', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
     expect(admin.stored('routes')[0]).toMatchObject({ uri: '/a/mine' });
+  });
+});
+
+describe('Reload theirs, with the dialog open for a while', () => {
+  /** A conflict about "theirs 1", then `meanwhile`, found by a read in the background. */
+  async function conflictThen(meanwhile: (admin: Awaited<ReturnType<typeof edited>>['admin']) => unknown) {
+    const { user, admin } = await edited();
+    admin.touch('routes', 'r1', { uri: '/theirs-1' });
+    await user.click(button(t('editor.save')));
+    const dialog = await screen.findByRole('dialog');
+    await meanwhile(admin);
+    await comeBack();
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+  }
+
+  it('loads the latest version, as it says: the one read since, not the one in the dialog', async () => {
+    await conflictThen((admin) => admin.touch('routes', 'r1', { uri: '/theirs-2' }));
+    expect(await main().findByText('/theirs-2')).toBeInTheDocument();
+    expect(getToasts().at(-1)?.message).toBe(t('editor.conflict.reloaded', { name: 'web' }));
+  });
+
+  it('shows Not found when the object was deleted since', async () => {
+    const before = toastsRaised();
+    await conflictThen((admin) => admin.fetch('http://apisix.test:9180/apisix/admin/routes/r1', { method: 'DELETE', headers: { 'X-API-KEY': 'other' } }));
+    expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'r1' }) })).toBeInTheDocument();
+    expect(toastsRaised()).toBe(before);
+  });
+});
+
+// A read in the background and a save answered together: a new key was rolled out over APISIX's nodes, say.
+describe('a key rejected by a read just when a save ends well', () => {
+  it.each(['the read first', 'the save first'])('the save counts, and the page gives way to Connect: %s', async (order) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reads: ((answer: Response | undefined) => void)[] = [];
+    const saves: ((answer: Response | undefined) => void)[] = [];
+    let out = false;
+    const { user, admin } = await edited({
+      replies: {
+        services: () => (out ? new Promise((resolve) => reads.push(resolve)) : undefined),
+        'routes/r1': (req) => (out && req.method === 'PUT' ? new Promise((resolve) => saves.push(resolve)) : undefined),
+      },
+    });
+    out = true;
+    await comeBack();
+    expect(reads).not.toEqual([]);
+    await user.click(button(t('editor.save')));
+    await waitFor(() => expect(saves).not.toEqual([]));
+    await act(async () => {
+      const answers = [() => reads.forEach((answer) => answer(json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }))), () => saves.forEach((answer) => answer(undefined))];
+      for (const answer of order === 'the read first' ? answers : answers.reverse()) answer();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(errors).not.toHaveBeenCalled();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
+    expect(screen.queryByText(t('error.title'))).toBeNull();
+    expect(window.location.hash).toBe('#/connect');
   });
 });
