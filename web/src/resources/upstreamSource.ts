@@ -3,6 +3,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { gapsOf } from '../upstream/checkParts';
 import type { Ctx, Waiting } from './ctx';
 import { ownUpstream, superiorOf, upstreamSummary, type Subsystem } from './resolve';
 
@@ -49,6 +50,8 @@ export interface Target {
   /** The service the upstream comes from, when it is inherited. */
   viaService?: string;
   nodes: string[];
+  /** What the health checks of an inline upstream of its own do not do, when they don't run in full. */
+  checks?: string;
   /** Nothing to proxy to, or a reference to an upstream or service that doesn't exist. */
   broken: boolean;
   /** No upstream at all, by any source (as opposed to one that is missing). */
@@ -78,8 +81,10 @@ export function targetOf(draft: Obj, ctx: Ctx, subsystem: Subsystem = 'http'): T
       return { label: t('rt.issue.missing.upstream', { id: summary.refId ?? '' }), nodes: [], broken: true };
     case 'missing_service':
       return { label: t('rt.issue.missing.service', { id: summary.refId ?? '' }), nodes: [], broken: true };
-    case 'inline':
-      return { label: t('rt.up.source.inline'), nodes: summary.nodes, broken: false };
+    case 'inline': {
+      const gaps = gapsOf(draft.upstream as Obj, subsystem);
+      return { label: t('rt.up.source.inline'), nodes: summary.nodes, checks: gaps.length > 0 ? t('rt.up.checksIncomplete', { gaps: gaps.join('; ') }) : undefined, broken: false };
+    }
     case 'upstream':
       return { label: summary.label, nodes: summary.nodes, broken: false };
     case 'service': {

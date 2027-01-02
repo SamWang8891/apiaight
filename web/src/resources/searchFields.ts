@@ -119,6 +119,11 @@ const upstreamFields = (subsystem: Subsystem = 'http'): SearchField[] => [
     const { upstream, missing } = usedUpstream(item.value, ctx, subsystem);
     return { values: upstream ? nodeValues(upstream) : [], missing };
   }),
+  // Of its own inline one only: an upstream object's are found in the upstreams, a service's in the services.
+  field('health', 'field.health.inline', (item, ctx) => {
+    const { upstream, id, service } = usedUpstream(item.value, ctx, subsystem);
+    return { values: upstream && id === undefined && service === undefined ? [healthOf(upstream, subsystem)] : [] };
+  }),
 ];
 
 // --- plugins -----------------------------------------------------------------------------------

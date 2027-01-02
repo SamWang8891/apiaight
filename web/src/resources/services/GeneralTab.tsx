@@ -25,7 +25,7 @@ const idOf = (v: unknown): string | undefined => (typeof v === 'number' ? String
 function upstream(draft: Obj, ctx: Ctx) {
   const target = targetOf(draft, ctx);
   if (target.none) return t('svc.up.resolvesNone');
-  return <Parts parts={[target.label, ...(target.nodes.length > 0 ? [<Mono key="nodes" values={target.nodes} />] : [])]} />;
+  return <Parts parts={[target.label, ...(target.nodes.length > 0 ? [<Mono key="nodes" values={target.nodes} />] : []), ...(target.checks !== undefined ? [target.checks] : [])]} />;
 }
 
 function plugins(draft: Obj) {

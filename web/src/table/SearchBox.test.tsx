@@ -129,13 +129,13 @@ describe('suggestions', () => {
     await user.click(box());
     expect(options()).toEqual([]);
     await user.keyboard('{ArrowDown}');
-    expect(options()).toEqual(['host', 'uri', 'plugin', 'plugin-off', 'method', 'status', 'name', 'service', 'upstream', 'node', 'plugin-config', 'label', 'addr', 'desc', 'id']);
+    expect(options()).toEqual(['host', 'uri', 'plugin', 'plugin-off', 'method', 'status', 'name', 'service', 'upstream', 'node', 'health', 'plugin-config', 'label', 'addr', 'desc', 'id']);
     expect(activeText()).toBe('host');
     await user.keyboard('{Escape}');
     expect(options()).toEqual([]);
     const button = screen.getByRole('button', { name: t('table.suggest.help') });
     await user.click(button);
-    expect(options()).toHaveLength(15);
+    expect(options()).toHaveLength(16);
     expect(button).toHaveAttribute('aria-expanded', 'true');
     // A popup's trigger, not the toggle of a collapsible part of the page.
     expect(button).toHaveAttribute('aria-haspopup', 'listbox');
