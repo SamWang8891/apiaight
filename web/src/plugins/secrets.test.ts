@@ -185,6 +185,23 @@ describe('redactObject, per kind', () => {
   });
 });
 
+// Masked, an empty secret would read as one that is set, when it is why a sign-in fails; the form shows it as not set.
+describe('an empty secret stays readable as empty, everything beside it masked', () => {
+  it.each<[string, Obj, Parameters<typeof redactObject>[1], Obj]>([
+    ['a plugin not in the list, all of whose values are masked', { plugins: { 'custom-auth': { key: '', note: 'x' } } }, 'routes', { plugins: { 'custom-auth': { key: '', note: MASK } } }],
+    ["an encrypt path's (key-auth)", { username: 'u', plugins: { 'key-auth': { key: '' } } }, 'consumers', { username: 'u', plugins: { 'key-auth': { key: '' } } }],
+    ["an SSL's private key, never shown", { snis: ['a.test'], key: '', keys: ['', 'K1'] }, 'ssls', { snis: ['a.test'], key: '', keys: ['', MASK] }],
+    ["an upstream's client key, never shown", { tls: { client_cert: 'C', client_key: '' } }, 'upstreams', { tls: { client_cert: 'C', client_key: '' } }],
+  ])('%s', (_, value, kind, shown) => {
+    expect(redactObject(value, kind, all()).value).toEqual(shown);
+  });
+
+  it('a secret emptied on the other side of a conflict reads as empty there', () => {
+    expect(redactPair({ password: 'x' }, { password: '' }, 'routes', all()).masked).toEqual([{ password: MASK }, { password: '' }]);
+    expect(redactPair({ password: '' }, { password: 'x' }, 'routes', all()).masked).toEqual([{ password: '' }, { password: MASK_CHANGED }]);
+  });
+});
+
 // Task 16b item 27: a secret may be a number; an encrypt path matches a field inside a list.
 describe('redactSecrets: every secret value, numbers included', () => {
   it('masks a number under a secret-named key and where an encrypt path points; a boolean flag stays', () => {
