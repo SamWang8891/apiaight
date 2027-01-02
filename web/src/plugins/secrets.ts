@@ -47,7 +47,7 @@ function maskSslKeys(value: Obj): { value: Obj; redacted: boolean } {
   let redacted = false;
   const out: Obj = { ...value };
   const hide = (v: unknown): unknown => {
-    if (typeof v !== 'string') return v;
+    if (typeof v !== 'string' || v === '') return v;
     redacted = true;
     return MASK;
   };
@@ -85,15 +85,15 @@ export function encryptOf(schema: Obj | undefined, plugin?: string): string[] {
 }
 
 /**
- * Every value in a plugin config masked, scalars of every type (a key may be a number), for a plugin
- * whose secret fields are not known. Still revealable.
+ * Every value in a plugin config masked, scalars of every type (a key may be a number) but empty text, for
+ * a plugin whose secret fields are not known. Still revealable.
  */
 export function maskConfig(conf: unknown): { value: unknown; redacted: boolean } {
   let redacted = false;
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
-    if (v === null || v === undefined) return v;
+    if (v === null || v === undefined || v === '') return v;
     redacted = true;
     return MASK;
   };

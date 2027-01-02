@@ -7,7 +7,7 @@ import { encryptOf } from '../plugins/secrets';
 import { SCHEMAS, SECRET_FIELDS } from '../resources/secrets/schemas';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { deref, isObj } from './refs';
-import { isSecretEntry, isSecretTextName, MASK, redactSecrets } from './secrets';
+import { hideNeverShown, isSecretEntry, isSecretTextName, MASK, redactSecrets } from './secrets';
 
 const shown = (value: unknown, schema?: Obj) => redactSecrets(value, '', [], schema).value;
 
@@ -66,6 +66,19 @@ describe('numbers of LLM tokens are no secrets', () => {
   it('ai-proxy: a limit its options take without declaring it', () => {
     const conf = { provider: 'openai', auth: { header: { Authorization: 'Bearer x' } }, options: { model: 'gpt-5', max_completion_tokens: 1024 } };
     expect(shown(conf, schemaOf('ai-proxy'))).toEqual({ ...conf, auth: { header: { Authorization: MASK } } });
+  });
+});
+
+describe('an empty secret', () => {
+  it('reads as empty, not as one that is set: by its name, by its path, in a list and a map', () => {
+    const conf = { password: '', tokens: ['', 'x'], auth: { header: { 'X-A': '' } } };
+    expect(redactSecrets(conf, '', ['auth.header'])).toEqual({ value: { ...conf, tokens: ['', MASK] }, redacted: true });
+    expect(redactSecrets({ password: '' }, '', [])).toEqual({ value: { password: '' }, redacted: false });
+    expect(redactSecrets('', 'redis_password', ['redis_password'])).toEqual({ value: '', redacted: false });
+  });
+
+  it('also where no view ever shows the value (client_key)', () => {
+    expect(hideNeverShown({ tls: { client_key: '' } })).toEqual({ value: { tls: { client_key: '' } }, hidden: false });
   });
 });
 

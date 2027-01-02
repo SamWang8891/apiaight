@@ -64,14 +64,14 @@ export const isNeverShownName = (key: string): boolean => NEVER_SHOWN.has(key);
  * `value` with what is never shown masked, at any depth (final wave fix round 1, R1): the text of every
  * never-shown key whole (`under`: the value itself sits at such a key, all of its text then masked),
  * and every PEM private-key block in any other text, in place (holdsPrivateKey: the SSL editor's
- * detection), whatever field it is in. `hidden` says whether anything was. What every view of a value
- * starts from, "Show secrets" included.
+ * detection), whatever field it is in; empty text stays. `hidden` says whether anything was. What every
+ * view of a value starts from, "Show secrets" included.
  */
 export function hideNeverShown(value: unknown, under = false): { value: unknown; hidden: boolean } {
   let hidden = false;
   const walk = (v: unknown, never: boolean): unknown => {
     if (typeof v === 'string') {
-      if (!never && !holdsPrivateKey(v)) return v;
+      if (v === '' || (!never && !holdsPrivateKey(v))) return v;
       hidden = true;
       return never ? MASK : withoutPrivateKeys(v, MASK);
     }
@@ -111,8 +111,11 @@ export function atEncryptPath(conf: unknown, path: readonly string[], leaf: (val
   return next === conf[head] ? conf : { ...conf, [head]: next };
 }
 
-/** A value a secret can be: text, or a number (a PIN, a numeric key). A boolean is a flag (`base64_secret`), never one. */
-const secretValue = (v: unknown): boolean => typeof v === 'string' || typeof v === 'number';
+/**
+ * A value a secret can be: text, or a number (a PIN, a numeric key). A boolean is a flag (`base64_secret`),
+ * never one; empty text is none either: masked, it would read as a secret that is set.
+ */
+const secretValue = (v: unknown): boolean => (typeof v === 'string' && v !== '') || typeof v === 'number';
 
 /** Every string and number at any depth in `value` masked. */
 function maskStrings(value: unknown): unknown {
