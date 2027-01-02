@@ -6,6 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { editableControls } from '../test/schemaForm';
 import { renderUpstream } from '../test/upstream';
+import { rowsOf } from './nodes';
 import { upstreamIssues } from './validate';
 
 const newHost = () => screen.getByRole('textbox', { name: t('up.nodes.new') });
@@ -602,6 +603,18 @@ describe('pasted lines that hold more than an address', () => {
     await h.user.click(newHost());
     await h.user.paste('10.0.0.1:80 5');
     expect(screen.queryByText(/weight=5;/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an array', ARRAY],
+    ['a map', { nodes: { 'a:80': 1 } }],
+  ])('%s: a list with other words beside the addresses adds none of them, and columns are read', async (_, up) => {
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('NAME ENDPOINTS AGE\n- 10.0.0.1:80\n10.0.0.2 8080 3');
+    const rows = rowsOf(h.value().nodes).map(({ host: at, port, weight }) => [at, port, weight]);
+    expect(rows).toEqual([['a', 80, 1], ['10.0.0.2', 8080, 3]]);
+    expect(notAdded('"NAME ENDPOINTS AGE", "- 10.0.0.1:80"')).toBeInTheDocument();
   });
 
   it('names the first lines, then says how many more there are', async () => {

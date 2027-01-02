@@ -9,7 +9,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
-import { HOST } from '../resources/ip';
+import { HOST, IPV4 } from '../resources/ip';
 
 export interface NodeRow {
   host?: string;
@@ -267,10 +267,10 @@ export interface PastedNode extends Address {
 }
 
 /**
- * The nodes pasted text lists: on each line addresses, each with its weight after its port if it has one
- * (`10.0.0.5:8080 2`). Of a line that holds anything else nothing is taken, and it is returned in `bad`: in
- * `server 10.0.0.1:80 weight=5;` a word reads as a host by chance, and a number after a host without a
- * port may be its port as well as its weight.
+ * The nodes pasted text lists: on each line addresses, `host:port` or `host port`, each with its weight after
+ * its port if it has one. Commas separate them, or spaces where each has a port or is an IP address. Of a
+ * line that holds anything else nothing is taken, and it is returned in `bad`: nearly every word reads as a
+ * host by chance, in `server web1 10.0.0.1:80 check` as in the header of a table.
  */
 export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
   const nodes: PastedNode[] = [];
@@ -283,18 +283,40 @@ export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[]
   return { nodes, bad };
 }
 
+/** Whether a pasted word can be a node's host: no lone sign (`-`, `*`), stray colon, or number such as `-1`, `1.5` or `1.`. */
+const isHostWord = (host: string): boolean =>
+  HOST.test(host) && /[0-9a-z]/i.test(host) && !strayColon(host) && (!/^[-.\d]+$/.test(host) || /^\d+$/.test(host) || IPV4.test(host));
+
+/** Gives a node read from a line the number after it: its port while it has none, then its weight. False when it can be neither. */
+function takeNumber(node: PastedNode, text: string): boolean {
+  const n = Number(text);
+  if (node.port === undefined) {
+    if (n < 1 || n > 65535 || /^\d+$/.test(node.host)) return false;
+    node.port = n;
+    node.text += ` ${text}`;
+    return true;
+  }
+  if (node.weight !== undefined) return false;
+  node.weight = n;
+  return true;
+}
+
 function readNodeLine(line: string): PastedNode[] | undefined {
   const nodes: PastedNode[] = [];
-  for (const word of wordsOf(line)) {
-    const last = nodes.at(-1);
-    if (last && /^\d+$/.test(word)) {
-      if (last.port === undefined || last.weight !== undefined) return undefined;
-      last.weight = Number(word);
-      continue;
+  for (const part of line.split(',')) {
+    const from = nodes.length;
+    for (const word of wordsOf(part)) {
+      const last = nodes.at(-1);
+      if (last && /^\d+$/.test(word)) {
+        if (!takeNumber(last, word)) return undefined;
+        continue;
+      }
+      const at = committed({ host: word, port: undefined });
+      if (!isHostWord(at.host)) return undefined;
+      nodes.push({ ...at, text: word });
     }
-    const at = committed({ host: word, port: undefined });
-    if (!HOST.test(at.host) || strayColon(at.host)) return undefined;
-    nodes.push({ ...at, text: word });
+    const beside = nodes.slice(from);
+    if (beside.length > 1 && !beside.every((node) => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host))) return undefined;
   }
   return nodes;
 }

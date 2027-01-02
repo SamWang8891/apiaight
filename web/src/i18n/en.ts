@@ -1067,7 +1067,7 @@ export const en: Record<string, string> = {
   'up.pending.unsaved': '{node}: "{addr}" is not in the upstream yet',
   'up.pending.noHost': '{node} needs a host',
   'up.nodes.skipped': 'Already in the list, not added again: {list}',
-  'up.nodes.skippedBad': 'Not added: {list}. A line takes addresses such as 10.0.0.5:8080, each with its weight after it if it has one.',
+  'up.nodes.skippedBad': 'Not added: {list}. Put each address on a line of its own, such as 10.0.0.5:8080, with nothing but its weight after it.',
   'up.nodes.skippedMore': 'and {count} more',
   'up.nodes.duplicateTaken': 'Another row is waiting for its host at the same port: fill that in first',
 
