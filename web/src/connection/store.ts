@@ -32,15 +32,15 @@ export interface Connections {
   active?: SavedConnection;
   /**
    * Saves a connection and makes it active. `remember: false` keeps its key in this tab only. `replaces`
-   * is the saved connection that the key was asked for, whose place this one takes.
+   * is the saved connection that the key was asked for: it stays the same one, with this key.
    */
   add: (c: Omit<Connection, 'id'>, remember: boolean, replaces?: SavedConnection) => Connection;
-  /**
-   * Another key for this tab's connection, which stays the same in all else, its id included: so does what is
-   * open on it (an editor with unsaved changes). A key entered on the Connect page makes a new one (`add`).
-   */
+  /** Another key for this tab's connection, which stays the same in all else. */
   changeKey: (key: string, remember: boolean) => void;
+  /** The key this tab has for a connection by now: not always that of `conn`, as read earlier. For another address never. */
+  keyOf: (conn: Connection) => string | undefined;
   remove: (id: string) => void;
+  /** Makes a saved connection active, as it is saved: with the key that was remembered for it, if any. */
   setActive: (id: string) => void;
   /** Leaves the active connection; saved connections stay (server-managed: forgets the key). */
   disconnect: () => void;
@@ -61,7 +61,7 @@ export interface ConnectionStore {
 
 interface State {
   list: SavedConnection[];
-  /** This tab's connection. Only this tab changes it: another one may have removed it from the list since. */
+  /** This tab's connection. Another tab can give it a new key, nothing else; it may have removed it from the list since. */
   active?: SavedConnection;
 }
 
@@ -106,20 +106,17 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
   const current = (): SavedConnection[] => (mode === 'static' ? (readList() ?? state.list) : state.list);
 
   const add: Connections['add'] = (c, remember, replaces) => {
-    // A changed key is a new connection (new id), so no cached answer of the old one is reused. One that
-    // this tab only lacked, and keeps to itself, changes nothing that is saved: other tabs are on it.
-    const same = !remember && replaces !== undefined && needsKey(replaces);
     const conn: SavedConnection =
       mode === 'static'
-        ? { id: same ? replaces.id : newId(), name: c.name, baseUrl: c.baseUrl }
+        ? { id: replaces?.id ?? newId(), name: c.name, baseUrl: c.baseUrl }
         : { id: `${SERVER_CONNECTION_ID}-${newId()}`, name: location.host, baseUrl: serverBase };
     if (c.key !== undefined) {
       conn.key = c.key;
       if (!remember) conn.sessionOnly = true;
     }
     const list = current();
-    const saved = list.some((o) => o.id === replaces?.id);
-    if (mode === 'static') commit({ list: saved ? list.map((o) => (o.id === replaces?.id ? conn : o)) : [...list, conn], active: conn });
+    const saved = list.some((o) => o.id === conn.id);
+    if (mode === 'static') commit({ list: saved ? list.map((o) => (o.id === conn.id ? conn : o)) : [...list, conn], active: conn });
     else if (mode === 'serverKey') commit({ list: [conn], active: conn });
     return { id: conn.id, name: conn.name, baseUrl: conn.baseUrl, ...(conn.key !== undefined && { key: conn.key }) };
   };
@@ -132,16 +129,19 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     commit({ list: current().map((c) => (c.id === id ? conn : c)), active: conn });
   };
 
+  const keyOf = (conn: Connection) => (state.active?.id === conn.id && state.active.baseUrl === conn.baseUrl ? state.active.key : conn.key);
+
   const remove = (id: string) => {
     if (mode === 'serverAuto') return;
     commit({ list: current().filter((c) => c.id !== id), active: state.active?.id === id ? undefined : state.active });
   };
 
   const setActive = (id: string) => {
-    if (mode === 'serverAuto' || id === state.active?.id) return;
+    if (mode !== 'static') return;
     const list = current();
     // Not there any more when another tab removed it: this tab stays where it is.
-    commit({ list, active: list.find((c) => c.id === id) ?? state.active });
+    const saved = list.find((c) => c.id === id) ?? state.active;
+    commit({ list, active: sameKey(saved, state.active) ? state.active : saved });
   };
 
   const disconnect = () => {
@@ -154,6 +154,7 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     active: state.active,
     add,
     changeKey,
+    keyOf,
     remove,
     setActive,
     disconnect,
@@ -163,11 +164,17 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     configError,
   });
 
-  // Another tab saved, removed or replaced a connection: take its list. This tab stays on its connection,
-  // even when that was the one: it may hold an editor with unsaved changes, which nobody was asked about.
+  // Another tab saved, removed or changed a connection: take its list. This tab stays on its connection, even
+  // when that is gone: it may hold an editor with unsaved changes, which nobody was asked about.
   const onStorage = (e: StorageEvent) => {
-    if (mode !== 'static' || (e.key !== null && e.key !== STORAGE_KEYS.connections)) return;
-    state = { ...state, list: readList() ?? [] };
+    if (mode === 'serverAuto' || (e.key !== null && e.key !== (mode === 'static' ? STORAGE_KEYS.connections : STORAGE_KEYS.server))) return;
+    if (mode === 'static') {
+      const list = readList() ?? [];
+      state = { list, active: withNewKey(state.active, list.find((c) => c.id === state.active?.id)) };
+    } else {
+      const active = withNewKey(state.active, loadServerKey(serverBase));
+      state = { list: active ? [active] : [], active };
+    }
     snapshot = build();
     for (const listener of listeners) listener();
   };
@@ -257,6 +264,18 @@ function write(area: 'localStorage' | 'sessionStorage', key: string, value: stri
     // Full or blocked: the connection still works for this page's lifetime.
   }
 }
+
+/**
+ * This tab's connection, with the key that another tab entered anew for it (`saved`): not for another address,
+ * and not over a key that this tab keeps for itself.
+ */
+function withNewKey(active: SavedConnection | undefined, saved: SavedConnection | undefined): SavedConnection | undefined {
+  if (!active || saved?.key === undefined || saved.key === active.key || saved.baseUrl !== active.baseUrl) return active;
+  return active.sessionOnly && !needsKey(active) ? active : { ...saved, id: active.id };
+}
+
+/** The same connection with the same key: then the same object is kept, and with it the client that was made for it. */
+const sameKey = (a: SavedConnection | undefined, b: SavedConnection | undefined): boolean => a?.id === b?.id && a?.baseUrl === b?.baseUrl && a?.key === b?.key;
 
 /** A key kept for this tab only, and the address it was entered for. */
 type OwnKey = Required<Pick<Connection, 'key' | 'baseUrl'>>;

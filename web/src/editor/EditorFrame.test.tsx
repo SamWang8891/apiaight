@@ -404,8 +404,11 @@ describe('save', () => {
       undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
       saveConnections([DEV_CONN], DEV_CONN.id);
       const user = userEvent.setup();
-      renderApp({ hash: '#/connect', state: { reason: REASON, connId: DEV_CONN.id, to: '/routes/r1' }, counts: {}, objects: { routes: [ROUTE] } });
-      await user.type(await screen.findByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
+      const { admin } = renderApp({ hash: '#/routes', key: 'another', counts: {}, objects: { routes: [ROUTE] } });
+      await screen.findByRole('alert');
+      // Connect itself leaves no visit behind, but the address bar does: the key is right again by then.
+      admin.rotateKey(DEV_CONN.key!);
+      act(() => void (window.location.hash = '#/routes/r1'));
       await screen.findByRole('heading', { level: 1, name: 'web' });
       await unlockAndSetUri(user, '/b');
       act(() => window.history.back());
