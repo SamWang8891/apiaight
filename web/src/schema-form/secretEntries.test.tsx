@@ -121,11 +121,19 @@ it('a field of a schema that takes a number or text is masked by its name too', 
   expect(readable('pw-1') || readable('4242')).toBe(false);
 });
 
+// A key the item's schema does not name can be any header or parameter, as in the JSON beside it.
+it.each([true, false])("a list item's header names no credential under a key of its own (locked: %s)", (locked) => {
+  const schema: Obj = { type: 'object', properties: { targets: { type: 'array', items: { type: 'object', properties: { host: { type: 'string' }, cookie_name: { type: 'string' } } } } } };
+  open(schema, { targets: [{ host: 'a', cookie: 'sid=1', authorization: 'Basic dTpw', cookie_name: 'sid' }] }, locked);
+  expect(readable('sid=1') || readable('dTpw')).toBe(false);
+  expect(document.querySelector('.sf-card__summary')).toHaveTextContent('host=a, cookie_name=sid');
+});
+
 // The field is swapped for a masked one as its key becomes a credential's name; not while it holds input,
 // which would go with it, and its hold on Save too.
 describe('a row whose key becomes such a name while its value holds input', () => {
   const DIGITS = '12345678901234567890';
-  const limits: Obj = { type: 'object', properties: { limits: { type: 'object', additionalProperties: { type: ['integer', 'string'] } } } };
+  const limits: Obj = { type: 'object', properties: { limits: { type: 'object', additionalProperties: { type: ['integer', 'string'], minimum: 1 } } } };
   const lists: Obj = { type: 'object', properties: { lists: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string', pattern: '^[a-z]+$' } } } } };
   const keyBox = (n: number) => screen.getByRole('textbox', { name: t('sf.map.keyOf', { n }) });
   const valueBox = (key: string) => screen.getByLabelText<HTMLInputElement>(t('sf.map.valueOf', { key }));

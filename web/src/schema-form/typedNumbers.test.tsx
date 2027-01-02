@@ -4,6 +4,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { fieldErrors } from '../schema/ajv';
 import { schemaOf } from '../test/pluginFixture';
 import { renderSchemaForm } from '../test/schemaForm';
 
@@ -56,15 +57,47 @@ describe.each(TYPED)('%s', (text, sent) => {
   });
 });
 
-it.each([
-  ['007', '007'],
-  ['1e3', '1e3'],
-  ['999999999999999', '999999999999999'],
-])('a limit typed as %s, which APISIX reads as that number', async (text, sent) => {
-  const form = renderSchemaForm(schemaOf('limit-count'), { count: 5, time_window: 60 });
-  const count = screen.getByRole('textbox', { name: /^count/ });
-  await form.user.clear(count);
-  await form.user.type(count, text);
-  expect(form.held()).toEqual([]);
-  expect(form.value()).toEqual({ count: sent, time_window: 60 });
+// APISIX reads a limit's text as a number only when a request comes, and answers each with a 500 when that
+// is none it takes (00, 1.5). As a number it is checked here, and by APISIX on Save.
+describe('a limit', () => {
+  const limits = (count: unknown): Obj => ({ count, time_window: 60 });
+  it.each<[text: string, sent: number | string, refused?: string]>([
+    ['10', 10],
+    ['007', 7],
+    ['1e3', 1000],
+    ['5.0', 5],
+    ['00', 0, 'must be > 0'],
+    ['-05', -5, 'must be > 0'],
+    ['1.5', 1.5, 'must be integer'],
+    // More digits than APISIX keeps of a number, and a variable: text, which it reads as it is.
+    ['999999999999999', '999999999999999'],
+    ['$http_quota', '$http_quota'],
+  ])('typed as %s', async (text, sent, refused) => {
+    const form = renderSchemaForm(schemaOf('limit-count'), limits(5));
+    const count = screen.getByRole('textbox', { name: /^count/ });
+    await form.user.clear(count);
+    await form.user.type(count, text);
+    await form.user.tab();
+    expect(count).toHaveValue(text);
+    expect(form.held()).toEqual([]);
+    expect(form.value()).toEqual(limits(sent));
+    expect(fieldErrors(schemaOf('limit-count'), form.value())).toEqual(refused === undefined ? [] : [{ path: 'count', message: refused }]);
+  });
+
+  it.each(['9007199254740993', '1e400'])('typed as %s, more than APISIX takes, is held', async (text) => {
+    const form = renderSchemaForm(schemaOf('limit-count'), limits(5));
+    const count = screen.getByRole('textbox', { name: /^count/ });
+    await form.user.clear(count);
+    await form.user.type(count, text);
+    expect(form.held()).toEqual([t('ui.pending.inexact', { field: 'count', text })]);
+  });
+});
+
+it('a whole number or text that no schema bounds can be anything (a version, a code): it stays as typed', async () => {
+  const form = renderSchemaForm({ type: 'object', properties: { code: { type: ['integer', 'string'] } } }, {});
+  for (const text of ['007', '12345678901234567890']) {
+    await form.user.clear(screen.getByRole('textbox', { name: 'code' }));
+    await form.user.type(screen.getByRole('textbox', { name: 'code' }), text);
+    expect(form.value()).toEqual({ code: text });
+  }
 });
