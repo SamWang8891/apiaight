@@ -70,6 +70,14 @@ describe('ListPage', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/routes/a%20b'));
   });
 
+  // EXPLORE-32: the row and its menu went with the list, and focus fell to body; the next Tab was the logo.
+  it.each(['action.edit', 'action.duplicate'])('a row menu\'s %s puts focus on the page it opens', async (action) => {
+    const { user } = await open('#/routes');
+    await rowAction(user, 'alpha', t(action));
+    await main().findByRole('tablist');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
   it('View JSON shows the stored value, pretty-printed, and copies it', async () => {
     const { user } = await open('#/routes');
     await rowAction(user, 'alpha', t('action.viewJson'));

@@ -78,6 +78,24 @@ describe('lock', () => {
     expect(await main().findByRole('textbox', { name: 'URI' })).toBeInTheDocument();
   });
 
+  // EXPLORE-26: Edit and Save take each other's place, so a double click presses one, then the other.
+  it('the second click of a double click does nothing: Edit stays unlocked, a save stays locked', async () => {
+    const { user, admin } = await openRoute();
+    await user.click(button(t('editor.edit')));
+    fireEvent.click(button(t('editor.save')), { detail: 2 });
+    expect(getToasts()).toEqual([]);
+    const field = await main().findByRole('textbox', { name: 'URI' });
+    await user.clear(field);
+    await user.type(field, '/b');
+    await user.click(button(t('editor.save')));
+    fireEvent.click(await main().findByRole('button', { name: t('editor.edit') }), { detail: 2 });
+    expect(button(t('editor.edit'))).toBeInTheDocument();
+    expect(writesOf(admin)).toHaveLength(1);
+    // A click of its own counts.
+    fireEvent.click(button(t('editor.edit')), { detail: 1 });
+    expect(await main().findByRole('button', { name: t('editor.save') })).toBeInTheDocument();
+  });
+
   it('e typed inside an input does not unlock, nor e with a modifier', async () => {
     undo.push(overrideDef('routes', { tabs: [PROBE_TAB, GENERAL_TAB] }));
     const { user } = await openEditor('#/routes/r1', { objects: { routes: [ROUTE] } });

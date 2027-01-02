@@ -48,6 +48,8 @@ export interface PluginsTabProps {
   issues?: Issue[];
   /** Plugins that also run here from other objects: listed read-only under the cards. */
   inherited?: InheritedPlugin[];
+  /** A script runs instead of every plugin (resolve.ts routeScript): the inherited ones are listed as not running. */
+  scripted?: boolean;
   /** Blocked Save attempts since editing began: each one opens the cards that have issues. */
   saveAttempts?: number;
   /** The plugins as the editor last loaded them from APISIX (TabProps.original); undefined for a new object. */
@@ -57,7 +59,7 @@ export interface PluginsTabProps {
 const NO_ISSUES: Issue[] = [];
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues = NO_ISSUES, inherited, saveAttempts = 0, stored }) => {
+export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues = NO_ISSUES, inherited, scripted = false, saveAttempts = 0, stored }) => {
   const locked = useLocked();
   const query = useAllPlugins(subsystemOf(scope));
   const all = query.data;
@@ -190,7 +192,7 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
           ))}
         </div>
       )}
-      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} />}
+      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} scripted={scripted} />}
       {picking && all && <PluginPicker open onClose={() => setPicking(false)} onPick={add} all={all} scope={scope} configured={names} />}
     </div>
   );
@@ -198,12 +200,12 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
 
 /** The plugins that run here from other objects, read-only; one configured here overrides its namesake. */
 /** `local`: the plugins set here, by name; one in both wins here, or may not run at all. */
-function Inherited({ rows, local }: { rows: InheritedPlugin[]; local: Record<string, unknown> }) {
+function Inherited({ rows, local, scripted }: { rows: InheritedPlugin[]; local: Record<string, unknown>; scripted: boolean }) {
   const titleId = useId();
   return (
     <section className="pl-inherited">
       <h3 id={titleId} className="pl-inherited__title">
-        {t('pl.inherited.title')}
+        {t(scripted ? 'pl.inherited.titleScript' : 'pl.inherited.title')}
       </h3>
       <p className="pl-inherited__help">{t('pl.inherited.help')}</p>
       <ul className="pl-inherited__list" aria-labelledby={titleId}>

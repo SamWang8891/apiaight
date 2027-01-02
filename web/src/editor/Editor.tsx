@@ -14,7 +14,7 @@ import { t } from '../i18n';
 import { scopeOfKind } from '../plugins/scope';
 import { registry, useCtx, type TabProps } from '../resources/registry';
 import { findInCtx } from '../resources/resolve';
-import { newPathFor, pathFor } from '../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import { heldField, LockProvider, PendingProvider, Tabs, toast, ViewMemory, ViewScope } from '../ui';
 import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
@@ -259,7 +259,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     else if (target === 'field') bodyRef.current?.querySelector<HTMLElement>('input, textarea, select, button[role="switch"], .cm-content')?.focus();
   }, [locked]);
 
-  // After a create moved the page here (F6): focus goes where a navigation puts it, the main region, as
+  // After a create, or a menu, moved the page here (F6, FOCUS_MAIN): focus goes where a navigation puts it, the main region, as
   // the command palette's navigation does; never body. Unless the user is on something already.
   const location = useLocation();
   useEffect(() => {
@@ -294,7 +294,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     const attempt = () => {
       if (!lost()) return;
       const panel = bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
-      const flagged = panel?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // None in the tab: the ID's own control above the tabs (a plugin metadata's picker).
+      const first = panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // A group of options is flagged as a whole: the option Tab stops at takes the focus for it.
+      const flagged = first?.role === 'radiogroup' ? first.querySelector<HTMLElement>('[tabindex="0"]') : first;
       flagged?.focus();
       if (flagged && document.activeElement === flagged) return;
       const loading = !panel || panel.querySelector('[role="status"][aria-busy="true"]') !== null;
@@ -340,13 +343,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Input this tab holds comes first: stay here, on the field that holds it (the one the toast names).
       const holding = pending.length > 0 ? heldField(pending[0], bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')) : undefined;
       const first = pending.length > 0 ? active : tabIds.find((tab) => byTabAll.has(tab));
-      if (first !== undefined && first !== active) {
-        goTab(first);
-        // Once that tab shows, its first flagged control takes focus; else where the user was (F1).
-        refocusNext.current = { left, place, pressed, anyway, toProblem: true };
-      } else if (holding) holding.focus();
-      else if (first === undefined && (idMissing || idRefused)) idRef.current?.focus();
-      else returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
+      if (first !== undefined && first !== active) goTab(first);
+      if (holding) holding.focus();
+      else if (first === undefined && idRef.current) idRef.current.focus();
+      // Typing in a field of this tab: back to it.
+      else if (left && first === active) returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
+      // Once the tab with the problem shows, its first flagged control takes focus; else where the user was (F1).
+      else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
     if (!isNew && !dirty && !agreed) {
@@ -388,7 +391,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           guard.leaveFreely();
           onStored?.(saved);
           // The page moves to the stored object: focus goes where a navigation puts it (F6).
-          void navigate(pathFor(kind, saved.id, parent), { replace: true, state: { focusMain: true } });
+          void navigate(pathFor(kind, saved.id, parent), { replace: true, ...FOCUS_MAIN });
         }
       } else {
         toast.success(t('editor.saved', { name: savedName }));
@@ -527,7 +530,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         onEdit={unlock}
         onSave={() => requestSave()}
         onDiscard={discard}
-        onDuplicate={def.noDuplicate || readOnly ? undefined : () => id !== undefined && void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(id)}`)}
+        onDuplicate={def.noDuplicate || readOnly ? undefined : () => id !== undefined && void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(id)}`, FOCUS_MAIN)}
         deleteLabel={def.resets ? t('action.reset') : undefined}
         onViewJson={() => setDialog('json')}
         onDelete={() => setDialog('delete')}
