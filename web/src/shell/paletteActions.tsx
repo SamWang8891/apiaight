@@ -7,7 +7,7 @@ import { useLocation } from 'react-router';
 import type { Kind } from '../api/types';
 import { useReadOnlyKey } from '../api/write';
 import { useConnections, type SavedConnection } from '../connection/store';
-import { hostOf } from '../connection/url';
+import { connectionLabel, hostOf } from '../connection/url';
 import { t } from '../i18n';
 import { kindFromSegment, newPathFor, pathFor } from '../router/paths';
 import type { Action } from './search';
@@ -36,9 +36,6 @@ const THEMES: { value: ThemeChoice; icon: ReactNode }[] = [
   { value: 'dark', icon: <Moon size={15} /> },
   { value: 'system', icon: <Monitor size={15} /> },
 ];
-
-/** A connection as the header's switcher names it: its name, and its host when that differs. */
-const connectionLabel = (c: SavedConnection): string => (c.name === hostOf(c.baseUrl) ? c.name : `${c.name} (${hostOf(c.baseUrl)})`);
 
 /**
  * Every action, in the order shown on an empty query: Go to each list, New for each kind (none while

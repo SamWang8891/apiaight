@@ -2,6 +2,7 @@ import { createContext, createElement, useContext, useSyncExternalStore, type FC
 import { isObj } from '../api/sanitize';
 import type { Connection } from '../api/types';
 import { serverBaseUrl, type ServerConfig } from './bootstrap';
+import { hostOf } from './url';
 
 /** Where connections live in the browser. Corrupt JSON in any of them reads as empty. */
 export const STORAGE_KEYS = {
@@ -310,7 +311,9 @@ function parseSaved(value: unknown): SavedConnection | undefined {
     return undefined;
   }
   if (value.key !== undefined && typeof value.key !== 'string') return undefined;
-  const conn: SavedConnection = { id: value.id, name: value.name, baseUrl: value.baseUrl };
+  // Without a name given, 1.2.0 called it after its host alone, as it did every other one behind that host.
+  const host = hostOf(value.baseUrl);
+  const conn: SavedConnection = { id: value.id, name: host.startsWith(`${value.name}/`) ? host : value.name, baseUrl: value.baseUrl };
   if (value.sessionOnly === true) conn.sessionOnly = true;
   else if (typeof value.key === 'string') conn.key = value.key;
   return conn;
@@ -377,7 +380,7 @@ function loadServerKey(baseUrl: string): SavedConnection | undefined {
   const raw = readJson('localStorage', STORAGE_KEYS.server);
   // 1.2.0 saved the id and the key alone.
   const saved = isObj(raw) ? parseSaved({ name, baseUrl, ...raw }) : undefined;
-  return saved?.key !== undefined && saved.baseUrl === baseUrl ? saved : undefined;
+  return saved?.key !== undefined && saved.baseUrl === baseUrl ? { ...saved, name } : undefined;
 }
 
 function saveServerKey(conn: SavedConnection | undefined): void {

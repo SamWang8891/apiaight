@@ -77,6 +77,16 @@ describe('Connect page', () => {
     expect(await screen.findByRole('navigation', { name: t('shell.nav') })).toBeInTheDocument();
   });
 
+  it('without a name given, calls it after its host and path: several Admin APIs can be behind one host', async () => {
+    const { user } = await openConnect({ key: KEY });
+    await user.type(screen.getByLabelText(t('connect.url')), 'https://gw.example.com/staging/');
+    expect(screen.getByLabelText(t('connect.name'))).toHaveAttribute('placeholder', 'gw.example.com/staging');
+    await user.type(screen.getByLabelText(t('connect.key'), { exact: false }), KEY);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain('"name":"gw.example.com/staging"');
+  });
+
   it('uses the name given', async () => {
     const { user } = await openConnect({ key: KEY });
     await user.type(screen.getByLabelText(t('connect.name')), 'staging');
@@ -343,6 +353,14 @@ describe('saved connections', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/routes'));
     await waitFor(() => expect(adminRequests(admin.requests).length).toBeGreaterThan(0));
     expect(adminRequests(admin.requests).every((r) => r.url.origin === 'http://apisix.test:9180')).toBe(true);
+  });
+
+  it('Remove says which one, also when another has the same name', async () => {
+    const at = (path: string) => ({ id: path, name: 'prod', baseUrl: `https://gw.example.com/${path}`, key: 'k' });
+    saveConnections([at('blue'), at('green')], 'blue');
+    const { user } = await openConnect();
+    await user.click(screen.getAllByRole('button', { name: t('connect.removeNamed', { name: 'prod' }) })[1]!);
+    expect(await screen.findByRole('alertdialog', { name: t('connect.removeTitle', { name: 'prod (gw.example.com/green)' }) })).toBeInTheDocument();
   });
 
   it('a connection whose key stayed in another tab asks only for the key', async () => {

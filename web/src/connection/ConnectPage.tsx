@@ -9,7 +9,7 @@ import logo from '../assets/logo.png';
 import { t } from '../i18n';
 import { Badge, Button, Checkbox, ConfirmDialog, Input } from '../ui';
 import { needsKey, useConnections, type SavedConnection } from './store';
-import { hostOf, mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
+import { connectionLabel, hostOf, mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 import { pageTitle, useDocumentTitle } from '../shell/documentTitle';
 import './connect.css';
 
@@ -405,7 +405,7 @@ function SavedList({ next, onUse }: { next: (id: string) => string; onUse: () =>
       </ul>
       <ConfirmDialog
         open={removing !== undefined}
-        title={t('connect.removeTitle', { name: removing?.name ?? '' })}
+        title={t('connect.removeTitle', { name: removing ? connectionLabel(removing) : '' })}
         body={t('connect.removeBody')}
         confirmLabel={t('connect.remove')}
         danger
