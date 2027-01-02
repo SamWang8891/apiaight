@@ -79,7 +79,7 @@ function Notice({ notes, left }: { notes: CopyNotes; left?: string }) {
         {fields.length > 0 && <p>{t('editor.copyNotice.secrets', { list: fields.join(', ') })}</p>}
         {plugins.length > 0 && <p>{t('editor.copyNotice.whole', { list: plugins.join('; ') })}</p>}
         {notes.shared.length > 0 && <p>{t('editor.copyNotice.shared', { list: notes.shared.map((s) => t('editor.copyNotice.sharedItem', s)).join(', ') })}</p>}
-        {ssl && <p>{ssl.extraKeys > 0 ? t('editor.copyNotice.sslKeys', { count: ssl.extraKeys }) : t('editor.copyNotice.sslKey')}</p>}
+        {ssl && <p>{ssl.extraKeys === 0 ? t('editor.copyNotice.sslKey') : ssl.extraKeys === 1 ? t('editor.copyNotice.sslKeysOne') : t('editor.copyNotice.sslKeys', { count: ssl.extraKeys })}</p>}
         {ssl && ssl.snis.length > 0 && <p>{t('editor.copyNotice.sslSnis', { list: ssl.snis.join(', ') })}</p>}
         {ssl?.keyInCert && <p>{t('editor.copyNotice.sslKeyInCert')}</p>}
         {credentials && <p>{credentialsNote(credentials)}</p>}

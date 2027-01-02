@@ -52,6 +52,7 @@ export function RoutePluginsTab({ draft, setDraft, issues, ctx, saveAttempts, or
         issues={issuesUnder(issues, 'plugins')}
         saveAttempts={saveAttempts}
         inherited={inheritedPlugins(draft, ctx)}
+        scripted={script === 'route' || script === 'service'}
         stored={isObj(original?.value.plugins) ? original.value.plugins : undefined}
       />
       {waiting.failed.length > 0 ? (

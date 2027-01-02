@@ -62,7 +62,7 @@ export const consumerColumns: ColumnDef[] = [
     accessor: () => undefined,
     cell: (item) => <CredentialCount username={item.id} />,
     defaultVisible: true,
-    width: 104,
+    width: 112,
     sortable: false,
   },
   {

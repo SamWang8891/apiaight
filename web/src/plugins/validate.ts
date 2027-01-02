@@ -8,7 +8,7 @@ import { t } from '../i18n';
 import type { ValidateEnv } from '../resources/registry';
 import { fieldErrors } from '../schema/ajv';
 import { configOf, isDisabled, META, metaOf, withoutMeta } from './meta';
-import { schemaFor, type Scope } from './scope';
+import { infoOf, schemaFor, type Scope } from './scope';
 
 export interface PluginIssue {
   plugin: string;
@@ -37,7 +37,7 @@ const declaresMeta = (schema: Obj): boolean => isObj(schema.properties) && Objec
 export function validatePlugins(plugins: Record<string, Obj>, all: Record<string, PluginInfo>, scope: Scope): PluginIssue[] {
   const out: PluginIssue[] = [];
   for (const [plugin, conf] of Object.entries(plugins)) {
-    const info = all[plugin];
+    const info = infoOf(all, plugin);
     if (!info) {
       out.push({ plugin, path: '', message: t('pl.issue.unknown') });
       continue;

@@ -100,7 +100,8 @@ Unzip it and open `index.html`: double-click it (it works from `file://`), or pu
 web server's directory, at any path (it uses hash routing, so it needs no rewrite rules). Connect as
 above. `index.html` is the single file, so it loads nothing else. The page first asks for
 `config.json` next to itself to find out whether apiaight's own server is behind it; on a plain file
-server that request answers 404, and from disk it fails. Both are expected.
+server that request answers 404, and from disk it fails. Both are expected. On a host that answers it
+with a server error, the Connect page says that it couldn't tell; connect there all the same.
 
 ## Admin keys
 
@@ -146,9 +147,10 @@ deployment:
   Docker gateway rather than from `127.0.0.1`.
 - `enable_admin_cors` must stay `true`: it is what lets a page from another origin (including a
   `file://` page) read the Admin API's answers.
-- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content.
-  Serve the static folder over `http://`, open its `index.html` (or the single file) from disk, or
-  put the Admin API behind HTTPS too.
+- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content
+  (except, in Chrome for one, to an APISIX on the same machine at `http://127.0.0.1`). Serve the
+  static folder over `http://`, open its `index.html` (or the single file) from disk, or put the
+  Admin API behind HTTPS too.
 
 ## Searching a list
 

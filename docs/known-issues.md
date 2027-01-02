@@ -15,13 +15,13 @@ masked), or by reloading the page, which reads everything from APISIX again.
   tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
   a reference there but never looks it up, so the route matches nothing. A plugin's form
   takes references in its text fields and lists.
+- APISIX keeps 14 significant digits of a number: it stores 123456789012345 as 1.2345678901234e+14,
+  in any field. The dashboard refuses only a number it can't send exactly itself (from 16 or 17
+  digits on), so a shorter one is saved as you wrote it and comes back rounded. Keep numbers to 14
+  digits.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
-- In a key/value list (labels, headers and the like), a row you were editing when the object changed
-  in APISIX is kept, with the advice "Edit it to keep it, or remove it". If that row has taken the
-  place of an entry the newer version has, removing it deletes that entry too. Check the JSON tab
-  before saving.
 
 ### Private keys
 
@@ -76,9 +76,9 @@ known gaps:
 
 ### Plugins
 
-- When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
-  `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
-  plugins' `_meta.filter`.
+- APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
+  and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
+  can't tell which one it is: check each.
 
 ### Upstreams
 
@@ -107,18 +107,11 @@ known gaps:
     reference does not resolve;
   - before the plugin list has loaded, or if it failed, a built-in auth plugin is taken to sign in,
     even one this APISIX has turned off in its configuration.
-- "APISIX signs in a request that matches its …" leaves out that basic-auth, jwt-auth and hmac-auth
-  also check the password or signature.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
-- After Duplicate, the notice calls APISIX's duplicate check best effort; for wolf-rbac's `appid`
-  there is no check at all. Change the copied `appid` before Create.
 
 ### Other resources
 
-- Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
-  progress. Changing a secret's manager then can create it with one manager's ID and another's
-  settings. Wait for the save to finish.
 
 ### Keyboard and screen readers
 
@@ -171,8 +164,6 @@ known gaps:
 Paths are relative to the repository root.
 
 **API client, connection, shell**
-- `AdminClient.supports()` (`web/src/api/client.ts`) has a ternary whose two branches are equal, on
-  the credentials path.
 - `web/src/App.tsx` creates the router in a `useState` initialiser, so StrictMode builds two.
 - `web/index.html` has a hard-coded `<title>`, not one from `t()`.
 - `web/src/shell/CommandPalette.tsx` fetches plugin metadata, protos and secrets even for kinds this
@@ -185,7 +176,7 @@ Paths are relative to the repository root.
 
 **Kit, schema form, plugin forms**
 - A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/ui/KeyValueInput.tsx`, `web/src/schema-form/fields/MapField.tsx`.
+  object is built from it: `web/src/schema-form/fields/MapField.tsx`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
   completion included, whenever the `jsonSchema` prop's identity changes. The Ajv compile is cached
   per schema object (`web/src/schema/ajv.ts`), so a caller that passes a new but equal schema still
@@ -223,10 +214,6 @@ Paths are relative to the repository root.
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
-- `#/plugin_metadata/~new?from=<plugin>` still opens a copy although the kind has `noDuplicate`
-  (`web/src/pages/EditorPage.tsx`).
-- `web/src/editor/useSaveRequest.ts`: the hook's doc comment sits above the `SaveFrom` interface's
-  own, not above `useSaveRequest`.
 
 **Upstream form**
 - `web/src/upstream/fields.tsx` is 453 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
@@ -318,8 +305,7 @@ Paths are relative to the repository root.
   list").
 - Host names quoted inside sentences (the SNI note, the duplicate-SNI note) are in the body font, not
   monospace; this needs rich interpolation in i18n.
-- Unused i18n keys in `web/src/i18n/en.ts` (for example `editor.saving`), and no test that every key
-  is used.
+- No test checks that every key in `web/src/i18n/en.ts` is used.
 - Word order fixed in code instead of `web/src/i18n/en.ts`: `web/src/editor/EditorHeader.tsx` (the
   owner's kind before its link), `web/src/resources/cells.tsx` (`${name}: ${reason}`).
 
@@ -354,15 +340,10 @@ Paths are relative to the repository root.
   `keep` action covers the other case.
 - No test for a hidden required-value problem inside a closed `Section` opening on a refused Create;
   it works by reading.
-- `web/src/brand.test.ts` does not assert that `theme_color`, `background_color` and `display` keep
-  the supplied values.
-- `web/src/test/fakeAdmin.ts` accepts POST and PATCH where APISIX answers 405, and takes any secret
-  id shape.
+- `web/src/test/fakeAdmin.ts` takes any secret id shape.
 - Command palette: no tests for the leave question while the editor holds unfinished input, a
   private-key block in `client.ca`, a stream route's inline `tls.client_key`, or "/" pressed inside
   the code editor.
-- `web/src/ui/Button.test.tsx`: "a press on an inert button still closes an open popover" is tested
-  only as "the press reaches a listener on the document", not with an open popover closing.
 - `server/proxy_test.go` depends on `apisix.invalid` not resolving, and nothing exercises the
   `http.Server.ErrorLog` wired to slog in `server/main.go`.
 

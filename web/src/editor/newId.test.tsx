@@ -1,7 +1,7 @@
 // A new object's id is the frame's to refuse (fix round 1, R4): missing, refused by the kind's id rule
 // (a consumer's username too), or not one path segment once nginx decodes it (a slash, `.`, `..`).
 // Such a draft is never sent: not by Save, not by Save anyway, which is not offered for it.
-import { fireEvent, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
@@ -11,6 +11,7 @@ import type { ValidateEnv } from '../resources/registry';
 import { secretIdProblem } from '../resources/secrets/validate';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, jsonEditor, main, openEditor, overrideDef, writesOf } from '../test/editor';
+import { json } from '../test/fakeAdmin';
 import { pluginReplies } from '../test/plugins';
 import { getToasts, toastsRaised } from '../ui/toast';
 import { ApiError } from '../api/errors';
@@ -90,11 +91,60 @@ describe('an empty id typed into the JSON of a new object (Task 16b, item 142)',
   });
 });
 
+// The draft takes no edits while a save is out (useEdit). Nor does a new object's ID, or a kind's own
+// control for it: a switch of manager then left the first manager's settings, its token with them, in
+// what the next Create sent to the other one.
+describe('while a create is out', () => {
+  /** A create that waits for `open`, then is refused by APISIX. */
+  function refusedLater() {
+    let open = () => {};
+    const waits = new Promise<void>((resolve) => (open = resolve));
+    const reply = (req: { method: string }) => (req.method === 'PUT' ? waits.then(() => json(400, { error_msg: 'failed to put: etcd is busy' })) : undefined);
+    return { reply, open: () => open() };
+  }
+
+  it('the ID reads as what was sent; once refused it can be typed in again, and has the focus it had', async () => {
+    undo.push(overrideDef('routes', { tabs: [GENERAL_TAB], validate: () => [] }));
+    const create = refusedLater();
+    const { user, admin } = await openEditor(`#${newPathFor('routes')}`, { objects: { routes: [] }, replies: { 'routes/r9': create.reply } });
+    const box = () => main().queryByRole('textbox', { name: new RegExp(`^${t('editor.id.label')}`) });
+    await user.type(box() as HTMLElement, 'r9');
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(box()).toBeNull();
+    expect(main().getByText('r9')).toBeInTheDocument();
+    create.open();
+    await waitFor(() => expect(box()).toHaveValue('r9'));
+    expect(box()).toHaveFocus();
+  });
+
+  it("a secret's manager and ID can't change under it", async () => {
+    const create = refusedLater();
+    const { user, admin } = await openEditor(`#${newPathFor('secrets')}`, { objects: { secrets: [] }, replies: { 'secrets/vault/v1': create.reply } });
+    const manager = () => main().queryByRole('combobox', { name: new RegExp(`^${t('sc.manager.label')}`) });
+    const id = () => main().queryByRole('textbox', { name: new RegExp(`^${t('sc.id.label')}`) });
+    await waitFor(() => expect(manager()).not.toBeNull());
+    await user.click(manager() as HTMLElement);
+    await user.click(await screen.findByRole('option', { name: new RegExp(t('sc.manager.vault')) }));
+    await user.type(id() as HTMLElement, 'v1');
+    await user.type(await main().findByRole('textbox', { name: /^uri/ }), 'http://vault.test:8200');
+    await user.type(main().getByRole('textbox', { name: /^prefix/ }), '/v1/kv');
+    await user.type(main().getByLabelText(/^token/), 'hvs-1');
+    await user.click(main().getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(manager()).toBeNull();
+    expect(id()).toBeNull();
+    create.open();
+    await waitFor(() => expect(manager()).toHaveTextContent(t('sc.manager.vault')));
+    expect(id()).toHaveValue('v1');
+  });
+});
+
 describe('the API client is the last line (fix round 2, R4)', () => {
   it("a write it refused is named as not sent, not as APISIX's refusal", () => {
     const error = new ApiError('refused', 'nothing sent', { status: 404, errorMsg: '"a/b" can’t be an ID' });
     expect(saveFailure(error)).toEqual({ title: t('editor.notSent'), message: '"a/b" can’t be an ID' });
-    expect(saveFailure(new ApiError('http', 'HTTP 400', { status: 400, errorMsg: 'bad' }), 'uri')).toEqual({ message: 'bad', path: 'uri' });
+    expect(saveFailure(new ApiError('http', 'HTTP 400', { status: 400, errorMsg: 'bad' }), { path: 'uri' })).toEqual({ message: 'bad', path: 'uri' });
   });
 });
 

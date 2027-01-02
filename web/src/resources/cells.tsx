@@ -13,7 +13,7 @@ import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
 import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
 import { useNow } from '../table/useNow';
-import { Badge, toast, Tooltip } from '../ui';
+import { Badge, copyText, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
 import type { Waiting } from './ctx';
@@ -440,8 +440,7 @@ export function TimeCell({ epoch, ahead = false }: { epoch: unknown; ahead?: boo
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('cell.copied', { text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

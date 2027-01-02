@@ -47,7 +47,7 @@ export function SearchingState({ title }: { title: string }) {
 export interface NoMatchStateProps {
   plural: string;
   onClear: () => void;
-  /** Some could not be told (the note above the list says why): then it is not said that nothing matches. */
+  /** Some could not be told, or not searched in full (a note above the list says why): then it is not said that nothing matches. */
   undecided?: boolean;
   /** What the search reads like a condition on and the kind doesn't have. */
   unknownFields?: string[];

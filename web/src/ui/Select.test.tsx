@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -92,6 +92,24 @@ describe('Select', () => {
     expect(screen.getByRole('option')).toHaveTextContent('Least connections');
     await user.keyboard('{Enter}');
     expect(onChange).toHaveBeenLastCalledWith('least_conn');
+  });
+
+  // UI-13: with 60 services the list opened at its top, the chosen one out of sight.
+  it('opens with the selected option in view', async () => {
+    // jsdom has no layout, and no scrollIntoView: record who asks to be shown.
+    const asked: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      asked.push(this.textContent);
+    };
+    try {
+      const { user, trigger } = setup({ initial: 'ewma' });
+      await user.click(trigger);
+      await waitFor(() => expect(asked).toEqual(['EWMA']));
+      await user.keyboard('{ArrowDown}');
+      expect(asked).toEqual(['EWMA', 'Least connections']);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 
   // UI-6: Enter accepted a candidate and picked the first match of the unfinished text with it.

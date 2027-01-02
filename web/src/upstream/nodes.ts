@@ -84,8 +84,8 @@ export interface Address {
 
 /**
  * An address with the port its host holds moved to its port, as parseAddr reads it: `10.0.0.5:8080`,
- * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a paste
- * of several), never on leaving a field. Anything else is left as it is.
+ * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a pasted
+ * list) and for a new node, never on leaving the host of one already there. Anything else is left as it is.
  */
 export function committed(address: Address): Address {
   const parsed = parseAddr(address.host);
@@ -299,24 +299,36 @@ function readNodeLine(line: string): PastedNode[] | undefined {
   return nodes;
 }
 
-/** A node's part of the requests: a fraction of 1, or standing by for a higher priority. */
-export type Share = number | 'standby' | undefined;
+/** A node's part of the requests: a fraction of 1; standing by for a higher priority; or not counted, its address being listed again below. */
+export type Share = number | 'standby' | 'repeated' | undefined;
 
 /**
- * Each node's expected share of requests: the nodes of the highest priority split them by weight
- * (APISIX's priority balancer only falls back to a lower priority when all higher nodes are down).
- * Undefined for algorithms whose split depends on load rather than weight (ewma, least_conn).
+ * Each node's expected share of requests, as apisix/balancer.lua splits them. A single node gets every one,
+ * whatever its weight (289). Else the nodes of the highest priority split them by weight (the priority
+ * balancer only falls back to a lower one when all higher nodes are down), an address counting once per
+ * priority, with the weight of its last entry (transform_node, 54–66; `port`: what an empty one stands for).
+ * With every weight 0, round robin takes the nodes in turn; a consistent hash finds none, and goes on to the
+ * next priority. Undefined for algorithms whose split depends on load rather than weight (ewma, least_conn).
  */
-export function sharesOf(rows: NodeRow[], type: string | undefined): Share[] | undefined {
+export function sharesOf(rows: NodeRow[], type: string | undefined, port?: number): Share[] | undefined {
   if (type !== undefined && type !== 'roundrobin' && type !== 'chash') return undefined;
+  if (rows.length === 1) return [rows[0]?.weight === undefined ? undefined : 1];
   const tier = (row: NodeRow) => row.priority ?? 0;
-  const top = Math.max(...rows.map(tier));
   const weightOf = (row: NodeRow) => (row.weight !== undefined && row.weight > 0 ? row.weight : 0);
-  const total = rows.filter((row) => tier(row) === top).reduce((sum, row) => sum + weightOf(row), 0);
-  return rows.map((row) => {
+  // A row still waiting for its host has no address, and repeats none.
+  const addresses = rows.map((row) => (row.host ? `${tier(row)} ${addrOf(row.host, row.port ?? port)}` : undefined));
+  const last = new Map(addresses.map((address, i) => [address, i]));
+  const repeated = (i: number) => addresses[i] !== undefined && last.get(addresses[i]) !== i;
+  const taken = rows.filter((row, i) => !repeated(i) && !(type === 'chash' && row.weight === 0));
+  const top = Math.max(...taken.map(tier));
+  const peers = taken.filter((row) => tier(row) === top && row.weight !== undefined);
+  const total = peers.reduce((sum, row) => sum + weightOf(row), 0);
+  return rows.map((row, i) => {
+    if (repeated(i)) return 'repeated';
     if (tier(row) < top) return 'standby';
     if (row.weight === undefined) return undefined;
-    return total > 0 ? weightOf(row) / total : 0;
+    if (total > 0) return weightOf(row) / total;
+    return peers.length > 0 ? 1 / peers.length : 0;
   });
 }
 

@@ -38,6 +38,8 @@ export interface EditorDialogsProps {
   onDiscard: () => void;
   /** The server's item when a save found it changed; Overwrite, Reload or Cancel. */
   conflict?: Item;
+  /** The user agreed to overwrite an earlier version of it. */
+  conflictAgain?: boolean;
   onOverwrite: () => void;
   onReload: (theirs: Item) => void;
   onCancelConflict: () => void;
@@ -70,6 +72,7 @@ export function EditorDialogs(p: EditorDialogsProps) {
           id={p.original.id}
           loaded={p.original.value}
           theirs={p.conflict.value}
+          again={p.conflictAgain}
           keepsCerts={keepsTheirCerts(p.kind, p.draft, p.original.value, p.conflict.value)}
           onOverwrite={p.onOverwrite}
           onReload={() => p.conflict && p.onReload(p.conflict)}

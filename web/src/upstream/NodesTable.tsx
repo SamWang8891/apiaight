@@ -5,7 +5,7 @@
 // host field keeps focus while the node appears. A map-shaped list stays a map through edits (see
 // NodesTable and nodes.ts). Locked, it is a plain table.
 import { Copy, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
@@ -14,7 +14,7 @@ import { t } from '../i18n';
 import { Button, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
-import { needsPorts } from './meta';
+import { portByScheme } from './meta';
 import { Head, LockedNodes, ShareCell } from './NodeCells';
 import {
   addMapNode,
@@ -120,13 +120,14 @@ function insert(field: HTMLInputElement, text: string) {
  * row this edit added back to "Add a node" while nothing else was typed into it; the user changes it or
  * keeps both, which stores an array); an all-digit host without a port (JavaScript would move an integer
  * key to the top of the map under the cursor); a host with a stray colon (not an IPv6 address); a held
- * address whose clash another row's edit resolved. Leaving a field writes nothing and never splits or
- * rewrites what it shows. Enter is the explicit commit: in a host holding a port it moves the port to
+ * address whose clash another row's edit resolved. Leaving a node's field writes nothing and never splits
+ * or rewrites what it shows. Enter is the explicit commit: in a host holding a port it moves the port to
  * Port, in a held map row it takes what the row holds (an all-digit host as the host name), in "Add a
- * node" it adds the node; "Move <port> to Port" does what Enter does. A result another row has is not
- * written: the field stays as typed, held as a duplicate. A paste of one address goes in at the cursor
- * and is judged as typed text; a paste of a list adds a node for each address, judged as Enter in "Add a
- * node" judges it (see paste). A change that turns the map into an array (a priority other than 0, "Keep
+ * node" it adds the node; "Move <port> to Port" does what Enter does. A node begun in "Add a node" takes the
+ * port its host holds however it is committed, by leaving the field too (`begun`): no host name holds ":",
+ * and `web:8080` stored as one gets every request a 503. A result another row has is not written: the field
+ * stays as typed, held as a duplicate. A paste of one address goes in at the cursor and is judged as typed
+ * text; a paste of a list adds a node for each address, judged as Enter in "Add a node" judges it (see paste). A change that turns the map into an array (a priority other than 0, "Keep
  * both") ends no other row's hold: what a row holds stays held in the array, which takes it on Enter or
  * when more is typed (a hold ends only when its own text is resolved).
  */
@@ -141,6 +142,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * in the key): shown while the row's key is still that one, until the editing session ends.
    */
   const [typedAs, setTypedAs] = useEditingState<Record<number, { text: string; key: string }>>({});
+  /** The node begun in "Add a node" whose host has not been left since, by row id. */
+  const [begun, setBegun] = useEditingState<number | undefined>(undefined);
   /**
    * Each map row's address before the edit in progress, by row id ('new' for a row this edit added): what
    * a duplicate goes back to. The edit ends when its fields are left with nothing held there.
@@ -162,6 +165,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     if (!sameList(ids, positional)) setIds(ids);
   }
   const idOf = (i: number): number => ids[i] ?? -1;
+  /** Whether row `i`'s host is still being typed as a new node ("Add a node" itself included). */
+  const isNew = (i: number): boolean => i === fresh || begun === idOf(i);
   /**
    * The row that already has the address row `i` holds (computed from the rows now, so it follows
    * removals); -1 if none, and always in an array, which holds one address twice.
@@ -193,9 +198,11 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           })
           .join('; '),
   );
-  const shares = sharesOf(rows, typeof value.type === 'string' ? value.type : undefined);
+  /** The port an empty one stands for, if any. */
+  const schemePort = portByScheme(value.scheme, subsystem);
+  const shares = sharesOf(rows, typeof value.type === 'string' ? value.type : undefined, schemePort);
   // APISIX stores a node without a port whatever the scheme, so where it fills none in that is said, and blocks nothing.
-  const portless = (row: NodeRow): boolean => row.port === undefined && needsPorts(value.scheme, subsystem);
+  const portless = (row: NodeRow, i: number): boolean => row.port === undefined && !isNew(i) && schemePort === undefined;
   const noPort = rows.some(portless) && <p className="up-warn">{t('up.nodes.noPort')}</p>;
   if (locked) {
     return (
@@ -230,9 +237,10 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * Map row `i` at the address `h` is judged as: the draft after it. Refused, the row holds `h` (its text
    * as typed); a duplicate goes back to the row's address from before the edit (a row this edit added,
    * back to "Add a node"), so the address another row has is never written. `commitDigits`: an explicit
-   * commit, which takes an all-digit host.
+   * commit, which takes an all-digit host. `leaving`: a row this edit added stays, as the user is on the
+   * way to another of its fields.
    */
-  function placeAddress(i: number, h: Held, commitDigits: boolean): { up: Obj; ok: boolean } {
+  function placeAddress(i: number, h: Held, commitDigits: boolean, leaving: boolean): { up: Obj; ok: boolean } {
     const id = idOf(i);
     start.current[id] ??= stored(i);
     const address = judged(h);
@@ -255,7 +263,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
       // nothing else was typed into it (it has no port and the default weight) and "Add a node" holds
       // nothing of its own (Codex final pass 2b, V3: its text and hold would go): otherwise it stays, at its
       // last good address, holding the text as a duplicate, so nothing typed anywhere is lost.
-      if (before === 'new' && h.port === undefined && rows[i]?.weight === NEW_WEIGHT && !held[idOf(fresh)]) {
+      if (before === 'new' && !leaving && h.port === undefined && rows[i]?.weight === NEW_WEIGHT && !held[idOf(fresh)]) {
         setIds((prev) => [...withoutId(prev.slice(0, -1), i), id]);
         return { up: removeNode(value, i), ok: false };
       }
@@ -268,16 +276,17 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   }
 
   /** A map row's address edited (typed, or committed: `commitDigits`); true when it was written. */
-  function editAddress(i: number, h: Held, commitDigits = false): boolean {
-    const { up, ok } = placeAddress(i, h, commitDigits);
+  function editAddress(i: number, h: Held, commitDigits = false, leaving = false): boolean {
+    const { up, ok } = placeAddress(i, h, commitDigits, leaving);
     if (up !== value) write(up);
     return ok;
   }
 
   /**
    * Text in the new-node field; true when a node was added. Typed, what the list can hold is added as it
-   * is. `commit` (Enter, Move <port> to Port): `host:port` is read as an address (committed) and an all-digit
-   * host is taken. A refusal holds the text as typed.
+   * is, and its host is being typed until it is left. `commit` (Enter, leaving or pasting `host:port`):
+   * `host:port` is read as an address (committed) and an all-digit host is taken. A refusal holds the text
+   * as typed.
    */
   function editNew(text: string, commit = false): boolean {
     if (text === '') {
@@ -289,6 +298,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
       // Enter reads `host:port` as an address.
       const at = commit ? judged(commitOf({ host: text, port: undefined })) : { host: text, port: undefined };
       hold(fresh, undefined);
+      if (!commit) setBegun(idOf(fresh));
       appendedFromNew(1);
       write(addNodes(value, [{ host: at.host, port: at.port, weight: NEW_WEIGHT }]).up);
       return true;
@@ -301,6 +311,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
       return false;
     }
     hold(fresh, undefined);
+    if (!commit) setBegun(idOf(fresh));
     start.current[idOf(fresh)] = 'new';
     appendedFromNew(1);
     write(edit.up);
@@ -308,12 +319,17 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   }
 
   /**
-   * Leaving a map row's fields writes nothing and changes nothing they show. With nothing held there, the
-   * edit in progress ends: a duplicate typed later goes back to the address the row has then.
+   * Leaving a host or a port. A new node's host gives the port it holds to Port, as Enter does; else
+   * nothing is written and nothing the fields show changes. With nothing held there, the edit in progress
+   * ends: a duplicate typed later goes back to the address the row has then.
    */
-  function leave(i: number) {
+  function leave(i: number, e: FocusEvent<HTMLInputElement>) {
+    // The window lost focus, not the field (it still has it): the user is back in it next, maybe halfway through the port.
+    if (document.activeElement === e.currentTarget) return;
     const id = idOf(i);
-    if (!held[id]) delete start.current[id];
+    const rests = isNew(i) && portInHost(hostText(i)) !== undefined ? movePort(i, true) : !held[id];
+    if (begun === id) setBegun(undefined);
+    if (rests) delete start.current[id];
   }
 
   /** "Keep both": the list becomes an array with the row at what it holds. Only that row's hold ends; another row's stays. */
@@ -385,6 +401,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   const enterCommits = (i: number) => (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
     const h = held[idOf(i)];
+    setBegun(undefined);
     if (portInHost(hostText(i)) !== undefined) movePort(i);
     else if (h && map) editAddress(i, h, true);
     else if (h) {
@@ -395,35 +412,39 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     e.preventDefault();
   };
 
-  /** "Move <port> to Port": the port a host holds goes to the node's port, in one change (an array row, a held map row, the new-node field). */
-  function movePort(i: number) {
+  /**
+   * "Move <port> to Port": the port a host holds goes to the node's port, in one change (an array row, a held
+   * map row, the new-node field); true when it was written. `leaving`: see placeAddress.
+   */
+  function movePort(i: number, leaving = false): boolean {
     const text = hostText(i);
-    if (i === fresh) {
-      editNew(text, true);
-      return;
-    }
-    if (map) {
-      editAddress(i, commitOf({ host: text, port: shown(i).port }), true);
-      return;
-    }
+    if (i === fresh) return editNew(text, true);
+    if (map) return editAddress(i, commitOf({ host: text, port: shown(i).port }), true, leaving);
     const split = committed({ host: text, port: shown(i).port });
     hold(i, undefined);
     write(setNodeField(setNodeField(value, i, 'host', split.host), i, 'port', split.port));
+    return true;
   }
 
   /**
    * A paste into a host field (a row's or "Add a node"). One address, or any text without a separator,
    * goes in where the cursor is, as any paste does, without the space a copy brought along, and is then
-   * judged as typed text. A list (several addresses, or one with its weight: readNodeList) leaves the
+   * judged as typed text; `host:port` into an empty "Add a node" is a whole node, and is read as Enter
+   * reads it there. A list (several addresses, or one with its weight: readNodeList) leaves the
    * field as it was and becomes one node each, added at the end in one change, each judged as Enter judges
    * "Add a node" (`host:port` read as an address, an all-digit host taken). In a map, an address it already
    * has or that came earlier in the paste is not added, and is named; so is a line that holds anything else.
    */
-  function paste(e: ClipboardEvent<HTMLInputElement>) {
+  function paste(i: number, e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData('text');
     const words = wordsOf(text);
     if (words.length < 2) {
       const [word = ''] = words;
+      if (i === fresh && hostText(i) === '' && portInHost(word) !== undefined) {
+        e.preventDefault();
+        editNew(word, true);
+        return;
+      }
       if (word === text) return;
       e.preventDefault();
       insert(e.currentTarget, word);
@@ -458,10 +479,11 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   /**
    * An array node whose host holds a stray colon: APISIX takes it (the host pattern allows ':' for
    * IPv6, schema_def.lua 57 host_def_pat, 346) but looks the whole text up as a name, so it gets a
-   * hint, which disables nothing. A map row can't hold one (it is held: heldMessage).
+   * hint, which disables nothing; a new node's only once it is left, as its port may be next, and goes to
+   * Port then. A map row can't hold one (it is held: heldMessage).
    */
   const hostHint = (i: number): string | undefined => {
-    if (map || i === fresh) return undefined;
+    if (map || isNew(i)) return undefined;
     const host = hostText(i);
     const port = portInHost(host);
     return port !== undefined ? t('up.nodes.hostHasPort', { port }) : strayColon(host) ? t('up.nodes.hostColon') : undefined;
@@ -469,13 +491,15 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   /**
    * Why a map row (or the new-node field) holds what it shows, and what to do, judged from the rows now
    * (a clash another row's edit resolved is judged again): every held field is flagged, so a refused
-   * Save has it to focus.
+   * Save has it to focus. Not `host:port` while it is being typed as a new node: leaving it, as a Save does
+   * first, takes it.
    */
   const heldMessage = (i: number): string | undefined => {
     const h = held[idOf(i)];
     if (!h) return undefined;
     // Held from before the list became an array (a priority, "Keep both"), which can take it: Enter does.
     if (!map) return notYet(i);
+    if (isNew(i) && h.as === undefined && portInHost(h.host) !== undefined) return undefined;
     const at = judged(h);
     const other = otherOf(i);
     if (other >= 0) return t('up.nodes.dupOf', { n: other + 1 });
@@ -485,14 +509,14 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   };
   /** What Enter does with what a field holds: "Add a node" adds it; a node's row takes it as its address. */
   const notYet = (i: number): string => t(i === fresh ? 'up.nodes.heldNotYet' : 'up.nodes.heldReplace');
-  /** The "Move <port> to Port" action, for a host that holds a port the row can take (in a map, text held for its stray colon). */
+  /** The "Move <port> to Port" action, for a node's host that holds a port the row can take (in a map, text held for its stray colon). */
   const moveButton = (i: number) => {
     const port = portInHost(hostText(i));
     const h = held[idOf(i)];
     const colonHeld = h !== undefined && h.as === undefined && strayColon(h.host);
-    if (port === undefined || (map && !colonHeld) || (!map && i === fresh)) return null;
+    if (port === undefined || isNew(i) || (map && !colonHeld)) return null;
     return (
-      <Button size="sm" className="up-keep" aria-label={t(i === fresh ? 'up.nodes.movePortNew' : 'up.nodes.movePortN', { port, n: i + 1 })} onClick={() => movePort(i)}>
+      <Button size="sm" className="up-keep" aria-label={t('up.nodes.movePortN', { port, n: i + 1 })} onClick={() => movePort(i)}>
         {t('up.nodes.movePort', { port })}
       </Button>
     );
@@ -526,8 +550,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
             help={hostHint(i)}
             onChange={(e) => (map ? editAddress(i, { host: e.target.value, port: address.port }) : editArrayHost(i, e.target.value))}
             onKeyDown={enterCommits(i)}
-            onBlur={() => map && leave(i)}
-            onPaste={paste}
+            onBlur={(e) => leave(i, e)}
+            onPaste={(e) => paste(i, e)}
           />
           {keepButton(i)}
           {moveButton(i)}
@@ -542,10 +566,10 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
             // A held address shows its port in either form, also once the list became an array.
             value={map || held[idOf(i)] ? address.port : row.port}
             error={issue(i, 'port')}
-            help={portless(row) ? t('up.nodes.needsPort') : undefined}
+            help={portless(row, i) ? t('up.nodes.needsPort') : undefined}
             // A port edit keeps the host as the field shows it (an IPv6 address as typed, not bracketed).
             onChange={(v) => (map ? editAddress(i, { host: hostText(i), port: v }) : editArrayPort(i, v))}
-            onBlur={() => map && leave(i)}
+            onBlur={(e) => leave(i, e)}
           />
         </td>
         <td className="up-table__num">
@@ -606,17 +630,17 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           placeholder={t('up.nodes.newPlaceholder')}
           error={heldMessage(fresh)}
           onChange={(e) => editNew(e.target.value)}
-          // Enter adds what the field holds, `host:port` read as an address; leaving it writes nothing.
+          // Enter adds what the field holds, `host:port` read as an address; leaving it adds `host:port` only.
           onKeyDown={(e) => {
             const text = held[idOf(fresh)]?.host;
             if (e.key !== 'Enter' || text === undefined) return;
             e.preventDefault();
             editNew(text, true);
           }}
-          onPaste={paste}
+          onBlur={(e) => leave(fresh, e)}
+          onPaste={(e) => paste(fresh, e)}
         />
         {keepButton(fresh)}
-        {moveButton(fresh)}
       </td>
       <td colSpan={shares ? 3 : 2} />
     </tr>

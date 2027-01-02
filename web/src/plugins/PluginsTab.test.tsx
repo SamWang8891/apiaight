@@ -488,6 +488,15 @@ describe('issues', () => {
     expect(await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'my-plugin' }) })).toBeInTheDocument();
   });
 
+  it('a plugin named like what every object has, typed on the JSON tab: an unknown plugin, without a docs link', async () => {
+    const { user } = renderPluginsTab({ scope: 'route', value: JSON.parse('{"constructor":{"token":"T-1"}}') as Record<string, Obj> });
+    const el = await card('constructor');
+    await user.click(toggle(el, 'constructor'));
+    expect(within(el).getByText(t('pl.issue.unknown'))).toBeInTheDocument();
+    expect(within(el).queryByRole('link')).toBeNull();
+    expect(el.querySelector('.pl-card__summary')?.textContent).toBe('');
+  });
+
   it('a plugin this APISIX has not loaded, locked: no summary and every value masked (which are secret is not known), revealable', async () => {
     const { user } = renderPluginsTab({ scope: 'route', locked: true, value: { 'my-logger': { endpoint: 'https://log.example', auth_header: 'Bearer zz9', port: 4433 } } });
     const el = await card('my-logger');
@@ -603,6 +612,19 @@ describe("a credential APISIX's schema does not list as secret (ai-request-rewri
       return readable(el);
     };
     expect({ proxy: await shown('ai-proxy'), rewrite: await shown('ai-request-rewrite') }).toEqual({ proxy: false, rewrite: false });
+  });
+});
+
+describe('the JSON view of a card, locked', () => {
+  it('marks what breaks the schema, never a masked secret: its eight dots are not its length (UI-10)', async () => {
+    await import('../ui/codemirror/CodeEditorImpl');
+    const conf = { client_id: 'apiaight', client_secret: 'x'.repeat(40), discovery: 'https://id.example.com/oidc', scope: 5, session: { secret: 'y'.repeat(32) } };
+    const { user } = renderPluginsTab({ scope: 'route', value: { 'openid-connect': conf }, locked: true });
+    const el = await card('openid-connect');
+    await user.click(toggle(el, 'openid-connect'));
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    await waitFor(() => expect([...el.querySelectorAll('.cm-lintRange-error')].map((mark) => mark.textContent)).toEqual(['5']));
+    expect(el).toHaveTextContent('"secret": "••••••••"');
   });
 });
 

@@ -60,19 +60,23 @@ test('an upstream: created in the form → in the list → a route through it an
   await listShows(page, 'upstreams', id, false);
 });
 
-// Task 16b and the final wave: the node table writes nothing when a field is left. In an upstream whose
-// nodes are a map (address → weight), host:port typed into "Add a node" is held in a new row as typed,
-// flagged (a host there holds ":" only as an IPv6 address), until Enter or "Move … to Port" splits it.
-test('host:port typed into "Add a node" of a map: held and flagged; leaving it adds nothing and a Save sends nothing; Enter splits it, and Save stores the node', async ({ page, admin }) => {
+// Task 16b and the final wave: the node table writes nothing when a node's field is left. In an upstream whose
+// nodes are a map (address → weight), host:port typed into a node's host is held as typed, flagged (a host
+// there holds ":" only as an IPv6 address), until Enter or "Move … to Port" splits it. A node begun in "Add a
+// node" takes it however it is committed (EXPLORE-6).
+test('host:port typed into the host of a node of a map: held and flagged; leaving it changes nothing and a Save sends nothing; Enter splits it, and Save stores the node', async ({ page, admin }) => {
   const id = `${PREFIX}${uid()}`;
   await admin.put(`upstreams/${id}`, { name: id, type: 'roundrobin', nodes: { [`${ECHO.host}:${ECHO.port}`]: 1 } });
   const stored = await admin.must(`upstreams/${id}`);
   await openEditor(page, `upstreams/${id}`);
   await unlock(page);
   const nodes = await openTab(page, t('up.section.nodes'));
-  await nodes.getByRole('textbox', { name: t('up.nodes.new') }).pressSequentially('other.e2e.test:8080');
+  await nodes.getByRole('textbox', { name: t('up.nodes.new') }).pressSequentially('other.e2e.test');
   const host = nodes.getByRole('textbox', { name: t('up.nodes.hostN', { n: 2 }) });
   const port = nodes.getByRole('spinbutton', { name: t('up.nodes.portN', { n: 2 }) });
+  await host.press('Tab');
+  await host.press('End');
+  await host.pressSequentially(':8080');
   await expect(host).toHaveValue('other.e2e.test:8080');
   await expect(host).toHaveAttribute('aria-invalid', 'true');
   await expect(host).toHaveAccessibleDescription(new RegExp(escapeRegExp(t('up.nodes.colonHeld'))));
@@ -96,4 +100,22 @@ test('host:port typed into "Add a node" of a map: held and flagged; leaving it a
   expect(write.method).toBe('PUT');
   expect(await admin.value(`upstreams/${id}`)).toEqual({ ...stored, nodes: { [`${ECHO.host}:${ECHO.port}`]: 1, 'other.e2e.test:8080': 1 } });
   await admin.del(`upstreams/${id}`);
+});
+
+test('host:port typed into "Add a node", then Save at once: a host and a port are stored, in an array and in a map', async ({ page, admin }) => {
+  const echo = `${ECHO.host}:${ECHO.port}`;
+  for (const [nodes, expected] of [
+    [[{ host: ECHO.host, port: ECHO.port, weight: 1 }], [{ host: ECHO.host, port: ECHO.port, weight: 1 }, { host: 'other.e2e.test', port: 8080, weight: 1 }]],
+    [{ [echo]: 1 }, { [echo]: 1, 'other.e2e.test:8080': 1 }],
+  ]) {
+    const id = `${PREFIX}${uid()}`;
+    await admin.put(`upstreams/${id}`, { name: id, type: 'roundrobin', nodes });
+    await openEditor(page, `upstreams/${id}`);
+    await unlock(page);
+    const panel = await openTab(page, t('up.section.nodes'));
+    await panel.getByRole('textbox', { name: t('up.nodes.new') }).pressSequentially('other.e2e.test:8080');
+    await save(page);
+    expect((await admin.value(`upstreams/${id}`))?.nodes).toEqual(expected);
+    await admin.del(`upstreams/${id}`);
+  }
 });

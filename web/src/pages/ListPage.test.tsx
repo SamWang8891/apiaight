@@ -70,6 +70,14 @@ describe('ListPage', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/routes/a%20b'));
   });
 
+  // EXPLORE-32: the row and its menu went with the list, and focus fell to body; the next Tab was the logo.
+  it.each(['action.edit', 'action.duplicate'])('a row menu\'s %s puts focus on the page it opens', async (action) => {
+    const { user } = await open('#/routes');
+    await rowAction(user, 'alpha', t(action));
+    await main().findByRole('tablist');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+  });
+
   it('View JSON shows the stored value, pretty-printed, and copies it', async () => {
     const { user } = await open('#/routes');
     await rowAction(user, 'alpha', t('action.viewJson'));
@@ -81,6 +89,27 @@ describe('ListPage', () => {
     await user.click(within(dialog).getByRole('button', { name: t('json.copy') }));
     expect(await navigator.clipboard.readText()).toBe(text);
     expect(await screen.findByText(t('json.copied'))).toBeInTheDocument();
+  });
+
+  // UI-12: the page as the container serves it, opened as http://server:8080.
+  it('Copy works where the browser has no navigator.clipboard (plain http), and says why where it may not copy', async () => {
+    const { user } = await open('#/routes');
+    const clipboard = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard);
+    const copy = vi.fn(() => true);
+    document.execCommand = copy;
+    try {
+      await rowAction(user, 'alpha', t('action.viewJson'));
+      const button = within(await screen.findByRole('dialog')).getByRole('button', { name: t('json.copy') });
+      await user.click(button);
+      expect(copy).toHaveBeenCalledWith('copy');
+      expect(await screen.findByText(t('json.copied'))).toBeInTheDocument();
+      copy.mockReturnValue(false);
+      await user.click(button);
+      expect(await screen.findByText(t('json.copyFailed', { error: t('ui.copy.refused') }))).toBeInTheDocument();
+    } finally {
+      clipboard.mockRestore();
+      Reflect.deleteProperty(document, 'execCommand');
+    }
   });
 });
 
@@ -337,6 +366,23 @@ describe('status', () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(main().queryByRole('link', { name: 'alpha' })).not.toBeInTheDocument());
     expect(main().getByRole('link', { name: 'beta' })).toBeInTheDocument();
+  });
+
+  it('bulk Delete asks about one selected object in the singular, and about several as "them"', async () => {
+    const { user } = await open('#/routes');
+    await main().findByRole('link', { name: 'gamma' });
+    const question = async (name: string) => {
+      await user.click(main().getByRole('button', { name: t('action.delete') }));
+      const dialog = await screen.findByRole('alertdialog', { name });
+      const text = dialog.textContent;
+      await user.click(within(dialog).getByRole('button', { name: t('ui.cancel') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      return text;
+    };
+    await user.click(main().getByRole('checkbox', { name: t('table.selectRow', { name: 'alpha' }) }));
+    expect(await question('Delete 1 Route?')).toContain('This removes it from APISIX');
+    await user.click(main().getByRole('checkbox', { name: t('table.selectRow', { name: 'beta' }) }));
+    expect(await question('Delete 2 Routes?')).toContain('This removes them from APISIX');
   });
 
   it('bulk Delete that fails for several says whose reason it shows: each has one of its own', async () => {
@@ -658,7 +704,8 @@ describe('search when the plugin list cannot be loaded', () => {
     await main().findByRole('link', { name: 'login' });
     await user.type(main().getByRole('searchbox', { name: t('table.search.label', { plural: t('kind.routes.plural') }) }), 'rewritten-path');
     const note = await main().findByText(t('table.search.pluginsFailed', { error: 'HTTP 500: etcd down' }));
-    expect(main().getByText(t('table.empty.noMatch', { plural: t('kind.routes.plural') }))).toBeInTheDocument();
+    // The route holds it, in a plugin setting that could not be read as one that is no secret.
+    expect(main().getByRole('region', { name: t('table.empty.noKnownMatch', { plural: t('kind.routes.plural') }) })).toBeInTheDocument();
     await user.click(within(note.closest('[role="status"]') as HTMLElement).getByRole('button', { name: t('table.retry') }));
     expect(await main().findByRole('link', { name: 'login' })).toBeInTheDocument();
     expect(main().queryByText(t('table.search.pluginsFailed', { error: 'HTTP 500: etcd down' }))).not.toBeInTheDocument();

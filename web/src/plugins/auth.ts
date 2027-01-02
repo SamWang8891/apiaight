@@ -11,7 +11,7 @@ import type { Obj, PluginInfo } from '../api/types';
 import { isSecretRef } from '../schema/prepare';
 import { atEncryptPath, isSecretEntry, REMOVE } from '../schema/secrets';
 import { isDisabled } from './meta';
-import type { Scope } from './scope';
+import { infoOf, type Scope } from './scope';
 import { AUTH_PLUGINS, HTTP_PLUGINS } from './subsystems';
 
 const AUTH = new Set(AUTH_PLUGINS);
@@ -23,7 +23,7 @@ const BUILT_IN = new Set(HTTP_PLUGINS);
  * column can decide synchronously.
  */
 export function isAuthPlugin(name: string, all?: Record<string, PluginInfo>): boolean {
-  const info = all?.[name];
+  const info = infoOf(all, name);
   return info ? info.type === 'auth' : AUTH.has(name);
 }
 
@@ -157,6 +157,8 @@ export interface SignIn {
   state: 'on' | 'stillSignsIn' | 'signsNobodyIn' | 'offIgnored';
   /** The field the entry is looked up by (SIGN_IN_FIELD), when known: the one to change to revoke it. */
   field?: string;
+  /** The field a found entry is then checked against (verifierOf), when there is one: the lookup field alone signs nobody in. */
+  checked?: string;
   /** For 'signsNobodyIn': the field it lacks (the lookup field, or the one a found entry is checked against). */
   missing?: string;
   /** For 'signsNobodyIn' with both fields: what is wrong with the one a found entry is checked against. */
@@ -167,13 +169,14 @@ export interface SignIn {
 export function signInOf(name: string, conf: unknown): SignIn {
   const field = SIGN_IN_FIELD[name];
   if (!field) return { state: isDisabled(conf) ? 'offIgnored' : 'on' };
-  if (!isDisabled(conf)) return { state: 'on', field };
   const config = isObj(conf) ? conf : {};
   const verifier = verifierOf(name, config);
+  const used = { field, ...(verifier && { checked: verifier }) };
+  if (!isDisabled(conf)) return { state: 'on', ...used };
   const missing = config[field] === undefined ? field : verifier !== undefined && config[verifier] === undefined ? verifier : undefined;
   if (missing) return { state: 'signsNobodyIn', field, missing };
   const wrong = verifier && unusable(name, config, verifier);
-  return wrong ? { state: 'signsNobodyIn', field, unusable: wrong } : { state: 'stillSignsIn', field };
+  return wrong ? { state: 'signsNobodyIn', field, unusable: wrong } : { state: 'stillSignsIn', ...used };
 }
 
 /** The lookup fields (SIGN_IN_FIELD) a copy's `plugins` still hold: the same as the original's, so they must change. */
@@ -206,7 +209,7 @@ export type RemovedSecret =
 
 /** The secret fields of an auth plugin's consumer schema (its encrypt_fields); the loaded list's, else AUTH_SECRETS. */
 function signInSecretsOf(name: string, all: Record<string, PluginInfo> | null): readonly string[] {
-  const listed: unknown = all?.[name]?.consumer_schema?.encrypt_fields;
+  const listed: unknown = infoOf(all, name)?.consumer_schema?.encrypt_fields;
   if (all) return Array.isArray(listed) ? listed.filter((f): f is string => typeof f === 'string') : [];
   return AUTH_SECRETS[name] ?? [];
 }
@@ -234,7 +237,7 @@ export function withoutSignInSecrets(plugins: Obj, all: Record<string, PluginInf
         if (hasContent(conf)) removed.push({ plugin: name, why });
         return [name, {}];
       };
-      if (all ? all[name] === undefined : !BUILT_IN.has(name)) return dropped(all ? 'unknown' : 'unloaded');
+      if (all ? infoOf(all, name) === undefined : !BUILT_IN.has(name)) return dropped(all ? 'unknown' : 'unloaded');
       if (!isAuthPlugin(name, all ?? undefined) || !isObj(conf)) return [name, conf];
       const fields = signInSecretsOf(name, all);
       if (fields.length === 0) return dropped('noSecretFields');

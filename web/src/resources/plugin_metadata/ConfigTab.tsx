@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useAllPlugins } from '../../api/hooks';
 import { t } from '../../i18n';
-import { metadataSchemaOf } from '../../plugins/scope';
+import { infoOf, metadataSchemaOf } from '../../plugins/scope';
 import { SchemaForm } from '../../schema-form/SchemaForm';
 import { SchemaGapsNote } from '../../schema-form/SchemaGapsNote';
 import type { TabProps } from '../registry';
@@ -19,7 +19,7 @@ export function ConfigTab({ draft, setDraft, issues, id, isNew, original }: TabP
   if (id === undefined || id === '') return <p className="res-callout">{t('pm.config.choose')}</p>;
   if (plugins.isError) return <p className="res-callout">{t('pm.config.failed', { error: plugins.error.message })}</p>;
   if (!plugins.data) return <p className="res-note">{t('pm.config.loading')}</p>;
-  const info = plugins.data[id];
+  const info = infoOf(plugins.data, id);
   if (!info) return <p className="res-callout">{t('pm.config.unknown', { name: id })}</p>;
   const schema = metadataSchemaOf(info);
   if (!schema) return <p className="res-callout">{t('pm.config.noSchema', { name: id })}</p>;

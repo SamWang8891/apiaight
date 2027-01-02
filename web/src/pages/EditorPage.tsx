@@ -24,7 +24,7 @@ function prefillOf(kind: Kind, params: URLSearchParams): Obj | undefined {
  */
 export function EditorPage({ kind, id, parent }: { kind: Kind; id?: string; parent?: Parent }) {
   const [params] = useSearchParams();
-  const from = id === undefined ? (params.get('from') ?? undefined) : undefined;
+  const from = id === undefined && !registry[kind].noDuplicate ? (params.get('from') ?? undefined) : undefined;
   // Keyed by what the leave guard tells pages apart by: opened again with another prefill, a create page starts over.
   const page = pageSearch(params);
   if (from === undefined) return <EditorFrame key={page} kind={kind} id={id} parent={parent} initial={id === undefined ? prefillOf(kind, params) : undefined} />;

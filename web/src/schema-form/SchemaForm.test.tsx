@@ -3,6 +3,7 @@ import type { UserEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { fieldErrors } from '../schema/ajv';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { editableControls, renderSchemaForm } from '../test/schemaForm';
 
@@ -370,6 +371,111 @@ describe('SchemaForm: values', () => {
       await form.user.click(screen.getByRole('option', { name: 'Service' }));
       expect(form.value()).toEqual({ target: { timeout: 5, kind: 'service' } });
       expect(screen.getByRole('textbox', { name: 'service_id' })).toBeInTheDocument();
+    });
+
+    /** Picks a form (the picker is the first of that name: a form that is one text has a select of its own). */
+    const pick = async (form: { user: UserEvent }, name: string | RegExp, option: string) => {
+      await form.user.click(screen.getAllByRole('combobox', { name })[0]!);
+      await form.user.click(screen.getByRole('option', { name: option }));
+    };
+
+    it('removing the last entry of a form keeps that form: proxy-rewrite headers as a plain map', async () => {
+      const form = renderSchemaForm(schemaOf('proxy-rewrite'), { headers: { 'X-A': 'a' } });
+      expect(screen.getByRole('combobox', { name: 'headers' })).toHaveTextContent(t('sf.variant.map'));
+      await form.user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+      expect(form.value()).toEqual({});
+      expect(screen.getByRole('combobox', { name: 'headers' })).toHaveTextContent(t('sf.variant.map'));
+      // The next session starts from the value again.
+      form.update({ locked: true });
+      form.update({ locked: false });
+      expect(screen.getByRole('combobox', { name: 'headers' })).toHaveTextContent('add, remove, set');
+    });
+
+    it('switching back brings back what the form held, with the keys both have as they are now', async () => {
+      const upstream = { kind: 'upstream', host: 'h', timeout: 5 };
+      const form = renderSchemaForm(schema, { target: upstream });
+      await pick(form, 'target', 'Service');
+      await pick(form, 'target', 'Upstream');
+      expect(JSON.stringify(form.value())).toBe(JSON.stringify({ target: upstream }));
+      await pick(form, 'target', 'Service');
+      await form.user.type(screen.getByRole('textbox', { name: 'service_id' }), 's');
+      await form.user.clear(screen.getByRole('spinbutton', { name: 'timeout' }));
+      await pick(form, 'target', 'Upstream');
+      expect(form.value()).toEqual({ target: { kind: 'upstream', host: 'h' } });
+      await pick(form, 'target', 'Service');
+      expect(form.value()).toEqual({ target: { kind: 'service', service_id: 's' } });
+    });
+
+    it('one wrong pick costs no header rule: a map, a text and a list come back too', async () => {
+      const headers = { 'X-A': 'a', 'X-B': '2' };
+      const form = renderSchemaForm(schemaOf('proxy-rewrite'), { headers });
+      await pick(form, 'headers', 'add, remove, set');
+      expect(form.value()).toEqual({});
+      await pick(form, 'headers', t('sf.variant.map'));
+      expect(form.value()).toEqual({ headers });
+      form.unmount();
+      const gzip = renderSchemaForm(schemaOf('gzip'), { types: ['text/css'] });
+      await pick(gzip, 'types', '*');
+      await pick(gzip, 'types', t('sf.type.array'));
+      expect(gzip.value()).toEqual({ types: ['text/css'] });
+    });
+
+    it('what a switch dropped is forgotten once editing ends, or the value is cleared', async () => {
+      const optional = renderSchemaForm(schema, { target: { kind: 'upstream', host: 'h' } });
+      await pick(optional, 'target', 'Service');
+      optional.update({ locked: true });
+      optional.update({ locked: false });
+      await pick(optional, 'target', 'Upstream');
+      expect(optional.value()).toEqual({ target: { kind: 'upstream' } });
+      await optional.user.type(screen.getByRole('textbox', { name: 'host' }), 'x');
+      await pick(optional, 'target', 'Service');
+      // The picker's, then the one of the field `kind`.
+      await optional.user.click(screen.getAllByRole('button', { name: t('ui.select.clear') })[0]!);
+      expect(optional.value()).toEqual({});
+      await pick(optional, 'target', 'Upstream');
+      expect(optional.value()).toEqual({ target: { kind: 'upstream' } });
+    });
+
+    it('an empty form other than the first still says that something is missing', async () => {
+      const shaped: Obj = {
+        type: 'object',
+        required: ['target'],
+        properties: {
+          target: {
+            oneOf: [
+              { type: 'object', title: 'Host', properties: { host: { type: 'string' } }, required: ['host'] },
+              { type: 'object', title: 'Service', properties: { service_id: { type: 'string' } }, required: ['service_id'] },
+            ],
+          },
+        },
+      };
+      const form = renderSchemaForm(shaped, { target: { service_id: 's' } });
+      await form.user.clear(screen.getByRole('textbox', { name: /^service_id/ }));
+      expect(form.value()).toEqual({ target: {} });
+      expect(screen.getByRole('textbox', { name: /^service_id/ })).toBeInTheDocument();
+      form.update({ errors: fieldErrors(shaped, form.value(), { luaTables: true }) ?? [] });
+      expect(screen.getByRole('combobox', { name: /^target/ })).toHaveAccessibleDescription(t('schema.required'));
+    });
+
+    // No 3.20 schema has such a field; a custom plugin's may.
+    it('a form told apart by a fixed key writes that key with its first field, and goes with the last', async () => {
+      const option = (type: string, key: string) => ({ type: 'object', properties: { type: { const: type }, [key]: { type: 'string' } }, required: ['type', key] });
+      const auth: Obj = { type: 'object', properties: { auth: { oneOf: [option('basic', 'user'), option('bearer', 'jwt')] } } };
+      const form = renderSchemaForm(auth, {});
+      const user = screen.getByRole('textbox', { name: /^user/ });
+      await form.user.type(user, 'ab');
+      expect(user).toHaveValue('ab');
+      expect(form.value()).toEqual({ auth: { type: 'basic', user: 'ab' } });
+      await form.user.clear(user);
+      expect(form.value()).toEqual({});
+      // The key itself set by hand is a choice, not nothing.
+      await pick(form, /^type/, 'basic');
+      expect(form.value()).toEqual({ auth: { type: 'basic' } });
+      // One that was there stays what it was.
+      form.unmount();
+      const stored = renderSchemaForm(auth, { auth: { type: 'bearer', jwt: 'x' } });
+      await stored.user.clear(screen.getByRole('textbox', { name: /^jwt/ }));
+      expect(stored.value()).toEqual({ auth: { type: 'bearer' } });
     });
 
     it('a value that matches no option is shown as JSON and emitted unchanged', async () => {

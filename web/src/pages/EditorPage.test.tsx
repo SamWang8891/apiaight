@@ -193,6 +193,13 @@ describe('duplicate', () => {
     expect(await main().findByRole('heading', { level: 1, name: t('editor.notFound.title', { kind: 'Route', id: 'gone' }) })).toBeInTheDocument();
   });
 
+  it('a kind without Duplicate opens no copy by a link either', async () => {
+    const { admin } = await openEditor(`#${newPathFor('plugin_metadata')}?from=http-logger`, { objects: { plugin_metadata: [{ id: 'http-logger', log_format: { host: '$host' } }] } });
+    expect(await main().findByRole('heading', { level: 1, name: t('page.new', { kind: t('kind.plugin_metadata.singular') }) })).toBeInTheDocument();
+    expect(screen.queryByText(/log_format/)).toBeNull();
+    expect(admin.requests.filter((r) => r.url.pathname.endsWith('/plugin_metadata/http-logger'))).toEqual([]);
+  });
+
   it('a copy of an id that no path can hold says why it was not read, not that the object is gone', async () => {
     const { admin } = await openEditor(`#${newPathFor('routes')}?from=${encodeURIComponent('a/b')}`, { objects: objects() });
     expect(await main().findByRole('alert')).toHaveTextContent(t('api.notAddressable', { id: 'a/b' }));
@@ -326,6 +333,15 @@ describe('the ⋯ menu', () => {
     await user.click(await screen.findByRole('menuitem', { name: t('action.duplicate') }));
     await waitFor(() => expect(window.location.hash).toBe('#/routes/~new?from=r1'));
     expect(await main().findByRole('heading', { level: 1, name: t('page.new', { kind: 'Route' }) })).toBeInTheDocument();
+  });
+
+  // EXPLORE-32: the menu's trigger went with the page, and focus fell to body.
+  it('Duplicate puts focus on the new page, never body', async () => {
+    const { user } = await openMenu();
+    (await screen.findByRole('menuitem', { name: t('action.duplicate') })).focus();
+    await user.keyboard('{Enter}');
+    expect(await main().findByRole('heading', { level: 1, name: t('page.new', { kind: 'Route' }) })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   it('View JSON shows the stored object', async () => {

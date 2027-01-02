@@ -7,7 +7,7 @@ import { Button, PendingScope, refuseHeld, useHeld, useLocked, type PendingEntry
 import { isWide, type ObjectNode } from '../analyze';
 import { useErrorBelow, useFieldError, useFieldId, useLatest } from '../context';
 import { completeEmpty, isEmpty, joinPath, objectView, setKey, type Block, type Key, type ObjectView, type Shown } from '../model';
-import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { ErrorLine, FieldLabel, HelpText, RequiredMark } from './chrome';
 import { useGroupEmit } from './group';
 import { NodeField } from './NodeField';
 import type { FieldProps } from './types';
@@ -238,7 +238,11 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
         {state !== undefined && <span className="sf-group__summary">{state}</span>}
         {obj && !required && !locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.group.remove', { key })} onClick={remove} />}
       </div>
-      {prop?.description !== undefined && <p className="sf-group__help">{prop.description}</p>}
+      {prop?.description !== undefined && (
+        <p className="sf-group__help">
+          <HelpText text={prop.description} />
+        </p>
+      )}
       {error !== undefined && <ErrorLine message={error} />}
       {open && (
         <div className="sf-group__body" id={bodyId} ref={bodyRef}>
