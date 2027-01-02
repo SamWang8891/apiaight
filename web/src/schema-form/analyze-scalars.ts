@@ -84,7 +84,12 @@ export function isFreeText(item: Node, { key, description }: Ctx): boolean {
   return text && (!ONE_WORD_KEY.test(key) || PATTERN_KEY.test(key) || PATTERN_DESCRIPTION.test(description));
 }
 
-export function numberNode(s: Obj, integer: boolean, orText: boolean, ctx: Ctx): NumberNode {
+/** APISIX's own schema for the text of an object's ID (schema_def.lua, id_schema), the same wherever a plugin takes one. */
+const ID_PATTERN = '^[a-zA-Z0-9-_.]+$';
+const ID_KEY = /(^|_)ids?$/i;
+
+/** A number, which also takes the text `orText` (its schema) allows, if given. */
+export function numberNode(s: Obj, integer: boolean, orText: Obj | undefined, ctx: Ctx): NumberNode {
   const node: NumberNode = { kind: 'number', integer };
   const min = num(s.minimum);
   const max = num(s.maximum);
@@ -103,8 +108,11 @@ export function numberNode(s: Obj, integer: boolean, orText: boolean, ctx: Ctx):
     node.max = max;
     if (s.exclusiveMaximum === true) node.exclusiveMax = true;
   }
-  if (orText) node.orText = true;
-  if (orText && isSecretField(ctx)) node.secret = true;
+  if (orText) {
+    node.orText = true;
+    if (orText.pattern === ID_PATTERN || ID_KEY.test(ctx.key)) node.id = true;
+    if (isSecretField(ctx)) node.secret = true;
+  }
   return node;
 }
 

@@ -783,6 +783,8 @@ export const en: Record<string, string> = {
   'sf.or': ' or ',
   'sf.and': ' + ',
   'sf.number.invalid': 'Enter a number',
+  'sf.id.number': 'This ID is stored as a number: APISIX may not find the object by it, and zeros in front of an ID are lost.',
+  'sf.id.toText': 'Store {key} as text',
   'sf.enum.invalid': 'Must be one of: {values}',
   'sf.pattern.invalid': "Doesn't match {pattern}",
   'sf.group.set': '{count} set: {keys}',

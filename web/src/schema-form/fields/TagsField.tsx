@@ -17,7 +17,7 @@ function refusal(item: Node, tag: string): string | undefined {
   // A $secret:// or $env:// reference stands for any text, whatever the schema says of it (schema/prepare.ts).
   if (item.kind === 'string' && isSecretRef(tag)) return undefined;
   // Digits a double would round are refused (ui/decimal.ts): the tag would not be the number sent.
-  if (item.kind === 'number' && parseNumberOrText(tag, item.integer) === INEXACT) return t('ui.number.inexact');
+  if (item.kind === 'number' && !item.id && parseNumberOrText(tag, item.integer) === INEXACT) return t('ui.number.inexact');
   if (item.kind === 'number' && !item.orText) {
     const parsed = parseNumberOrText(tag, item.integer);
     if (typeof parsed !== 'number') return item.integer ? t('ui.number.integer') : t('sf.number.invalid');
@@ -32,7 +32,7 @@ function refusal(item: Node, tag: string): string | undefined {
 
 /** The item a tag stands for, typed as the schema wants it (a tag refusal() let through: never inexact). */
 function itemOf(item: Node, tag: string): unknown {
-  if (item.kind === 'number') {
+  if (item.kind === 'number' && !item.id) {
     const parsed = parseNumberOrText(tag, item.integer);
     return parsed === INEXACT ? tag : parsed;
   }

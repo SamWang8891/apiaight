@@ -65,6 +65,8 @@ export interface NumberNode {
   exclusiveMax?: boolean;
   /** Also takes a string (`["string","integer"]`, or `oneOf` integer | string): numeric text is emitted as a number. */
   orText?: boolean;
+  /** One that takes a string too and is the ID of an object: what is typed stays text, as APISIX's own IDs are (it finds no proto by a number). */
+  id?: boolean;
   /** One that takes a string too and is a secret (a header's value under Authorization): masked, and what is typed stays text. */
   secret?: boolean;
 }

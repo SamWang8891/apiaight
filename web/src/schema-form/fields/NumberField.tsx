@@ -6,6 +6,7 @@ import type { NumberNode } from '../analyze';
 import { useFieldError, useFieldId, useFieldName, useStoredAt, useStoredKnown } from '../context';
 import { INEXACT, parseNumberOrText } from '../model';
 import { FieldLabel } from './chrome';
+import { keepFocus } from './focus';
 import { SecretText } from './SecretText';
 import { useFieldHelp } from './help';
 import { placeholderOf } from './hints';
@@ -14,7 +15,9 @@ import type { FieldProps } from './types';
 /**
  * A number (bounds checked as typed; exclusive bounds of integers become inclusive ones). One that
  * also takes text (`["string","integer"]`, limit-count's count) is a text box that emits numbers
- * for numeric text and strings otherwise.
+ * for numeric text and strings otherwise; for an object's ID (grpc-transcode's proto_id) always the
+ * text. A number stored as an ID stays what it is until someone changes it, with a note and a button
+ * that makes it text.
  */
 export function NumberField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<NumberNode>) {
   const locked = useLocked();
@@ -26,15 +29,23 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
   const common = { id, label, help, error, required, placeholder: placeholderOf(prop), 'aria-label': label ? undefined : ariaLabel };
 
   if (node.orText) {
+    const called = prop?.key ?? ariaLabel ?? '';
+    const numericId = node.id === true && typeof value === 'number' && (
+      <>
+        <NumericId name={called} onText={() => keepFocus(() => onChange(name, String(value)), () => document.getElementById(id))} />
+        {help}
+      </>
+    );
     return (
       <NumberOrText
-        common={common}
+        common={numericId ? { ...common, help: numericId } : common}
         fieldName={fieldName}
         path={path}
-        name={prop?.key ?? ariaLabel ?? ''}
+        name={called}
         value={value}
         integer={node.integer}
         secret={node.secret === true}
+        asText={node.secret === true || node.id === true}
         locked={locked}
         onChange={(v) => onChange(name, v)}
       />
@@ -56,6 +67,24 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
   );
 }
 
+/** What is wrong with an object's ID stored as a number, and while editing a button that makes it text. */
+function NumericId({ name, onText }: { name: string; onText: () => void }) {
+  const locked = useLocked();
+  return (
+    <span className="sf-note-line">
+      {t('sf.id.number')}
+      {!locked && (
+        <>
+          {' '}
+          <button type="button" className="sf-link" onClick={onText}>
+            {t('sf.id.toText', { key: name })}
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
 const textOf = (value: unknown): string => (typeof value === 'number' || typeof value === 'string' ? String(value) : '');
 
 /**
@@ -69,7 +98,7 @@ const textOf = (value: unknown): string => (typeof value === 'number' || typeof 
  * (a header's value under Authorization) is masked like any other, and stays the text it is typed as: an
  * API key of digits only is no number.
  */
-function NumberOrText({ common, fieldName, path, name, value, integer, secret, locked, onChange }: {
+function NumberOrText({ common, fieldName, path, name, value, integer, secret, asText, locked, onChange }: {
   common: KitFieldProps & { id: string; placeholder?: string; 'aria-label'?: string };
   fieldName: string;
   path: string;
@@ -78,6 +107,8 @@ function NumberOrText({ common, fieldName, path, name, value, integer, secret, l
   value: unknown;
   integer: boolean;
   secret: boolean;
+  /** What is typed stays text, also when it reads as a number (a secret, an ID). */
+  asText: boolean;
   locked: boolean;
   onChange: (v: number | string | undefined) => void;
 }) {
@@ -87,7 +118,7 @@ function NumberOrText({ common, fieldName, path, name, value, integer, secret, l
   const [typed, setTyped] = useEditingState<string | undefined>(undefined);
   /** Focus is in the box: a key being typed or pasted there shows until the box is left. */
   const [typing, setTyping] = useState(false);
-  const read = (text: string) => (secret ? text || undefined : parseNumberOrText(text, integer));
+  const read = (text: string) => (asText ? text || undefined : parseNumberOrText(text, integer));
   const parsed = typed === undefined ? undefined : read(typed);
   const inexact = !locked && typed !== undefined && parsed === INEXACT;
   usePending(inexact ? t('ui.pending.inexact', { field: fieldName, text: typed.trim() }) : undefined);
