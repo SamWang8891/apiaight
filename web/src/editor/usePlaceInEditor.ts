@@ -138,7 +138,7 @@ function bringBack(place: Place, body: Element, phone: boolean): void {
 }
 
 /** How far everything is scrolled that a change of the layout scrolls. */
-const offsets = (body: Element, phone: boolean): string => [scrollerOf(body, phone), ...body.querySelectorAll('.cm-scroller')].map((el) => Math.round(el.scrollTop)).join();
+const offsets = (body: Element, phone: boolean): string => [scrollerOf(body, phone), ...body.querySelectorAll(`.cm-scroller, ${LIST}`)].map((el) => Math.round(el.scrollTop)).join();
 
 /**
  * Keeps an editor's place when the layout changes (ui/phone.ts), as when a tablet is turned: the window scrolls

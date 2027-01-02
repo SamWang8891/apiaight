@@ -651,10 +651,13 @@ test.describe('a small tablet, turned', () => {
   test.describe('in a long list', () => {
     const LONG_LIST = 'e2e-phone-turn-';
     const ROUTES = Array.from({ length: 20 }, (_, i) => `${LONG_LIST}${String(i).padStart(2, '0')}`);
+    const OWNER = `${LONG_LIST}owner`.replace(/-/g, '_');
     test.beforeAll(async () => {
       const admin = new Admin();
       await admin.put(`services/${LONG_LIST}svc`, { name: `${LONG_LIST}svc` });
       for (const id of ROUTES) await admin.put(`routes/${id}`, { ...echoRoute(id, 'turn.phone.e2e.test'), service_id: `${LONG_LIST}svc` });
+      await admin.put('consumers', { username: OWNER });
+      for (const id of ROUTES) await admin.put(`consumers/${OWNER}/credentials/${id}`, { plugins: { 'key-auth': { key: id } } });
     });
     test.afterAll(() => new Admin().removePrefixed(LONG_LIST));
 
@@ -687,6 +690,35 @@ test.describe('a small tablet, turned', () => {
         for (const upright of [true, false]) {
           await turned(page, main, upright);
           await expect.poll(() => first(main), `scrolled on its side, then ${upright ? 'upright' : 'back'}`).toBe(now);
+        }
+      });
+    }
+
+    for (const [what, path] of [
+      ['a service’s routes', `services/${LONG_LIST}svc?tab=routes`],
+      ['a consumer’s credentials', `consumers/${OWNER}?tab=credentials`],
+    ] as const) {
+      test(`${what}: a row scrolled to after one turn, in the table’s own frame, is kept at the next ones`, async ({ page }) => {
+        const main = await openCards(page, path);
+        for (const from of [0, 60]) {
+          await page.evaluate((y) => window.scrollTo(0, y), from);
+          await afterFrames(page);
+          await turned(page, main, false);
+          // By the wheel, and not further than the table goes: the page around it stays.
+          const frame = main.locator('.tbl-scroll').first();
+          const at = (await frame.boundingBox())!;
+          const around = await main.evaluate((el) => el.scrollTop);
+          await page.mouse.move(at.x + at.width / 2, at.y + 100);
+          await page.mouse.wheel(0, 300);
+          await expect.poll(() => frame.evaluate((el) => el.scrollTop)).toBeGreaterThan(150);
+          expect(await main.evaluate((el) => el.scrollTop)).toBe(around);
+          await afterFrames(page);
+          const now = await first(main);
+          expect(ROUTES.slice(3)).toContain(now);
+          for (const upright of [true, false, true]) {
+            await turned(page, main, upright);
+            await expect.poll(() => first(main), `from ${from}, ${upright ? 'upright' : 'on its side'}`).toBe(now);
+          }
         }
       });
     }
