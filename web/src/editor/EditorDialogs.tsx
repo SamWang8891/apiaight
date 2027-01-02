@@ -9,7 +9,7 @@ import { registry, type Ctx } from '../resources/registry';
 import type { PendingEntry } from '../ui';
 import { ConflictDialog } from './ConflictDialog';
 import { DiscardDialog, PendingDialog } from './DiscardDialog';
-import { keepsTheirCa, keepsTheirCerts } from './save';
+import { keptByOverwrite } from './save';
 import { SaveAnywayDialog } from './SaveAnyway';
 import type { SaveAnyway } from './useSaveAnyway';
 import type { ActiveTab } from './useActiveTab';
@@ -77,8 +77,7 @@ export function EditorDialogs(p: EditorDialogsProps) {
           loaded={p.original.value}
           theirs={p.conflict.value}
           again={p.conflictAgain}
-          keepsCerts={keepsTheirCerts(p.kind, p.draft, p.original.value, p.conflict.value)}
-          keepsCa={keepsTheirCa(p.kind, p.draft, p.original.value, p.conflict.value)}
+          keeps={keptByOverwrite(p.kind, p.draft, p.original.value, p.conflict.value)}
           onOverwrite={p.onOverwrite}
           onReload={() => p.conflict && p.onReload(p.conflict)}
           onCancel={p.onCancelConflict}

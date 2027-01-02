@@ -6,6 +6,8 @@ import type { Kind, Obj } from '../api/types';
 import { t } from '../i18n';
 import { DEV_CONN } from '../test/app';
 import { errorPage, fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { RSA_CA, RSA_LEAF } from '../test/certs';
+import { RSA_PAIR } from '../test/pairs';
 import { setPath } from './draft';
 import { mergePatch, saveResource } from './save';
 
@@ -591,4 +593,61 @@ describe('mergePatch', () => {
     expect(patch(`{"o":{"a":1,"${key}":{"x":1,"y":1}}}`, `{"o":{"a":1,"${key}":{"x":2,"y":1}}}`)).toBe(`{"o":{"${key}":{"x":2}}}`);
     expect(patch(`{"o":{"a":1,"${key}":"x"}}`, '{"o":{"a":1}}')).toBe(`{"o":{"${key}":null}}`);
   });
+});
+
+// An upstream is saved with a full PUT, so Overwrite sends its certificates too. One loaded with a private key in its
+// text may stay as it is (upstream/validate.ts checkTls), but only while it is stored: APISIX returns it to every reader.
+describe.each<[Kind, Obj]>([
+  ['upstreams', {}],
+  ['routes', { uri: '/a' }],
+  ['services', { name: 'a' }],
+  ['stream_routes', { server_port: 9100 }],
+])('Overwrite of %s whose certificate text was loaded with a private key', (kind, rest) => {
+  const KEYED = RSA_PAIR.cert + RSA_PAIR.key;
+  const NODES = { nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] };
+  const holding = (up: Obj): Obj => (kind === 'upstreams' ? { id: 'o1', ...up } : { id: 'o1', ...rest, upstream: up });
+  const withTls = (tls: Obj, more: Obj = {}): Obj => holding({ ...NODES, ...more, tls });
+  const prefix = kind === 'upstreams' ? '' : 'upstream.';
+
+  /** Loaded as `loaded`, changed by me to `mine`, saved meanwhile as `theirs`, and overwritten: what was sent, if anything. */
+  async function overwrite(loaded: Obj, mine: Obj, theirs: Obj) {
+    const { client, writes } = setup({ objects: { [kind]: [loaded] } });
+    const { original } = await load(client, kind, 'o1');
+    await client.replace(kind, 'o1', theirs);
+    const result = await saveResource(client, { kind, id: 'o1', isNew: false, draft: mine, original, agreed: await client.get(kind, 'o1') });
+    return { result, sent: writes().slice(1).map((w) => w.body) };
+  }
+  const LOADED = { client_cert: KEYED, client_key: 'ENCRYPTED', ca_certs: [KEYED], verify: true };
+
+  it('cleaned by someone else meanwhile, and not changed by me: their certificates stay, the client one with its key', async () => {
+    const theirs = { client_cert: RSA_LEAF, client_key: 'THEIRS', ca_certs: [RSA_CA] };
+    const { result, sent } = await overwrite(withTls(LOADED), withTls(LOADED, { retries: 2 }), withTls(theirs, { retries: 7 }));
+    expect(result.ok).toBe(true);
+    expect(sent).toEqual([withTls({ ...theirs, verify: true }, { retries: 2 })]);
+    // Another source of it, or none at all, is theirs too.
+    expect((await overwrite(withTls(LOADED), withTls(LOADED), withTls({ client_cert_id: 'c1' }))).sent).toEqual([withTls({ client_cert_id: 'c1', verify: true })]);
+    expect((await overwrite(withTls(LOADED), withTls(LOADED), holding(NODES))).sent).toEqual([withTls({ verify: true })]);
+  });
+
+  it('still stored: mine is sent as it is, like the rest of my version', async () => {
+    const { sent } = await overwrite(withTls(LOADED), withTls(LOADED, { retries: 2 }), withTls(LOADED, { retries: 7 }));
+    expect(sent).toEqual([withTls(LOADED, { retries: 2 })]);
+  });
+
+  it.each<[string, Obj, string]>([
+    ['a CA certificate added beside it', { ...LOADED, client_cert: RSA_LEAF, ca_certs: [RSA_CA, KEYED] }, 'tls.ca_certs.1'],
+    ['a new key entered for it', { ...LOADED, client_key: RSA_PAIR.key }, 'tls.client_cert'],
+  ])('no longer stored, and changed by me (%s): refused at its field, and nothing is written', async (_what, mine, path) => {
+    const { result, sent } = await overwrite(withTls(LOADED), withTls(mine), withTls({ client_cert: RSA_LEAF, client_key: 'THEIRS', ca_certs: [RSA_CA] }));
+    expect(result).toMatchObject({ ok: false, path: `${prefix}${path}`, error: { message: t('editor.conflict.keyBack') } });
+    expect(sent).toEqual([]);
+  });
+
+  if (kind !== 'upstreams') {
+    it('their version has no upstream of its own any more: refused, as there is no certificate of theirs to keep', async () => {
+      const { result, sent } = await overwrite(withTls(LOADED), withTls(LOADED), { id: 'o1', ...rest, upstream_id: 'u1' });
+      expect(result).toMatchObject({ ok: false, path: 'upstream.tls.client_cert' });
+      expect(sent).toEqual([]);
+    });
+  }
 });

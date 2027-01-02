@@ -32,7 +32,10 @@ describe('parseAddr / addrOf (as core.utils.parse_addr reads a map key)', () => 
     expect(parseAddr(addr)).toEqual(row);
   });
 
-  it('writes a port after a bare IPv6 address in brackets', () => {
+  // Live: the key "::1" gets every request a 502 (set_current_peer "::1:80": invalid port), "[::1]" connects to port 80.
+  it('writes an IPv6 address in brackets, with a port and without one', () => {
+    expect(addrOf('::1', undefined)).toBe('[::1]');
+    expect(addrOf('[::1]', undefined)).toBe('[::1]');
     expect(addrOf('::1', 80)).toBe('[::1]:80');
     expect(addrOf('[::1]', 80)).toBe('[::1]:80');
     expect(addrOf('a.example', undefined)).toBe('a.example');
@@ -154,18 +157,47 @@ describe('pasted text', () => {
     expect(readNodeList('  \n ')).toEqual({ nodes: [], bad: [] });
   });
 
-  it('a number after an address and its port is its weight; the first word of a line is always an address', () => {
+  it('a number after an address and its port is its weight', () => {
     expect(addresses('10.1.0.2:81 5')).toEqual([['10.1.0.2', 81, 5]]);
     expect(addresses('10.1.0.2:81\t0\n10.1.0.3:81, 7 10.1.0.4:81')).toEqual([['10.1.0.2', 81, 0], ['10.1.0.3', 81, 7], ['10.1.0.4', 81, undefined]]);
-    expect(addresses('7 c.example:80')).toEqual([['7', undefined, undefined], ['c.example', 80, undefined]]);
+  });
+
+  it('a number after a host without a port is its port, and the next its weight: columns, as a table or a CSV has them', () => {
+    expect(addresses('10.0.0.5 8080\nweb-1.internal\t81')).toEqual([['10.0.0.5', 8080, undefined], ['web-1.internal', 81, undefined]]);
+    expect(addresses('10.0.0.5 8080 2\nfe80::1,8080,0')).toEqual([['10.0.0.5', 8080, 2], ['fe80::1', 8080, 0]]);
+    expect(addresses('10.0.0.5 8080 2 10.0.0.6 8080 1')).toEqual([['10.0.0.5', 8080, 2], ['10.0.0.6', 8080, 1]]);
+    expect(readNodeList('10.0.0.5  8080 2').nodes).toEqual([{ host: '10.0.0.5', port: 8080, weight: 2, text: '10.0.0.5 8080' }]);
+  });
+
+  it('commas and lines list names without a port too; an all-digit name is one', () => {
+    expect(addresses('web1,web2, my_svc:80 1\nweb3\n7')).toEqual([['web1', undefined, undefined], ['web2', undefined, undefined], ['my_svc', 80, 1], ['web3', undefined, undefined], ['7', undefined, undefined]]);
   });
 
   it.each([
     ['a word that is no host', 'server 10.0.0.1:80 weight=5;'],
     ['a URL', 'https://api.rv.test 2'],
     ['a stray colon', '10.0.0.9:'],
-    ['a number after a host without a port: its port, or its weight?', '10.0.0.9 80'],
+    ['a number that is no port after a host without one', '10.0.0.9 70000'],
+    ['a weight of 0 after a host without a port', '10.0.0.9 0'],
     ['two numbers after an address', '10.0.0.9:80 5 6'],
+    ['three numbers after a host', '10.0.0.9 80 5 6'],
+    ['a YAML or Markdown list', '- 10.0.0.9:80'],
+    ['a list with *', '* 10.0.0.9:80'],
+    ['a numbered list', '1. 10.0.0.9:80'],
+    ['a count before an address', '1 10.0.0.9:80'],
+    ['numbers only', '8080 9090'],
+    ['a HAProxy line', 'server web1 10.0.0.9:80 check'],
+    ['the header of a table', 'NAME ENDPOINTS AGE'],
+    ['a row of kubectl get endpoints', 'web    10.0.0.9:80,10.0.0.8:80       5d'],
+    ['a line of /etc/hosts', '10.0.0.9 web-1.internal web-1'],
+    ['a line of /etc/hosts with one name', '10.0.0.9 web-1.internal'],
+    ['a sentence', 'use 10.0.0.9:80 and 10.0.0.8:80'],
+    ['a negative weight', '10.0.0.9:80 -1'],
+    ['a negative weight after a comma', '10.0.0.9:80,-1'],
+    ['a fraction as weight', '10.0.0.9:80 1.5'],
+    ['a fraction after a comma', '10.0.0.9:80, 1.5'],
+    ['a rule', '---'],
+    ['a * alone', '10.0.0.9:80, *'],
   ])('%s: nothing of that line is taken, and the line is named', (_, line) => {
     expect(readNodeList(`10.0.0.1:80\n ${line} \n10.0.0.2:80`)).toEqual({
       nodes: [

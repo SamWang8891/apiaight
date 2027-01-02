@@ -54,6 +54,66 @@ describe('Connection, stream', () => {
   });
 });
 
+describe('an upstream object with an L4 scheme, which only stream routes can use', () => {
+  it.each(['tcp', 'tls', 'udp'])('%s: what APISIX does not read there is not offered, and has a note where it is stored; every scheme still is', async (scheme) => {
+    const h = renderUpstream({ ...NODES, scheme }, { section: 'connection' });
+    expect(screen.queryByRole('combobox', { name: t('up.conn.passHost') })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: t('up.conn.pool') })).not.toBeInTheDocument();
+    expect(notes()).toEqual([]);
+    expect(await options(h.user, t('up.conn.scheme'))).toEqual(expect.arrayContaining([t('up.default', { value: 'http' }), 'https', 'tcp']));
+    h.unmount();
+    for (const [section, stored, count] of [
+      ['connection', { pass_host: 'node', keepalive_pool: { size: 8 } }, 2],
+      ['tls', { tls: { verify: true, ca_certs: ['CA'] } }, 2],
+      ['balancing', { type: 'chash', hash_on: 'header', key: 'x-a' }, 1],
+    ] as const) {
+      const at = renderUpstream({ ...NODES, scheme, ...stored }, { section, locked: true });
+      expect(notes(), section).toHaveLength(count);
+      at.unmount();
+    }
+  });
+});
+
+// init.lua 775–780 hands the request to pubsub/kafka.lua before an upstream is set up (counted: 0 probes in 5 s).
+describe('a Kafka upstream', () => {
+  const KAFKA = { ...NODES, scheme: 'kafka' };
+  const note = (key = 'up.kafka.noEffect') => screen.queryByText(t(key));
+
+  it.each(['balancing', 'health', 'connection'] as const)('%s: says that APISIX reads none of it, locked too; not for another scheme', (section) => {
+    const h = renderUpstream(KAFKA, { section });
+    expect(note()).toBeInTheDocument();
+    h.update({ locked: true });
+    expect(note()).toBeInTheDocument();
+    h.unmount();
+    renderUpstream(NODES, { section });
+    expect(note()).not.toBeInTheDocument();
+  });
+
+  it('TLS: says what of it APISIX reads', () => {
+    renderUpstream({ ...KAFKA, tls: { verify: false } }, { section: 'tls' });
+    expect(note('up.kafka.tls')).toBeInTheDocument();
+  });
+
+  it('stored checks without their parts: nothing offers to turn the probes on, as none would be sent', () => {
+    renderUpstream({ ...KAFKA, checks: { active: {} } }, { section: 'health' });
+    expect(screen.queryByRole('button', { name: t('up.hc.turnOn.active') })).not.toBeInTheDocument();
+  });
+});
+
+// init.lua 1169–1176: "upstream.timeout.send is silently ignored for ws/wss".
+describe('Connection, ws and wss', () => {
+  it('the send timeout says that it is not read; for another scheme it does not', () => {
+    const send = () => screen.getByRole('spinbutton', { name: t('up.conn.send') });
+    for (const scheme of ['ws', 'wss']) {
+      const h = renderUpstream({ ...NODES, scheme }, { section: 'connection' });
+      expect(send()).toHaveAccessibleDescription(t('up.conn.sendWs'));
+      h.unmount();
+    }
+    renderUpstream({ ...NODES, scheme: 'https' }, { section: 'connection' });
+    expect(send()).not.toHaveAccessibleDescription(t('up.conn.sendWs'));
+  });
+});
+
 // nginx's stream module has one idle timeout for both ways, 10 minutes by default (proxy_timeout), and APISIX's template sets
 // none; ngx.balancer takes the longer of send and read for it. Live: 75 s without traffic, the connection still answers; with
 // 60 in both, APISIX closes it.

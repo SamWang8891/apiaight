@@ -14,7 +14,8 @@ import { waitingFor } from '../resources/ctx';
 import { ResourcePicker } from '../resources/ResourcePicker';
 import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
-import { ChoiceSelect, IssueLine, PemField, StreamNote } from './fields';
+import { ChoiceSelect, IssueLine, KafkaNote, PemField, StreamNote } from './fields';
+import { isKafka, servesStream } from './meta';
 import { useRowIds, withoutId } from './rowIds';
 import { useRemoved } from './useRemoved';
 import { obj, str, type SectionProps } from './values';
@@ -49,7 +50,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
   const cas: unknown[] = Array.isArray(tls.ca_certs) ? tls.ca_certs : [];
   // One id per CA row, following it through removals (an added row gets a new one at the end).
   const [caIds, setCaIds] = useRowIds(cas.length);
-  const stream = subsystem === 'stream';
+  const stream = servesStream(value.scheme, subsystem);
   const showVerify = !stream || tls.verify !== undefined;
   const showCas = !stream || tls.ca_certs !== undefined;
 
@@ -65,6 +66,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
     <div className="ed-stack">
       {/* A refusal that does not tell which certificate it is about (pathOfError). */}
       <IssueLine message={issueAt(issues, 'tls')} />
+      {isKafka(value.scheme, subsystem) && <KafkaNote text={t('up.kafka.tls')} />}
       {showVerify && (
         <div className="ed-grid">
           {/* `verify` unset means the gateway's own setting, so it is a three-way choice. */}

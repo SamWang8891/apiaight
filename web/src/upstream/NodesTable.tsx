@@ -11,6 +11,7 @@ import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
+import { HOST } from '../resources/ip';
 import { Button, composing, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
@@ -23,6 +24,7 @@ import {
   canDuplicate,
   committed,
   duplicateNode,
+  hasNode,
   isIpv6,
   keepBoth,
   NEW_WEIGHT,
@@ -440,8 +442,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * judged as typed text; `host:port` into an empty "Add a node" is a whole node, and is read as Enter
    * reads it there. A list (several addresses, or one with its weight: readNodeList) leaves the
    * field as it was and becomes one node each, added at the end in one change, each judged as Enter judges
-   * "Add a node" (`host:port` read as an address, an all-digit host taken). In a map, an address it already
-   * has or that came earlier in the paste is not added, and is named; so is a line that holds anything else.
+   * "Add a node" (`host:port` read as an address, an all-digit host taken). An address the list already has or
+   * that came earlier in the paste is not added, and is named; so is a line that holds anything else.
    */
   function paste(i: number, e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData('text');
@@ -450,7 +452,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
       const [word = ''] = words;
       if (i === fresh && hostText(i) === '' && portInHost(word) !== undefined) {
         e.preventDefault();
-        editNew(word, true);
+        if (!map && hasNode(value, committed({ host: word, port: undefined }), schemePort)) setSkipped({ dup: [word], bad: [] });
+        else editNew(word, true);
         return;
       }
       if (word === text) return;
@@ -471,6 +474,9 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           continue;
         }
         up = edit.up;
+      } else if (hasNode(up, { host: node.host, port: node.port }, schemePort)) {
+        left.dup.push(node.text);
+        continue;
       } else {
         up = addNodes(up, [{ host: node.host, port: node.port, weight: node.weight ?? NEW_WEIGHT }]).up;
       }
@@ -488,12 +494,14 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * An array node whose host holds a stray colon: APISIX takes it (the host pattern allows ':' for
    * IPv6, schema_def.lua 57 host_def_pat, 346) but looks the whole text up as a name, so it gets a
    * hint, which disables nothing; a new node's only once it is left, as its port may be next, and goes to
-   * Port then. A map row can't hold one (it is held: heldMessage), but it can be without a host.
+   * Port then. A map row typed here can't hold one (it is held: heldMessage), but a stored key can, and it can
+   * be without a host, or have one no name or address is written like (a space in it): APISIX checks no key.
    */
   const hostHint = (row: NodeRow, i: number): string | undefined => {
     if (hostless(row, i)) return t('up.nodes.needsHost');
-    if (map || isNew(i)) return undefined;
+    if (isNew(i)) return undefined;
     const host = hostText(i);
+    if (map && !HOST.test(host)) return t('up.nodes.hostNoName');
     const port = portInHost(host);
     return port !== undefined ? t('up.nodes.hostHasPort', { port }) : strayColon(host) ? t('up.nodes.hostColon') : undefined;
   };

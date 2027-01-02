@@ -12,7 +12,7 @@ import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsKeyPart, MASK, withoutPrivateKeys } from '../../schema/secrets';
+import { holdsKeyPart, MASK, withoutPrivateKeys, type CertTexts } from '../../schema/secrets';
 import type { ValidateEnv } from '../registry';
 import { hostProblem, labelsRefused } from '../routes/validate';
 import { leavesOutTrusted } from './parseCert';
@@ -55,28 +55,18 @@ type Add = (path: string, message: string, noAnyway?: boolean) => void;
 type CheckCert = (path: string, text: unknown, length: string) => void;
 
 /** Every certificate text of an SSL at its path: the main one, the additional ones and the client CA. */
-const certTexts = (ssl: Obj): [path: string, text: unknown][] => [
+export const certTexts = (ssl: Obj): CertTexts => [
   ['cert', ssl.cert],
   ...(Array.isArray(ssl.certs) ? (ssl.certs as unknown[]) : []).map((text, i): [string, unknown] => [`certs.${i}`, text]),
   ['client.ca', isObj(ssl.client) ? ssl.client.ca : undefined],
 ];
 
 /**
- * The path of a certificate's text in `next` that also holds a private key, or a part of one, and that
- * `stored` has nowhere: storing `next` over it would put that key where every reader of the Admin API
- * sees it, again if someone took it out meanwhile (an Overwrite, editor/save.ts).
- */
-export function addedKeyText(next: Obj, stored: Obj): string | undefined {
-  const there = certTexts(stored).map(([, text]) => text);
-  return certTexts(next).find(([, text]) => holdsKeyPart(text) && !there.includes(text))?.[0];
-}
-
-/**
  * The check of a certificate's text. One that also holds a private key, or a part of one, is refused
  * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
  * and returns it with every GET (checked live in all three places). Not a text the object was loaded
  * with: another tool stored it, and the tabs say so, but it stops no other change. Whether APISIX still
- * holds that text is for the save to see (addedKeyText). A text of which APISIX would leave a certificate
+ * holds that text is for the save to see (editor/save.ts). A text of which APISIX would leave a certificate
  * out (leavesOutTrusted) is refused under the same exception, but Save anyway may go past it.
  */
 function certCheck(original: Obj | undefined, add: Add): CheckCert {
