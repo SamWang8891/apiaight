@@ -14,8 +14,8 @@ import type { TabProps } from '../registry';
 import { TabLink } from '../Overview';
 import { listNames } from '../protos/columns';
 import { pluginName } from '../pluginName';
-import { effectivePlugins, resolveRef, routeHosts, routeScript } from '../resolve';
-import { inheritLoading } from './inherit';
+import { certainPlugins, resolveRef, routeHosts, routeScript } from '../resolve';
+import { inheritLoading, missingPluginConfig } from './inherit';
 import { readPair } from './pairs';
 import { conditionCount } from './vars';
 import { targetOf } from '../upstreamSource';
@@ -81,6 +81,8 @@ function upstream(draft: Obj, ctx: Ctx): ReactNode {
 }
 
 function plugins(draft: Obj, ctx: Ctx): ReactNode {
+  const missing = missingPluginConfig(draft, ctx);
+  if (missing !== undefined) return t('rt.issue.missing.pluginConfig', { id: missing });
   // A script runs instead of every plugin: the route's own, or its service's (routeScript).
   const script = routeScript(draft, ctx);
   if (script === 'route') return t('rt.overview.script');
@@ -89,9 +91,9 @@ function plugins(draft: Obj, ctx: Ctx): ReactNode {
   // in the Plugins tab's words (the list says "loading…" / "unknown" too).
   if (script === 'loading') return t('rt.pl.serviceScriptLoading');
   if (script === 'unknown') return t('rt.pl.serviceScriptUnknown');
-  const names = effectivePlugins(draft, ctx).map(pluginName);
-  // The plugin config's aren't known yet, or at all (its list failed): show the route's and the
-  // service's, and say the rest is loading, or unknown.
+  const names = certainPlugins(draft, ctx).map(pluginName);
+  // The plugin config's aren't known yet, or at all (its list failed): show the route's own, and say the
+  // rest is loading, or unknown.
   const waiting = inheritLoading(draft, ctx);
   const rest = waiting.failed.length > 0 ? t('rt.overview.inheritedUnknown', { lists: listNames(waiting.failed) }) : t('rt.overview.inheritedLoading');
   if (waiting.pluginConfig) return <Parts parts={[...(names.length > 0 ? [<Mono key="own" values={names} />] : []), rest]} />;

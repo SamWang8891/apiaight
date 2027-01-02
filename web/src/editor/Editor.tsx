@@ -110,6 +110,12 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const attempted = saveAttempts > 0;
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  // Another key, entered here or in another browser tab (a client of its own): what was said of the one before is over.
+  const [keyIs, setKeyIs] = useState(client);
+  if (client !== keyIs) {
+    setKeyIs(client);
+    if (failure?.badKey) setFailure(undefined);
+  }
   /** The server's item when a save found it changed; `anyway`: that save was a Save anyway, and Overwrite goes on as one. */
   // `from`: where the save came from, for focus when the dialog closes without overwriting (F2).
   // `again`: that save was Overwrite, and the version it was for had changed too.
@@ -148,6 +154,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const mounted = useMounted();
   /** Set at once by a save that writes: a second request in the same tick (Cmd/Ctrl-S twice) sees it before `saving` renders. */
   const inFlight = useRef(false);
+  /** Saves of this edit whose answer was lost: what they left stored is the user's own, not someone else's (saveResource). */
+  const lostSaves = useRef<{ id?: string; draft: Obj }[]>([]);
   /** Set by a refused save until the task ends: two presses in one task are one refusal (one count, one toast). */
   const refusedNow = useRef(false);
 
@@ -228,6 +236,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
   function lock(remount: boolean) {
     stopEdits();
+    lostSaves.current = [];
     focusNext.current = 'edit';
     setLocked(true);
     setSession((n) => n + 1);
@@ -365,7 +374,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     }
     // A key known to be read-only: refused here, before the saving state (which would remount every
     // field for a save that sends nothing); the field left for it gets its focus back.
-    if (writeRefused(client.conn.id)) {
+    if (writeRefused(client)) {
       refuseReadOnly({ left, place, pressed, anyway });
       return;
     }
@@ -375,7 +384,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed, lost: lostSaves.current }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -413,6 +422,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // The page's query has it too, so an edit discarded now ends on it (endEdit).
       queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, result.conflict.id, parent)), result.conflict);
       setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway }, again: agreed !== undefined });
+      if (!mounted.current) tellAfterLeaving({ title: t('editor.notSent'), message: t('editor.conflict.title', { kind: def.singular, name }) });
     } else if ('exists' in result || 'unchecked' in result) {
       saveAnyway.refused(false);
       refocusNext.current = { left, place, pressed, anyway };
@@ -449,10 +459,19 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const path = result.path ?? pathOfError(error.errorMsg, kind, draft);
       const refusal = saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined });
       setFailure(refusal);
+      if (!mounted.current) tellAfterLeaving(refusal);
       // What the page and the lists hold may be out of date now.
-      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
+      if (!result.read && maybeStored(error)) {
+        lostSaves.current.push({ id: isNew ? createId : id, draft });
+        void invalidate(kind, parent);
+      }
       goToField(refusal.path);
     }
+  }
+
+  /** The page was left while the save was out (the leave guard's "Leave now"), and the banner went with it: a toast says that it failed. */
+  function tellAfterLeaving({ title = t('editor.rejected'), message }: Failure) {
+    toast.error(t('editor.leave.saving.failed', { name, title, message }));
   }
 
   /** Shows the tab of the field a failed save is about. Not once the page was left: the tab is in the address, by then another page's. */
@@ -473,8 +492,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   function refuseKey(error: ApiError) {
     const reason = error.errorMsg ?? error.message;
     const state: ConnectState = { reason, connId: client.conn.id, to: location.pathname + location.search };
-    if (unsaved) setFailure(keyFailure(reason));
-    else if (mounted.current) void navigate('/connect', { replace: true, state });
+    if (!mounted.current) tellAfterLeaving(keyFailure(reason));
+    else if (unsaved) setFailure(keyFailure(reason));
+    else void navigate('/connect', { replace: true, state });
   }
 
   function discard() {
@@ -493,13 +513,14 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     onStored?.(holder);
   }
 
-  function reloadTheirs(theirs: Item) {
+  /** `shown`: their version as the conflict dialog has it. A read since may have brought a newer one, or found the object deleted. */
+  function reloadTheirs(shown: Item) {
+    const theirs = item && (item.modifiedIndex ?? 0) > (shown.modifiedIndex ?? 0) ? item : shown;
     setConflict(undefined);
-    queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, theirs.id, parent)), theirs);
     setOriginal(theirs);
     reset(valueOf(theirs));
     lock(true);
-    toast.info(t('editor.conflict.reloaded', { name: def.nameOf(theirs) }));
+    if (!removed) toast.info(t('editor.conflict.reloaded', { name: def.nameOf(theirs) }));
   }
 
   useEditorKeys({ locked, canEdit: !readOnly, onEdit: unlock, onSave: () => requestSave() });

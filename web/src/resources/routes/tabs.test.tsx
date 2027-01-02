@@ -522,6 +522,42 @@ describe('Plugins', () => {
     }
   });
 
+  const overviewRow = () => within(screen.getByRole('region', { name: t('rt.overview') })).getByRole('link', { name: t('pl.tab') }).closest('div') as HTMLElement;
+
+  // LISTS-5. APISIX answers 503 before it looks for the service, a script or a plugin (init.lua 1019–1026).
+  it.each([
+    ['a route with plugins of its own, in a service', { service_id: 's1', plugins: { 'key-auth': {} } }, CTX],
+    ['a route in a service that runs a script', { service_id: 's3' }, SCRIPTED_SERVICE],
+  ] as [string, Obj, typeof CTX][])('a plugin config that is missing, %s: the overview and this tab say so, and no plugin reads as running', async (_, draft, ctx) => {
+    const route = { uri: '/x', plugin_config_id: 'gone', ...draft };
+    const general = renderRouteTab(GeneralTab, route, { locked: true, ctx });
+    expect(overviewRow()).toHaveTextContent(`${t('pl.tab')}${t('rt.issue.missing.pluginConfig', { id: 'gone' })}`);
+    general.unmount();
+    for (const locked of [true, false]) {
+      const view = renderRouteTab(RoutePluginsTab, route, { locked, ctx });
+      expect(screen.getByText(t('rt.pl.configMissingNote'))).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(t('pl.loading'))).not.toBeInTheDocument());
+      for (const claim of ['pl.inherited.title', 'pl.inherited.titleScript', 'rt.pl.serviceScriptNote'] as const) expect(screen.queryByText(t(claim)), claim).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  // LISTS-6. The plugin config may set any plugin over the service's, off too; and a service not read may run a script instead.
+  it.each([
+    ['the plugin config loads', { ...CTX, pluginConfigs: [], loaded: { ...CTX.loaded, pluginConfigs: false } }],
+    ['the plugin configs failed to load', { ...CTX, pluginConfigs: [], loaded: { ...CTX.loaded, pluginConfigs: false }, failed: { ...CTX.failed, pluginConfigs: true } }],
+    ['the service loads', { ...CTX, services: [], loaded: { ...CTX.loaded, services: false } }],
+    ['the services failed to load', { ...CTX, services: [], loaded: { ...CTX.loaded, services: false }, failed: { ...CTX.failed, services: true } }],
+  ])('while or once %s: no plugin of either reads as running, in the overview and in this tab', async (_, ctx) => {
+    const route = { uri: '/x', service_id: 's1', plugin_config_id: 'pc1', plugins: { cors: {} } };
+    const general = renderRouteTab(GeneralTab, route, { locked: true, ctx });
+    for (const name of ['gzip', 'response-rewrite']) expect(overviewRow()).not.toHaveTextContent(name);
+    general.unmount();
+    renderRouteTab(RoutePluginsTab, route, { locked: true, ctx });
+    await screen.findByRole('group', { name: 'cors' });
+    expect(screen.queryByText(t('pl.inherited.title'))).not.toBeInTheDocument();
+  });
+
   it('the overview says the plugin config\'s plugins are unknown, naming the list, once its read failed', () => {
     renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', plugin_config_id: 'pc1', plugins: { cors: {} } }, { locked: true, ctx: ctxOf({ loaded: { pluginConfigs: false }, failed: { pluginConfigs: true } }) });
     const row = within(screen.getByRole('region', { name: t('rt.overview') })).getByRole('link', { name: t('pl.tab') }).closest('div') as HTMLElement;

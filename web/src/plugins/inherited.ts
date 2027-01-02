@@ -3,20 +3,22 @@
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import type { Ctx, Waiting } from '../resources/ctx';
-import { asStreamRoute, effectivePlugins, resolveRef } from '../resources/resolve';
-import { isAuthPlugin } from './auth';
+import { asStreamRoute, certainPlugins, resolveRef } from '../resources/resolve';
+import { authPluginOrUnknown } from './auth';
 import { entryEffect } from './entryEffect';
 import { isDisabled } from './meta';
+import { infoOf } from './scope';
 import { runsOnStream } from './stream';
 import { HTTP_PLUGINS, REWRITE_PLUGINS } from './subsystems';
 import type { InheritedPlugin } from './PluginsTab';
 
 /**
  * The plugins a route also runs from its service and its plugin config (APISIX lays the plugin
- * config's over the service's, so a name in both comes from the plugin config), sorted by name.
+ * config's over the service's, so a name in both comes from the plugin config), sorted by name; only
+ * those that are certain while either is not known.
  */
 export function inheritedPlugins(route: Obj, ctx: Ctx): InheritedPlugin[] {
-  return effectivePlugins({ ...route, plugins: undefined }, ctx).flatMap(({ name, from, disabled, noEffect }) =>
+  return certainPlugins({ ...route, plugins: undefined }, ctx).flatMap(({ name, from, disabled, noEffect }) =>
     from === 'service' || from === 'plugin_config' ? [noEffect ? { name, from, disabled, noEffect } : { name, from, disabled }] : [],
   );
 }
@@ -49,7 +51,8 @@ export const mayRunNeither = ({ name, from, notApplied, noEffect }: InheritedPlu
  * its credentials: a request signed with one runs as a copy
  * of the consumer with that credential as its auth config only (apisix/consumer.lua 103–118, 144).
  * A group's auth plugin is merged too, but never runs (isAuthPlugin, plugins/auth.ts): it is marked
- * `notApplied`. `all` is the plugin list, when it has loaded (else the source's auth list decides).
+ * `notApplied`. `all` is the plugin list, when it has loaded; before, the source's auth list decides, and
+ * a plugin that is on and not built in is `unclassified`.
  * Empty while the group is unknown (missing, or the groups not there: consumerGroupWaiting).
  */
 export function consumerInheritedPlugins(consumer: Obj, ctx: Ctx, all?: Record<string, PluginInfo>): InheritedPlugin[] {
@@ -60,9 +63,29 @@ export function consumerInheritedPlugins(consumer: Obj, ctx: Ctx, all?: Record<s
       const effect = entryEffect(name, conf);
       const row = { name, from: 'consumer_group', disabled: effect === 'off' } as const;
       if (effect === 'noEffect') return { ...row, noEffect: true };
-      return isAuthPlugin(name, all) ? { ...row, notApplied: true } : row;
+      const auth = authPluginOrUnknown(name, all);
+      if (auth) return { ...row, notApplied: true };
+      return auth === undefined && !row.disabled ? { ...row, unclassified: true } : row;
     })
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** What an inherited plugin's row says beside its origin and "off" (caveatOf). */
+export type Caveat = 'notUsed' | 'notApplied' | 'mayNotRun' | 'mayBeSkipped' | 'overridden';
+
+/**
+ * Why an inherited plugin does not simply run here: this APISIX has not loaded it (a request goes through
+ * the loaded ones only: filter and stream_filter, apisix/plugin.lua 587, 682); it is a group's auth plugin;
+ * it is set here too (`local`, by name), which wins, or then neither may run (mayRunNeither); or it may be
+ * an auth plugin of a group, which only the plugin list says (`all`, when it has loaded).
+ */
+export function caveatOf(row: InheritedPlugin, local: Record<string, unknown>, all?: Record<string, PluginInfo>): Caveat | undefined {
+  if (all && !row.noEffect && !infoOf(all, row.name)) return 'notUsed';
+  if (row.notApplied) return 'notApplied';
+  const own = Object.hasOwn(local, row.name);
+  if (own && mayRunNeither(row, local[row.name])) return 'mayNotRun';
+  if (row.unclassified) return 'mayBeSkipped';
+  return own ? 'overridden' : undefined;
 }
 
 /** Why what a consumer inherits is not known: its group (it has one) is still loading, or the groups could not be read. */

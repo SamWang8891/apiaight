@@ -193,6 +193,9 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 			out := pr.Out.Header
 			out.Del("Authorization")
 			out.Del("Cookie")
+			// With either of these, Go would send a write again by itself when the connection breaks.
+			out.Del("Idempotency-Key")
+			out.Del("X-Idempotency-Key")
 			out.Del("X-Apiaight-Request")
 			maps.DeleteFunc(out, func(name string, _ []string) bool { return holdsAddress(name) })
 			if cfg.AdminKey != "" {

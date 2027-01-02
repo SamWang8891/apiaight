@@ -1,3 +1,5 @@
+import type { Connection } from '../api/types';
+
 /**
  * Cleans an Admin API URL typed on the Connect page: trims it and drops trailing slashes and a
  * trailing /apisix/admin (the client adds that itself) or /ui (APISIX's own dashboard, on the same
@@ -39,11 +41,21 @@ export function openedFromDisk(pageProtocol: string = window.location.protocol):
   return pageProtocol === 'file:';
 }
 
-/** The host:port of a connection's base URL, for labels; the URL itself if it doesn't parse. */
+/**
+ * The host:port of a connection's base URL, for labels, with its path: several Admin APIs can be behind one
+ * host. The URL itself if it doesn't parse.
+ */
 export function hostOf(baseUrl: string): string {
   try {
-    return new URL(baseUrl).host;
+    const { host, pathname } = new URL(baseUrl);
+    return host + pathname.replace(/\/+$/, '');
   } catch {
     return baseUrl;
   }
+}
+
+/** What tells a connection from the others where there is one line for it: its name, and its host when that differs. */
+export function connectionLabel({ name, baseUrl }: Connection): string {
+  const host = hostOf(baseUrl);
+  return name === host ? name : `${name} (${host})`;
 }

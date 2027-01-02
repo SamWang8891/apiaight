@@ -36,6 +36,19 @@ describe('Header', () => {
     expect(switcher.textContent).toBe('dev apisix.test:9180');
   });
 
+  // Without a name given, 1.2.0 called them after their host alone; a narrow window shows the name only.
+  it('tells two Admin APIs behind one host apart by their paths', async () => {
+    const at = (path: string) => ({ id: path, name: 'gw.example.com', baseUrl: `https://gw.example.com/${path}`, key: 'k' });
+    saveConnections([at('staging'), at('production')], 'staging');
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes' });
+    const switcher = (await banner()).getByRole('button', { name: /^Connection: / });
+    expect(switcher.textContent).toBe('gw.example.com/staging');
+    await user.click(switcher);
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+    expect(items.slice(0, 2)).toEqual(['gw.example.com/staging', 'gw.example.com/production']);
+  });
+
   it('switches to another saved connection', async () => {
     saveConnections([DEV_CONN, PROD], DEV_CONN.id);
     const user = userEvent.setup();

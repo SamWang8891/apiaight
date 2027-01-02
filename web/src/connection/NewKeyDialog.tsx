@@ -1,6 +1,5 @@
 // A new key for the connection in use, asked for over the page that needs it, which stays (an editor with
 // unsaved changes). The Connect page asks for one too, but takes the page with it.
-import { forgetReadOnly } from '../api/write';
 import { t } from '../i18n';
 import { Dialog } from '../ui';
 import { ConnectForm } from './ConnectPage';
@@ -16,7 +15,6 @@ export function NewKeyDialog({ onClose, onChanged }: { onClose: () => void; onCh
           target={active}
           onConnect={({ key = '' }, remember) => {
             changeKey(key, remember);
-            forgetReadOnly(active.id);
             onChanged();
           }}
           submitLabel={t('connect.newKey.submit')}

@@ -36,6 +36,15 @@ export function withMeta(conf: Obj, meta: Obj | undefined): Obj {
   return meta && Object.keys(meta).length > 0 ? { [META]: meta, ...rest } : rest;
 }
 
+/**
+ * `conf` with the `_meta` of `from`, whatever that is: an edit of the plugin's own fields leaves it as it
+ * was. APISIX stores an empty one, and on a consumer (whose schema need not know `_meta`) any value.
+ */
+export function withMetaOf(from: unknown, conf: Obj): Obj {
+  const rest = withoutMeta(conf);
+  return isObj(from) && Object.hasOwn(from, META) ? { [META]: from[META], ...rest } : rest;
+}
+
 /** Whether `_meta.disable` turns the plugin off. */
 export const isDisabled = (conf: unknown): boolean => metaOf(conf)?.disable === true;
 

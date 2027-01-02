@@ -23,6 +23,15 @@ export function inheritLoading(draft: Obj, ctx: Ctx): { service: boolean; plugin
   };
 }
 
+/**
+ * The id of the route's plugin config when there is no such one: APISIX then answers every request with 503,
+ * before it looks for the service, a script or a plugin (apisix/init.lua 1019–1026).
+ */
+export function missingPluginConfig(route: Obj, ctx: Ctx): string | undefined {
+  const config = resolveRef('plugin_configs', route.plugin_config_id, ctx);
+  return config && !config.item && !config.waiting ? config.id : undefined;
+}
+
 /** Why not all it inherits can be told, and the list that would tell: its service's, then its plugin config's; undefined once all is known. */
 export function inheritWaiting(route: Obj, ctx: Ctx): { waiting: Waiting; kind: 'services' | 'plugin_configs' } | undefined {
   const service = resolveRef('services', route.service_id, ctx)?.waiting;

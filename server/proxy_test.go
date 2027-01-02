@@ -572,6 +572,40 @@ func TestProxyDropsIdleConnectionsBeforeAPISIXDoes(t *testing.T) {
 	}
 }
 
+// Go takes a write with an Idempotency-Key for one it may repeat on a new connection. APISIX knows no such
+// header and would carry it out twice, and "a change may have been made" would be left out of the answer
+// when that new connection fails.
+func TestProxyNeverRepeatsAWriteWithAnIdempotencyKey(t *testing.T) {
+	for _, name := range []string{"Idempotency-Key", "X-Idempotency-Key"} {
+		var deletes atomic.Int32
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "DELETE" {
+				deletes.Add(1)
+				conn, _, err := http.NewResponseController(w).Hijack()
+				if err == nil {
+					_ = conn.Close()
+				}
+				return
+			}
+			_, _ = io.WriteString(w, `{"total":0,"list":[]}`)
+		}))
+		defer up.Close()
+		h, _ := server(t, testConfig(t, up.URL, map[string]string{"APISIX_ADMIN_KEY": serverKey}))
+		if w := serve(h, appRequest("GET", "/apisix/admin/routes", nil)); w.Code != 200 { // the connection is kept
+			t.Fatalf("GET: %d %s", w.Code, w.Body)
+		}
+		req := appRequest("DELETE", "/apisix/admin/routes/r1", nil)
+		req.Header.Set(name, "abc")
+		w := serve(h, req)
+		if got := deletes.Load(); got != 1 {
+			t.Errorf("%s: DELETE reached APISIX %d times, want once", name, got)
+		}
+		if !strings.Contains(w.Body.String(), "may have been made") {
+			t.Errorf("%s: the answer %s does not say that the change may have been made", name, w.Body)
+		}
+	}
+}
+
 // TestProxyIgnoresHTTPProxy sets HTTP_PROXY in a child process (Go reads it once per process) and
 // sends a request for an Admin API on a name that does not resolve. Through the environment's proxy
 // it would reach the fake forward proxy and succeed; straight, it fails to look the name up.

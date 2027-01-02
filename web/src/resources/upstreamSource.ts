@@ -13,13 +13,14 @@ const hasId = (v: unknown): boolean => (typeof v === 'string' && v !== '') || ty
 /**
  * The source the draft says: `upstream_id` wins over an inline `upstream` (as APISIX proxies to the
  * upstream_id when both are set), then the inline one, then the service's; 'none' when there is none.
- * Of a subordinate stream route the inline one comes first, as in upstreamSummary.
+ * Of a subordinate stream route the inline one comes first, and the service's never, as in upstreamSummary.
  */
 export function sourceOf(draft: Obj): UpstreamSource {
-  if (isObj(draft.upstream) && superiorOf(draft) !== undefined) return 'inline';
+  const subordinate = superiorOf(draft) !== undefined;
+  if (isObj(draft.upstream) && subordinate) return 'inline';
   if (hasId(draft.upstream_id)) return 'existing';
   if (isObj(draft.upstream)) return 'inline';
-  if (hasId(draft.service_id)) return 'service';
+  if (hasId(draft.service_id) && !subordinate) return 'service';
   return 'none';
 }
 
