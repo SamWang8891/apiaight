@@ -247,7 +247,8 @@ attach apiaight to its network (`docker network ls` lists them; a compose projec
 
 If APISIX's Admin API is unreachable, proxied requests answer `502` with a message naming the
 address and the error, and the app says "APISIX can't be reached from the apiaight server" with
-that message.
+that message. When a save was sent but not answered, because the connection broke or 60 seconds
+passed, the message adds that a change may have been made all the same.
 
 ### An `https://` Admin API
 

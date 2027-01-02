@@ -59,6 +59,11 @@ func newUpstream(t *testing.T) *upstream {
 	t.Helper()
 	u := &upstream{}
 	u.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/apisix/admin/cutoff" { // the connection breaks in the middle of the request
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		u.mu.Lock()
 		u.reqs = append(u.reqs, seen{r.Method, r.RequestURI, r.Host, r.Header.Clone(), string(body), len(body)})
@@ -82,7 +87,10 @@ func newUpstream(t *testing.T) *upstream {
 			return
 		}
 		switch r.URL.Path {
-		case "/apisix/admin/hangup": // the connection breaks before an answer
+		case "/apisix/admin/hangup", "/apisix/admin/goodbye": // the connection breaks before an answer
+			if r.URL.Path == "/apisix/admin/goodbye" { // and no other is taken
+				_ = u.Listener.Close()
+			}
 			conn, _, _ := w.(http.Hijacker).Hijack()
 			_ = conn.Close()
 			return
@@ -376,9 +384,19 @@ func TestProxyTellsARequestWithoutAnAnswerFromOneNeverSent(t *testing.T) {
 			t.Errorf("%s %s reached APISIX %d times, want once", tc.method, tc.path, got)
 		}
 	}
-	up.Close()
-	if got := errorMsg(t, serve(h, appRequest("PUT", "/apisix/admin/routes/r1", strings.NewReader("{}")))); !strings.HasPrefix(got, "apiaight: cannot reach the APISIX Admin API at "+host+": ") || strings.Contains(got, mayHaveChanged) {
-		t.Errorf("a write that was never sent: %q", got)
+	for _, tc := range []struct {
+		what, method, path string
+		body               io.Reader
+	}{
+		{"a write that broke off in the middle", "PUT", "cutoff", strings.NewReader(strings.Repeat("x", 9<<20))},
+		{"a read that Go repeats on another connection, and gets none", "GET", "goodbye", nil},
+		{"a write that was never sent", "PUT", "routes/r1", bodyFor("PUT")},
+	} {
+		serve(h, appRequest("GET", "/apisix/admin/routes", nil)) // leaves a connection for the next, while APISIX is there
+		w := serve(h, appRequest(tc.method, "/apisix/admin/"+tc.path, tc.body))
+		if got := errorMsg(t, w); w.Code != 502 || !strings.HasPrefix(got, "apiaight: cannot reach the APISIX Admin API at "+host+": ") || strings.Contains(got, mayHaveChanged) {
+			t.Errorf("%s: %d %q", tc.what, w.Code, got)
+		}
 	}
 	if strings.Contains(logs.String(), "query-secret") {
 		t.Errorf("the log holds the query:\n%s", logs)

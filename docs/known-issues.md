@@ -126,7 +126,8 @@ known gaps:
 
 - When APISIX does not answer the server's connection attempts at all, the error can take about
   30 seconds to appear: the server waits up to 10 seconds for each connection, and the app tries
-  three times before it shows the error.
+  three times before it shows the error. Through an SSH tunnel whose SSH machine has gone silent it
+  can take about a minute.
 
 ## Limits by design
 

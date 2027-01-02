@@ -2,18 +2,21 @@
 // (nacos: namespace_id, group_name; kubernetes: cluster_ids). Any other argument with a text value
 // is edited as a key-value pair; others are kept and named, for the JSON tab. A key typed there that
 // is not the pairs' to write (it has a field of its own, or is one of those others) stays in its row, refused.
+// With another discovery type a module's fields show for their values; emptied to be filled again, they stay
+// until the editing session ends.
 import { useId } from 'react';
 import type { Obj } from '../api/types';
 import { setPath } from '../editor/draft';
 import { t } from '../i18n';
-import { KeyValueInput, TagInput, useLocked } from '../ui';
+import { KeyValueInput, TagInput, useLocked, useSessionViewState } from '../ui';
 import { TextField } from './fields';
 import { bind, obj, str, type SectionProps } from './values';
 
 /** The discovery modules APISIX 3.20 ships (apisix/discovery/*). */
 const MODULES = ['dns', 'consul', 'consul_kv', 'nacos', 'eureka', 'kubernetes', 'tars'];
+type Module = 'nacos' | 'kubernetes';
 /** The arguments with a field of their own, and the module whose they are. */
-const OWN_FIELDS = new Map<string, { module: 'nacos' | 'kubernetes'; label: string }>([
+const OWN_FIELDS = new Map<string, { module: Module; label: string }>([
   ['namespace_id', { module: 'nacos', label: 'up.discovery.namespace' }],
   ['group_name', { module: 'nacos', label: 'up.discovery.group' }],
   ['cluster_ids', { module: 'kubernetes', label: 'up.discovery.clusters' }],
@@ -32,8 +35,14 @@ export function Discovery(p: SectionProps) {
   const setArgs = (next: Obj) => onChange(setPath(value, ['discovery_args'], next));
   const other = Object.fromEntries(Object.entries(args).filter((e): e is [string, string] => !OWN_FIELDS.has(e[0]) && isText(e[1])));
   const unshown = Object.keys(args).filter((key) => !canShow(key, args[key]));
-  const nacos = type === 'nacos' || args.namespace_id !== undefined || args.group_name !== undefined;
-  const kubernetes = type === 'kubernetes' || args.cluster_ids !== undefined;
+  const [edited, setEdited] = useSessionViewState<readonly Module[]>('upstream.discovery.edited', []);
+  const shows = (module: Module, ...keys: string[]) => type === module || (!locked && edited.includes(module)) || keys.some((key) => args[key] !== undefined);
+  const nacos = shows('nacos', 'namespace_id', 'group_name');
+  const kubernetes = shows('kubernetes', 'cluster_ids');
+  const setOwn = (module: Module, key: string, v: unknown) => {
+    if (type !== module && !edited.includes(module)) setEdited([...edited, module]);
+    set(['discovery_args', key], v);
+  };
   const clusters = Array.isArray(args.cluster_ids) ? args.cluster_ids.filter(isText) : [];
   const refuseKey = (key: string): string | undefined => {
     const own = OWN_FIELDS.get(key);
@@ -77,7 +86,7 @@ export function Discovery(p: SectionProps) {
             byDefault="public"
             value={str(args.namespace_id) ?? ''}
             error={issue('discovery_args.namespace_id')}
-            onChange={(e) => set(['discovery_args', 'namespace_id'], e.target.value)}
+            onChange={(e) => setOwn('nacos', 'namespace_id', e.target.value)}
           />
           <TextField
             label={t('up.discovery.group')}
@@ -85,7 +94,7 @@ export function Discovery(p: SectionProps) {
             byDefault="DEFAULT_GROUP"
             value={str(args.group_name) ?? ''}
             error={issue('discovery_args.group_name')}
-            onChange={(e) => set(['discovery_args', 'group_name'], e.target.value)}
+            onChange={(e) => setOwn('nacos', 'group_name', e.target.value)}
           />
         </>
       )}
@@ -97,7 +106,7 @@ export function Discovery(p: SectionProps) {
             value={clusters}
             help={locked ? undefined : t('up.discovery.clustersHelp')}
             error={issue('discovery_args.cluster_ids')}
-            onChange={(ids) => set(['discovery_args', 'cluster_ids'], ids)}
+            onChange={(ids) => setOwn('kubernetes', 'cluster_ids', ids)}
           />
         </div>
       )}
