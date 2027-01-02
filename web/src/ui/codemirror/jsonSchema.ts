@@ -70,9 +70,9 @@ function pathTo(state: EditorState, node: SyntaxNode): Segment[] {
 // ---------------------------------------------------------------------------------------------
 // Lint
 
-function describe(error: ErrorObject): string {
+function describe(error: ErrorObject, schema: Obj): string {
   const where = error.instancePath.slice(1).replace(/~1/g, '/').replace(/~0/g, '~');
-  const message = errorMessage(error);
+  const message = errorMessage(error, schema);
   return where ? `${where}: ${message}` : message;
 }
 
@@ -126,7 +126,7 @@ export function schemaDiagnostics(state: EditorState, schema: Obj): Diagnostic[]
   for (const error of errors) {
     const { from, to } = rangeOf(state, root, error);
     if (state.sliceDoc(from, to).includes(MASK)) continue;
-    const message = describe(error);
+    const message = describe(error, schema);
     const id = `${from}:${to}:${message}`;
     if (seen.has(id)) continue;
     seen.add(id);
