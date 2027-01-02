@@ -503,6 +503,19 @@
   overscroll-behavior: contain;
 }
 
+/*
+ * A phone shows no scrollbar before one scrolls: where a menu or a list goes on, its edge is shaded. The first
+ * two layers move along with what is in it, and cover the shade where it ends.
+ */
+:root[data-layout='phone'] :is(.ui-menu, .ui-select__list) {
+  background:
+    linear-gradient(var(--bg-raised) 50%, transparent) top / 100% 32px no-repeat local,
+    linear-gradient(transparent, var(--bg-raised) 50%) bottom / 100% 32px no-repeat local,
+    linear-gradient(var(--border), transparent) top / 100% 16px no-repeat,
+    linear-gradient(transparent, var(--border)) bottom / 100% 16px no-repeat,
+    var(--bg-raised);
+}
+
 :root[data-layout='phone'] .ui-menu__item {
   gap: 10px;
   height: auto;

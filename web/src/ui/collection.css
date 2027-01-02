@@ -199,6 +199,13 @@
   font-size: var(--fs-field-mono);
 }
 
+/* Nothing can be typed there: no empty line for it after the chips. */
+:root[data-layout='phone'] .ui-tags--disabled > .ui-chip ~ .ui-tags__input {
+  flex-basis: 0;
+  min-width: 0;
+  padding: 0;
+}
+
 /* An entry is a block: its key under its name, with the button that removes it; its value under its name. */
 :root[data-layout='phone'] .ui-kv {
   align-items: stretch;
