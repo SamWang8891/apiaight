@@ -134,7 +134,8 @@ export interface ValidateEnv {
   streamPlugins?: Record<string, PluginInfo>;
   /**
    * The stored object as loaded (undefined for a new one): what APISIX merges a PATCH into, for the
-   * one kind saved that way without its whole value (an SSL without a new key, editor/save.ts).
+   * one kind saved that way without its whole value (an SSL without a new key, editor/save.ts); and the
+   * certificate texts an SSL or an upstream may keep though they hold a private key.
    */
   original?: Item;
   /** The object's id, as TabProps.id has it (a new object's: the one chosen so far). */
@@ -345,7 +346,7 @@ export const registry: Record<Kind, ResourceDef> = {
     tabs: upstreamTabs,
     columns: upstreamColumns,
     filters: upstreamFilters,
-    validate: (draft) => upstreamIssues(draft),
+    validate: (draft, env) => upstreamIssues(draft, undefined, { stored: env.original?.value }),
   }),
   // A consumer's id is its username: the frame shows no ID field and creates PUT consumers/<username>.
   consumers: define('consumers', {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Obj } from '../api/types';
+import type { Kind, Obj } from '../api/types';
+import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
+import { registry } from '../resources/registry';
+import { ctxOf, itemOf } from '../test/ctx';
+import { RSA_PAIR } from '../test/pairs';
 import { upstreamIssues } from './validate';
 
 const NODES = { nodes: [{ host: 'a', port: 80, weight: 1 }] };
@@ -140,6 +144,52 @@ describe('upstreamIssues', () => {
 
   it('prefixes every path for an upstream inside another object', () => {
     expect(paths({ nodes: [{ port: 80, weight: 1 }], type: 'chash' }, 'upstream')).toEqual(['upstream.nodes.0.host', 'upstream.key']);
+  });
+});
+
+describe('a private key inside a certificate’s text, which APISIX stores in clear and returns in all four kinds (checked live)', () => {
+  const { cert: CERT, key: KEY } = RSA_PAIR;
+  const KEY_END = KEY.trim().split('\n').slice(-2).join('\n');
+  const TEXTS: [string, string][] = [
+    ['a whole key', CERT + KEY],
+    ['the last lines of one', `${CERT}${KEY_END}\n`],
+  ];
+  /** What each kind's own check says of an object holding the upstream `up`, loaded with `loaded` (new without). */
+  const KINDS: [string, string, (up: Obj, loaded?: Obj) => Issue[]][] = (
+    [
+      ['upstreams', '', (up) => up],
+      ['services', 'upstream.', (up) => ({ upstream: up })],
+      ['routes', 'upstream.', (up) => ({ uri: '/a', upstream: up })],
+      ['stream_routes', 'upstream.', (up) => ({ server_port: 9100, upstream: up })],
+    ] as [Kind, string, (up: Obj) => Obj][]
+  ).map(([kind, prefix, holding]) => [
+    kind,
+    prefix,
+    (up, loaded) => registry[kind].validate?.(holding(up), { isNew: !loaded, ctx: ctxOf(), original: loaded && itemOf('o1', holding(loaded)) }) ?? [],
+  ]);
+  const withTls = (tls: Obj): Obj => ({ ...NODES, tls });
+  /** Refused for good: APISIX would take it, so Save anyway would store the key for every reader. */
+  const holdsKey = (path: string) => [{ path, message: t('ssl.cert.holdsKey'), noAnyway: true }];
+
+  describe.each(KINDS)('%s', (_, prefix, issues) => {
+    it.each(TEXTS)('%s: refused in the client certificate and in a CA certificate, new and in a stored object', (_name, text) => {
+      const clean = withTls({ client_cert: CERT, client_key: KEY, ca_certs: [CERT] });
+      const client = withTls({ client_cert: text, client_key: KEY });
+      const ca = withTls({ ca_certs: [CERT, text] });
+      expect(issues(clean)).toEqual([]);
+      for (const loaded of [undefined, clean]) {
+        expect(issues(client, loaded)).toEqual(holdsKey(`${prefix}tls.client_cert`));
+        expect(issues(ca, loaded)).toEqual(holdsKey(`${prefix}tls.ca_certs.1`));
+      }
+    });
+
+    it.each(TEXTS)('%s, loaded with the object (another tool stored it): every other change still saves, a new text holding one does not', (_name, text) => {
+      const loaded = withTls({ client_cert: text, client_key: 'ENCRYPTED', ca_certs: [text, CERT] });
+      expect(issues({ ...loaded, retries: 2 }, loaded)).toEqual([]);
+      // Moved, its text is no newer to APISIX than it was.
+      expect(issues(withTls({ ca_certs: [CERT, text] }), loaded)).toEqual([]);
+      expect(issues(withTls({ ca_certs: [KEY] }), loaded)).toEqual(holdsKey(`${prefix}tls.ca_certs.0`));
+    });
   });
 });
 

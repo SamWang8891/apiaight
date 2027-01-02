@@ -34,6 +34,7 @@ describe('section summaries', () => {
     expect(healthSummary({ checks: { active: { type: 'tcp', healthy: {} } } })).toBe('Active: TCP (nodes that are down are not probed)');
     expect(healthSummary({ checks: { active: BOTH, passive: { unhealthy: { http_failures: 3 } } } })).toBe('Active: HTTP GET /; passive (good responses are not counted)');
     expect(healthSummary({ checks: { active: {}, passive: {} } })).toBe('Active: HTTP GET / (no node is probed); passive (responses are not counted)');
+    expect(healthSummary({ checks: { active: { concurrency: -1, ...BOTH } } })).toBe(`Active: HTTP GET / (${t('up.hc.gap.active.range')})`);
     expect(healthSummary({ checks: { active: {}, passive: {} } }, 'stream')).toBe('Active: HTTP GET / (no node is probed); passive');
   });
 

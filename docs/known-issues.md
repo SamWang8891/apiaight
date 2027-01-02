@@ -55,12 +55,19 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
+- A private key inside the text of a certificate is refused when you save: in an SSL's certificates and
+  in the client and CA certificates of an upstream, one inside a route, a service or a stream route
+  included, also from the JSON tab and without Save anyway. APISIX would store it unencrypted and return
+  it to everyone who can read the Admin API. One that another client stored there stays until you replace
+  that text, and every other change still saves: the form says so; replace the text, and the key with it.
+- That check does not reach an upstream inside a plugin (`traffic-split`), where APISIX stores and
+  returns even the upstream's `client_key` unencrypted. Use an upstream object and its id there.
 - The last lines of a private key without its first line are recognised only in the certificates of an
-  SSL's form tabs and of the upstream form, which refuse and hide them, and when you save an SSL. Every
-  other place, the JSON views and Copy included, shows them as text, so an SSL or an upstream that
-  another client stored with them shows them in its JSON. An RSA key can be worked out from them, and
-  everyone who can read the Admin API can read them: take them out of the certificate and replace the
-  key.
+  SSL's form tabs and of the upstream form, which refuse and hide them, and when you save an SSL or an
+  upstream. Every other place, the JSON views and Copy included, shows them as text, so an SSL or an
+  upstream that another client stored with them shows them in its JSON. An RSA key can be worked out from
+  them, and everyone who can read the Admin API can read them: take them out of the certificate and
+  replace the key.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it

@@ -5,6 +5,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { ctxOf, itemOf } from '../test/ctx';
 import { renderUpstream } from '../test/upstream';
+import { upstreamIssues } from './validate';
 
 /** The accessible name of a field marked required. */
 const req = (label: string) => `${label} (${t('ui.required')})`;
@@ -289,6 +290,33 @@ describe('health checks', () => {
       cleanup();
       renderUpstream({ checks: { active: { unhealthy: { http_failures: 3 } } } }, { section: 'health' });
       expect(screen.getByText(t('up.hc.warn.active.healthy'))).toBeInTheDocument();
+    });
+
+    // APISIX stores them and throws when it creates the checker (resty/healthcheck.lua fill_in_settings: 0 to 2^31 - 1).
+    it.each<[name: string, active: Obj, fields: string[]]>([
+      ['a concurrency below 0', { concurrency: -1, ...BOTH }, ['up.hc.concurrency']],
+      ['a timeout below 0', { timeout: -0.5, ...BOTH }, ['up.hc.timeout']],
+      ['an interval above 2147483647, and a timeout', { timeout: -1, healthy: {}, unhealthy: { interval: 2147483648 } }, ['up.hc.timeout', 'up.hc.interval']],
+    ])('%s: the checks never start, said on the tab, locked too, with the fields; it blocks nothing', (_, active, fields) => {
+      const h = renderUpstream({ checks: { active } }, { section: 'health', locked: true });
+      const warning = t('up.hc.warn.active.range', { fields: fields.map((f) => t(f)).join(', ') });
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      h.update({ locked: false });
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(upstreamIssues({ nodes: [], ...h.value() })).toEqual([]);
+      expect(h.held()).toEqual([]);
+    });
+
+    it('a concurrency or an interval out of range is said at its field; 0 is not', async () => {
+      const h = renderUpstream({ checks: { active: { timeout: 0, concurrency: 0, healthy: {}, unhealthy: { interval: 2147483648 } } } }, { section: 'health' });
+      expect(screen.queryByText(t('up.hc.warn.active.range', { fields: t('up.hc.interval') }))).toBeInTheDocument();
+      const concurrency = screen.getByRole('spinbutton', { name: t('up.hc.concurrency') });
+      expect(concurrency).not.toHaveAttribute('aria-invalid');
+      await h.user.clear(concurrency);
+      await h.user.type(concurrency, '-1');
+      expect(concurrency).toHaveAccessibleDescription(t('ui.number.min', { min: 0 }));
+      const unhealthy = await open(h, 'up.hc.active', 'up.hc.unhealthy');
+      expect(unhealthy.getByRole('spinbutton', { name: t('up.hc.interval') })).toHaveAccessibleDescription(t('ui.number.max', { max: 2147483647 }));
     });
 
     it('passive checks without them: the statuses count as none, and the button adds what is missing', async () => {

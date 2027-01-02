@@ -30,7 +30,7 @@ function nodeLines(up: Obj): string[] {
 
 export type HealthState = 'active' | 'both' | 'incomplete' | 'off';
 
-/** What the upstream's checks do not do, as a part of them is not stored (upstream/checkParts.ts); empty when they are whole. */
+/** What the upstream's checks do not do, as a part of them is not stored or they can't start (upstream/checkParts.ts); empty when they run in full. */
 function healthGaps(up: Obj): string[] {
   const checks = isObj(up.checks) ? up.checks : {};
   const gaps = (['active', 'passive'] as const).map((which) => (isObj(checks[which]) ? gapOf(which, checks[which]) : undefined));

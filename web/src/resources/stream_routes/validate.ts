@@ -164,7 +164,7 @@ export function streamRouteIssues(draft: Obj, env: ValidateEnv): Issue[] {
   checkProtocol(draft, env, add);
 
   // The schema's upstream_schema (1122) only.
-  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { checkConf: false }));
+  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { checkConf: false, stored: env.original?.value.upstream }));
   // ip_port.lua 235–240: stream_plugin_checker, against the stream set.
   issues.push(...pluginIssues(draft, env, 'stream_route'));
   return issues;

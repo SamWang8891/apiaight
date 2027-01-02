@@ -465,7 +465,8 @@ export function PemField({
           mono
           rows={4}
           value={certText}
-          placeholder="-----BEGIN …-----"
+          // An error takes the help's place: the empty box itself says what it stands over.
+          placeholder={hidden ? t('up.tls.keyInCert') : '-----BEGIN …-----'}
           onChange={typeCert}
           // Leaving masks the key blocks of text that was not taken (the SSL boxes' marker line); it stays held.
           onBlur={() => held !== undefined && setHeld(masked(held))}
