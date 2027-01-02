@@ -413,23 +413,31 @@ test('what a card’s menu opens fits, and the focus is back on the menu after i
   await expect(more).toBeFocused();
 });
 
-/** The second page of 25, scrolled to one of its cards: its name, and how far down that is. */
+const fifth = (main: Locator) => main.getByRole('listitem').nth(4).getByRole('link').first();
+/** Where on the screen it is, not how far the page is scrolled: a line over the cards may come and go meanwhile. */
+const placeOf = (link: Locator) => link.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
+/** Scrolls the fifth card to the middle of the screen: its name, and where that is then. */
+async function toFifth(main: Locator): Promise<{ name: string; at: number }> {
+  await fifth(main).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  return { name: (await fifth(main).textContent()) ?? '', at: await placeOf(fifth(main)) };
+}
+
+/** The second page of 25, scrolled to one of its cards. */
 async function onPageTwo(page: Page, main: Locator): Promise<{ name: string; at: number }> {
   await main.getByRole('combobox', { name: t('table.page.size') }).tap();
   await page.getByRole('option', { name: '25', exact: true }).tap();
   await button(main, t('table.page.next')).tap();
   await expect(main.getByText(t('table.page.of', { page: 2, count: 2 }))).toBeVisible();
-  const link = main.getByRole('listitem').nth(4).getByRole('link').first();
-  await link.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  return { name: (await link.textContent()) ?? '', at: await scrolled(page) };
+  return toFifth(main);
 }
 
 /** The list is as it was left: what it is narrowed to, its page, the place on it. */
-async function expectAsLeft(page: Page, main: Locator, { name, at }: { name: string; at: number }): Promise<void> {
+async function expectAsLeft(main: Locator, { name, at }: { name: string; at: number }): Promise<void> {
   await expect(main.getByText(t('table.page.of', { page: 2, count: 2 }))).toBeVisible();
   await expect(searchBox(main)).toHaveValue(PREFIX);
-  await expect.poll(() => scrolled(page)).toBe(at);
-  await expect(main.getByRole('listitem').nth(4).getByRole('link').first()).toHaveText(name);
+  await expect(fifth(main)).toHaveText(name);
+  await expect.poll(async () => Math.abs((await placeOf(fifth(main))) - at), 'px from its place').toBeLessThanOrEqual(1);
 }
 
 test.describe('pages', () => {
@@ -442,7 +450,8 @@ test.describe('pages', () => {
     expect(top, 'the first card is in view').toBeGreaterThan(0);
     expect(top).toBeLessThan(200);
     await button(main, t('table.page.next')).tap();
-    await page.evaluate((y) => window.scrollTo(0, y), left.at);
+    await expect(main.getByText(t('table.page.of', { page: 2, count: 2 }))).toBeVisible();
+    expect(await toFifth(main)).toEqual(left);
 
     const open = async () => {
       // Within half a second of the last tap there, which brought the page or the object up, it would be the second of a double one (ui/doubleTap.ts).
@@ -453,13 +462,46 @@ test.describe('pages', () => {
     await open();
     await expect.poll(() => scrolled(page), 'an object starts at its top').toBe(0);
     await page.goBack();
-    await expectAsLeft(page, main, left);
+    await expectAsLeft(main, left);
     await open();
     await page.reload();
     await expectObject(page, left.name);
     await page.goBack();
-    await expectAsLeft(page, main, left);
+    await expectAsLeft(main, left);
   });
+
+  for (const [how, ms] of [
+    ['gone in no time', 200],
+    ['long enough to be said', 1200],
+  ] as const) {
+    test(`a wait for the plugins, ${how}, leaves the cards at the place they were put back to`, async ({ page }) => {
+      const main = await openCards(page, `routes?q=${PREFIX}`);
+      const left = await onPageTwo(page, main);
+      await fifth(main).tap();
+      await expectObject(page, left.name);
+      // Loaded again, the app has no plugin list, which a search by word reads.
+      let letGo = () => {};
+      const held = new Promise<void>((resolve) => (letGo = resolve));
+      await page.route(
+        (url) => url.pathname.startsWith('/apisix/admin/plugins'),
+        async (route) => {
+          await held;
+          await route.continue();
+        },
+      );
+      await page.reload();
+      await expect(main.getByRole('heading', { level: 1, name: left.name })).toHaveCount(1);
+      await page.goBack();
+      await expect(fifth(main)).toHaveText(left.name);
+      await page.waitForTimeout(ms);
+      const line = main.getByText(t('table.search.plugins'));
+      await expect(line).toHaveCount(ms > 500 ? 1 : 0);
+      letGo();
+      await page.unrouteAll({ behavior: 'wait' });
+      await expect(line).toHaveCount(0);
+      await expectAsLeft(main, left);
+    });
+  }
 
   test('the app opened anew in the tab starts at the top of the first page, in any list; Back into the visit before finds its own', async ({ page }) => {
     const main = await openCards(page, 'routes');
@@ -594,7 +636,7 @@ test.describe('pages', () => {
       await expect(main.getByRole('textbox', { name: t('rt.general.desc') })).toHaveValue('typed on a phone');
       await link.tap();
       await question.getByRole('button', { name: t('editor.leave.confirm'), exact: true }).tap();
-      await expectAsLeft(page, main, left);
+      await expectAsLeft(main, left);
       expect(await entry(), 'no second entry for the list').toBe(list);
     });
   }

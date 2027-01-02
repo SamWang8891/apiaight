@@ -29,6 +29,7 @@ import { StatusWrites } from './StatusCell';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
 import { useFocusKept } from './useFocusKept';
+import { useLasting } from './useLasting';
 import { usePlaceKept } from './usePlaceKept';
 import { usePage } from './usePage';
 import { useView } from './useView';
@@ -87,11 +88,15 @@ export interface DataTableProps {
   statusEditable?: boolean;
 }
 
-/** How many rows the conditions and filters could not decide on, and why: they are left out, and the list says so. */
-function UndecidedNote({ undecided, pluginsFailed }: { undecided: Undecided; pluginsFailed: boolean }) {
+/**
+ * How many rows the conditions and filters could not decide on, and why: they are left out, and the list says so.
+ * That something still loads is only said if `sayLoading`.
+ */
+function UndecidedNote({ undecided, pluginsFailed, sayLoading }: { undecided: Undecided; pluginsFailed: boolean; sayLoading: boolean }) {
   const { count, failed } = undecided;
   if (count === 0) return null;
   const lists = [...failed.map((kind) => t(`kind.${kind}.plural`)), ...(undecided.plugins && pluginsFailed ? [t('table.search.pluginList')] : [])].join(', ');
+  if (!lists && !sayLoading) return null;
   return (
     <p className="tbl-searching" role="status">
       {lists ? t('table.search.undecided.failed', { count, lists }) : t('table.search.undecided.loading', { count })}
@@ -142,6 +147,12 @@ export function DataTable(props: DataTableProps) {
   const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize, groupBy !== undefined]));
   const model = useMemo(() => buildPage(sorted, page, state.pageSize, groupBy), [sorted, page, state.pageSize, groupBy]);
   usePlaceKept(list, phone, model, state);
+
+  // That a search still waits for something is a line over the rows, which moves them as it comes and goes. Most waits are
+  // over in no time, also as the page is loaded again and the list put back at its place: the line is for the others.
+  const waitLasts = useLasting(!props.loading && (searchingPlugins || undecided.loading));
+  // By these the rows move: others of them, and that line, which comes on its own.
+  const drawn = useMemo(() => ({ model, waitLasts }), [model, waitLasts]);
 
   // Selected ids; a row the search or filters no longer show drops out of the selection.
   const [selected, setSelected] = useState(NO_SELECTION);
@@ -319,7 +330,7 @@ export function DataTable(props: DataTableProps) {
   return (
     <div className={`tbl tbl--${state.density}${embedded ? ' tbl--embedded' : ''}`} {...focusKept}>
       {toolbar}
-      {searchingPlugins && filtered.length > 0 && (
+      {searchingPlugins && waitLasts && filtered.length > 0 && (
         <p className="tbl-searching" role="status">
           {t('table.search.plugins')}
         </p>
@@ -332,8 +343,8 @@ export function DataTable(props: DataTableProps) {
           </Button>
         </p>
       )}
-      {!props.loading && !props.error && <UndecidedNote undecided={undecided} pluginsFailed={pluginsFailed !== undefined} />}
-      <PressGuard list={list} rows={props.loading || props.error ? undefined : model} tabIndex={phone ? -1 : undefined}>
+      {!props.loading && !props.error && <UndecidedNote undecided={undecided} pluginsFailed={pluginsFailed !== undefined} sayLoading={waitLasts || filtered.length === 0} />}
+      <PressGuard list={list} rows={props.loading || props.error ? undefined : drawn} tabIndex={phone ? -1 : undefined}>
         <StatusWrites>{body}</StatusWrites>
       </PressGuard>
       {showFooter && (

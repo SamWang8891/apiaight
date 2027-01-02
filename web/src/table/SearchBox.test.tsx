@@ -1,8 +1,9 @@
 // The search box in a table: conditions narrow the rows, the suggestions and their keyboard, and what
 // the list says of rows a condition can't decide on.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { routeColumns } from '../resources/routes/columns';
@@ -73,6 +74,61 @@ describe('conditions in the list', () => {
     show({ path: '/routes?q=-plugin%3Dgzip', ctx: ctxOf({ routes: ITEMS, loaded: { services: false }, failed: { services: true } }) });
     expect(names()).toEqual(['one', 'two']);
     expect(screen.getByText(t('table.search.undecided.failed', { count: 1, lists: t('kind.services.plural') }))).toBeInTheDocument();
+  });
+
+  // Over rows it would push them down and let them go again, and a list just put back at its place with them.
+  describe('over rows it is said that something still loads once that has taken half a second', () => {
+    afterEach(() => vi.useRealTimers());
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    const note = () => screen.queryByText(t('table.search.undecided.loading', { count: 1 }));
+    /** The list, loaded or not, and whether the services are, which say whether the third route has the plugin. */
+    function open(loaded: boolean) {
+      let set: (now: { loaded: boolean; services: boolean }) => void = () => {};
+      function Live() {
+        const [now, setNow] = useState({ loaded, services: false });
+        set = setNow;
+        return <DataTable kind="routes" items={now.loaded ? ITEMS : []} loading={!now.loaded} columns={routeColumns} filters={routeFilters} ctx={ctxOf({ routes: ITEMS, loaded: { services: now.services } })} rowActions={() => []} />;
+      }
+      renderWithProviders(<Live />, { path: '/routes?q=-plugin%3Dgzip', counts: {} });
+      return (now: { services: boolean }) => act(() => set({ loaded: true, ...now }));
+    }
+
+    it('not before, nor ever if it has loaded by then', () => {
+      vi.useFakeTimers();
+      const now = open(true);
+      expect(names()).toEqual(['one', 'two']);
+      pass(499);
+      expect(note()).toBeNull();
+      pass(1);
+      expect(note()).toBeInTheDocument();
+      now({ services: true });
+      expect(note()).toBeNull();
+      expect(names()).toEqual(['one', 'two', 'three']);
+      now({ services: false });
+      pass(300);
+      now({ services: true });
+      pass(1000);
+      expect(note()).toBeNull();
+    });
+
+    it('counted from when the rows are there', () => {
+      vi.useFakeTimers();
+      const now = open(false);
+      pass(3000);
+      now({ services: false });
+      pass(499);
+      expect(note()).toBeNull();
+      pass(1);
+      expect(note()).toBeInTheDocument();
+    });
+
+    it('so with the plugin list, which a search by word reads', async () => {
+      const held = { plugins: () => new Promise<undefined>(() => {}) };
+      renderWithProviders(<DataTable kind="routes" items={ITEMS} columns={routeColumns} ctx={CTX} rowActions={() => []} />, { path: '/routes?q=one', counts: {}, replies: held });
+      expect(names()).toEqual(['one']);
+      expect(screen.queryByText(t('table.search.plugins'))).toBeNull();
+      expect(await screen.findByText(t('table.search.plugins'))).toBeInTheDocument();
+    });
   });
 
   it('a quick filter says it the same way', () => {
