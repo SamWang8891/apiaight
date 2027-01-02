@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
@@ -41,6 +41,23 @@ const controls = () => [...bar().querySelectorAll<HTMLElement>('a, button')].map
 const button = (name: string) => within(bar()).getByRole('button', { name });
 type User = Awaited<ReturnType<typeof openEditor>>['user'];
 const tap = (user: User, target: Element) => user.pointer([{ keys: '[TouchA>]', target }, { keys: '[/TouchA]' }]);
+
+describe('the way back', () => {
+  it.each([
+    ['an object’s page', '#/routes/r1'],
+    ['the page that says there is none', '#/routes/gone'],
+  ])('from %s leads to the list as it was left: its search, its page, its place', async (_, hash) => {
+    const { user } = await openEditor('#/routes?q=web', { objects: { routes: [ROUTE] } });
+    window.location.hash = hash;
+    const back = await main().findByRole('link', { name: 'Back to Routes' });
+    // jsdom has no Navigation API, which tells what was shown before.
+    const url = (to: string) => ({ url: `${window.location.href.split('#')[0]}${to}` });
+    vi.stubGlobal('navigation', { currentEntry: { index: 1 }, entries: () => [url('#/routes?q=web'), url(hash)] });
+    undo.push(() => vi.unstubAllGlobals());
+    await tap(user, back);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes?q=web'));
+  });
+});
 
 describe('the header', () => {
   it('locked: back, the name, Edit and the menu in the bar; the state, id and times under it', async () => {

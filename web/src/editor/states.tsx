@@ -1,10 +1,10 @@
 // What the editor page shows instead of an object: while it loads, when it doesn't exist, when the read failed.
 import { ArrowLeft, CircleAlert, SearchX } from 'lucide-react';
-import { Link } from 'react-router';
 import { refusalTitle, type ApiError } from '../api/errors';
 import type { Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { registry } from '../resources/registry';
+import { BackLink } from '../router/BackLink';
 import { Button } from '../ui';
 import { objectTitle, pageTitle, useDocumentTitle } from '../shell/documentTitle';
 import { backOf } from './back';
@@ -42,10 +42,10 @@ export function NotFoundState({ kind, id, parent, copying }: { kind: Kind; id: s
       <SearchX className="ed-state__icon" size={28} strokeWidth={1.75} aria-hidden="true" />
       <h1>{t('editor.notFound.title', { kind: singular, id })}</h1>
       <p className="ed-state__body">{copying ? t('editor.notFound.copyBody', { kind: singular }) : t('editor.notFound.body')}</p>
-      <Link className="ed-state__link" to={back.to}>
+      <BackLink className="ed-state__link" to={back.to}>
         <ArrowLeft size={14} aria-hidden="true" />
         {back.label}
-      </Link>
+      </BackLink>
     </div>
   );
 }
