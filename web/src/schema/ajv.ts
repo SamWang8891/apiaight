@@ -260,46 +260,67 @@ function touched(schema: Obj, branchPath: string, value: unknown): number {
  *   named by the branch's `required` / `properties`), then the one with the fewest errors other than
  *   missing properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
  *   `rules`), and `{rules: …}` reports what is wrong with `rules`.
- * - A summary with no branch errors (a value matching two sides of a oneOf) stays.
+ * - A `oneOf` that two branches match keeps its summary, which says so, and loses what a third one lacks:
+ *   redirect with `uri` and `http_to_https` is not asked for `regex_uri` as well.
+ * Each item of a list is judged by itself: the next one may be of another form.
  */
 export function specificErrors(schema: Obj, value: unknown, errors: ErrorObject[]): ErrorObject[] {
-  let kept = errors.length > 1 ? errors.filter((e) => e.keyword !== 'if') : errors;
-  // Innermost combinators first, so an outer one weighs branches already cleaned up.
-  const summaries = kept
-    .filter((e) => e.keyword === 'anyOf' || e.keyword === 'oneOf')
-    .sort((a, b) => b.schemaPath.length - a.schemaPath.length);
-  for (const summary of summaries) {
+  const list = errors.length > 1 ? errors.filter((e) => e.keyword !== 'if') : errors;
+  const dropped = new Set<ErrorObject>();
+  // Ajv reports a combinator right after what its branches report, so an inner one is done before the one around it.
+  list.forEach((summary, at) => {
+    if (summary.keyword !== 'anyOf' && summary.keyword !== 'oneOf') return;
     const prefix = `${summary.schemaPath}/`;
     const branches = new Map<string, ErrorObject[]>();
-    for (const e of kept) {
-      if (!e.schemaPath.startsWith(prefix)) continue;
+    for (let i = at - 1; i >= 0; i -= 1) {
+      const e = list[i] as ErrorObject;
+      // At another place of the value: what comes before this one's own errors (reading on took a minute for thousands of items).
+      if (e.instancePath !== summary.instancePath && !e.instancePath.startsWith(`${summary.instancePath}/`)) break;
+      if (dropped.has(e) || !e.schemaPath.startsWith(prefix)) continue;
       const index = e.schemaPath.slice(prefix.length).split('/')[0] ?? '';
-      branches.set(index, [...(branches.get(index) ?? []), e]);
+      const own = branches.get(index);
+      if (own) own.push(e);
+      else branches.set(index, [e]);
     }
-    if (branches.size === 0) continue;
-    const data = valueAt(value, summary.instancePath);
-    const rank = ([index, list]: [string, ErrorObject[]]) => ({
-      index: Number(index),
-      otherType: list.some((e) => e.keyword === 'type' && e.instancePath === summary.instancePath) ? 1 : 0,
-      depth: touched(schema, `${prefix}${index}`, data),
-      wrong: list.filter((e) => e.keyword !== 'required').length,
-    });
-    const best = [...branches]
-      .map(rank)
-      .sort((a, b) => a.otherType - b.otherType || b.depth - a.depth || a.wrong - b.wrong || a.index - b.index)[0];
-    const keep = `${prefix}${best?.index ?? 0}/`;
-    kept = kept.filter((e) => e !== summary && (!e.schemaPath.startsWith(prefix) || e.schemaPath.startsWith(keep)));
-  }
-  return kept;
+    if (branches.size === 0) return;
+    let best: string | undefined;
+    if (!(summary.params as Record<string, unknown>).passingSchemas) {
+      const data = valueAt(value, summary.instancePath);
+      const rank = ([index, own]: [string, ErrorObject[]]) => ({
+        index,
+        otherType: own.some((e) => e.keyword === 'type' && e.instancePath === summary.instancePath) ? 1 : 0,
+        depth: touched(schema, `${prefix}${index}`, data),
+        wrong: own.filter((e) => e.keyword !== 'required').length,
+      });
+      best = [...branches]
+        .map(rank)
+        .sort((a, b) => a.otherType - b.otherType || b.depth - a.depth || a.wrong - b.wrong || Number(a.index) - Number(b.index))[0]?.index;
+      dropped.add(summary);
+    }
+    for (const [index, own] of branches) if (index !== best) own.forEach((e) => dropped.add(e));
+  });
+  return list.filter((e) => !dropped.has(e));
 }
 
-/** Ajv's message, naming the property `additionalProperties` refuses and the values an enum allows. */
-export function errorMessage(error: ErrorObject): string {
+/** The keys each branch of the `oneOf` at `oneOfPath` that matched (`passing`) asks for, without those they all ask for (`count + time_window`); undefined when one asks for none of its own. */
+function askedBy(schema: Obj, oneOfPath: string, passing: unknown[]): string[] | undefined {
+  const sets = passing.map((i) => {
+    const required = resolveRef(schema, `${oneOfPath}/${String(i)}`)?.required;
+    return Array.isArray(required) ? required.map(String) : [];
+  });
+  const own = sets.map((keys) => keys.filter((key) => !sets.every((other) => other.includes(key))));
+  return own.every((keys) => keys.length > 0) ? own.map((keys) => keys.join(' + ')) : undefined;
+}
+
+/** Ajv's message on an error of `schema`, naming the property `additionalProperties` refuses, the values an enum allows and the forms a value has at once. */
+export function errorMessage(error: ErrorObject, schema: Obj): string {
   const params = error.params as Record<string, unknown>;
   if (error.keyword === 'additionalProperties') return `must NOT have additional property "${String(params.additionalProperty)}"`;
   if (error.keyword === 'enum' && Array.isArray(params.allowedValues)) {
     return `must be one of ${params.allowedValues.map((v) => JSON.stringify(v)).join(', ')}`;
   }
+  const forms = error.keyword === 'oneOf' && Array.isArray(params.passingSchemas) ? askedBy(schema, error.schemaPath, params.passingSchemas) : undefined;
+  if (forms) return `must have only one of: ${forms.join(', ')}`;
   return error.message ?? error.keyword;
 }
 
@@ -334,13 +355,6 @@ function replaceAt(value: unknown, keys: string[], next: unknown): unknown {
   return { ...value, [key]: replaceAt(value[key], rest, next) };
 }
 
-/** How many empty tables (`[]`, `{}`) `value` holds, itself included, at any depth. */
-function emptyTables(value: unknown): number {
-  if (!Array.isArray(value) && !isObj(value)) return 0;
-  const items: unknown[] = Array.isArray(value) ? value : Object.values(value);
-  return items.length === 0 ? 1 : items.reduce((n: number, item) => n + emptyTables(item), 0);
-}
-
 /** Keywords whose subschema applies or not depending on the value: an error inside one can go away when another place is read anew. */
 const WEIGHING = new Set(['anyOf', 'oneOf', 'not', 'if', 'then', 'else', 'contains']);
 /** Keywords whose next schemaPath segment is a name (a property's, a definition's), never a keyword. */
@@ -371,16 +385,16 @@ function weighed(schemaPath: string): boolean {
  * and contains, however many (Codex final pass, X4: the 16 rounds of one place each stopped at the
  * 17th); a place whose error lies inside one is turned only in a round with no place of the first kind,
  * and then alone, so that the schema is read again before it is judged (fix round 1, Y3; final pass
- * 2b, V4: an `if` decided anew). A place is an empty table of `value` and turning one leaves an empty
- * table, so there are no more rounds than empty tables, and one that finds none.
+ * 2b, V4: an `if` decided anew). An object read from `[]` gets its defaults, as APISIX gives it them,
+ * which can hold an empty table in their turn (datadog's constant_tags). Every round turns a place, and
+ * the value has no more of them than its tables and the schema's defaults make: the rounds come to an end.
  */
 function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
   let current = withDefaults(schema, value);
   const turned = new Set<string>();
-  const places = emptyTables(current);
-  for (let round = 0; round <= places; round += 1) {
+  for (;;) {
     const errors = (schemaErrors(schema, current, opts) ?? []).filter((e) => !turned.has(e.instancePath) && emptyTableTypeError(e, current));
-    if (errors.length === 0) break;
+    if (errors.length === 0) return current;
     const plain = errors.filter((e) => !weighed(e.schemaPath));
     for (const error of plain.length > 0 ? plain : errors.slice(0, 1)) {
       if (turned.has(error.instancePath)) continue;
@@ -390,8 +404,8 @@ function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
       const read = Array.isArray(at) ? (wanted.includes('object') ? {} : at) : wanted.includes('array') ? [] : at;
       current = replaceAt(current, pointerKeys(error.instancePath), read);
     }
+    current = withDefaults(schema, current);
   }
-  return current;
 }
 
 /**
@@ -421,7 +435,7 @@ export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boo
     const isMissing = error.keyword === 'required' && typeof missing === 'string';
     if (isMissing) keys.push(missing);
     // At the missing property's own path, "must have required property 'x'" would repeat its name.
-    const item = { path: keys.join('.'), message: isMissing ? t('schema.required') : errorMessage(error) };
+    const item = { path: keys.join('.'), message: isMissing ? t('schema.required') : errorMessage(error, schema) };
     const id = `${item.path}\n${item.message}`;
     if (seen.has(id)) continue;
     seen.add(id);

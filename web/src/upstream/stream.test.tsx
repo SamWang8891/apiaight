@@ -4,7 +4,9 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import { ctxOf } from '../test/ctx';
+import { registry, type TabProps } from '../resources/registry';
+import { ctxOf, itemOf } from '../test/ctx';
+import { renderTab } from '../test/tab';
 import { renderUpstream } from '../test/upstream';
 import { LockProvider } from '../ui';
 import { ConnectionSection } from './ConnectionSection';
@@ -130,6 +132,51 @@ describe('Connection, stream: the timeouts', () => {
     expect(h.value()).toEqual({ ...up, timeout: { connect: 5, send: 600, read: 600 } });
     expect(screen.getByText(t('up.conn.timeoutsHelpStream'))).toBeInTheDocument();
     expect(screen.queryByText(t('up.conn.timeoutsHelp'))).not.toBeInTheDocument();
+  });
+
+  // Live: an upstream without a scheme, its timeouts filled up with 60: an idle stream connection ends after 60 s, not 600.
+  describe.each([
+    ['an upstream object', 'upstreams', 'connection', NODES],
+    ["a service's own", 'services', 'upstream', { upstream: { ...NODES, timeout: { connect: 9 } } }],
+  ] as const)('%s, by the routes that use it', (_, kind, tabId, value) => {
+    const original = itemOf('o1', value);
+    const lists = { [kind]: [original] };
+    const users = kind === 'upstreams' ? { upstream_id: 'o1' } : { service_id: 'o1' };
+    const open = (use: Parameters<typeof ctxOf>[0]) => {
+      const tab = registry[kind].tabs.find(({ id }) => id === tabId);
+      return renderTab(kind, (p: TabProps) => <>{tab?.render(p)}</>, original.value, () => [], { original, ctx: ctxOf({ ...lists, ...use }) });
+    };
+    const defaults = async () => {
+      await screen.findByRole('spinbutton', { name: t('up.conn.send') });
+      return ['send', 'read'].map((key) => field(key).getAttribute('placeholder'));
+    };
+    const stream = { streamRoutes: [itemOf('sr', { server_port: 9100, ...users })] };
+    const http = { routes: [itemOf('r', { uri: '/', ...users })] };
+
+    it('stream routes alone: the defaults of a stream', async () => {
+      const h = open(stream);
+      expect(await defaults()).toEqual(['600', '600']);
+      expect(screen.getByText(t('up.conn.timeoutsHelpStream'))).toBeInTheDocument();
+      await h.user.clear(field('connect'));
+      await h.user.type(field('connect'), '5');
+      const up = kind === 'upstreams' ? h.value() : (h.value().upstream as Obj);
+      expect(up.timeout).toEqual({ connect: 5, send: 600, read: 600 });
+    });
+
+    it('both: those of HTTP, and what the longer of the two does on a stream route', async () => {
+      open({ ...stream, ...http });
+      expect(await defaults()).toEqual(['60', '60']);
+      expect(screen.getByText(t('up.conn.timeoutsHelpBoth'))).toBeInTheDocument();
+    });
+
+    it('routes alone, and nothing at all: as before', async () => {
+      for (const use of [http, {}]) {
+        const h = open(use);
+        expect(await defaults()).toEqual(['60', '60']);
+        expect(screen.getByText(t('up.conn.timeoutsHelp'))).toBeInTheDocument();
+        h.unmount();
+      }
+    });
   });
 
   it('locked, an unset one reads as the default there', () => {

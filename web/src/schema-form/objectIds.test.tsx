@@ -6,7 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { renderSchemaForm } from '../test/schemaForm';
-import { analyze, type Node } from './analyze';
+import { analyze, isLimit, type Node } from './analyze';
 
 /** What APISIX names an object made with POST: digits, with zeros in front. */
 const POSTED = '00000000000000000045';
@@ -24,11 +24,11 @@ const FIELDS: [plugin: string, field: string, settings: (id: unknown) => Obj][] 
 
 const boxOf = (text: string) => screen.getAllByRole<HTMLInputElement>('textbox').find((b) => b.value === text)!;
 
-/** The paths of the number-or-text fields below a node, split by whether they hold an object's ID. */
-function numbersOrTexts(node: Node, path: string, out: { ids: Set<string>; others: Set<string> }): void {
+/** The paths of the number-or-text fields below a node: those that hold an object's ID, limits (whole numbers with a bound: model.ts), and others. */
+function numbersOrTexts(node: Node, path: string, out: Record<'ids' | 'limits' | 'others', Set<string>>): void {
   switch (node.kind) {
     case 'number':
-      if (node.orText) (node.id ? out.ids : out.others).add(path);
+      if (node.orText) (node.id ? out.ids : isLimit(node) ? out.limits : out.others).add(path);
       return;
     case 'object': {
       const parts = [node, ...node.conditionals.flatMap((c) => [c.then, c.else])];
@@ -46,7 +46,7 @@ function numbersOrTexts(node: Node, path: string, out: { ids: Set<string>; other
 }
 
 it('every field of 3.20 that takes a number or text is an ID, a limit or a header', () => {
-  const out = { ids: new Set<string>(), others: new Set<string>() };
+  const out = { ids: new Set<string>(), limits: new Set<string>(), others: new Set<string>() };
   for (const { plugin, schema } of everySchema()) numbersOrTexts(analyze(schema), plugin, out);
   expect([...out.ids].sort()).toEqual([
     'grpc-transcode.proto_id',
@@ -54,9 +54,11 @@ it('every field of 3.20 that takes a number or text is an ID, a limit or a heade
     'traffic-split.rules[].weighted_upstreams[].upstream.tls.client_cert_id',
     'traffic-split.rules[].weighted_upstreams[].upstream_id',
   ]);
-  const limits = /^(ai-rate-limiting|graphql-limit-count|limit-conn|limit-count)\.(.+\.)?(limit|count|time_window|conn|burst)$/;
+  const limit = /^(ai-rate-limiting|graphql-limit-count|limit-conn|limit-count)\.(.+\.)?(limit|count|time_window|conn|burst)$/;
+  expect(out.limits.size).toBeGreaterThan(0);
+  expect([...out.limits].filter((path) => !limit.test(path))).toEqual([]);
   const headers = /^(fault-injection|mocking|proxy-rewrite|response-rewrite)\.(.+\.)?(response_)?headers\b/;
-  expect([...out.others].filter((path) => !limits.test(path) && !headers.test(path))).toEqual([]);
+  expect([...out.others].filter((path) => !headers.test(path))).toEqual([]);
 });
 
 describe.each(FIELDS)('%s: %s', (plugin, field, settings) => {

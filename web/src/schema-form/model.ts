@@ -8,7 +8,7 @@ import { holdsPrivateKey } from '../schema/secrets';
 import { DECIMAL_TEXT, exactly } from '../ui/decimal';
 import { hasLineBreak } from '../ui/lineBreaks';
 import { isObj, ownValue } from '../schema/refs';
-import { ANY_SCHEMA, jsonType, type MapNode, type Node, type NumberNode, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
+import { ANY_SCHEMA, isLimit, jsonType, type MapNode, type Node, type NumberNode, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
 
 export type Key = string | number;
 
@@ -36,6 +36,8 @@ export function blankOf(node: Node): unknown {
       return {};
     case 'string':
       return '';
+    case 'number':
+      return node.mayBeEmpty ? '' : undefined;
     case 'variant':
       return node.options[0] ? blankOf(node.options[0].node) : {};
     case 'array-scalar':
@@ -57,19 +59,20 @@ const readsBack = (s: string, n: number): boolean =>
  * What text typed into a number's field, or as a tag of a list of numbers, stands for; '' is undefined.
  * - Where only a number goes: the number, INEXACT when a double would round it, or the text when it is none.
  * - Where text goes too: a number only when it reads back as it was typed, else the text, so that a header
- *   keeps its "1.10", "007" or "1e3". A secret and an object's ID are always text. Where the number is a
- *   whole one (a limit), digits past 2^53 - 1 are INEXACT: APISIX takes them as text, and then answers
- *   every request with a 500.
+ *   keeps its "1.10", "007" or "1e3". A secret and an object's ID are always text.
+ * - In a limit: the number however it is written, so that "00" or "1.5" is refused here; INEXACT past
+ *   2^53 - 1, which APISIX refuses; text in between where APISIX would not keep a number's digits.
  */
 export function typedNumber(node: NumberNode, text: string): number | string | undefined | typeof INEXACT {
   if (text === '') return undefined;
   if (node.secret || node.id) return text;
   const s = text.trim();
+  if (!DECIMAL_TEXT.test(s)) return text;
   const n = Number(s);
-  if (!DECIMAL_TEXT.test(s) || !Number.isFinite(n) || (node.integer && !Number.isInteger(n))) return text;
-  if (!node.orText) return exactly(s, n) ? n : INEXACT;
-  if (node.integer && !Number.isSafeInteger(n)) return INEXACT;
-  return readsBack(s, n) ? n : text;
+  if (isLimit(node)) return Math.abs(n) > Number.MAX_SAFE_INTEGER ? INEXACT : Math.abs(n) < 1e14 ? n : text;
+  if (!Number.isFinite(n) || (node.integer && !Number.isInteger(n))) return text;
+  if (node.orText) return readsBack(s, n) ? n : text;
+  return exactly(s, n) ? n : INEXACT;
 }
 
 // --- Fit -------------------------------------------------------------------------------------

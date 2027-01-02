@@ -34,13 +34,14 @@ function says(text: string, value: unknown, notes: KeyNotes, under: string | und
   }
 }
 
-/** The JSON types the field's value must have, where the schema says (a map is an object); undefined: any. */
+const JSON_TYPES: readonly unknown[] = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'];
+
+/** The JSON types the field's value must have, where the schema says (a map is an object); undefined: any, also where it names another (Lua's `table`), which APISIX judges. */
 function typesOf(node: Node): string[] | undefined {
   if (node.kind === 'map') return ['object'];
   if (node.kind !== 'json') return undefined;
-  const type: unknown = node.schema.type;
-  if (typeof type === 'string') return [type];
-  return Array.isArray(type) && type.every((x): x is string => typeof x === 'string') ? type : undefined;
+  const types: unknown[] = Array.isArray(node.schema.type) ? node.schema.type : [node.schema.type];
+  return types.every((x): x is string => JSON_TYPES.includes(x)) ? types : undefined;
 }
 
 const hasType = (types: string[], v: unknown): boolean => {

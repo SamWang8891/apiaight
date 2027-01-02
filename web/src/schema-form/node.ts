@@ -52,7 +52,7 @@ export interface StringNode {
   maxLength?: number;
   /** What an `anyOf` of strings accepts, by title or format (ip-restriction: IPv4, IPv4/CIDR, …). */
   accepts?: string[];
-  /** Empty text does something of its own where the text is required (response-rewrite's `replace`), so an empty box stands for it. */
+  /** Empty text does something of its own where the text is required (response-rewrite's `replace`), or is a value like any other (a map's: an empty header), so an empty box stands for it. */
   mayBeEmpty?: boolean;
 }
 
@@ -69,6 +69,8 @@ export interface NumberNode {
   id?: boolean;
   /** One that takes a string too and is a secret (a header's value under Authorization): masked, and what is typed stays text. */
   secret?: boolean;
+  /** One that takes a string too, where empty text is a value like any other (StringNode). */
+  mayBeEmpty?: boolean;
 }
 
 export interface ArrayBounds {
@@ -117,6 +119,13 @@ export function jsonType(v: unknown): string {
   if (typeof v === 'number') return Number.isInteger(v) ? 'integer' : 'number';
   return typeof v;
 }
+
+/**
+ * Whether a field that takes a number or text is a limit (limit-count's count): a whole number the schema
+ * bounds. APISIX reads its text (a variable) as a number too, but only when a request comes, and answers
+ * each with a 500 when that is none it takes.
+ */
+export const isLimit = (node: NumberNode): boolean => node.orText === true && node.integer && !node.id && (node.min !== undefined || node.max !== undefined);
 
 /** Fields that take the full width of the form: groups, lists, maps, variants, JSON and multi-line text. */
 export function isWide(node: Node): boolean {

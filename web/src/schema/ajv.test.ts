@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import { schemaOf } from '../test/pluginFixture';
+import { everySchema, schemaOf } from '../test/pluginFixture';
 import { fieldErrors, keptByValidators, schemaErrors, schemaGaps, skippedFormats, specificErrors, validatorFor, withDefaults } from './ajv';
 
 describe('validatorFor', () => {
@@ -341,6 +341,13 @@ describe('fieldErrors with luaTables (as APISIX validates: an empty table is a l
     // What the branch that applies refuses is still refused.
     expect(fieldErrors(first, { a: {}, b: [1] }, { luaTables: true })).toEqual([{ path: 'b', message: 'must be object' }]);
   });
+
+  // APISIX fills the defaults in after it took [] for an object, and some defaults hold a {} for a list.
+  it('a whole config of [] is {}, defaults and all, whatever the plugin', () => {
+    for (const { schema, label } of everySchema()) {
+      expect({ label, errors: fieldErrors(schema, [], { luaTables: true }) }).toEqual({ label, errors: fieldErrors(schema, {}, { luaTables: true }) });
+    }
+  });
 });
 
 describe('specificErrors', () => {
@@ -358,6 +365,39 @@ describe('specificErrors', () => {
     const errors = fieldErrors(schemaOf(plugin), value, { luaTables: true }) ?? [];
     expect(errors.filter((e) => path.startsWith(`${e.path}.`))).toEqual([]);
     expect(errors.find((e) => e.path === path)?.message).toMatch(message);
+  });
+
+  it.each<[string, Obj, string]>([
+    ['redirect', { uri: '/new', http_to_https: true }, 'must have only one of: uri, http_to_https'],
+    // A false counts as well: what is asked is that the key is there.
+    ['redirect', { uri: '/new', http_to_https: false }, 'must have only one of: uri, http_to_https'],
+    ['limit-count', { count: 1, time_window: 1, rules: [{ count: 1, time_window: 1, key: 'k' }] }, 'must have only one of: count + time_window, rules'],
+    ['authz-casbin', { model_path: 'a', policy_path: 'b', model: 'c', policy: 'd', username: 'u' }, 'must have only one of: model_path + policy_path, model + policy'],
+  ])('%s %j: two forms at once are named, not what a third one lacks', (plugin, value, message) => {
+    expect(fieldErrors(schemaOf(plugin), value, { luaTables: true })).toEqual([{ path: '', message }]);
+  });
+
+  it('two forms that ask for no keys of their own: the usual message', () => {
+    const schema: Obj = { oneOf: [{ minimum: 1 }, { maximum: 5 }, { type: 'string' }] };
+    expect(fieldErrors(schema, 3)).toEqual([{ path: '', message: 'must match exactly one schema in oneOf' }]);
+  });
+
+  it('wrong items of one list are each explained by the form they have', () => {
+    const split = (...nodes: unknown[]): Obj => ({ rules: [{ weighted_upstreams: nodes.map((n) => ({ upstream: { type: 'roundrobin', nodes: n }, weight: 1 })) }] });
+    const errorsOf = (...nodes: unknown[]) => fieldErrors(schemaOf('traffic-split'), split(...nodes), { luaTables: true }) ?? [];
+    const at = (i: number, tail: string) => `rules.0.weighted_upstreams.${i}.upstream.nodes${tail}`;
+    const map = { '127.0.0.1:80': 'x' };
+    const list = [{ host: 'a', port: 80, weight: 'x' }];
+    const weight = (i: number, tail: string) => ({ path: at(i, tail), message: 'must be integer' });
+    expect(errorsOf(map)).toEqual([weight(0, '.127.0.0.1:80')]);
+    expect(errorsOf(map, list)).toEqual([weight(0, '.127.0.0.1:80'), weight(1, '.0.weight')]);
+    expect(errorsOf(list, map)).toEqual([weight(0, '.0.weight'), weight(1, '.127.0.0.1:80')]);
+  });
+
+  // It took a minute: each wrong item had the errors of all of them read again.
+  it('thousands of wrong items are told apart at once', () => {
+    const whitelist = Array.from({ length: 4000 }, (_, i) => ({ ip_prefix: `10.0.${i >> 8}.${i & 255}/32` }));
+    expect(fieldErrors(schemaOf('ip-restriction'), { whitelist }, { luaTables: true })).toHaveLength(4000);
   });
 
   it('leaves errors outside any combinator alone', () => {

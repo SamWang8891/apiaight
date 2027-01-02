@@ -27,6 +27,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
   save may say that someone else changed the object, or that the ID of a new one is taken. The change may
   be your own: APISIX never shows a stored key as it was sent, so the dashboard can't tell. If the
   rest of what it shows is yours, overwrite it. For a new object, open the one that has the ID.
+- The other way round, when someone else stores exactly what a save of yours with a lost answer had sent,
+  the dashboard takes it for that save, and your next save overwrites it without asking.
 
 ### Private keys
 
@@ -110,6 +112,13 @@ known gaps:
 - In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
   is stored reads as not set. Where empty text does something of its own (`body` in
   `response-rewrite` empties the response), set it in the plugin's JSON view.
+- Up to version 1.2.0, a plugin's form saved two kinds of settings in another type than was meant: an
+  ID made of digits as a number (`proto_id` in `grpc-transcode`, which then does nothing; the IDs in
+  `traffic-split`), and the options under `override.request_body` in `ai-proxy` and `ai-proxy-multi`
+  as text, which an LLM's API may refuse. What is stored stays as it is until you correct it: the
+  form says so beside the setting, but no list shows which objects have one.
+- A plugin of your own whose schema combines defaults with `dependencies` can be judged otherwise by
+  the form than by APISIX. Save anyway lets APISIX decide.
 
 ### Upstreams
 
@@ -117,6 +126,9 @@ known gaps:
   port, is taken only when you press Enter (or paste several addresses), and its node then moves to
   the top of the list: the browser always puts such an address first. What you were typing in other
   rows stays with its node.
+- The Share of a node can be far off when several nodes have the same host name and different weights:
+  of four at one name with the weights 5, 3, 1 and 1, the first got 599 of 600 requests. By IP address,
+  the shares are exact. APISIX puts nodes of one name in a changing order and starts a new round each time.
 
 ### SSL certificates
 

@@ -26,11 +26,12 @@
 //    empty), as the upstream editor's key field does. A key typed or pasted into the box shows until
 //    the box is left; then the box closes and the words say a new value was entered.
 import { Eye, EyeOff, Replace, Undo2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { Button, Field, Input, Textarea, useBusy, useEditingState, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { holdsPrivateKey } from '../../schema/secrets';
+import { keepFocus } from './focus';
 
 export interface SecretTextProps {
   /** The field's common props, as StringField builds them. */
@@ -68,6 +69,11 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
   /** Session flag: the value is shown (never for a never-shown one). */
   const [shownFlag, setRevealed] = useEditingState(false);
   const revealed = shownFlag && !neverShown;
+  // Each button goes as it is pressed: Show and Hide give way to each other, the others to the box or to Replace.
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const replaceRef = useRef<HTMLButtonElement>(null);
+  const box = () => document.getElementById(common.id);
+  const toggle = (show: boolean) => keepFocus(() => setRevealed(show), () => toggleRef.current);
 
   // Not editing: the masked input of the locked view (its own reveal), whatever a refresh brought; a
   // never-shown value only in words.
@@ -95,11 +101,16 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
       size="sm"
       variant="ghost"
       icon={<Undo2 size={13} />}
-      onClick={() => {
-        setBoxText(undefined);
-        setRevealed(false);
-        onText(stored);
-      }}
+      onClick={() =>
+        keepFocus(
+          () => {
+            setBoxText(undefined);
+            setRevealed(false);
+            onText(stored);
+          },
+          () => replaceRef.current ?? box(),
+        )
+      }
     >
       {t('sf.secret.keep')}
     </Button>
@@ -131,7 +142,7 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
         {(keep || (acting && revealed && boxText === undefined)) && (
           <span className="sf-secret__tools">
             {acting && revealed && boxText === undefined && (
-              <Button size="sm" variant="ghost" icon={<EyeOff size={13} />} aria-label={t('sf.secret.hide', { name })} onClick={() => setRevealed(false)}>
+              <Button ref={toggleRef} size="sm" variant="ghost" icon={<EyeOff size={13} />} aria-label={t('sf.secret.hide', { name })} onClick={() => toggle(false)}>
                 {t('sf.secret.hideShort')}
               </Button>
             )}
@@ -150,23 +161,26 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
       <div className="sf-secret__set">
         <span className="sf-secret__stored">{words}</span>
         {acting && has && !neverShown && (
-          <Button size="sm" variant="ghost" icon={<Eye size={13} />} aria-label={t('sf.secret.show', { name })} onClick={() => setRevealed(true)}>
+          <Button ref={toggleRef} size="sm" variant="ghost" icon={<Eye size={13} />} aria-label={t('sf.secret.show', { name })} onClick={() => toggle(true)}>
             {t('sf.secret.showShort')}
           </Button>
         )}
         {acting && (
           <Button
+            ref={replaceRef}
             size="sm"
             variant="ghost"
             icon={<Replace size={13} />}
             aria-label={t('sf.secret.replace', { name })}
             // What takes the box's place once a key typed in it is masked: where focus goes back (editor/focusBack.ts).
             data-replaces={common.id}
-            onClick={() => {
-              setRevealed(false);
-              setBoxText('');
-              if (value !== emptied) onText(emptied);
-            }}
+            onClick={() =>
+              keepFocus(() => {
+                setRevealed(false);
+                setBoxText('');
+                if (value !== emptied) onText(emptied);
+              }, box)
+            }
           >
             {t('sf.secret.replaceShort')}
           </Button>
