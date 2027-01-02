@@ -93,3 +93,14 @@ samp {
 :root[data-layout='phone'] :is(a, button, input, select, textarea, label, [role='button'], [role='option'], [role='menuitem']) {
   touch-action: manipulation;
 }
+
+:root[data-layout='phone'] {
+  /* iOS makes the text of wide lines bigger once the phone is on its side. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* 100vh counts what is under the browser's bars: a page shorter than the screen would scroll. */
+:root[data-layout='phone'] body {
+  min-height: 100dvh;
+}

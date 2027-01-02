@@ -793,3 +793,25 @@
   min-height: var(--control-h);
   margin-top: var(--s2);
 }
+
+:root[data-layout='phone'] .shell-state {
+  margin-top: var(--s6);
+  padding: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .shell-error {
+  margin-top: var(--s6);
+  padding: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .shell-error__actions {
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .shell-error__actions > button {
+  flex: 1 1 auto;
+}
+
+:root[data-layout='phone'] .shell-splash {
+  height: 100dvh;
+}
