@@ -156,6 +156,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const mounted = useMounted();
   /** Set at once by a save that writes: a second request in the same tick (Cmd/Ctrl-S twice) sees it before `saving` renders. */
   const inFlight = useRef(false);
+  /** Saves of this edit whose answer was lost: what they left stored is the user's own, not someone else's (saveResource). */
+  const lostSaves = useRef<{ id?: string; draft: Obj }[]>([]);
   /** Set by a refused save until the task ends: two presses in one task are one refusal (one count, one toast). */
   const refusedNow = useRef(false);
 
@@ -236,6 +238,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
   function lock(remount: boolean) {
     stopEdits();
+    lostSaves.current = [];
     focusNext.current = 'edit';
     setLocked(true);
     setSession((n) => n + 1);
@@ -329,8 +332,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // --- Save --------------------------------------------------------------------------------------
   // Save anyway's grounds: only the kind's own checks (which can be stricter than APISIX) refuse the
-  // draft: nothing held, no problem with the id. useSaveAnyway remembers a refusal on them.
-  const onlyLocal = pending.length === 0 && frameIssues.length === 0 && !idMissing && !idRefused;
+  // draft: nothing held, no problem with the id, none it never goes past. useSaveAnyway remembers a
+  // refusal on them.
+  const onlyLocal = pending.length === 0 && frameIssues.length === 0 && !idMissing && !idRefused && !checked.some((issue) => issue.noAnyway);
   // With a key found read-only nothing is sent (useWrite), so nothing is newly offered or advertised;
   // an offer made before stays where the user may be on it, unavailable like Save (EditorHeader).
   const anywayGrounds = onlyLocal && checked.length > 0;
@@ -386,7 +390,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed, lost: lostSaves.current }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -463,7 +467,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       setFailure(refusal);
       if (!mounted.current) tellAfterLeaving(refusal);
       // What the page and the lists hold may be out of date now.
-      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
+      if (!result.read && maybeStored(error)) {
+        lostSaves.current.push({ id: isNew ? createId : id, draft });
+        void invalidate(kind, parent);
+      }
       goToField(refusal.path);
     }
   }
@@ -512,13 +519,14 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     onStored?.(holder);
   }
 
-  function reloadTheirs(theirs: Item) {
+  /** `shown`: their version as the conflict dialog has it. A read since may have brought a newer one, or found the object deleted. */
+  function reloadTheirs(shown: Item) {
+    const theirs = item && (item.modifiedIndex ?? 0) > (shown.modifiedIndex ?? 0) ? item : shown;
     setConflict(undefined);
-    queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, theirs.id, parent)), theirs);
     setOriginal(theirs);
     reset(valueOf(theirs));
     lock(true);
-    toast.info(t('editor.conflict.reloaded', { name: def.nameOf(theirs) }));
+    if (!removed) toast.info(t('editor.conflict.reloaded', { name: def.nameOf(theirs) }));
   }
 
   useEditorKeys({ locked, canEdit: !readOnly, onEdit: unlock, onSave: () => requestSave() });

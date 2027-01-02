@@ -16,6 +16,11 @@ export interface Issue {
    * the path: nothing in the draft there.
    */
   missing?: boolean;
+  /**
+   * Save anyway never goes past it, as APISIX is no judge of it: it would crash on the draft (HTTP 500),
+   * or store a private key where every reader of the Admin API sees it.
+   */
+  noAnyway?: boolean;
 }
 
 /** The message of the issue at exactly `path`. */

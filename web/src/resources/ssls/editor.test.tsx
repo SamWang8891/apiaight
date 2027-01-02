@@ -278,6 +278,22 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(main().queryByRole('note')).toBeNull();
   });
 
+  it('a pair added beside a stored one, whose key is then to be entered again: Save is refused and Save anyway is not offered', async () => {
+    const { user, admin } = await openSsl('#/ssls/apiaight-test', [{ ...STORED, certs: [RSA_LEAF], keys: [NEW_KEY] }]);
+    await user.keyboard('e');
+    await user.click(main().getByRole('button', { name: t('ssl.extra.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('ssl.addPair.title') });
+    await user.click(within(dialog).getByRole('textbox', { name: t('ssl.pem.cert') }));
+    await user.paste(EC_IPV6);
+    await user.click(within(dialog).getByRole('textbox', { name: t('ssl.pem.key') }));
+    await user.paste(NEW_KEY);
+    await user.click(within(dialog).getByRole('button', { name: t('ssl.addPair.apply') }));
+    await save(user);
+    await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.fixOne')));
+    expect(main().queryByRole('button', { name: t('editor.anyway.action') })).toBeNull();
+    expect(writesOf(admin)).toEqual([]);
+  });
+
   it.each<[string, string, (text: string) => Obj]>([
     ['the certificate', t('ssl.tab.certificate'), (text) => ({ cert: text })],
     ['an additional certificate', t('ssl.tab.certificate'), (text) => ({ certs: [text], keys: [NEW_KEY] })],
@@ -295,6 +311,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await settled();
     // Once: the line the tab has for a stored one is not repeated. The CA's box names its own text first.
     expect(main().getAllByText(label === t('ssl.tab.client') ? t('ssl.pem.markerCert') : t('ssl.cert.holdsKey'))).toHaveLength(1);
+    expect(main().queryByRole('button', { name: t('editor.anyway.action') })).toBeNull();
     expect(writesOf(admin)).toEqual([]);
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
   });

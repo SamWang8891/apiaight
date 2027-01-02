@@ -173,7 +173,9 @@ Paths are relative to the repository root.
   APISIX does not support.
 - An id containing a literal `%2F` reaches the page as `/`: React Router's `matchPath` turns `%2F`
   in a decoded parameter into `/` (read by `useParams()` in `web/src/router/routeElements.tsx`).
-  APISIX's id pattern allows no `%`, so no stored object has such an id.
+  Only a secret's id can hold one, as APISIX checks every other id against a pattern without `%`. The
+  create page refuses it (`secretIdProblem`, `web/src/resources/secrets/validate.ts`); a secret that
+  another client stored under such an id is listed, but its page says that it was not found.
 - The client does not read `X-API-VERSION`; it recognises the v2 format from the response's shape
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
 

@@ -177,6 +177,20 @@ describe('saveResource, create never overwrites (APISIX takes a PUT to an id tha
     expect(writes()).toEqual([]);
   });
 
+  it('an id that holds an earlier Create of this page whose answer was lost: written over with what was typed since; another id, or another object there, never is', async () => {
+    const earlier = { uri: '/a' };
+    const draft = { uri: '/a', desc: 'typed since' };
+    const create = async (stored: Obj, lostId: string) => {
+      const { admin, client } = setup({ objects: { routes: [stored] } });
+      const result = await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft, lost: [{ id: lostId, draft: earlier }] });
+      return { result, stored: admin.stored('routes')[0] };
+    };
+    expect(await create({ id: 'r1', uri: '/a' }, 'r1')).toMatchObject({ result: { ok: true }, stored: { id: 'r1', ...draft } });
+    for (const [stored, lostId] of [[{ id: 'r1', uri: '/a' }, 'r2'], [{ id: 'r1', uri: '/theirs' }, 'r1']] as const) {
+      expect(await create(stored, lostId)).toMatchObject({ result: { ok: false, exists: { id: 'r1' } }, stored });
+    }
+  });
+
   it('a GET that fails for another reason refuses too, saying why; nothing is written', async () => {
     const { client, writes } = setup({ objects: { consumers: [] }, replies: { 'consumers/bob': (req) => (req.method === 'GET' ? json(503, { error_msg: 'etcd unavailable' }) : undefined) } });
     const result = await saveResource(client, { kind: 'consumers', id: 'bob', isNew: true, draft: { username: 'bob' } });
@@ -241,6 +255,26 @@ describe('saveResource, SSL', () => {
     await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: next, original });
     expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { type: null, labels: { team: null } } }]);
     expect(admin.stored('ssls')[0]).toEqual({ id: 's1', cert: 'CERT', key: 'ENCRYPTED', snis: ['a.test'], labels: { env: 'dev' }, update_time: expect.any(Number) as number });
+  });
+
+  it('after a save whose answer was lost, goes on from what that stored: a certificate changed there and put back is put back', async () => {
+    const { admin, client, writes } = setup({ objects: { ssls: [SSL] } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    const earlier = { ...draft, cert: 'RENEWED, SAME KEY' };
+    admin.touch('ssls', 's1', { cert: earlier.cert });
+    const save = { kind: 'ssls', id: 's1', isNew: false, draft, original } as const;
+    expect(await saveResource(client, { ...save, lost: [{ id: 's1', draft: earlier }] })).toMatchObject({ ok: true });
+    expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { cert: 'CERT' } }]);
+  });
+
+  // No GET shows whether the key stored now is the one that was sent.
+  it('a lost save with a new key is not recognised: the conflict is asked about', async () => {
+    const { admin, client, writes } = setup({ objects: { ssls: [SSL] } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    const earlier = { ...draft, cert: 'NEW CERT', key: 'NEW KEY' };
+    admin.touch('ssls', 's1', { cert: earlier.cert, key: earlier.key });
+    expect(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft, original, lost: [{ id: 's1', draft: earlier }] })).toMatchObject({ ok: false, conflict: { id: 's1' } });
+    expect(writes()).toEqual([]);
   });
 
   it('a draft containing key (certificate replaced) sends PATCH {cert, key}: APISIX encrypts the key and merges, so stored extra keys stay', async () => {

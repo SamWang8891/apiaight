@@ -18,6 +18,7 @@ import { pluginReplies } from '../test/plugins';
 import { SEED_CERT, SEED_KEY } from '../test/sslSeed';
 import { renderWithProviders } from '../test/providers';
 import { EditorPage } from '../pages/EditorPage';
+import type { Issue } from './issues';
 import { usePending } from '../ui';
 import { getToasts, toastsRaised } from '../ui/toast';
 import { newPathFor } from '../router/paths';
@@ -291,6 +292,26 @@ describe('Save anyway', () => {
     const { user, admin } = await openEditor(`#${newPathFor('global_rules')}`, { objects: { global_rules: [] } });
     await user.click(await main().findByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.fixMany', { count: 2 })));
+    expect(offer()).toBeNull();
+    expect(writesOf(admin)).toEqual([]);
+  });
+
+  it.each<[string, Issue[]]>([
+    ['alone', []],
+    ['beside one that APISIX may take', [{ path: 'name', message: STRICT }]],
+  ])('not for a problem APISIX only crashes on, %s: Save stays refused', async (_, others) => {
+    undo.push(overrideDef('routes', { tabs: [GENERAL_TAB], validate: (d) => (d.uri === '/crash' ? [...others, { path: 'uri', message: 'no text', noAnyway: true }] : strict(d)) }));
+    const { user, admin } = await openEditor('#/routes/r1', { objects: { routes: [ROUTE] } });
+    await main().findByRole('heading', { level: 1, name: 'web' });
+    await user.keyboard('e');
+    // An offer made for another problem goes when this one comes.
+    await setUri(user, '/strict');
+    await refusedWithOffer(user, admin);
+    await setUri(user, '/crash');
+    expect(offer()).toBeNull();
+    expect(main().queryByRole('button', { name: t('editor.anyway.action') })).toBeNull();
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(getToasts().at(-1)?.message).toBe(others.length === 0 ? t('editor.fixOne') : t('editor.fixMany', { count: 2 })));
     expect(offer()).toBeNull();
     expect(writesOf(admin)).toEqual([]);
   });

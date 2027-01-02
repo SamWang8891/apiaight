@@ -37,9 +37,15 @@ describe('a stream route that could not handle a connection', () => {
     ['plugins that choose no upstream', { plugins: { 'limit-conn': LIMIT, 'mqtt-proxy': { protocol_name: 'MQTT', protocol_level: 4 } } }],
     ['traffic-split switched off', { plugins: { 'traffic-split': { ...SPLIT, _meta: { disable: true } } } }],
     ['redis, which needs the route\'s upstream', { protocol: { name: 'redis' } }],
-    ['dubbo, also below a superior route', { protocol: { name: 'dubbo', superior_id: 'plain' } }],
   ])('%s', (_, draft) => {
     expect(streamRouteIssues(draft, env)).toEqual(nowhere);
+  });
+
+  it.each<[string, Obj]>([
+    ['no service', { protocol: { name: 'dubbo', superior_id: 'plain' } }],
+    ['a service with an upstream, which such a route never uses', { service_id: 'web', protocol: { name: 'redis', superior_id: 'redis-main' } }],
+  ])('below a superior route: %s. It matches no connection, and no service helps', (_, draft) => {
+    expect(streamRouteIssues(draft, env)).toEqual([{ path: '', message: t('sr.issue.nothingBelow'), tab: 'upstream', missing: true }]);
   });
 
   it.each<[string, Obj]>([
