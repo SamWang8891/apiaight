@@ -219,7 +219,7 @@ export function DataTable(props: DataTableProps) {
         selectable &&
         (props.loading || filtered.length > 0) && (
           <label className="tbl-all" data-select-all="">
-            <SelectBox checked={allSelected} onChange={selectAll} disabled={props.loading} label={t('table.selectAll', { count: filtered.length })} />
+            <SelectBox checked={allSelected} onChange={selectAll} disabled={props.loading} label={filtered.length === 1 ? t('table.selectAllOne') : t('table.selectAll', { count: filtered.length })} />
             {!narrowed && <span className="tbl-all__text">{t('table.selectAll.short')}</span>}
           </label>
         )
