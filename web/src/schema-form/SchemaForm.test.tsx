@@ -872,6 +872,54 @@ describe('SchemaForm: errors', () => {
     expect(root).toHaveTextContent('about nope');
     expect(root).toHaveTextContent('about the whole');
   });
+
+  describe('a list, rows and a group refer to theirs, as a text field does', () => {
+    const at = (path: string) => ({ errors: [{ path, message: 'is wrong' }] });
+
+    it('a list: its group and its Add button; without an error the group refers to its help', () => {
+      const conf = { brokers: [{ host: 'a', port: 9092 }], kafka_topic: 't' };
+      const form = renderSchemaForm(schemaOf('kafka-logger'), conf, at('brokers'));
+      const list = screen.getByRole('group', { name: /^brokers/ });
+      expect(list).toHaveAccessibleDescription('is wrong');
+      expect(screen.getByRole('button', { name: 'Add to brokers' })).toHaveAccessibleDescription('is wrong');
+      form.unmount();
+
+      const described: Obj = { type: 'object', properties: { rules: { type: 'array', description: 'Tried in turn.', items: { type: 'object', properties: { id: { type: 'string' } } } } } };
+      renderSchemaForm(described, {});
+      expect(screen.getByRole('group', { name: 'rules' })).toHaveAccessibleDescription('Tried in turn.');
+      expect(screen.getByRole('button', { name: 'Add to rules' })).not.toHaveAccessibleDescription();
+    });
+
+    it('an item of a list', () => {
+      renderSchemaForm(schemaOf('kafka-logger'), { brokers: [{ host: 'a', port: 1 }, { host: 'b' }], kafka_topic: 't' }, at('brokers.1'));
+      expect(screen.getByRole('group', { name: 'Item 2' })).toHaveAccessibleDescription('is wrong');
+      expect(screen.getByRole('group', { name: 'Item 1' })).not.toHaveAccessibleDescription();
+    });
+
+    it('a map shown as rows', () => {
+      renderSchemaForm(schemaOf('proxy-rewrite'), { headers: { set: { 'X-A': ['a'] } } }, at('headers.set'));
+      const rows = screen.getByRole('group', { name: /^set/ });
+      expect(rows).toHaveAccessibleDescription('is wrong');
+      expect(within(rows).getByRole('button', { name: t('sf.map.add') })).toHaveAccessibleDescription('is wrong');
+    });
+
+    it('a group of fields: its toggle; without an error, its help', () => {
+      const described: Obj = { type: 'object', properties: { tls: { type: 'object', description: 'To the broker.', properties: { verify: { type: 'boolean' } } } } };
+      const form = renderSchemaForm(described, { tls: {} }, at('tls'));
+      expect(screen.getByRole('button', { name: 'tls' })).toHaveAccessibleDescription('is wrong');
+      form.update({});
+      expect(screen.getByRole('button', { name: 'tls' })).toHaveAccessibleDescription('To the broker.');
+    });
+  });
+
+  it.each<[string, Obj, unknown]>([
+    ['a map', { type: 'object', additionalProperties: { type: 'string' } }, { a: 'x' }],
+    ['a map in rows', { type: 'object', additionalProperties: { type: 'integer' } }, { a: 1 }],
+    ['one of several forms', { oneOf: [{ type: 'object', properties: { a: { type: 'string' } }, required: ['a'] }, { type: 'object', properties: { b: { type: 'string' } }, required: ['b'] }] }, { a: 'x' }],
+  ])('on an item of a list that is %s shows once', (_kind, items, item) => {
+    renderSchemaForm({ type: 'object', properties: { rules: { type: 'array', items } } }, { rules: [item] }, { errors: [{ path: 'rules.0', message: 'is wrong' }] });
+    expect(screen.getAllByText('is wrong')).toHaveLength(1);
+  });
 });
 
 describe('SchemaForm: locked', () => {

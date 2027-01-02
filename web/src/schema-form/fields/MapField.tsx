@@ -5,11 +5,12 @@ import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
 import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
+import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
-import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
 import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import { JsonField } from './JsonField';
@@ -130,7 +131,8 @@ function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row:
  * outside replaces them. Taking over from the key/value editor (`from`: its rows), they start as that
  * editor's rows.
  */
-function MapRows({ node, value, path, emit, label, labelId, help, error, from, onTaken }: {
+function MapRows({ id, node, value, path, emit, label, labelId, help, error, from, onTaken }: {
+  id: string;
   node: MapNode;
   value: Obj;
   path: string;
@@ -144,6 +146,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   onTaken: () => void;
 }) {
   const locked = useLocked();
+  const { describedBy } = useFieldIds(id, { help, error });
   // Rows being typed belong to the editing session (the locked view shows them): Save and Discard
   // start them over from the value.
   const [rows, setRows] = useEditingState(() => (from ? rowsFromEditor(value, from) : toRows(value)));
@@ -198,19 +201,26 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   usePending(locked ? undefined : heldRows(rows, refused, rules, fieldName));
 
   return (
-    <div className="sf-map" role="group" aria-labelledby={labelId}>
+    <div className="sf-map" role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
       <div className="sf-list__head">
         {label}
         {!locked && (
           <span className="sf-list__action">
-            <Button ref={addRef} variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
+            <Button
+              ref={addRef}
+              variant="ghost"
+              size="sm"
+              icon={<Plus size={13} />}
+              aria-describedby={error !== undefined ? errorId(id) : undefined}
+              onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
+            >
               {t('sf.map.add')}
             </Button>
           </span>
         )}
       </div>
-      {help !== undefined && <p className="sf-help">{help}</p>}
-      {error !== undefined && <ErrorLine message={error} />}
+      {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
+      {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
       {locked && rows.length === 0 && <span className="sf-map__empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
         <div className="sf-map__rows" ref={rowsRef}>
@@ -415,7 +425,7 @@ export function MapField(props: FieldProps<MapNode>) {
   if (mode === 'rows') {
     return (
       <PendingScope onChange={track}>
-        <MapRows node={node} value={map} path={path} emit={emit} label={label} labelId={labelId} help={help} error={error} from={taken} onTaken={onTaken} />
+        <MapRows id={id} node={node} value={map} path={path} emit={emit} label={label} labelId={labelId} help={help} error={error} from={taken} onTaken={onTaken} />
       </PendingScope>
     );
   }
