@@ -2,10 +2,11 @@
 // in apisix/schema_def.lua (901–994, with certificate_scheme 407–410 and private_key_schema
 // 412–415) and check_ssl_conf in apisix/ssl.lua (184–236), which admin/ssl.lua runs (22–29).
 // Nothing stricter (addendum rule 10), but for a private key inside a certificate's text, which APISIX
-// would store in clear (certCheck): APISIX parses the certificates and keys with OpenSSL, which this
-// file doesn't try to repeat (our certificate reader is not OpenSSL), and it does not check that a key
-// belongs to its certificate (ssl.lua 131). Advice beyond that is given where a value is typed (the SNI
-// box, the certificate dialog). Pure; the registry uses it as the SSL's `validate`.
+// would store in clear, and a certificate there that it would leave out (certCheck): APISIX parses the
+// certificates and keys with OpenSSL, which this file doesn't try to repeat (our certificate reader is
+// not OpenSSL), and it does not check that a key belongs to its certificate (ssl.lua 131). Advice beyond
+// that is given where a value is typed (the SNI box, the certificate dialog). Pure; the registry uses it
+// as the SSL's `validate`.
 import { isLuaArray, isLuaObject } from '../../api/lua';
 import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
@@ -14,6 +15,7 @@ import { t } from '../../i18n';
 import { holdsKeyPart, MASK, withoutPrivateKeys } from '../../schema/secrets';
 import type { ValidateEnv } from '../registry';
 import { hostProblem, labelsRefused } from '../routes/validate';
+import { leavesOutTrusted } from './parseCert';
 
 /**
  * A `$secret://` or `$env://` reference (case-insensitive for env): APISIX's validator skips any
@@ -74,13 +76,16 @@ export function addedKeyText(next: Obj, stored: Obj): string | undefined {
  * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
  * and returns it with every GET (checked live in all three places). Not a text the object was loaded
  * with: another tool stored it, and the tabs say so, but it stops no other change. Whether APISIX still
- * holds that text is for the save to see (addedKeyText).
+ * holds that text is for the save to see (addedKeyText). A text of which APISIX would leave a certificate
+ * out (leavesOutTrusted) is refused under the same exception, but Save anyway may go past it.
  */
 function certCheck(original: Obj | undefined, add: Add): CheckCert {
   const loaded = certTexts(original ?? {}).map(([, text]) => text);
   return (path, text, length) => {
-    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
+    const isNew = !loaded.includes(text);
+    if (isNew && holdsKeyPart(text)) add(path, t('ssl.cert.holdsKey'), true);
     else if (!pemOk(text, CERT_MIN)) add(path, length);
+    else if (isNew && !isSecretRef(text) && leavesOutTrusted(text as string)) add(path, t('ssl.issue.trustedLater'));
   };
 }
 
