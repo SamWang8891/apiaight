@@ -546,6 +546,42 @@ describe('toasts', () => {
       act(() => void vi.advanceTimersByTime(4100));
       expect(shown()).toEqual([]);
     });
+
+    it('dragged off with the mouse, whose press gave it the focus: the field gets it back, and the other toast still goes by itself', () => {
+      const field = setup();
+      const first = toastOf('first');
+      Object.assign(first, { setPointerCapture: () => {}, hasPointerCapture: () => true, releasePointerCapture: () => {} });
+      const mouse = { pointerType: 'mouse', button: 0, clientY: 0 };
+      fireEvent.pointerDown(first, { ...mouse, clientX: 0 });
+      act(() => first.focus());
+      for (const clientX of [30, 120]) fireEvent.pointerMove(first, { ...mouse, clientX });
+      fireEvent.pointerUp(first, { ...mouse, clientX: 120 });
+      expect(shown()).toEqual(['second']);
+      expect(field).toHaveFocus();
+      leave();
+      act(() => void vi.advanceTimersByTime(4100));
+      expect(shown()).toEqual([]);
+    });
+  });
+
+  it('a page-bound refusal that goes with its page while focus is in it: focus goes to the new page, not to body', () => {
+    const page = (name: string) => (
+      <>
+        <main tabIndex={-1}>
+          <input key={name} aria-label={name} />
+        </main>
+        <Toaster />
+      </>
+    );
+    act(() => setToastPage('/routes/r1'));
+    const { rerender } = render(page('uri'));
+    screen.getByRole('textbox', { name: 'uri' }).focus();
+    act(() => toast.error('Fix 1 problem before saving', { pageBound: true }));
+    act(() => screen.getByRole('button', { name: t('ui.toast.dismiss') }).focus());
+    rerender(page('hosts'));
+    act(() => setToastPage('/services/s1'));
+    expect(getToasts()).toEqual([]);
+    expect(screen.getByRole('main')).toHaveFocus();
   });
 
   it('a page-bound refusal goes when the user moves to another page; every other toast stays, errors included', () => {
