@@ -252,12 +252,15 @@ export function upstreamSummary(object: Obj, ctx: Ctx, subsystem: Subsystem = 'h
   return { label, nodes: inherited.nodes, source: 'service', refId: service.id };
 }
 
-/** What the Upstream columns sort by: the label, a missing upstream or service in words, the id of one not known yet; undefined with none. */
+/**
+ * What the Upstream columns sort by: the label, a missing upstream or service in words, the id of one not
+ * known yet; undefined where the cell shows — (no upstream, or one with no name and no nodes).
+ */
 export function upstreamSortText({ source, label, refId }: UpstreamSummary): string | undefined {
-  if (source === 'none') return undefined;
   if (source === 'missing') return t('cell.missing.upstreams', { id: refId ?? '' });
   if (source === 'missing_service') return t('cell.missing.services', { id: refId ?? '' });
-  return source === 'loading' || source === 'failed' ? refId : label;
+  if (source === 'loading' || source === 'failed') return refId;
+  return label === t('ui.empty') ? undefined : label;
 }
 
 /**
