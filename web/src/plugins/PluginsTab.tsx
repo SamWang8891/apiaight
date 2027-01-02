@@ -4,7 +4,7 @@
 // (a plugin on with its defaults) are kept as they are, and removing the last plugin emits
 // undefined, or {} where APISIX requires `plugins`.
 import { Plus } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FC } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FC, type MouseEvent } from 'react';
 import { useAllPlugins } from '../api/hooks';
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
@@ -15,6 +15,7 @@ import type { Waiting } from '../resources/ctx';
 import type { TabProps } from '../resources/registry';
 import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
+import { removeEntry } from '../schema-form/fields/focus';
 import { Button, useLocked, useViewState } from '../ui';
 import { asStreamRoute, resolveRef, superiorOf } from '../resources/resolve';
 import { caveatOf, consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, streamInheritedPlugins } from './inherited';
@@ -83,6 +84,8 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
   /** A card to bring into view once rendered (and focus, for one just added); a new object each time. */
   const [reveal, setReveal] = useState<{ name: string; focus: boolean }>();
   const cards = useRef(new Map<string, HTMLDivElement>());
+  const listRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   // A blocked Save opens every card that has issues (also when the tab mounts after one).
   const [seenAttempts, setSeenAttempts] = useState(0);
@@ -119,11 +122,16 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
     [latest],
   );
   const remove = useCallback(
-    (name: string) => {
+    (name: string, click: MouseEvent) => {
       const { value: now, onChange: emit, scope: where } = latest.current;
       const rest = { ...(now ?? {}) };
+      const at = Object.keys(rest).sort(byName).indexOf(name);
       delete rest[name];
-      emit(Object.keys(rest).length > 0 ? rest : emptyPlugins(where));
+      removeEntry(click, at, {
+        edit: () => emit(Object.keys(rest).length > 0 ? rest : emptyPlugins(where)),
+        removes: () => listRef.current?.querySelectorAll<HTMLElement>('.pl-card__remove') ?? [],
+        adds: () => addRef.current,
+      });
     },
     [latest],
   );
@@ -165,7 +173,7 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
           {names.length === 0 ? (locked ? t('pl.emptyLocked') : t('pl.empty')) : names.length === 1 ? t('pl.count.one') : t('pl.count.many', { count: names.length })}
         </p>
         {canAdd && (
-          <Button variant={names.length === 0 ? 'primary' : 'secondary'} icon={<Plus size={15} />} disabled={!all} onClick={() => setPicking(true)}>
+          <Button ref={addRef} variant={names.length === 0 ? 'primary' : 'secondary'} icon={<Plus size={15} />} disabled={!all} onClick={() => setPicking(true)}>
             {t('pl.add')}
           </Button>
         )}
@@ -174,7 +182,7 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
       {/* APISIX stores a credential without a plugin, but nobody can sign in with it. */}
       {scope === 'credential' && names.length === 0 && <p className="pl-note pl-note--warn">{t('pl.credentialNone')}</p>}
       {names.length > 0 && (
-        <div className="pl-list">
+        <div className="pl-list" ref={listRef}>
           {names.map((name) => (
             <PluginCard
               key={name}

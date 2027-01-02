@@ -12,7 +12,7 @@ import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
 import { HOST } from '../resources/ip';
-import { keepFocus } from '../schema-form/fields/focus';
+import { keepFocus, removeEntry } from '../schema-form/fields/focus';
 import { Button, composing, Input, NumberInput, Tooltip, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { focusLabelled } from '../ui/blockLabel';
 import { isSecondTouch } from '../ui/doubleTap';
@@ -363,32 +363,36 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     write(keepBoth(value, i, judged(h)));
   }
 
-  /**
-   * Removing a row discards what it held, with it. Focus goes on to the Remove that came in its place, else the
-   * last one; with no node left to the field that adds one, but for a key only: a finger's keyboard would come up.
-   */
-  function remove(i: number, { currentTarget, detail }: MouseEvent<HTMLButtonElement>) {
-    const body = currentTarget.closest('tbody');
+  /** Removing a row discards what it held, with it. What adds a node is a field: only a key goes on to it, as for a finger the keyboard would come up. */
+  function remove(i: number, click: MouseEvent<HTMLButtonElement>) {
+    const body = click.currentTarget.closest('tbody');
     const id = idOf(i);
-    keepFocus(
-      () => {
+    removeEntry(click, i, {
+      edit: () => {
         setHeld((prev) => without(prev, id));
         start.current = without(start.current, id);
         setIds((prev) => withoutId(prev, i));
         write(removeNode(value, i));
       },
-      () => {
-        const left = [...(body?.querySelectorAll<HTMLElement>('.up-table__actions > button:last-child') ?? [])];
-        return left[i] ?? left.at(-1) ?? (detail === 0 ? body?.querySelector('input') : undefined);
-      },
-    );
+      removes: () => body?.querySelectorAll<HTMLElement>('.up-table__actions > button:last-child') ?? [],
+      adds: () => (click.detail === 0 ? body?.querySelector('input') : undefined),
+    });
   }
 
-  function duplicate(i: number) {
+  /** An edit that takes its own button away, or turns it off: focus goes on to the host of row `i`, for a key only too. */
+  function toHost(i: number, { currentTarget, detail }: MouseEvent<HTMLButtonElement>, edit: () => void) {
+    const body = currentTarget.closest('tbody');
+    keepFocus(edit, () => (detail === 0 ? body?.rows[i]?.querySelector('input') : undefined));
+  }
+
+  /** A map takes one copy at a time, without a host: that is to be filled in. */
+  function duplicate(i: number, click: MouseEvent<HTMLButtonElement>) {
     const next = duplicateNode(value, i);
     if (next === value) return;
-    setIds((prev) => withNewIds(prev, i + 1, 1));
-    write(next);
+    toHost(i + 1, click, () => {
+      setIds((prev) => withNewIds(prev, i + 1, 1));
+      write(next);
+    });
   }
 
   /** The host row `i` shows (held text, a map host as typed, else the node's), and the port it holds, if any. */
@@ -558,7 +562,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     const colonHeld = h !== undefined && h.as === undefined && strayColon(h.host);
     if (port === undefined || isNew(i) || (map && !colonHeld)) return null;
     return (
-      <Button size="sm" className="up-keep" aria-label={t('up.nodes.movePortN', { port, n: i + 1 })} onClick={() => movePort(i)}>
+      <Button size="sm" className="up-keep" aria-label={t('up.nodes.movePortN', { port, n: i + 1 })} onClick={(e) => toHost(i, e, () => movePort(i))}>
         {t('up.nodes.movePort', { port })}
       </Button>
     );
@@ -574,7 +578,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           className="up-keep"
           aria-label={i === fresh ? t('up.nodes.keepBothNew') : t('up.nodes.keepBothN', { n: i + 1 })}
           title={t('up.nodes.keepBothTitle')}
-          onClick={() => keep(i)}
+          onClick={(e) => toHost(i, e, () => keep(i))}
         >
           {t('up.nodes.keepBoth')}
         </Button>
@@ -595,7 +599,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
         aria-label={t('up.nodes.duplicateN', { n })}
         title={copyable ? undefined : t('up.nodes.duplicateTaken')}
         disabled={!copyable}
-        onClick={() => duplicate(i)}
+        onClick={(e) => duplicate(i, e)}
       />
     );
     const tools = (

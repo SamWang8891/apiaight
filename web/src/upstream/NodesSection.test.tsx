@@ -194,6 +194,37 @@ describe.each([
   });
 });
 
+it('"Move <port> to Port" and "Keep both", which go with what they did: by key the focus goes on to the node’s host', async () => {
+  const h = renderUpstream({ nodes: [{ host: 'web:8080', weight: 1 }] }, { section: 'nodes' });
+  screen.getByRole('button', { name: t('up.nodes.movePortN', { port: 8080, n: 1 }) }).focus();
+  await h.user.keyboard('{Enter}');
+  expect(host(1)).toHaveValue('web');
+  expect(host(1)).toHaveFocus();
+  h.unmount();
+  const map = renderUpstream({ nodes: { '10.0.0.1:80': 1, '10.0.0.2:80': 1 } }, { section: 'nodes' });
+  await map.user.clear(host(2));
+  await map.user.type(host(2), '10.0.0.1');
+  screen.getByRole('button', { name: t('up.nodes.keepBothN', { n: 2 }) }).focus();
+  await map.user.keyboard('{Enter}');
+  expect(map.value().nodes).toHaveLength(2);
+  expect(host(2)).toHaveFocus();
+});
+
+it('Duplicate, which a map takes once: by key the focus goes on to the copy’s host, which is to be filled in; a list’s stays', async () => {
+  const duplicate = () => screen.getByRole('button', { name: t('up.nodes.duplicateN', { n: 1 }) });
+  const h = renderUpstream({ nodes: { '10.0.0.1:80': 1 } }, { section: 'nodes' });
+  duplicate().focus();
+  await h.user.keyboard('{Enter}');
+  expect(duplicate()).toBeDisabled();
+  expect(host(2)).toHaveValue('');
+  expect(host(2)).toHaveFocus();
+  h.unmount();
+  const list = renderUpstream({ nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] }, { section: 'nodes' });
+  duplicate().focus();
+  await list.user.keyboard('{Enter}');
+  expect(duplicate()).toHaveFocus();
+});
+
 describe('host:port typed by hand', () => {
   const move = (n: number, port: number) => screen.getByRole('button', { name: t('up.nodes.movePortN', { port, n }) });
 

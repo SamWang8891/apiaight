@@ -567,6 +567,28 @@ test.describe('by touch', () => {
     }
   });
 
+  test('Remove of the last plugin, under one whose long form is open: the page stays, and the focus goes on', async ({ page, admin }) => {
+    const path = `routes/${id(uid())}`;
+    await admin.put(path, { uri: `/${path}`, upstream: echoUpstream(), plugins: { cors: {}, gzip: {}, 'real-ip': { source: 'arg_ip' } } });
+    await openEditor(page, `${path}?tab=plugins`);
+    await tapEdit(page);
+    await pluginCard(page, 'cors').getByRole('button', { name: 'cors', exact: true }).tap();
+    const remove = (name: string) => button(page, t('pl.card.remove', { name }));
+    const last = remove('real-ip');
+    await last.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const before = await page.evaluate(() => window.scrollY);
+    expect(before, 'the form is longer than the screen').toBeGreaterThan(600);
+    await last.tap();
+    await expect(remove('gzip')).toBeFocused();
+    await page.waitForTimeout(600);
+    await remove('gzip').tap();
+    await expect(remove('cors')).toBeFocused();
+    await expect(pluginCard(page, 'cors').getByRole('button', { name: 'cors', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    // Its Remove is far up. The page has only as much less as went from its end.
+    await expect(remove('cors')).not.toBeInViewport();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 250);
+  });
+
   test('the JSON', async ({ page, admin }) => {
     const { id: route, stored: before } = await storedRoute(admin, PREFIX);
     await openEditor(page, `routes/${route}?tab=json`);
