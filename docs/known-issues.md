@@ -1,7 +1,7 @@
 # Known issues
 
-This page lists behaviour in apiaight's first release that is known to be wrong, incomplete or
-surprising, and that was left for a later release. None of it stops normal use: lists, editors and
+This page lists behaviour in this version of apiaight that is known to be wrong, incomplete or
+surprising, and that is left for a later one. None of it stops normal use: lists, editors and
 saves work, and APISIX still checks every write itself. Most items can be worked around in the JSON
 tab, which every editor has and which always shows and edits the whole object (secrets stay
 masked), or by reloading the page, which reads everything from APISIX again.
