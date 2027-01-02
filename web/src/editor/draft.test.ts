@@ -110,6 +110,30 @@ describe('setPathRaw', () => {
   });
 });
 
+// Some clients write an empty object that way (Lua and PHP have one empty table for both): what was set
+// landed on a property of the list, which JSON leaves out, and the save still reported success.
+describe('an empty object stored as []', () => {
+  it('takes a named key as {} does, and is left alone by what sets nothing', () => {
+    for (const set of [setPath, setPathRaw]) {
+      const o: Obj = { upstream: { keepalive_pool: [] }, plugins: [] };
+      expect(set(o, ['upstream', 'keepalive_pool', 'size'], 5)).toEqual({ upstream: { keepalive_pool: { size: 5 } }, plugins: [] });
+      expect(set(o, ['plugins', 'limit-count', 'count'], 2)).toEqual({ upstream: { keepalive_pool: [] }, plugins: { 'limit-count': { count: 2 } } });
+      // A label can be named like an index: it is the path that says which of the two it is.
+      expect(set({ labels: [] }, ['labels', '0'], 'x')).toEqual({ labels: { 0: 'x' } });
+      expect(set(o, ['upstream', 'keepalive_pool', 'size'], undefined)).toBe(o);
+    }
+    expect(setPathRaw({ plugins: [] }, ['plugins', 'cors'], {})).toEqual({ plugins: { cors: {} } });
+    expect(setPath({ rows: [[]] }, ['rows', 0, 'host'], 'h')).toEqual({ rows: [{ host: 'h' }] });
+  });
+
+  it('a list stays one: with an index, emptied, or holding something', () => {
+    expect(setPath({ nodes: [] }, ['nodes', 0, 'host'], 'h')).toEqual({ nodes: [{ host: 'h' }] });
+    expect(setPathRaw({ hosts: ['a'] }, ['hosts'], [])).toEqual({ hosts: [] });
+    expect(setPathRaw({ rows: [['a']] }, ['rows', 0], [])).toEqual({ rows: [[]] });
+    expect(setPath({ nodes: [{ host: 'h' }] }, ['nodes', 1, 'host'], 'i')).toEqual({ nodes: [{ host: 'h' }, { host: 'i' }] });
+  });
+});
+
 describe('removeAt', () => {
   it('removes one element, keeping the order of the rest', () => {
     expect(removeAt({ l: ['a', 'b', 'c'] }, ['l'], 1)).toEqual({ l: ['a', 'c'] });

@@ -47,7 +47,8 @@ function assign(c: Container, key: string | number, value: unknown): Container {
 
 /**
  * Sets `value` at `path` in a copy of `c` (only the containers along the path are copied). Missing
- * containers are created: an array when the key after them is a number, else an object.
+ * containers are created: an array when the key after them is a number, else an object. So is one for an
+ * empty array that a named key goes in: an empty object, as clients that know one empty table store it.
  * - An object key is deleted by undefined, and with `prune` by any empty value; with `prune`, an
  *   object left empty by that is deleted from its parent object in turn.
  * - An array element is never removed and an array never shrinks (removeAt does that): an empty
@@ -65,9 +66,10 @@ function update(c: Container, path: Path, value: unknown, prune: boolean): Conta
     return assign(c, key, value);
   }
   const child = childOf(c, key);
-  if (!isContainer(child)) {
+  const named = typeof rest[0] !== 'number';
+  if (!isContainer(child) || (named && Array.isArray(child) && child.length === 0)) {
     if (removes) return c;
-    return assign(c, key, update(typeof rest[0] === 'number' ? [] : {}, rest, value, prune));
+    return assign(c, key, update(named ? {} : [], rest, value, prune));
   }
   const next = update(child, rest, value, prune);
   if (next === child) return c;
