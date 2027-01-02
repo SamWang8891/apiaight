@@ -4,12 +4,14 @@ const NEAR = 24;
 
 let before: PointerEvent | undefined;
 let last: PointerEvent | undefined;
+let touched = false;
 
-/** Called once, as the app starts (main.tsx): keeps when and where the page was pressed. */
+/** Called once, as the app starts (main.tsx): keeps when, where and with what the page was pressed. */
 export function followTaps(): void {
   const onPress = (e: PointerEvent) => {
     before = last;
     last = e;
+    touched = e.pointerType !== 'mouse';
   };
   // What is typed between two taps sets them apart, however quick.
   const onInput = () => {
@@ -17,6 +19,12 @@ export function followTaps(): void {
   };
   document.addEventListener('pointerdown', onPress, true);
   document.addEventListener('input', onInput, true);
+  document.addEventListener('keydown', () => (touched = false), true);
+}
+
+/** Whether the page was last used with a finger, not with a mouse or a key: a field given focus now brings up the on-screen keyboard. */
+export function byTouch(): boolean {
+  return touched;
 }
 
 /**
