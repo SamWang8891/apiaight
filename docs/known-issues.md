@@ -22,6 +22,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
+- When the answer to a save with a new private key is lost (a network error, a proxy's timeout), the next
+  save may say that someone else changed the object, or that the ID of a new one is taken. The change may
+  be your own: APISIX never shows a stored key as it was sent, so the dashboard can't tell. If the
+  rest of what it shows is yours, overwrite it. For a new object, open the one that has the ID.
 
 ### Private keys
 
