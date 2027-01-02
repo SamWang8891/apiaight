@@ -59,6 +59,11 @@ func newUpstream(t *testing.T) *upstream {
 	t.Helper()
 	u := &upstream{}
 	u.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/apisix/admin/cutoff" { // the connection breaks in the middle of the request
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		u.mu.Lock()
 		u.reqs = append(u.reqs, seen{r.Method, r.RequestURI, r.Host, r.Header.Clone(), string(body), len(body)})
@@ -82,7 +87,10 @@ func newUpstream(t *testing.T) *upstream {
 			return
 		}
 		switch r.URL.Path {
-		case "/apisix/admin/hangup": // the connection breaks before an answer
+		case "/apisix/admin/hangup", "/apisix/admin/goodbye": // the connection breaks before an answer
+			if r.URL.Path == "/apisix/admin/goodbye" { // and no other is taken
+				_ = u.Listener.Close()
+			}
 			conn, _, _ := w.(http.Hijacker).Hijack()
 			_ = conn.Close()
 			return
@@ -376,9 +384,19 @@ func TestProxyTellsARequestWithoutAnAnswerFromOneNeverSent(t *testing.T) {
 			t.Errorf("%s %s reached APISIX %d times, want once", tc.method, tc.path, got)
 		}
 	}
-	up.Close()
-	if got := errorMsg(t, serve(h, appRequest("PUT", "/apisix/admin/routes/r1", strings.NewReader("{}")))); !strings.HasPrefix(got, "apiaight: cannot reach the APISIX Admin API at "+host+": ") || strings.Contains(got, mayHaveChanged) {
-		t.Errorf("a write that was never sent: %q", got)
+	for _, tc := range []struct {
+		what, method, path string
+		body               io.Reader
+	}{
+		{"a write that broke off in the middle", "PUT", "cutoff", strings.NewReader(strings.Repeat("x", 9<<20))},
+		{"a read that Go repeats on another connection, and gets none", "GET", "goodbye", nil},
+		{"a write that was never sent", "PUT", "routes/r1", bodyFor("PUT")},
+	} {
+		serve(h, appRequest("GET", "/apisix/admin/routes", nil)) // leaves a connection for the next, while APISIX is there
+		w := serve(h, appRequest(tc.method, "/apisix/admin/"+tc.path, tc.body))
+		if got := errorMsg(t, w); w.Code != 502 || !strings.HasPrefix(got, "apiaight: cannot reach the APISIX Admin API at "+host+": ") || strings.Contains(got, mayHaveChanged) {
+			t.Errorf("%s: %d %q", tc.what, w.Code, got)
+		}
 	}
 	if strings.Contains(logs.String(), "query-secret") {
 		t.Errorf("the log holds the query:\n%s", logs)
@@ -551,6 +569,40 @@ func TestProxyDropsIdleConnectionsBeforeAPISIXDoes(t *testing.T) {
 	rp := newProxy(testConfig(t, adminURL, nil), nil, slog.New(slog.DiscardHandler)).(*httputil.ReverseProxy)
 	if got := rp.Transport.(adminTransport).IdleConnTimeout; got <= 0 || got > 45*time.Second {
 		t.Errorf("idle connections are kept for %v, want well under 60 s", got)
+	}
+}
+
+// Go takes a write with an Idempotency-Key for one it may repeat on a new connection. APISIX knows no such
+// header and would carry it out twice, and "a change may have been made" would be left out of the answer
+// when that new connection fails.
+func TestProxyNeverRepeatsAWriteWithAnIdempotencyKey(t *testing.T) {
+	for _, name := range []string{"Idempotency-Key", "X-Idempotency-Key"} {
+		var deletes atomic.Int32
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "DELETE" {
+				deletes.Add(1)
+				conn, _, err := http.NewResponseController(w).Hijack()
+				if err == nil {
+					_ = conn.Close()
+				}
+				return
+			}
+			_, _ = io.WriteString(w, `{"total":0,"list":[]}`)
+		}))
+		defer up.Close()
+		h, _ := server(t, testConfig(t, up.URL, map[string]string{"APISIX_ADMIN_KEY": serverKey}))
+		if w := serve(h, appRequest("GET", "/apisix/admin/routes", nil)); w.Code != 200 { // the connection is kept
+			t.Fatalf("GET: %d %s", w.Code, w.Body)
+		}
+		req := appRequest("DELETE", "/apisix/admin/routes/r1", nil)
+		req.Header.Set(name, "abc")
+		w := serve(h, req)
+		if got := deletes.Load(); got != 1 {
+			t.Errorf("%s: DELETE reached APISIX %d times, want once", name, got)
+		}
+		if !strings.Contains(w.Body.String(), "may have been made") {
+			t.Errorf("%s: the answer %s does not say that the change may have been made", name, w.Body)
+		}
 	}
 }
 

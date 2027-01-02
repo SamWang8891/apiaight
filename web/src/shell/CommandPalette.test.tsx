@@ -227,6 +227,13 @@ describe('actions', () => {
     expect(window.location.hash).toBe('#/routes');
   });
 
+  it('names one behind the same host by its path too', async () => {
+    const other = { ...PROD, name: 'dev', baseUrl: `${DEV_CONN.baseUrl}/other` };
+    const { user } = await open('#/routes', { connections: [DEV_CONN, other] });
+    const dialog = await openPalette(user);
+    expect(await dialog.findByRole('option', { name: t('palette.action.switch', { name: 'dev (apisix.test:9180/other)' }) })).toBeInTheDocument();
+  });
+
   it('"Manage connections" opens Connect', async () => {
     const { user } = await open('#/routes', { connections: [DEV_CONN, PROD] });
     const dialog = await openPalette(user);

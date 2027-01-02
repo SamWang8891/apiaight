@@ -280,10 +280,21 @@ func TestTunnelReportsAFailedSignIn(t *testing.T) {
 			"(the SSH server accepts only: publickey)"},
 		"a wrong key and a password, where only keys are taken": {testSSHOptions{AuthorizedKey: other}, mine, "a-wrong-password",
 			"(tried: public key; the SSH server accepts only: publickey)"},
-		"the right key, where a second factor is asked for": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondFactor: true}, mine, "",
+		"the right key, where a second factor is asked for": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondStep: []string{"keyboard-interactive"}}, mine, "",
 			"(tried: public key; the SSH server also asks for: keyboard-interactive)"},
-		"the right key, and a password that is not the second factor": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondFactor: true}, mine, "a-wrong-password",
+		"the right key, and a password that is not the second factor": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondStep: []string{"keyboard-interactive"}}, mine, "a-wrong-password",
 			"(tried: public key, password; the SSH server also asks for: keyboard-interactive)"},
+		"the right key, where a password is asked for too": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondStep: []string{"password"}}, mine, "",
+			"(tried: public key; the SSH server also asks for: password)"},
+		"the right key, where a second key is asked for": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondStep: []string{"publickey"}}, mine, "",
+			"(tried: public key; the SSH server also asks for: publickey)"},
+		// What was tried and refused is not still asked for.
+		"the right key and a wrong password, where both are asked for": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondStep: []string{"password"}}, mine, "a-wrong-password",
+			"(tried: public key, password)"},
+		"the right key and a wrong password, where the password is taken either way": {testSSHOptions{AuthorizedKey: mine.PublicKey(), SecondStep: []string{"password", "keyboard-interactive"}}, mine, "a-wrong-password",
+			"(tried: public key, password)"},
+		"the right password and a wrong key, where both are asked for": {testSSHOptions{Password: "the-right-password", SecondStep: []string{"publickey"}}, mine, "the-right-password",
+			"(tried: password, public key)"},
 		"a server that breaks off at the first refusal": {testSSHOptions{Password: "the-right-password", NoPAM: true, MaxAuthTries: 1}, nil, "a-wrong-password",
 			`(tried: password; the SSH server broke off: "too many authentication failures")`},
 	} {
@@ -587,6 +598,33 @@ func slowLink(t *testing.T, addr string, perSecond int) string {
 			near.Write(p.data)
 		}
 	})
+}
+
+// Both end the same way on the channel, with io.EOF. HTTP takes that for the end of an answer without a
+// length, so it stays as it is when it came from the target.
+func TestTunnelConnectionTellsALostSSHConnectionFromATargetThatHangsUp(t *testing.T) {
+	hangsUp := startRawServer(t, func(conn net.Conn) { conn.Close() })
+	stays := startRawServer(t, func(conn net.Conn) { io.Copy(io.Discard, conn) })
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+	tun, _ := openTunnel(t, tunnelConfig(s))
+	buf := make([]byte, 1)
+
+	conn, err := dial(t, tun, hangsUp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Read(buf); err != io.EOF {
+		t.Errorf("the target hung up: Read says %v, want io.EOF itself", err)
+	}
+
+	if conn, err = dial(t, tun, stays); err != nil {
+		t.Fatal(err)
+	}
+	s.DropAll()
+	_, err = conn.Read(buf)
+	assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH connection was lost: ")
+	_, err = conn.Write(buf)
+	assertTunnelErrorPrefix(t, err, "through SSH to deploy@"+s.Addr+": the SSH connection was lost: ")
 }
 
 // On a slow link the reply to a keepalive waits behind a large answer. That connection is busy, not

@@ -15,7 +15,7 @@ import { STREAM_PLUGINS } from '../../plugins/subsystems';
 import { pluginIssues } from '../../plugins/validate';
 import { upstreamIssues } from '../../upstream/validate';
 import type { ValidateEnv } from '../registry';
-import { resolveRef, streamEffectivePlugins, upstreamSummary } from '../resolve';
+import { resolveRef, streamEffectivePlugins, superiorOf, upstreamSummary } from '../resolve';
 import { isIPv6 } from '../ip';
 import { hostProblem, labelsRefused, schemaAddress } from '../routes/validate';
 
@@ -152,7 +152,10 @@ export function streamRouteIssues(draft: Obj, env: ValidateEnv): Issue[] {
   checkSnis(draft, add);
   if (labelsRefused(draft.labels)) add('labels', t('rt.issue.labels'));
 
-  if (goesNowhere(draft, env)) issues.push({ path: '', message: t('sr.issue.nothing'), tab: 'upstream', missing: true });
+  if (goesNowhere(draft, env)) {
+    const message = superiorOf(draft) === undefined ? t('sr.issue.nothing') : t('sr.issue.nothingBelow');
+    issues.push({ path: '', message, tab: 'upstream', missing: true });
+  }
   // admin/stream_routes.lua 31–63: the service and the upstream must exist (known once loaded).
   const service = resolveRef('services', draft.service_id, env.ctx);
   if (service && !service.item && env.ctx.loaded.services) add('service_id', t('rt.issue.missing.service', { id: service.id }));

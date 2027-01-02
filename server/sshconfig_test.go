@@ -257,7 +257,7 @@ func TestEncryptedKeyWithItsPassphraseLoads(t *testing.T) {
 // with a cipher other than ssh-keygen's default (ssh-keygen -Z aes256-gcm@openssh.com).
 func TestKeyEncryptedInAFormThatCannotBeRead(t *testing.T) {
 	pkcs8 := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("any")})
-	const pkcs8Want = "SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form"
+	const pkcs8Want = "SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form (on Linux if it is an ed25519 key: macOS's own ssh-keygen cannot read that)"
 	openSSH, _ := newKey(t, "right")
 	block, _ := pem.Decode(openSSH)
 	block.Bytes = bytes.Replace(block.Bytes, []byte("aes256-ctr"), []byte("aes256-gcm"), 1)
@@ -379,17 +379,71 @@ func TestSSHHostKeyFromFile(t *testing.T) {
 	}
 }
 
-func TestHostFieldThatLooksLikeAKeyTypeIsAHost(t *testing.T) {
+// A known_hosts file holds lines for every machine its owner ever reached.
+func TestHostKeyLinesForOtherHostsAreSkippedWhateverTheyHold(t *testing.T) {
 	_, k := newPublicKey(t)
-	for _, line := range []string{"ssh-gw.example.com " + k, "sk-box " + k} {
-		got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST": "prod.example.com", "SSH_HOST_KEY": line}))
-		if want := "SSH_HOST_KEY: no line holds a key for prod.example.com (the lines name other hosts)"; got != want {
-			t.Errorf("%q: error %q, want %q", line, got, want)
+	mine, mineLine := newPublicKey(t)
+	for _, line := range []string{
+		"old.example.com ssh-dss AAAAB3NzaC1kc3M=",                 // a type that x/crypto does not read
+		"old.example.com,192.0.2.7 1024 35 1234567890123 root@old", // SSH 1
+		"old.example.com ssh-ed25519 AAAAC3Nza",                    // cut off
+		"old.example.com ssh-ed25519",
+		knownhosts.HashHostname("old.example.com") + " ssh-dss AAAAB3NzaC1kc3M=",
+		"@revoked old.example.com ssh-dss AAAAB3NzaC1kc3M=",
+		"@cert-authority *.corp.example " + k,
+		"@cert-authority old.example.com ssh-dss AAAAB3NzaC1kc3M=",
+		"@of-a-later-ssh old.example.com " + k,
+		"*.corp.example " + k,
+		"ssh?.example.com " + k,
+		"*.example.com,!ssh.example.com " + k,
+		"[*.example.com]:2222 " + k,
+	} {
+		cfg := mustLoad(t, sshVars(t, map[string]string{"SSH_HOST_KEY": line + "\nssh.example.com " + mineLine}))
+		if got := fingerprints(cfg.SSH.HostKeys); !slices.Equal(got, fingerprints([]ssh.PublicKey{mine})) || len(cfg.SSH.Revoked) != 0 {
+			t.Errorf("%q: HostKeys = %v, Revoked = %v, want only mine", line, got, fingerprints(cfg.SSH.Revoked))
+		}
+		got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST_KEY": line}))
+		if want := "SSH_HOST_KEY: no line holds a key for ssh.example.com (the lines name other hosts)"; got != want {
+			t.Errorf("%q alone: error %q, want %q", line, got, want)
 		}
 	}
-	for _, line := range []string{"ssh-*.example.com " + k, "sk-host,!x " + k} {
+}
+
+// A line for SSH_HOST itself that cannot be used may be the one that matters, such as a revoked key.
+func TestHostKeyLinesForTheHostItselfMustBeUsable(t *testing.T) {
+	_, k := newPublicKey(t)
+	const (
+		notAKey   = "not a host key line, such as ssh-keyscan prints (ssh-ed25519 AAAA… or <host> ssh-ed25519 AAAA…)"
+		pattern   = "host patterns (*, ?, !) are not supported; give the key alone, or with the host's own name"
+		authority = "@cert-authority lines are not supported; give the SSH server's own host key"
+	)
+	for _, tc := range []struct{ host, line, want string }{
+		{"ssh.example.com", "ssh.example.com ssh-dss AAAAB3NzaC1kc3M=", notAKey},
+		{"ssh.example.com", "old.example.com,SSH.Example.com ssh-dss AAAAB3NzaC1kc3M=", notAKey},
+		{"ssh.example.com", "[ssh.example.com]:22 ssh-dss AAAAB3NzaC1kc3M=", notAKey},
+		{"ssh.example.com", knownhosts.HashHostname("ssh.example.com") + " ssh-dss AAAAB3NzaC1kc3M=", notAKey},
+		{"ssh.example.com", "@revoked ssh.example.com ssh-dss AAAAB3NzaC1kc3M=", notAKey},
+		{"ssh.example.com", "@of-a-later-ssh ssh.example.com " + k, notAKey},
+		{"ssh.example.com", "ssh-dss AAAAB3NzaC1kc3M= root@old-box", notAKey}, // names no host: for any
+		{"ssh.example.com", "* " + k, pattern},
+		{"ssh.example.com", "s?h.EXAMPLE.com " + k, pattern},
+		{"ssh.example.com", "*,!old.example.com " + k, pattern},
+		{"ssh.example.com:2222", "[*.example.com]:2222 " + k, pattern},
+		{"ssh.example.com", "@cert-authority *.example.com " + k, authority},
+		{"ssh.example.com", "@cert-authority " + k, authority},
+	} {
+		got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST": tc.host, "SSH_HOST_KEY": k + "\n" + tc.line}))
+		if want := "SSH_HOST_KEY line 2: " + tc.want; got != want {
+			t.Errorf("%q:\n got %q\nwant %q", tc.line, got, want)
+		}
+	}
+}
+
+func TestHostFieldThatLooksLikeAKeyTypeIsAHost(t *testing.T) {
+	_, k := newPublicKey(t)
+	for _, line := range []string{"ssh-gw.example.com " + k, "sk-box " + k, "ssh-*.example.com " + k, "sk-host,!x " + k} {
 		got := loadErr(t, sshVars(t, map[string]string{"SSH_HOST": "prod.example.com", "SSH_HOST_KEY": line}))
-		if want := "SSH_HOST_KEY line 1: host patterns (*, ?, !) are not supported; give the key alone, or with the host's own name"; got != want {
+		if want := "SSH_HOST_KEY: no line holds a key for prod.example.com (the lines name other hosts)"; got != want {
 			t.Errorf("%q: error %q, want %q", line, got, want)
 		}
 	}

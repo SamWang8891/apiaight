@@ -373,6 +373,27 @@ describe('save', () => {
       expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections) ?? '')).toEqual([{ ...DEV_CONN, key: 'new-key' }]);
     });
 
+    // The sidebar's counts stayed away until the next look at the page; each is asked for once.
+    it('a new key reads again what was refused with the one before it, and nothing else', async () => {
+      const { user, admin } = await openRoute();
+      await unlockAndSetUri(user, '/b');
+      admin.rotateKey('new-key');
+      await comeBack();
+      const from = admin.requests.length;
+      const refused = admin.requests.filter((r) => r.key !== 'new-key' && r.url.pathname.endsWith('/services')).at(-1);
+      await enterKey(user, 'new-key');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      const again = admin.requests.slice(from).filter((r) => r.key === 'new-key').map((r) => r.url.href);
+      expect(again).toContain(refused?.url.href);
+      expect(again.filter((href) => href === refused?.url.href)).toHaveLength(1);
+      expect(main().queryByRole('alert')).not.toBeInTheDocument();
+      expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');
+      // Nothing more to ask for.
+      const done = admin.requests.length;
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(admin.requests).toHaveLength(done);
+    });
+
     it('a new key may write, though the one before it was found read-only', async () => {
       const refuseViewer = (req: FakeRequest) =>
         req.method === 'PUT' && req.key !== 'new-key' ? json(401, { error_msg: 'failed to check token', description: 'invalid method for role viewer' }) : undefined;
@@ -404,8 +425,11 @@ describe('save', () => {
       undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
       saveConnections([DEV_CONN], DEV_CONN.id);
       const user = userEvent.setup();
-      renderApp({ hash: '#/connect', state: { reason: REASON, connId: DEV_CONN.id, to: '/routes/r1' }, counts: {}, objects: { routes: [ROUTE] } });
-      await user.type(await screen.findByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
+      const { admin } = renderApp({ hash: '#/routes', key: 'another', counts: {}, objects: { routes: [ROUTE] } });
+      await screen.findByRole('alert');
+      // Connect itself leaves no visit behind, but the address bar does: the key is right again by then.
+      admin.rotateKey(DEV_CONN.key!);
+      act(() => void (window.location.hash = '#/routes/r1'));
       await screen.findByRole('heading', { level: 1, name: 'web' });
       await unlockAndSetUri(user, '/b');
       act(() => window.history.back());
@@ -807,7 +831,7 @@ describe('a save in flight', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(button(t('editor.discard'))).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('link', { name: /^Upstreams/ }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
     await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
 
     held.open();
@@ -835,7 +859,7 @@ describe('a save in flight', () => {
   it('a refusal that arrives after the page was left does not touch the address of the page the user is on', async () => {
     const { user, held, sidebar } = await saveHeld(refused);
     await sidebar(/^Routes/);
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
     await user.click(await main().findByRole('link', { name: 'other' }));
     await main().findByRole('heading', { level: 1, name: 'other' });
     await user.click(tab('JSON'));
@@ -846,10 +870,48 @@ describe('a save in flight', () => {
     expect(tab('JSON')).toHaveAttribute('aria-selected', 'true');
   });
 
+  // EXPLORE-9: "Leave now" takes the banner that would say so with it, and the changes are lost.
+  it.each([
+    ['refused', refused, `${t('editor.rejected')}. invalid configuration: property "uri" validation failed`],
+    ['not answered', () => json(502, 'no answer'), t('editor.unclear')],
+    ['refused for its key', () => json(401, { error_msg: 'failed to check token: wrong apikey' }), `${t('editor.keyRejected')}. failed to check token: wrong apikey`],
+  ])('%s after the page was left: a toast says so and why', async (_case, answer, why) => {
+    const { user, held, sidebar } = await saveHeld(answer);
+    await sidebar(/^Services/);
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/services'));
+    held.open();
+    await answered();
+    const told = getToasts().at(-1);
+    expect(told?.tone).toBe('error');
+    expect(told?.message).toContain(`web: ${why}`);
+  });
+
+  it('not sent after the page was left, as someone else had saved it: a toast says so', async () => {
+    const held = gate();
+    let saving = false;
+    // The save first reads what is stored: that read is held.
+    const { user, admin } = await openRoute({ replies: { 'routes/r1': () => (saving ? held.promise.then(() => undefined) : undefined) } });
+    await unlockAndSetUri(user, '/b');
+    saving = true;
+    await user.click(button(t('editor.save')));
+    await user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name: /^Services/ }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/services'));
+    admin.touch('routes', 'r1', { uri: '/elsewhere' });
+    held.open();
+    await answered();
+    expect(getToasts().at(-1)).toMatchObject({ tone: 'error', message: `web: ${t('editor.notSent')}. ${t('editor.conflict.title', { kind: 'Route', name: 'web' })}` });
+    expect(writesOf(admin)).toHaveLength(0);
+  });
+
   it('stored while the question about leaving is open: nothing is unsaved any more, so the page goes where the user was going', async () => {
     const { held, sidebar } = await saveHeld();
     await sidebar(/^Services/);
-    await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    // Until then it does not say that they haven't been saved, nor offer to discard them (EXPLORE-9): they may be stored by now.
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.saving.title') });
+    expect(question).toHaveTextContent(t('editor.leave.saving.body', { name: 'web' }));
+    expect(within(question).queryByRole('button', { name: t('editor.leave.confirm') })).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#/routes/r1');
     held.open();
     await waitFor(() => expect(window.location.hash).toBe('#/services'));
@@ -860,9 +922,10 @@ describe('a save in flight', () => {
   it('refused while the question about leaving is open: it still asks, and staying keeps the draft', async () => {
     const { user, held, sidebar } = await saveHeld(() => json(400, { error_msg: 'nope' }));
     await sidebar(/^Services/);
-    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await screen.findByRole('alertdialog', { name: t('editor.leave.saving.title') });
     held.open();
     await answered();
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
     await user.click(within(question).getByRole('button', { name: t('ui.cancel') }));
     expect(window.location.hash).toBe('#/routes/r1');
     expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');

@@ -9,7 +9,7 @@ import logo from '../assets/logo.png';
 import { t } from '../i18n';
 import { Badge, Button, Checkbox, ConfirmDialog, Input } from '../ui';
 import { needsKey, useConnections, type SavedConnection } from './store';
-import { hostOf, mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
+import { connectionLabel, hostOf, mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 import { pageTitle, useDocumentTitle } from '../shell/documentTitle';
 import './connect.css';
 
@@ -51,10 +51,10 @@ export function ConnectPage() {
     // After a reload, or Back, the key may have been corrected; if not, the app is sent here again.
     return state?.reason && arrivedBy !== NavigationType.Pop ? <ServerKeyRejected reason={state.reason} to={to} /> : <Navigate to={to} replace />;
   }
-  return <ConnectScreen {...state} />;
+  return <ConnectScreen {...state} again={arrivedBy === NavigationType.Pop} />;
 }
 
-function ConnectScreen({ reason, connId, to }: ConnectState) {
+function ConnectScreen({ reason, connId, to, again }: ConnectState & { again: boolean }) {
   const { list, active, serverManaged, configError, add } = useConnections();
   const navigate = useNavigate();
   /** Where to go once connected to `id` (undefined: to a new one): an object's id means nothing on another connection. */
@@ -62,10 +62,16 @@ function ConnectScreen({ reason, connId, to }: ConnectState) {
   // Whose key this page asks for: first the rejected connection's, or the active one's when this tab has
   // no key for it; nobody's after "Use another connection"; then that of the one chosen from the list.
   const [asking, setAsking] = useState<'first' | 'nobody' | 'chosen'>('first');
-  // The rejected one may be this tab's alone by now: another tab removed it from the list.
-  const rejected = asking === 'first' && connId !== undefined ? [...list, active].find((c) => c?.id === connId) : undefined;
+  // This tab's own first: another tab may have removed it from the list, or something else changed its address there.
+  const rejected = asking === 'first' && connId !== undefined ? [active, ...list].find((c) => c?.id === connId) : undefined;
   const target = serverManaged || asking === 'nobody' ? undefined : (rejected ?? (active && needsKey(active) ? active : undefined));
   const backTo = !serverManaged && !target && active && !needsKey(active) ? active : undefined;
+  // What this page came up for: a key that was refused, or is missing. Another one, entered in another tab, is
+  // enough to go on. After a reload, or Back, so is the same: it may have been corrected in APISIX. If it is
+  // refused, the app is sent here again.
+  const [cameFor] = useState(again ? undefined : active);
+  const asked = asking === 'first' && connId !== undefined && (serverManaged || active?.id === connId);
+  if (asked && active && !needsKey(active) && active !== cameFor) return <Navigate to={next(active.id)} replace />;
 
   return (
     <div className="connect">
@@ -93,7 +99,8 @@ function ConnectScreen({ reason, connId, to }: ConnectState) {
           </Alert>
         )}
         <ConnectForm
-          key={target?.id ?? 'new'}
+          // Anew for another address too: a key typed for the one that was shown must not go there.
+          key={target ? `${target.id} ${target.baseUrl}` : 'new'}
           target={target}
           onConnect={(conn, remember) => {
             add(conn, remember, target);
@@ -398,7 +405,7 @@ function SavedList({ next, onUse }: { next: (id: string) => string; onUse: () =>
       </ul>
       <ConfirmDialog
         open={removing !== undefined}
-        title={t('connect.removeTitle', { name: removing?.name ?? '' })}
+        title={t('connect.removeTitle', { name: removing ? connectionLabel(removing) : '' })}
         body={t('connect.removeBody')}
         confirmLabel={t('connect.remove')}
         danger

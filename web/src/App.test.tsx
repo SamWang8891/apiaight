@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -197,6 +197,25 @@ describe('errors', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/connect'));
     await screen.findByRole('alert');
     expect(window.history.length).toBe(before);
+  });
+
+  it('a key refused for a connection that was left meanwhile is no reason to leave the one in use', async () => {
+    const prod = { id: 'prod', name: 'prod', baseUrl: 'http://prod.test:9180', key: 'prod-key' };
+    saveConnections([DEV_CONN, prod], DEV_CONN.id);
+    let answer = () => {};
+    const out = new Promise<void>((done) => (answer = done));
+    const user = userEvent.setup();
+    renderApp({
+      hash: '#/routes',
+      replies: { routes: (req) => (req.url.origin === DEV_CONN.baseUrl ? out.then(() => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' })) : undefined) },
+    });
+    await user.click(await screen.findByRole('button', { name: /^Connection: dev/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^prod/ }));
+    await screen.findByRole('button', { name: /^Connection: prod/ });
+    answer();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(window.location.hash).toBe('#/routes');
+    expect(screen.getByRole('button', { name: /^Connection: prod/ })).toBeInTheDocument();
   });
 
   it('an HTML 502 on one list keeps the shell and marks that sidebar entry', async () => {

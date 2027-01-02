@@ -25,6 +25,13 @@ beforeAll(async () => {
 });
 
 const KEY_TEXT = 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg59GD85BzOUzXl7Hu';
+/** The last lines of that key without its first ones: an RSA key's are enough to work out the rest. */
+const KEY_END = SEED_KEY.split('\n').slice(2).join('\n');
+/** A key as another tool may have stored it after a certificate, and a line of it that is nowhere on the page. */
+const WITH_CERT: [string, string, string][] = [
+  ['a whole key', SEED_KEY, KEY_TEXT],
+  ['the last lines of one', KEY_END, KEY_END.split('\n')[0] as string],
+];
 const STORED: Obj = { id: 's1', snis: ['apiaight.test'], cert: SEED_CERT };
 const stored = itemOf('s1', STORED);
 const renderSsl = (Tab: Parameters<typeof renderTab>[1], draft: Obj, opts: Parameters<typeof renderTab>[4] = {}) =>
@@ -92,6 +99,28 @@ describe('a certificate changed in the JSON tab without its key', () => {
     renderSsl(CertificateTab, { ...before, cert: EC_RENEWED }, { original: itemOf('s1', before) });
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('button', { name: t('ssl.extra.enterKey') })).toBeNull();
+  });
+});
+
+describe('a key that Save or APISIX refused can be entered again by itself', () => {
+  const draft = { ...STORED, certs: [RSA_LEAF, EC_IPV6] };
+  const offered = () =>
+    screen
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+      .filter((name) => name?.startsWith(t('ssl.extra.enterKey')) || name?.startsWith('Enter the private key'));
+  const open = (issues: { path: string; message: string }[], more: Obj = {}) => renderSsl(CertificateTab, { ...draft, ...more }, { original: itemOf('s1', draft), issues });
+
+  it.each<[string, { path: string; message: string }[], Obj, string[]]>([
+    ['nothing refused', [], {}, []],
+    ['the main key', [{ path: 'key', message: 'refused' }], { key: 'short' }, [t('ssl.extra.enterKey')]],
+    ['one additional key', [{ path: 'keys.1', message: 'refused' }], { keys: [SEED_KEY, 'short'] }, [t('ssl.extra.enterKeyFor', { n: 2 })]],
+    ['all the additional keys', [{ path: 'keys', message: 'refused' }], {}, [t('ssl.extra.enterKeyFor', { n: 1 }), t('ssl.extra.enterKeyFor', { n: 2 })]],
+    ['the list of them, one entered since', [{ path: 'keys', message: 'refused' }], { keys: [SEED_KEY, null] }, [t('ssl.extra.enterKeyFor', { n: 2 })]],
+    ['the main key, with no certificate to go with', [{ path: 'key', message: 'refused' }], { cert: undefined, key: 'short' }, []],
+  ])('%s', (_, issues, more, buttons) => {
+    open(issues, more);
+    expect(offered()).toEqual(buttons);
   });
 });
 
@@ -494,11 +523,12 @@ describe('S2 and S4: a box never shows a stored text that holds a key, and says 
     expect(value()).toEqual(stored);
   });
 
-  it("a new SSL whose draft certificate (from the JSON tab) holds a key: an empty box and a note that it stays, the key not on the page", () => {
-    renderSsl(CertificateTab, { status: 1, cert: COMBINED }, { isNew: true });
+  it.each(WITH_CERT)('a new SSL whose draft certificate (from the JSON tab) holds %s: an empty box and a note that it stays, the key not on the page', (_, key, line) => {
+    const { held } = renderSsl(CertificateTab, { status: 1, cert: SEED_CERT + key }, { isNew: true });
     expect(screen.getByRole('textbox', { name: t('ssl.pem.cert') })).toHaveValue('');
     expect(screen.getByText(t('ssl.box.hiddenStays'))).toBeInTheDocument();
-    expect(document.body.innerHTML).not.toContain(KEY_TEXT);
+    expect(held()).toEqual([]);
+    expect(document.body.innerHTML).not.toContain(line);
   });
 
   it('(a) over that draft certificate, typing and deleting again returns to exactly that state; so does a certificate entered and emptied', async () => {
@@ -667,12 +697,17 @@ describe('a certificate box never takes a private key (a combined PEM)', () => {
     }
   });
 
-  it('a stored SSL whose cert, extra cert or CA already holds a key: a warning in words, and no key text on the page', () => {
-    const stored = { ...STORED, cert: COMBINED, certs: [COMBINED], client: { ca: COMBINED } };
+  it.each(WITH_CERT)('a stored SSL whose cert, extra cert or CA already holds %s: a warning in words, and no key text on the page', (_, key, line) => {
+    const text = SEED_CERT + key;
+    const stored = { ...STORED, cert: text, certs: [text], client: { ca: text } };
     const original = itemOf('s1', stored);
-    renderSsl(CertificateTab, stored, { locked: true, original });
+    const { unmount } = renderSsl(CertificateTab, stored, { locked: true, original });
     expect(screen.getAllByText(t('ssl.cert.holdsKey'))).toHaveLength(2);
-    expect(document.body.innerHTML).not.toContain(KEY_TEXT);
+    expect(document.body.innerHTML).not.toContain(line);
+    unmount();
+    renderSsl(ClientTab, stored, { locked: true, original });
+    expect(screen.getAllByText(t('ssl.cert.holdsKey'))).toHaveLength(1);
+    expect(document.body.innerHTML).not.toContain(line);
   });
 
   // Final wave M2: APISIX takes text that starts with a reference as one and parses nothing after it
@@ -712,17 +747,28 @@ describe('a certificate box never takes a private key (a combined PEM)', () => {
       expect(within(dialog).getByRole('definition', { name: t('ssl.cert.reference') })).toHaveTextContent(`$env://CERT ${MASK}`);
       noKey();
     });
+
+    it('the last lines of a key after it: masked the same', () => {
+      const stored = { ...STORED, cert: `$env://CERT\n${KEY_END}`, certs: [`$env://CERT\n${KEY_END}`], keys: ['$env://KEY'] };
+      renderSsl(CertificateTab, stored, { locked: true, original: itemOf('s1', stored) });
+      expect(screen.getByRole('definition', { name: t('ssl.cert.reference') })).toHaveTextContent(`$env://CERT ${MASK} ${t('ssl.cert.ref')}`);
+      expect(screen.getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent(`$env://CERT ${MASK}`);
+      expect(document.body.innerHTML).not.toContain(KEY_END.split('\n')[0]);
+      noKey();
+    });
   });
 
-  it('the CA field, locked and editing: the warning, no key text, and Replace CA for a clean one', async () => {
-    const stored = { ...STORED, client: { ca: COMBINED } };
+  it.each(WITH_CERT)('the CA field over a CA stored with %s, locked and editing: the warning, no key text, nothing held, and Replace CA for a clean one', async (_, key, line) => {
+    const stored = { ...STORED, client: { ca: SEED_CERT + key } };
     const view = renderSsl(ClientTab, stored, { locked: true, original: itemOf('s1', stored) });
     expect(screen.getByText(t('ssl.cert.holdsKey'))).toBeInTheDocument();
-    expect(document.body.innerHTML).not.toContain(KEY_TEXT);
+    expect(document.body.innerHTML).not.toContain(line);
     view.lock(false);
-    expect(document.body.innerHTML).not.toContain(KEY_TEXT);
+    expect(document.body.innerHTML).not.toContain(line);
+    expect(view.held()).toEqual([]);
     await view.user.click(screen.getByRole('button', { name: t('ssl.client.replaceCa') }));
     expect(screen.getByRole('textbox', { name: t('ssl.client.ca') })).toHaveValue('');
+    expect(screen.getByText(t('ssl.box.hiddenStays'))).toBeInTheDocument();
   });
 });
 
@@ -1017,6 +1063,18 @@ describe('the SNIs tab', () => {
   it('sni and snis with the same name: it shows once', () => {
     renderSsl(SnisTab, { cert: SEED_CERT, sni: 'one.test', snis: ['one.test', 'two.test'] });
     expect(chips()).toEqual(['one.test', 'two.test']);
+  });
+
+  // LISTS-10. Live on 3.20: a certificate for the SNI rvx.test:9443 is not presented to a client that asks for rvx.test.
+  it('an SNI with a port: a note that TLS clients send none, and not that they are shown a certificate without their name', () => {
+    const note = t('sr.match.note.port', { host: 'apiaight.test:9443', bare: 'apiaight.test' });
+    const server = renderSsl(SnisTab, { ...STORED, snis: ['apiaight.test:9443'] });
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.queryByRole('note')).toBeNull();
+    server.unmount();
+    // A client certificate's SNIs are not used at all, which is said instead.
+    renderSsl(SnisTab, { ...STORED, type: 'client', snis: ['apiaight.test:9443'] });
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it('names another enabled server certificate with one of the same SNIs; not while the list loads', () => {

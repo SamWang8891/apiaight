@@ -77,23 +77,46 @@ function comparedPath(uri: string): string {
   }
 }
 
-/** Of a URI that matches every path beside others, and of each that a request for it does not match: one with a query, or encoded. */
-export function uriNotes(uris: string[]): string[] {
-  const all = uris.length > 1 ? uris.find((uri) => uri === '/*' || uri === '*') : undefined;
-  const missed = uris.flatMap((uri) => {
-    const path = comparedPath(uri);
-    return path === uri ? [] : [t(uri.includes('?') ? 'rt.match.note.query' : 'rt.match.note.encoded', { uri, path })];
-  });
-  return [...(all === undefined ? [] : [t('rt.match.note.all', { uri: all })]), ...missed];
+/**
+ * `uri` without the text after a * that APISIX does not compare (resty.radixtree: fetch_pat, compare_param). A
+ * part of the path that starts with * takes anything, and the rest of it is only a name. Where no part
+ * starts with * or :, nothing after the first * is compared.
+ */
+function comparedStars(uri: string): string {
+  const parts = uri.split('/');
+  if (parts.some((part) => /^[*:]/.test(part))) return parts.map((part) => (part.startsWith('*') ? '*' : part)).join('/');
+  const star = uri.indexOf('*');
+  return star < 0 ? uri : uri.slice(0, star + 1);
 }
 
-/** Of each host with a port: APISIX compares nginx's $host, which has none. An IPv6 address is in brackets, its port after them. */
-export function hostNotes(hosts: string[]): string[] {
-  return hosts.flatMap((host) => {
-    const bare = /^([^:]+|\*?\[.*\]):\d+$/.exec(host)?.[1];
-    return bare === undefined ? [] : [t('rt.match.note.port', { host, bare })];
+/** Of a URI that matches every path beside others, and of each that holds what APISIX does not compare as it stands: text right after a *, a query, encoded characters. */
+export function uriNotes(uris: string[]): string[] {
+  const all = uris.length > 1 ? uris.find((uri) => /^\/?\*$/.test(comparedStars(uri))) : undefined;
+  const each = uris.flatMap((uri) => {
+    const same = comparedStars(uri);
+    const path = comparedPath(same);
+    const [bare = ''] = uri.split('?');
+    const star = comparedStars(bare) === bare ? [] : [t('rt.match.note.star', { uri, same })];
+    if (uri.includes('?')) return [...star, t('rt.match.note.query', { uri, path })];
+    return path === same ? star : [...star, t('rt.match.note.encoded', { uri, path })];
   });
+  return [...(all === undefined ? [] : [t('rt.match.note.all', { uri: all })]), ...each];
 }
+
+/** `host` without its port; undefined when it has none. An IPv6 address is in brackets, its port after them. */
+export const withoutPort = (host: string): string | undefined => /^([^:]+|\*?\[.*\]):\d+$/.exec(host)?.[1];
+
+const portNotes = (hosts: string[], note: 'rt.match.note.port' | 'sr.match.note.port'): string[] =>
+  hosts.flatMap((host) => {
+    const bare = withoutPort(host);
+    return bare === undefined ? [] : [t(note, { host, bare })];
+  });
+
+/** Of each host with a port: APISIX compares nginx's $host, which has none. */
+export const hostNotes = (hosts: string[]): string[] => portNotes(hosts, 'rt.match.note.port');
+
+/** Of each SNI with a port, a stream route's or a certificate's: a TLS client sends the name alone (RFC 6066 section 3). */
+export const sniNotes = (snis: string[]): string[] => portNotes(snis, 'sr.match.note.port');
 
 type Add = (path: string, message: string) => void;
 

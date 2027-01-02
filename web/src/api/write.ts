@@ -7,9 +7,9 @@ import { ApiError, mayNotWrite } from './errors';
 import { queryKeys, scopedKey, useClient, useInvalidate } from './hooks';
 import type { Kind, Parent } from './types';
 
-// Connections whose key turned out read-only (mayNotWrite, api/errors.ts), by connection id. Kept in
-// memory only: a reload, or a new key (a new connection id, or forgetReadOnly), starts over.
-const readOnly = new Set<string>();
+// The keys that turned out read-only (mayNotWrite, api/errors.ts), by connection id. Kept in memory
+// only: a reload, or another key for the connection, starts over.
+const readOnly = new Map<string, string | undefined>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -17,15 +17,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function markReadOnly(connId: string): void {
-  if (readOnly.has(connId)) return;
-  readOnly.add(connId);
-  for (const listener of listeners) listener();
-}
-
-/** The connection has another key now: whether that one may write is open again. */
-export function forgetReadOnly(connId: string): void {
-  if (!readOnly.delete(connId)) return;
+function markReadOnly(client: AdminClient): void {
+  if (writeRefused(client)) return;
+  readOnly.set(client.conn.id, client.key());
   for (const listener of listeners) listener();
 }
 
@@ -37,17 +31,17 @@ export function resetReadOnlyKeys(): void {
 
 /** True once a write on the active connection was refused for the key's role. */
 export function useReadOnlyKey(): boolean {
-  const connId = useClient().conn.id;
-  return useSyncExternalStore(subscribe, () => readOnly.has(connId));
+  const client = useClient();
+  return useSyncExternalStore(subscribe, () => writeRefused(client));
 }
 
 /**
- * Whether a write on connection `connId` would be refused now, without a request (its key turned out
- * read-only): the rule useWrite enforces, asked synchronously by a caller that would otherwise enter a
- * state first (the editor's saving state, which remounts its fields).
+ * Whether a write through `client` would be refused now, without a request (its connection's key turned
+ * out read-only): the rule useWrite enforces, asked synchronously by a caller that would otherwise enter
+ * a state first (the editor's saving state, which remounts its fields).
  */
-export function writeRefused(connId: string): boolean {
-  return readOnly.has(connId);
+export function writeRefused({ conn, key }: AdminClient): boolean {
+  return readOnly.has(conn.id) && readOnly.get(conn.id) === key();
 }
 
 /**
@@ -61,8 +55,8 @@ export function useWriteRefusal(): string | undefined {
 
 /** Marks the active connection read-only; the Shell then shows its banner. */
 export function useMarkReadOnly(): () => void {
-  const connId = useClient().conn.id;
-  return useCallback(() => markReadOnly(connId), [connId]);
+  const client = useClient();
+  return useCallback(() => markReadOnly(client), [client]);
 }
 
 export interface WriteOptions {
@@ -102,7 +96,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
   const queryClient = useQueryClient();
   return useCallback(
     async <T>(action: (client: AdminClient) => Promise<T>, opts: WriteOptions = {}): Promise<WriteResult<T>> => {
-      if (writeRefused(client.conn.id)) {
+      if (writeRefused(client)) {
         const error = new ApiError('auth', t('readOnly.refused'));
         if (!opts.silent) toast.error(error.message);
         return { ok: false, error };
@@ -112,7 +106,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
         value = await action(client);
       } catch (err) {
         const error = asApiError(err);
-        if (mayNotWrite(error)) markReadOnly(client.conn.id);
+        if (mayNotWrite(error)) markReadOnly(client);
         if (!opts.silent) toast.error(error.errorMsg ?? error.message);
         return { ok: false, error };
       }

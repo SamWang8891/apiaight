@@ -2,8 +2,8 @@ import { Check, ChevronDown, LogOut, Monitor, Moon, Plus, Search, Server, Sun } 
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import type { ConnectState } from '../connection/ConnectPage';
-import { useConnections, type SavedConnection } from '../connection/store';
-import { hostOf } from '../connection/url';
+import { useConnections } from '../connection/store';
+import { connectionLabel, hostOf } from '../connection/url';
 import { t } from '../i18n';
 import { kindFromSegment, pathFor } from '../router/paths';
 import { Button, Menu, Tooltip, type MenuItem } from '../ui';
@@ -88,12 +88,11 @@ function ConnectionSwitcher() {
   // The switch rides on that navigation (switchState), as the palette's does: an editor's leave guard
   // holds both, and Stay cancels both (Task 16b, item 135).
   const listPath = pathFor(kindFromSegment(pathname.split('/')[1]) ?? 'routes');
-  const label = (c: SavedConnection) => (c.name === hostOf(c.baseUrl) ? c.name : `${c.name} (${hostOf(c.baseUrl)})`);
   const items: MenuItem[] = [
     ...list.map(
       (c): MenuItem => ({
         id: c.id,
-        label: label(c),
+        label: connectionLabel(c),
         icon: c.id === active.id ? <Check size={14} /> : undefined,
         onSelect: () => {
           // A connection without its key lands on Connect through the shell's guard, once switched.
