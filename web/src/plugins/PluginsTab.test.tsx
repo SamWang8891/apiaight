@@ -1,11 +1,13 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
+import { tapTwice } from '../test/phone';
 import { pluginFixture } from '../test/pluginFixture';
 import { renderPluginsTab } from '../test/plugins';
 import { editableControls } from '../test/schemaForm';
+import { followTaps } from '../ui/doubleTap';
 
 /** The card of plugin `name`, once the plugin list has loaded. */
 async function card(name: string) {
@@ -745,5 +747,20 @@ describe('inherited plugins', () => {
     answer(json(200, scope === 'route' ? { 'ip-restriction': http['ip-restriction'] } : { 'ip-restriction': stream['ip-restriction'] }));
     const not = `${t('pl.inherited.notUsed')}${t(why)}`;
     await waitFor(() => expect(rows()).toEqual([`gone${from}${not}`, `gone-too${from}${not}`, ...plain]));
+  });
+});
+
+describe('a double tap on Remove', () => {
+  beforeAll(followTaps);
+
+  it('takes one plugin, though the next card comes up under the finger; a mouse’s two clicks take two', async () => {
+    const { user, value } = renderPluginsTab({ scope: 'route', value: { cors: {}, gzip: {}, 'ip-restriction': {}, 'key-auth': {} } });
+    await card('cors');
+    const first = () => screen.getAllByRole('button', { name: /^Remove / })[0]!;
+    await tapTwice(user, first);
+    expect(Object.keys(value() ?? {})).toHaveLength(3);
+    await user.click(first());
+    await user.click(first());
+    expect(Object.keys(value() ?? {})).toHaveLength(1);
   });
 });

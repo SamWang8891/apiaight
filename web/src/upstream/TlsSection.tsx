@@ -13,6 +13,7 @@ import { t } from '../i18n';
 import { waitingFor } from '../resources/ctx';
 import { ResourcePicker } from '../resources/ResourcePicker';
 import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui';
+import { isSecondTouch } from '../ui/doubleTap';
 import { ReadOnlyValue } from '../ui/ReadOnly';
 import { ChoiceSelect, IssueLine, KafkaNote, PemField, StreamNote } from './fields';
 import { isKafka, servesStream } from './meta';
@@ -163,7 +164,8 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
                       size="sm"
                       icon={<X size={14} />}
                       aria-label={t('up.tls.removeCa', { n: i + 1 })}
-                      onClick={() => {
+                      onClick={(e) => {
+                        if (isSecondTouch(e)) return;
                         setCaIds((prev) => withoutId(prev, i));
                         onChange(removeAt(value, ['tls', 'ca_certs'], i));
                       }}

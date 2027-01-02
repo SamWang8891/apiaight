@@ -10,6 +10,7 @@ import { copiedWithout, copiedWithoutKey, newKeyNotes, redactObject, unveilKeys,
 import { registry, type TabProps } from '../resources/registry';
 import { Button, CodeEditor, copyText, toast, useEditingState, useLocked, usePending, useReveal } from '../ui';
 import { parseLoss } from '../ui/jsonText';
+import { usePhone } from '../ui/phone';
 import { holdsKeyMaterial, mayHoldKeys, mayHoldNotes } from '../schema/keyNotes';
 import { deepEqual } from './draft';
 import { parse, pretty } from './json';
@@ -24,7 +25,12 @@ const MIN_LINES = 12;
 /** As many lines as fit between the editor's top and `below` px above the bottom of the window (at least MIN_LINES). */
 function useFitLines(ref: RefObject<HTMLElement | null>, below: number): number {
   const [lines, setLines] = useState(30);
+  const phone = usePhone();
+  const was = useRef(phone);
   useLayoutEffect(() => {
+    // Turned from a phone's layout (ui/phone.ts), where the window scrolls: measured with the page at its beginning. Its place is found after this (usePlaceInEditor.ts).
+    if (was.current && !phone) ref.current?.closest('main')?.scrollTo?.(0, 0);
+    was.current = phone;
     const measure = () => {
       const top = ref.current?.getBoundingClientRect().top ?? 0;
       setLines(Math.max(MIN_LINES, Math.floor((window.innerHeight - top - below) / LINE)));
@@ -32,7 +38,7 @@ function useFitLines(ref: RefObject<HTMLElement | null>, below: number): number 
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [ref, below]);
+  }, [ref, below, phone]);
   return lines;
 }
 

@@ -7,6 +7,7 @@ import { EC_PAIR, RSA_PAIR } from '../src/test/pairs';
 import { scan, still } from './axe';
 import {
   Admin,
+  afterFrames,
   banner,
   echoUpstream,
   expect,
@@ -135,6 +136,16 @@ async function expectFitsBoth(page: Page, what: string): Promise<void> {
     // An item's summary repeats the fields under it; a select's list has the whole of a long name.
     await expectFits(page, `${what}, ${size.width}px`, { cutOff: /sf-card__summary|ui-select__value/ });
   }
+}
+
+/** How far under the bar with the object's name something begins; the bar covers what is higher. */
+const underBar = async (page: Page, what: Locator) => (await what.evaluate((el) => el.getBoundingClientRect().top)) - (await bar(page).evaluate((el) => el.getBoundingClientRect().bottom));
+
+/** All of it is between that bar and the window's bottom. */
+async function expectInSight(page: Page, what: Locator): Promise<void> {
+  await afterFrames(page);
+  expect(await underBar(page, what), 'under the bar').toBeGreaterThanOrEqual(0);
+  expect(await what.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom), 'above the window’s bottom').toBeGreaterThanOrEqual(0);
 }
 
 /** iOS zooms in on a field one types in whose text is smaller than 16px, and stays so. */
@@ -346,6 +357,97 @@ test('the field on another tab that a refused Save goes to is clear of the bar a
   await expect(main.getByRole('heading', { level: 1 })).toBeInViewport();
 });
 
+// Upright it has the phone's layout, where the window scrolls; on its side the desktop's, where an area in the page does.
+test.describe('a small tablet, turned and turned back, stays where one is', () => {
+  const ON_SIDE = { width: 1133, height: 744 } as const;
+  test.beforeEach(({ page }) => page.setViewportSize(ON_SIDE));
+  const turn = async (page: Page, upright: boolean) => {
+    await page.setViewportSize(upright ? { width: ON_SIDE.height, height: ON_SIDE.width } : ON_SIDE);
+    await expect(page.locator('html[data-layout="phone"]')).toHaveCount(upright ? 1 : 0);
+    await afterFrames(page);
+  };
+  /** Scrolls it to the middle of what is seen. */
+  const toMiddle = async (page: Page, what: Locator) => {
+    await what.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await afterFrames(page);
+  };
+  /** The number of the first line of the JSON in sight, and how far under the bar, or its own frame, it begins. */
+  const firstLine = (page: Page) =>
+    main(page).evaluate((el) => {
+      const top = Math.max(el.querySelector('.ed-head')!.getBoundingClientRect().bottom, el.querySelector('.cm-scroller')!.getBoundingClientRect().top);
+      const line = [...el.querySelectorAll('.cm-lineNumbers .cm-gutterElement')].find((n) => n.getBoundingClientRect().height > 0 && n.getBoundingClientRect().bottom > top + 9);
+      return Number(line?.textContent);
+    });
+
+  test('the field in use', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=upstream`);
+    const panel = await unlock(page).then(() => main(page).getByRole('tabpanel'));
+    await openParts(panel);
+    const field = panel.getByRole('textbox').last();
+    await toMiddle(page, field);
+    await field.focus();
+    await page.keyboard.type('1');
+    await afterFrames(page);
+    const before = await underBar(page, field);
+    await turn(page, true);
+    await expect(field).toBeFocused();
+    await expectInSight(page, field);
+    await turn(page, false);
+    await expect(field).toBeFocused();
+    expect(await underBar(page, field)).toBeCloseTo(before, -0.5);
+  });
+
+  test('what came first, with nothing in use', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=upstream`);
+    await unlock(page);
+    await openParts(main(page).getByRole('tabpanel'));
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    const heading = main(page).getByRole('tabpanel').getByRole('heading', { name: t('up.hc.active') });
+    await heading.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await main(page).evaluate((el) => (el.scrollTop -= el.querySelector('.ed-head')!.getBoundingClientRect().height + 10));
+    await afterFrames(page);
+    const before = await underBar(page, heading);
+    expect(before).toBeCloseTo(10, -0.5);
+    for (const upright of [true, false, true, false]) {
+      await turn(page, upright);
+      expect(await underBar(page, heading), upright ? 'upright' : 'on its side').toBeCloseTo(before, -0.5);
+    }
+    // The page's own beginning is a place as well: nothing is left of the one before.
+    await main(page).evaluate((el) => (el.scrollTop = 0));
+    await afterFrames(page);
+    await turn(page, true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test('the JSON: the line with the cursor, or else the one that came first', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=json`);
+    await ready(page);
+    await main(page).locator('.cm-scroller').evaluate((el) => (el.scrollTop = 40 * 18));
+    await afterFrames(page);
+    const first = await firstLine(page);
+    expect(first).toBeGreaterThan(35);
+    const height = () => main(page).locator('.cm-scroller').evaluate((el) => el.clientHeight);
+    const before = await height();
+    for (const upright of [true, false, true, false]) {
+      await turn(page, upright);
+      expect(await firstLine(page), upright ? 'upright' : 'on its side').toBe(first);
+      // On its side the text has an area of its own, as high as the window lets it be: no higher for where the page was.
+      if (!upright) expect(await height()).toBe(before);
+    }
+
+    await unlock(page);
+    await jsonEditor(page, ROUTE).click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(' ');
+    const cursor = main(page).locator('.cm-cursor-primary');
+    await expectInSight(page, cursor);
+    for (const upright of [true, false, true, false]) {
+      await turn(page, upright);
+      await expectInSight(page, cursor);
+    }
+  });
+});
+
 test.describe('by touch', () => {
   /** Edit, and a moment: Save, which takes its place, leaves out the second tap of a double one (EditorHeader.tsx). */
   async function tapEdit(page: Page): Promise<void> {
@@ -434,6 +536,37 @@ test.describe('by touch', () => {
     await expect(main(page).getByText(t('editor.unsaved'))).toHaveCount(0);
   });
 
+  test('a double tap on Remove takes one: a host, a condition, a label, a node, a plugin', async ({ page, admin }) => {
+    const path = `routes/${id(uid())}`;
+    const nodes = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'].map((host) => ({ host, port: 80, weight: 1 }));
+    const vars = ['a', 'b', 'c', 'd'].map((name) => [`arg_${name}`, '==', '1']);
+    await admin.put(path, {
+      uri: `/${path}`,
+      hosts: ['a.test', 'b.test', 'c.test', 'd.test'],
+      vars,
+      labels: { a: '1', b: '2', c: '3', d: '4' },
+      upstream: { type: 'roundrobin', nodes },
+      plugins: { cors: {}, gzip: {}, 'key-auth': {}, 'real-ip': { source: 'arg_ip' } },
+    });
+    await openEditor(page, `${path}?tab=general`);
+    await tapEdit(page);
+    const first = (name: RegExp) => main(page).getByRole('button', { name }).first();
+    for (const [tab, what, name] of [
+      ['rt.tab.general', 'labels', /^Remove entry/],
+      ['rt.tab.matching', 'hosts', /^Remove a\.test$|^Remove b\.test$/],
+      ['rt.tab.matching', 'vars', /^Remove condition/],
+      ['rt.tab.upstream', 'nodes', /^Remove node/],
+      ['pl.tab', 'plugins', /^Remove /],
+    ] as const) {
+      await openTab(page, t(tab));
+      const all = main(page).getByRole('button', { name });
+      const before = await all.count();
+      await first(name).scrollIntoViewIfNeeded();
+      await doubleTap(page, first(name));
+      await expect(all, what).toHaveCount(before - 1);
+    }
+  });
+
   test('the JSON', async ({ page, admin }) => {
     const { id: route, stored: before } = await storedRoute(admin, PREFIX);
     await openEditor(page, `routes/${route}?tab=json`);
@@ -488,6 +621,7 @@ test.describe('by touch', () => {
       await page.setViewportSize(size);
       await expect(page.locator('html[data-layout="phone"]')).toHaveCount(phone ? 1 : 0);
       await expect(host).toBeFocused();
+      await expectInSight(page, host);
       await page.keyboard.type('b');
     }
     await expect(host).toHaveValue('abbb');

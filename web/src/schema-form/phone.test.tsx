@@ -1,12 +1,14 @@
 import { screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import { onPhone } from '../test/phone';
+import { onPhone, tapTwice } from '../test/phone';
 import { renderSchemaForm } from '../test/schemaForm';
+import { followTaps } from '../ui/doubleTap';
 
 // An entry of a map or a list on a phone is a block: each field under its name, and a tap on the name goes to it.
 
+beforeAll(followTaps);
 beforeEach(() => {
   document.documentElement.dataset.layout = 'phone';
 });
@@ -56,6 +58,20 @@ it('after Remove the focus is on the Remove that came in its place, and after th
   expect(button(t('sf.list.remove', { n: 1 }))).toHaveFocus();
   await user.click(button(t('sf.list.remove', { n: 1 })));
   expect(button(t('sf.list.addTo', { key: 'functions' }))).toHaveFocus();
+});
+
+it('a double tap on Remove takes one entry and one item, though the next one comes up under the finger', async () => {
+  const { user, value } = renderSchemaForm(MAP_AND_LIST, { weights: { 'a:80': 1, 'b:80': 2, 'c:80': 3 }, functions: ['return 1', 'return 2', 'return 3'] });
+  await tapTwice(user, () => screen.getAllByRole('button', { name: /^Remove .:80$/ })[0]!);
+  await tapTwice(user, () => screen.getByRole('button', { name: t('sf.list.remove', { n: 1 }) }), 400);
+  expect(value()).toEqual({ weights: { 'b:80': 2, 'c:80': 3 }, functions: ['return 2', 'return 3'] });
+});
+
+it('a double tap on the last entry’s Remove adds none either: Add comes up there', async () => {
+  const { user } = renderSchemaForm(MAP_AND_LIST, { weights: { 'a:80': 1, 'b:80': 2 } });
+  const there = [screen.getByRole('button', { name: t('sf.map.remove', { key: 'b:80' }) }), screen.getByRole('button', { name: t('sf.map.add') })];
+  await tapTwice(user, () => there.shift()!);
+  expect(screen.getAllByRole('textbox', { name: /^Key/ })).toHaveLength(1);
 });
 
 it('turning the phone moves only the tools: to the top on a phone, before the fields; the fields stay', async () => {

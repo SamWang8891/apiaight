@@ -39,6 +39,7 @@ import { useActiveTab } from './useActiveTab';
 import { useLeaveGuard } from './useLeaveGuard';
 import { useMounted } from './useMounted';
 import { tabStrip } from './tabStrip';
+import { usePlaceInEditor } from './usePlaceInEditor';
 import { useSaveRequest } from './useSaveRequest';
 import { SaveRefusalsContext } from './saveRefusals';
 import { objectTitle, pageTitle, useDocumentTitle } from '../shell/documentTitle';
@@ -150,6 +151,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   useEffect(() => () => clearTimeout(refocusTimer.current), []);
   const idRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  usePlaceInEditor(bodyRef, phone);
   /** Where focus goes after the next lock change made by the user. */
   const focusNext = useRef<'edit' | 'field' | undefined>(undefined);
   /** False once the page is gone: a create answered after that must not navigate back to it. */

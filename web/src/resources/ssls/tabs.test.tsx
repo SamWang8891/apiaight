@@ -7,11 +7,13 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { EC_IPV6, FAR, RSA_LEAF, V1 } from '../../test/certs';
 import { ctxOf, itemOf } from '../../test/ctx';
+import { tapTwice } from '../../test/phone';
 import { editableControls } from '../../test/schemaForm';
 import { BAG_KEY, EC_PAIR, EC_PARAMS_KEY, EC_RENEWED, RSA_PAIR } from '../../test/pairs';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
 import { renderTab } from '../../test/tab';
 import { MASK } from '../../schema/secrets';
+import { followTaps } from '../../ui/doubleTap';
 import { getToasts } from '../../ui/toast';
 import { CertificateTab } from './CertificateTab';
 import { ClientTab } from './ClientTab';
@@ -20,6 +22,7 @@ import { GeneralTab } from './GeneralTab';
 import { SnisTab } from './SnisTab';
 import { sslIssues } from './validate';
 
+beforeAll(followTaps);
 beforeAll(async () => {
   await Promise.all([SEED_CERT, RSA_LEAF, EC_IPV6, FAR].map(fingerprintOf));
 });
@@ -303,6 +306,12 @@ describe('additional pairs', () => {
     expect(screen.getByRole('listitem', { name: t('ssl.extra.row', { n: 1 }) })).toHaveTextContent('v6.example.org');
     await user.click(screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
     expect(value()).toEqual(STORED);
+  });
+
+  it('a double tap on Remove takes one pair, though the next one comes up under the finger', async () => {
+    const { user, value } = renderSsl(CertificateTab, withPairs, { original });
+    await tapTwice(user, () => screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
+    expect(value()).toEqual({ ...STORED, certs: [EC_IPV6], keys: [null] });
   });
 });
 

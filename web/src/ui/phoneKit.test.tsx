@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
+import { tapTwice } from '../test/phone';
 import { followTaps } from './doubleTap';
 import { Button, ConfirmDialog, Dialog, Input, KeyValueInput, Menu, NumberInput, Select, TagInput, type MenuItem, type Option, type SelectProps } from './index';
 import { followLayout } from './phone';
@@ -250,6 +251,52 @@ describe('what an on-screen keyboard is told', () => {
       expect(field, field.outerHTML).toHaveAttribute('autocapitalize', 'none');
       expect(field, field.outerHTML).toHaveAttribute('autocorrect', 'off');
     }
+  });
+});
+
+describe('a double tap on Remove, where the next entry comes up under the finger', () => {
+  function Page() {
+    const [labels, setLabels] = useState<Record<string, string>>({ a: '1', b: '2', c: '3', d: '4', e: '5' });
+    const [hosts, setHosts] = useState(['a.test', 'b.test', 'c.test', 'd.test', 'e.test']);
+    return (
+      <>
+        <KeyValueInput label="Labels" value={labels} onChange={setLabels} />
+        <TagInput label="Hosts" value={hosts} onChange={setHosts} />
+        <output>{`${Object.keys(labels).join()} ${hosts.map((host) => host[0]).join()}`}</output>
+      </>
+    );
+  }
+  const entry = () => screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) });
+  const tag = () => screen.getAllByRole('button', { name: /test$/ })[0]!;
+  const left = () => screen.getByRole('status').textContent;
+
+  it('takes one entry, and one tag', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    await tapTwice(user, entry);
+    await tapTwice(user, tag, 400);
+    expect(left()).toBe('b,c,d,e b,c,d,e');
+  });
+
+  it('on the last entry adds none either: on a phone Add comes up there', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    const there = [screen.getByRole('button', { name: t('ui.kv.remove', { n: 5 }) }), screen.getByRole('button', { name: t('ui.kv.add') })];
+    await tapTwice(user, () => there.shift()!);
+    expect(left()).toBe('a,b,c,d a,b,c,d,e');
+    expect(screen.getAllByRole('button', { name: /^Remove entry/ })).toHaveLength(4);
+  });
+
+  it('a mouse’s clicks and a key’s take one each, however quick', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    for (const there of [entry, tag]) {
+      await user.click(there());
+      await user.click(there());
+      there().focus();
+      await user.keyboard('{Enter}{Enter}');
+    }
+    expect(left()).toBe('e e');
   });
 });
 
