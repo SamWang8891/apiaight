@@ -51,16 +51,17 @@ describe('saveResource, edit', () => {
       uri: '/b',
       x_future: { a: 1 },
       upstream: { type: 'roundrobin', nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] },
-      plugins: { cors: { allow_origins: '*' } },
+      plugins: { cors: { allow_origins: '*', update_time: 5 } },
     });
   });
 
-  it('sends no create_time / update_time at the top level, in upstream or in a plugin, even if the draft has them', async () => {
+  it("sends no create_time / update_time at the top level or in upstream, even if the draft has them; a plugin's own is sent as stored", async () => {
     const { client, writes } = setup({ objects: { routes: [ROUTE] } });
     const original = await client.get('routes', 'r1');
     await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: { ...original.value, desc: 'x' }, original });
-    const body = writes()[0]?.body as Obj;
+    const { plugins, ...body } = writes()[0]?.body as Obj;
     expect(JSON.stringify(body)).not.toMatch(/create_time|update_time/);
+    expect(plugins).toEqual(ROUTE.plugins);
   });
 
   it('returns the stored object re-read after the write, with its new modifiedIndex', async () => {
@@ -169,7 +170,8 @@ describe('saveResource, create never overwrites (APISIX takes a PUT to an id tha
 
   it('an id that holds exactly what would be created (an earlier Create whose answer was lost): created, with no second write', async () => {
     const { client, writes } = setup({ objects: { routes: [{ ...ROUTE, id: 'r1' }] } });
-    const { id: _id, ...draft } = stripTimestamps(ROUTE);
+    const draft = { ...stripTimestamps(ROUTE) };
+    delete draft.id;
     expect(await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft })).toMatchObject({ ok: true, item: { id: 'r1' } });
     expect(await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft: { ...draft, desc: 'x' } })).toMatchObject({ ok: false, exists: { id: 'r1' } });
     expect(writes()).toEqual([]);

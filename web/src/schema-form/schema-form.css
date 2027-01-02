@@ -88,13 +88,36 @@
   border: 0;
 }
 
-/* The description: two lines, the rest in a tooltip. */
+/* The description: two lines, and at their end a button for the rest. */
+.sf-help-text {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+}
+
 .sf-desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  min-width: 0;
   overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.sf-desc--all {
+  display: block;
+}
+
+.sf-desc__more {
+  flex: none;
+}
+
+/* Touch: never cut, so there is nothing to open. */
+@media (hover: none) {
+  .sf-desc {
+    display: block;
+  }
 }
 
 /* Constraints ("1–65535; default: 503") on a line of their own. */
@@ -103,14 +126,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.sf-desc + .sf-meta {
+.sf-help-text + .sf-meta {
   margin-top: 2px;
-}
-
-.sf-tip {
-  display: block;
-  max-width: 360px;
-  white-space: normal;
 }
 
 .sf-help {
@@ -247,11 +264,6 @@
 }
 
 .sf-group__help {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
   margin: 0 0 0 19px;
   color: var(--text-2);
   font-size: 12px;

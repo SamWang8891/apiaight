@@ -15,6 +15,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
   tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
   a reference there but never looks it up, so the route matches nothing. A plugin's form
   takes references in its text fields and lists.
+- APISIX keeps 14 significant digits of a number: it stores 123456789012345 as 1.2345678901234e+14,
+  in any field. The dashboard refuses only a number it can't send exactly itself (from 16 or 17
+  digits on), so a shorter one is saved as you wrote it and comes back rounded. Keep numbers to 14
+  digits.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
@@ -72,9 +76,9 @@ known gaps:
 
 ### Plugins
 
-- When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
-  `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
-  plugins' `_meta.filter`.
+- APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
+  and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
+  can't tell which one it is: check each.
 
 ### Upstreams
 
@@ -116,9 +120,6 @@ known gaps:
 
 ### Other resources
 
-- Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
-  progress. Changing a secret's manager then can create it with one manager's ID and another's
-  settings. Wait for the save to finish.
 
 ### Keyboard and screen readers
 
