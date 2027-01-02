@@ -16,8 +16,8 @@ import type { TabProps } from '../resources/registry';
 import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { Button, useLocked, useViewState } from '../ui';
-import { asStreamRoute, resolveRef } from '../resources/resolve';
-import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins } from './inherited';
+import { asStreamRoute, resolveRef, superiorOf } from '../resources/resolve';
+import { caveatOf, consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, streamInheritedPlugins } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
 import { emptyPlugins, infoOf, subsystemOf, type Scope } from './scope';
@@ -30,6 +30,8 @@ export interface InheritedPlugin {
   disabled: boolean;
   /** Merged in, but APISIX never runs it here (an auth plugin from a consumer group: plugins/auth.ts). */
   notApplied?: boolean;
+  /** From a consumer group, on, and whether it is an auth plugin is not known (not built in, the plugin list not loaded). */
+  unclassified?: boolean;
   /** A plugin APISIX runs for the whole instance: the entry does nothing, on or off (entryEffect); never `disabled`. */
   noEffect?: boolean;
 }
@@ -192,16 +194,35 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
           ))}
         </div>
       )}
-      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} scripted={scripted} />}
+      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} scripted={scripted} all={all} scope={scope} />}
       {picking && all && <PluginPicker open onClose={() => setPicking(false)} onPick={add} all={all} scope={scope} configured={names} />}
     </div>
   );
 };
 
-/** The plugins that run here from other objects, read-only; one configured here overrides its namesake. */
-/** `local`: the plugins set here, by name; one in both wins here, or may not run at all. */
-function Inherited({ rows, local, scripted }: { rows: InheritedPlugin[]; local: Record<string, unknown>; scripted: boolean }) {
+/**
+ * The plugins that run here from other objects, read-only, each with what keeps it from simply running
+ * (caveatOf). `local`: the plugins set here, by name; `all`: the plugin list of `scope`, when it has loaded.
+ */
+function Inherited({ rows, local, scripted, all, scope }: {
+  rows: InheritedPlugin[];
+  local: Record<string, unknown>;
+  scripted: boolean;
+  all: Record<string, PluginInfo> | undefined;
+  scope: Scope;
+}) {
   const titleId = useId();
+  const caveat = (row: InheritedPlugin) => {
+    const says = caveatOf(row, local, all);
+    if (!says) return null;
+    if (says === 'overridden') return <span className="pl-inherited__tag pl-inherited__tag--over">{t('pl.inherited.overridden')}</span>;
+    return (
+      <>
+        <span className="pl-inherited__tag">{t(`pl.inherited.${says}`)}</span>
+        <span className="pl-inherited__why">{t(says === 'notUsed' && subsystemOf(scope) === 'stream' ? 'pl.inherited.notUsedStreamWhy' : `pl.inherited.${says}Why`)}</span>
+      </>
+    );
+  };
   return (
     <section className="pl-inherited">
       <h3 id={titleId} className="pl-inherited__title">
@@ -215,19 +236,7 @@ function Inherited({ rows, local, scripted }: { rows: InheritedPlugin[]; local: 
             <span className="pl-inherited__from">{t(FROM[row.from])}</span>
             {row.disabled && <span className="pl-inherited__tag">{t('pl.inherited.off')}</span>}
             {row.noEffect && <span className="pl-inherited__tag">{t('pl.card.instance')}</span>}
-            {row.notApplied ? (
-              <>
-                <span className="pl-inherited__tag">{t('pl.inherited.notApplied')}</span>
-                <span className="pl-inherited__why">{t('pl.inherited.notAppliedWhy')}</span>
-              </>
-            ) : !Object.hasOwn(local, row.name) ? null : mayRunNeither(row, local[row.name]) ? (
-              <>
-                <span className="pl-inherited__tag">{t('pl.inherited.mayNotRun')}</span>
-                <span className="pl-inherited__why">{t('pl.inherited.mayNotRunWhy')}</span>
-              </>
-            ) : (
-              <span className="pl-inherited__tag pl-inherited__tag--over">{t('pl.inherited.overridden')}</span>
-            )}
+            {caveat(row)}
           </li>
         ))}
       </ul>
@@ -262,7 +271,8 @@ function InheritedWaiting({ scope, waiting }: { scope: Scope; waiting: Waiting }
  * inherits from its service and plugin config; a stream route what it takes from a service it merges
  * with (streamInheritedPlugins); a consumer its group's (consumerInheritedPlugins). Each says so while
  * the object it inherits from is still loading. A consumer group that holds an auth plugin is told
- * that APISIX never runs it from there (plugins/auth.ts); APISIX stores it, so Save is not refused.
+ * that APISIX never runs it from there (plugins/auth.ts); APISIX stores it, so Save is not refused. A
+ * service that stores a script is told that its HTTP routes run that instead (resolve.ts routeScript).
  */
 export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, scope, original }: TabProps & { scope: Scope }) {
   const value = isObj(draft.plugins) ? (draft.plugins as Record<string, Obj>) : undefined;
@@ -270,7 +280,17 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
   const { inherited, waiting } = inheritance(scope, draft, ctx, all);
   const groupAuth = scope === 'consumer_group' ? Object.keys(value ?? {}).filter((name) => isAuthPlugin(name, all)).sort(byName) : [];
   return (
-    <>
+    <div className="ed-stack">
+      {scope === 'service' && draft.script !== undefined && (
+        <p className="pl-note pl-note--warn" role="note">
+          {t('pl.serviceScript')}
+        </p>
+      )}
+      {scope === 'stream_route' && superiorOf(draft) !== undefined && (
+        <p className="pl-note pl-note--warn" role="note">
+          {t('sr.pl.subordinate')}
+        </p>
+      )}
       <PluginsTab
         value={value}
         // Raw: `{}` (a plugin on with its defaults, or the empty list APISIX requires) is kept as it is.
@@ -287,6 +307,6 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
           {t('pl.groupAuth', { names: groupAuth.join(', ') })}
         </p>
       )}
-    </>
+    </div>
   );
 }

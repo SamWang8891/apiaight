@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
+import { pluginFixture } from '../test/pluginFixture';
 import { renderPluginsTab } from '../test/plugins';
 import { editableControls } from '../test/schemaForm';
 
@@ -401,6 +402,61 @@ describe('_meta', () => {
     expect(within(signIn.el).queryByRole('textbox', { name: 'error_response' })).not.toBeInTheDocument();
   });
 
+  it('error_response: a box that is emptied stays the box it is, with the focus: what is typed next goes in there', async () => {
+    const { user, value, el } = await openMeta('route', { 'key-auth': {} });
+    // Put there in the card's JSON view, in the other kind than the box that was offered with none set.
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const config = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'key-auth' }) });
+    await replaceCode(user, config, '{"_meta": {"error_response": {"code": 1}}}');
+    const json = await within(el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    await user.click(json);
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    expect(value()).toEqual({ 'key-auth': {} });
+    expect(json).toHaveFocus();
+    await user.paste('{"code": 2}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: { code: 2 } } } });
+
+    await replaceCode(user, config, '{"_meta": {"error_response": "Denied"}}');
+    await user.clear(within(el).getByRole('textbox', { name: 'error_response' }));
+    expect(value()).toEqual({ 'key-auth': {} });
+    await user.keyboard('No');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'No' } } });
+  });
+
+  // APISIX's validator sees an empty table either way (api/lua.ts): it stores both, and answers a request the plugin rejects with the body [].
+  it('takes {} as a run condition and [] as an error response, and shows a stored [] in the JSON box', async () => {
+    const { user, value, el, unmount } = await openMeta('route', { 'key-auth': {} });
+    await replaceCode(user, await within(el).findByRole('textbox', { name: t('pl.meta.filterLabel') }), '{}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { filter: {} } } });
+    expect(within(el).queryByText(t('pl.meta.filterNotArray'))).not.toBeInTheDocument();
+    unmount();
+
+    const stored = await openMeta('route', { 'key-auth': { _meta: { error_response: [] } } });
+    const box = await within(stored.el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    expect(box).toHaveTextContent('[]');
+    await replaceCode(stored.user, box, '{"code": 1}');
+    await replaceCode(stored.user, box, '["a"]');
+    expect(within(stored.el).getByText(t('pl.meta.errorNotObject'))).toBeInTheDocument();
+    await replaceCode(stored.user, box, '[]');
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: [] } } });
+    await stored.user.click(within(stored.el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
+    await stored.user.click(screen.getByRole('option', { name: t('pl.meta.errorText') }));
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: '[]' } } });
+  });
+
+  // The form has no field for it, so it is not the form's to drop: APISIX stores an empty one, and on a consumer any value.
+  it.each([
+    ['route', 'cors', '{"_meta":{},"max_age":5}', '{"_meta":{},"max_age":59}'],
+    ['route', 'cors', '{"_meta":[],"max_age":5}', '{"_meta":[],"max_age":59}'],
+    ['consumer', 'key-auth', '{"_meta":"x","key":"k"}', '{"_meta":"x","key":"k9"}'],
+  ] as const)('%s, %s: an edit in the form keeps the _meta stored in %s', async (scope, name, before, after) => {
+    const { user, value } = renderPluginsTab({ scope, value: { [name]: JSON.parse(before) as Obj }, validate: false });
+    const el = await card(name);
+    await user.click(toggle(el, name));
+    await user.type(name === 'cors' ? within(el).getByRole('spinbutton', { name: 'max_age' }) : within(el).getByLabelText(/^key\b(?!-)/), '9');
+    expect(JSON.stringify(value()?.[name])).toBe(after);
+  });
+
   it('error_response: switching between text and JSON converts the value ({"message": text})', async () => {
     const { user, value, el } = await openMeta('route', { 'key-auth': { _meta: { error_response: 'Denied' } } });
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
@@ -648,5 +704,33 @@ describe('inherited plugins', () => {
     expect(rows[1]).toHaveTextContent(t('pl.inherited.off'));
     expect(within(list).queryByRole('button')).not.toBeInTheDocument();
     expect(within(list).queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  // APISIX goes through the plugins it has loaded and takes each one's settings (plugin.filter, stream_filter): one it has not loaded never comes up.
+  it.each([
+    ['route', 'pl.inherited.notUsedWhy'],
+    ['stream_route', 'pl.inherited.notUsedStreamWhy'],
+  ] as const)('%s: one this APISIX has not loaded is not used, even when set here too; nothing is said of it before the list is there', async (scope, why) => {
+    let answer: (res: Response) => void = () => {};
+    const { http, stream } = pluginFixture();
+    renderPluginsTab({
+      scope,
+      value: { 'gone-too': {} },
+      inherited: [
+        { name: 'gone', from: 'service', disabled: false },
+        { name: 'gone-too', from: 'service', disabled: false },
+        { name: 'ip-restriction', from: 'service', disabled: false },
+        // It runs for the whole instance, or not at all: its entry does nothing either way.
+        { name: 'node-status', from: 'service', disabled: false, noEffect: true },
+      ],
+      admin: { replies: { plugins: () => new Promise<Response>((resolve) => (answer = resolve)) } },
+    });
+    const rows = () => within(screen.getByRole('list', { name: t('pl.inherited.title') })).getAllByRole('listitem').map((li) => li.textContent);
+    const from = t('pl.inherited.fromService');
+    const plain = [`ip-restriction${from}`, `node-status${from}${t('pl.card.instance')}`];
+    expect(rows()).toEqual([`gone${from}`, `gone-too${from}${t('pl.inherited.overridden')}`, ...plain]);
+    answer(json(200, scope === 'route' ? { 'ip-restriction': http['ip-restriction'] } : { 'ip-restriction': stream['ip-restriction'] }));
+    const not = `${t('pl.inherited.notUsed')}${t(why)}`;
+    await waitFor(() => expect(rows()).toEqual([`gone${from}${not}`, `gone-too${from}${not}`, ...plain]));
   });
 });

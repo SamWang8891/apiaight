@@ -26,6 +26,7 @@
   max-width: 880px;
 }
 
+/* Sections, and the collapsible ones inside a block (health checks): stacked, their rules touching. */
 .up-sections {
   display: flex;
   flex-direction: column;
@@ -271,12 +272,6 @@
   font-size: 13px;
   font-weight: 600;
   line-height: 18px;
-}
-
-/* Collapsible sections inside a block (health checks): stacked, their rules touching. */
-.up-sections {
-  display: flex;
-  flex-direction: column;
 }
 
 .up-group {

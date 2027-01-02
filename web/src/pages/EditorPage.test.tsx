@@ -275,6 +275,8 @@ describe('leaving with unsaved changes', () => {
     await user.type(main().getByRole('textbox', { name: 'Hosts' }), 'shop.example.com');
     expect(closing()).toBe(true);
     expect(main().getByText('shop.example.com')).toBeInTheDocument();
+    // Whoever stays types on where they were.
+    expect(main().getByRole('textbox', { name: 'Hosts' })).toHaveFocus();
   });
 });
 

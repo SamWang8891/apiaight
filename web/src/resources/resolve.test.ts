@@ -312,6 +312,17 @@ describe('a reference whose list is not there', () => {
     expect(sorted({}, ctxOf())).toBeUndefined();
     expect(sorted({ service_id: 'web' }, ctxOf({ services: ctxServices, upstreams: [itemOf('u1', { name: 'pool' })] }))).toBe('web');
   });
+
+  // EXPLORE-30: table/sort.ts puts empty cells last either way, but the dash is a text that comes before every name.
+  it('upstreamSortText: nothing where the cell shows —, as for an upstream without nodes', () => {
+    const sorted = (object: Obj, upstreams: Item[] = []) => upstreamSortText(upstreamSummary(object, ctxOf({ upstreams })));
+    for (const nodes of [{}, []]) {
+      expect(sorted({ upstream: { type: 'roundrobin', nodes } })).toBeUndefined();
+      expect(sorted({ upstream_id: 'u1' }, [itemOf('u1', { type: 'roundrobin', nodes })])).toBeUndefined();
+      expect(sorted({ upstream_id: 'u1' }, [itemOf('u1', { type: 'roundrobin', nodes, name: 'pool' })])).toBe('pool');
+    }
+    expect(sorted({ upstream: { type: 'roundrobin', nodes: { '10.0.0.1:80': 1 } } })).toBe('10.0.0.1:80');
+  });
 });
 
 // Final wave E1: merge_service_route keeps the route's script, else takes the service's (apisix/plugin.lua
@@ -869,7 +880,7 @@ describe('every exported resolver, on odd shapes', () => {
 
   it('lists every exported function once, so a new one is added here', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
-      'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
+      'asStreamRoute', 'certainPlugins', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
       'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslEnd', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
       'streamEffectivePlugins', 'superiorOf', 'upstreamSortText', 'upstreamSummary',
     ]);
@@ -896,6 +907,8 @@ describe('every exported resolver, on odd shapes', () => {
         resolve.effectivePlugins(v, ctx);
         resolve.streamEffectivePlugins(v, ctx);
         resolve.asStreamRoute(v);
+        resolve.certainPlugins(v, ctx);
+        resolve.certainPlugins(v, servicesFailed);
         resolve.discoveryOf(v);
         resolve.nodesOf(v);
         resolve.sniList(v);

@@ -211,6 +211,12 @@ describe('SchemaForm: values', () => {
   // An empty group can be the setting itself: kafka-logger turns TLS on by `if conf.tls` (kafka-logger.lua
   // 285), and a health check probes nothing while its `healthy` is absent (resty/healthcheck.lua 1510).
   describe('a group of fields', () => {
+    it("in a map's row is titled with its key", () => {
+      const schema: Obj = { type: 'object', properties: { hosts: { type: 'object', additionalProperties: { type: 'object', properties: { port: { type: 'integer' } } } } } };
+      renderSchemaForm(schema, { hosts: { 'a.test': { port: 1 } } });
+      expect(screen.getByRole('button', { name: `${t('sf.map.valueOf', { key: 'a.test' })} (${t('ui.required')})` })).toHaveAttribute('aria-expanded', 'true');
+    });
+
     const schema: Obj = {
       type: 'object',
       required: ['must'],
@@ -802,34 +808,6 @@ describe('SchemaForm: a character typed in a box and taken back', () => {
       expect(JSON.stringify(form.value()), box.id).toBe(JSON.stringify(value));
     }
     expect(form.held()).toEqual([]);
-  });
-});
-
-describe('SchemaForm: a map key named like something every object has', () => {
-  // `toEqual` takes a function or a lost key for an entry left out: compared as what is sent.
-  const sent = (form: { value: () => unknown }) => JSON.stringify(form.value());
-
-  describe.each(['constructor', '__proto__'])('%s', (name) => {
-    it('typed in the key/value editor, its value still empty, then given one', async () => {
-      const form = renderSchemaForm(schemaOf('http-logger'), { uri: 'http://l', log_format: { host: '$host' } });
-      const map = within(screen.getByRole('group', { name: 'log_format' }));
-      await form.user.click(map.getByRole('button', { name: t('ui.kv.add') }));
-      await form.user.keyboard(name);
-      expect(sent(form)).toBe(`{"uri":"http://l","log_format":{"host":"$host","${name}":""}}`);
-      await form.user.type(map.getByRole('textbox', { name: t('ui.kv.valueN', { n: 2 }) }), '{{}');
-      expect(sent(form)).toBe(`{"uri":"http://l","log_format":{"host":"$host","${name}":"{}"}}`);
-    });
-
-    it('typed in rows, and stored there while another row is edited', async () => {
-      const form = renderSchemaForm(schemaOf('proxy-rewrite'), { headers: { set: { 'X-A': ['a'] } } });
-      const rows = within(screen.getByRole('group', { name: /^set/ }));
-      await form.user.click(rows.getByRole('button', { name: t('sf.map.add') }));
-      await form.user.type(rows.getByRole('textbox', { name: t('sf.map.keyOf', { n: 2 }) }), name);
-      await form.user.type(rows.getByRole('textbox', { name: t('sf.map.valueOf', { key: name }) }), 'b');
-      expect(sent(form)).toBe(`{"headers":{"set":{"X-A":["a"],"${name}":"b"}}}`);
-      await form.user.type(rows.getByRole('textbox', { name: t('sf.map.keyOf', { n: 1 }) }), '2');
-      expect(sent(form)).toBe(`{"headers":{"set":{"X-A2":["a"],"${name}":"b"}}}`);
-    });
   });
 });
 

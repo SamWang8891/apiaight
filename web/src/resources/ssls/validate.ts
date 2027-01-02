@@ -1,16 +1,17 @@
 // What APISIX 3.20 refuses in an SSL, checked in the browser so Save can say where: the `ssl` schema
 // in apisix/schema_def.lua (901–994, with certificate_scheme 407–410 and private_key_schema
 // 412–415) and check_ssl_conf in apisix/ssl.lua (184–236), which admin/ssl.lua runs (22–29).
-// Nothing stricter (addendum rule 10): APISIX parses the certificates and keys with OpenSSL, which
-// this file doesn't try to repeat (our certificate reader is not OpenSSL), and it does not check that
-// a key belongs to its certificate (ssl.lua 131). Advice beyond that is given where a value is typed
-// (the SNI box, the certificate dialog). Pure; the registry uses it as the SSL's `validate`.
+// Nothing stricter (addendum rule 10), but for a private key inside a certificate's text, which APISIX
+// would store in clear (certCheck): APISIX parses the certificates and keys with OpenSSL, which this
+// file doesn't try to repeat (our certificate reader is not OpenSSL), and it does not check that a key
+// belongs to its certificate (ssl.lua 131). Advice beyond that is given where a value is typed (the SNI
+// box, the certificate dialog). Pure; the registry uses it as the SSL's `validate`.
 import { isLuaArray, isLuaObject } from '../../api/lua';
 import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import type { Issue } from '../../editor/issues';
 import { t } from '../../i18n';
-import { MASK, withoutPrivateKeys } from '../../schema/secrets';
+import { holdsKeyPart, MASK, withoutPrivateKeys } from '../../schema/secrets';
 import type { ValidateEnv } from '../registry';
 import { hostProblem, labelsRefused } from '../routes/validate';
 
@@ -27,9 +28,13 @@ export function isSecretRef(value: unknown): value is string {
  * A certificate text that is a reference, as shown: trimmed, with every private-key block in it
  * masked. APISIX takes a text that starts with a reference as one and parses nothing after it
  * (secret.lua 91–103, ssl.lua 192–199), so a key pasted after the reference is stored with it; it
- * never reaches the page (final wave M2).
+ * never reaches the page (final wave M2). With the last lines of a key after it, only the reference,
+ * its first word, is shown.
  */
-export const referenceText = (pem: string): string => withoutPrivateKeys(pem.trim(), MASK);
+export function referenceText(pem: string): string {
+  const text = withoutPrivateKeys(pem.trim(), MASK);
+  return holdsKeyPart(text) ? `${text.split(/\s/, 1)[0]} ${MASK}` : text;
+}
 
 /** A string of `min`–65536 characters (certificate_scheme 128, private_key_schema 64), or a reference. */
 const pemOk = (value: unknown, min: number): boolean => isSecretRef(value) || (typeof value === 'string' && value.length >= min && value.length <= 64 * 1024);
@@ -42,7 +47,27 @@ export const SSL_PROTOCOLS = ['TLSv1.1', 'TLSv1.2', 'TLSv1.3'] as const;
 
 const unique = (list: unknown[]): boolean => new Set(list.map((v) => JSON.stringify(v))).size === list.length;
 
-type Add = (path: string, message: string) => void;
+/** `noAnyway`: Save anyway never goes past it (Issue). */
+type Add = (path: string, message: string, noAnyway?: boolean) => void;
+/** Checks a certificate field's text; `length` is what to say of one that is no PEM text by its length. */
+type CheckCert = (path: string, text: unknown, length: string) => void;
+
+/** Every certificate text of an SSL: the main one, the additional ones and the client CA. */
+const certTexts = (ssl: Obj | undefined): unknown[] => [ssl?.cert, ...(Array.isArray(ssl?.certs) ? (ssl.certs as unknown[]) : []), isObj(ssl?.client) ? ssl.client.ca : undefined];
+
+/**
+ * The check of a certificate's text. One that also holds a private key, or a part of one, is refused
+ * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
+ * and returns it with every GET (checked live in all three places). Not a text the object was loaded
+ * with: another tool stored it, and the tabs say so, but it stops no other change.
+ */
+function certCheck(original: Obj | undefined, add: Add): CheckCert {
+  const loaded = certTexts(original);
+  return (path, text, length) => {
+    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
+    else if (!pemOk(text, CERT_MIN)) add(path, length);
+  };
+}
 
 /** `sni` / `snis` and their pattern (host_def_pat, 57; 922–933); for a server, exactly one of them (the `then` oneOf, 986–991). */
 function checkSnis(draft: Obj, server: boolean, add: Add): void {
@@ -73,18 +98,20 @@ function checkSnis(draft: Obj, server: boolean, add: Add): void {
  * a GET never shows, stay unless `keys` is sent, and there are as many of them as the stored certs
  * (the same check ran when they were saved). Checked live: a PATCH of `certs` alone that
  * changes their number answers "mismatched number of certs and keys". With no certs left the save
- * drops the stored keys itself.
+ * drops the stored keys itself. Keys that are no text, one still to enter (null) included, are never
+ * sent: a PATCH encrypts them before it checks them (admin/resource.lua 471–481) and crashes on one,
+ * a 500 that does not say why (checked live).
  */
-function checkPairs(draft: Obj, env: ValidateEnv, server: boolean, add: Add): void {
+function checkPairs(draft: Obj, env: ValidateEnv, server: boolean, checkCert: CheckCert, add: Add): void {
   const certs = draft.certs;
   const keys = draft.keys;
   if (certs !== undefined && !isLuaArray(certs)) add('certs', t('ssl.issue.list'));
-  if (keys !== undefined && !isLuaArray(keys)) add('keys', t('ssl.issue.list'));
-  if (Array.isArray(certs)) certs.forEach((cert, i) => !pemOk(cert, CERT_MIN) && add(`certs.${i}`, t('ssl.issue.certsItem', { n: i + 1 })));
+  if (keys !== undefined && !isLuaArray(keys)) add('keys', t('ssl.issue.list'), true);
+  if (Array.isArray(certs)) certs.forEach((cert, i) => checkCert(`certs.${i}`, cert, t('ssl.issue.certsItem', { n: i + 1 })));
   if (Array.isArray(keys)) {
     keys.forEach((key, i) => {
-      if (key === null || key === undefined) add(`keys.${i}`, t('ssl.issue.keyMissing', { n: i + 1 }));
-      else if (!pemOk(key, KEY_MIN)) add(`keys.${i}`, t('ssl.issue.keysItem', { n: i + 1 }));
+      if (key === null || key === undefined) add(`keys.${i}`, t('ssl.issue.keyMissing', { n: i + 1 }), true);
+      else if (!pemOk(key, KEY_MIN)) add(`keys.${i}`, t('ssl.issue.keysItem', { n: i + 1 }), typeof key !== 'string');
     });
   }
   // A client certificate is not counted: check_ssl_conf returns before (ssl.lua 201–203).
@@ -103,12 +130,12 @@ function checkPairs(draft: Obj, env: ValidateEnv, server: boolean, add: Add): vo
 }
 
 /** `client` (942–962): an object with a CA; depth a whole number ≥ 0; the skip list non-empty and unique. An empty table is an object to APISIX. */
-function checkClient(client: unknown, add: Add): void {
+function checkClient(client: unknown, checkCert: CheckCert, add: Add): void {
   if (client === undefined) return;
   if (!isLuaObject(client)) return add('client', t('ssl.issue.notObject'));
   const c = isObj(client) ? client : {};
   if (c.ca === undefined) add('client.ca', t('ssl.issue.caRequired'));
-  else if (!pemOk(c.ca, CERT_MIN)) add('client.ca', t('ssl.issue.caLength'));
+  else checkCert('client.ca', c.ca, t('ssl.issue.caLength'));
   if (c.depth !== undefined && !(typeof c.depth === 'number' && Number.isInteger(c.depth) && c.depth >= 0)) add('client.depth', t('ssl.issue.depth'));
   const skip = c.skip_mtls_uri_regex;
   if (skip === undefined) return;
@@ -120,27 +147,29 @@ function checkClient(client: unknown, add: Add): void {
 /** Problems in an SSL draft, each at its path, for the editor to show on the right tab. */
 export function sslIssues(draft: Obj, env: ValidateEnv): Issue[] {
   const issues: Issue[] = [];
-  const add: Add = (path, message) => {
-    issues.push({ path, message });
+  const add: Add = (path, message, noAnyway) => {
+    issues.push({ path, message, ...(noAnyway && { noAnyway }) });
   };
+  const checkCert = certCheck(env.original?.value, add);
   // A missing type is `server`, the schema's default (912–919), and the `if` (979–985) holds then too.
   const server = draft.type === undefined || draft.type === 'server';
 
   // cert and key: required for both types (`then` 986–991, `else` 992); a stored object's key stays
   // in APISIX, and the PATCH that saves it without a new one keeps it (admin/resource.lua 471–483).
   if (draft.cert === undefined) add('cert', t('ssl.issue.certRequired'));
-  else if (!pemOk(draft.cert, CERT_MIN)) add('cert', t('ssl.issue.certLength'));
+  else checkCert('cert', draft.cert, t('ssl.issue.certLength'));
   if (draft.key === undefined) {
     if (env.isNew) add('key', t('ssl.issue.keyRequired'));
-  } else if (!pemOk(draft.key, KEY_MIN)) add('key', t('ssl.issue.keyLength'));
+  } else if (!pemOk(draft.key, KEY_MIN)) add('key', t('ssl.issue.keyLength'), typeof draft.key !== 'string');
 
   checkSnis(draft, server, add);
-  checkPairs(draft, env, server, add);
-  checkClient(draft.client, add);
+  checkPairs(draft, env, server, checkCert, add);
+  checkClient(draft.client, checkCert, add);
 
   if (draft.type !== undefined && draft.type !== 'server' && draft.type !== 'client') add('type', t('ssl.issue.type'));
   if (draft.status !== undefined && draft.status !== 0 && draft.status !== 1) add('status', t('ssl.issue.status'));
-  if (draft.desc !== undefined && !isSecretRef(draft.desc) && !(typeof draft.desc === 'string' && draft.desc.length <= 256)) add('desc', t('ssl.issue.desc'));
+  // desc_def (124–127): a character is a code point, not one of JavaScript's units.
+  if (draft.desc !== undefined && !isSecretRef(draft.desc) && !(typeof draft.desc === 'string' && [...draft.desc].length <= 256)) add('desc', t('ssl.issue.desc'));
   if (labelsRefused(draft.labels)) add('labels', t('rt.issue.labels'));
   const protocols = draft.ssl_protocols;
   if (

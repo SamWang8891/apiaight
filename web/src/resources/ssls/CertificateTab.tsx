@@ -2,18 +2,19 @@
 // certificate's details and "Private key: stored in APISIX, not shown" (a GET never returns it);
 // Replace certificate (editing only) takes a new pair through ReplaceCertDialog and puts both in the
 // draft; the save is a PATCH of the pair (editor/save.ts), which keeps the stored extra keys. A
-// certificate changed in the JSON tab without its key says so, and Enter key takes the key alone. A new
-// SSL takes the pair here, inline (a combined PEM given to either box offers to split it: PemBoxes).
+// certificate changed in the JSON tab without its key says so; Enter key then takes the key alone, as it
+// does where a key was refused. A new SSL takes the pair here, inline (a combined PEM given to either box
+// offers to split it: PemBoxes).
 // A private key is never shown once taken: not here (KeyBox), not
 // in the JSON tab (a note stands for it), and after a save the draft holds none again (the item is
-// read back with GET). A stored certificate whose text also holds a key says so. Additional pairs:
-// ExtraPairs.
+// read back with GET). A stored certificate whose text also holds a key, or a part of one, says so; one
+// typed in the JSON tab is refused (validate.ts). Additional pairs: ExtraPairs.
 import { useLayoutEffect, useRef } from 'react';
 import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsPrivateKey } from '../../schema/secrets';
+import { holdsKeyPart } from '../../schema/secrets';
 import { Button, useEditingState, useLocked } from '../../ui';
 import type { TabProps } from '../registry';
 import { CertDetails, Row } from './CertDetails';
@@ -36,7 +37,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
  */
 function CertField({ draft, write, error, pair }: { draft: Obj; write: (cert: string | undefined) => void; error?: string; pair: PairLink }) {
   // Editing state: the draft certificate the box cannot show, as it was when editing began.
-  const [hidden] = useEditingState(() => (holdsPrivateKey(draft.cert) ? str(draft.cert) : undefined));
+  const [hidden] = useEditingState(() => (holdsKeyPart(draft.cert) ? str(draft.cert) : undefined));
   return <CertBox label={t('ssl.pem.cert')} help={t('ssl.pem.certHelp')} value={str(draft.cert)} hidden={hidden} details error={error} onValue={write} pair={pair} />;
 }
 
@@ -63,6 +64,7 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
   const [opened, setOpened] = useEditingState<'replace' | 'key' | undefined>(undefined);
   const certs = Array.isArray(draft.certs) ? draft.certs : [];
   const client = typeOf(draft) === 'client';
+  const certError = issueAt(issues, 'cert');
   const keyError = issueAt(issues, 'key');
   const write = useNewPair(draft, setDraft);
   const pair = usePairLink({ cert: draft.cert !== undefined, key: draft.key !== undefined });
@@ -70,6 +72,8 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
   // a warning at most, never a reason to refuse Create or Save.
   const verdict = useKeyVerdict(str(draft.cert), str(draft.key));
   const stale = mainKeyStale(draft, original?.value);
+  // Refused by a check, by an Overwrite that has no key to go with the certificate (editor/save.ts), or by APISIX.
+  const keyRefused = keyError !== undefined && str(draft.cert) !== undefined;
   const key = str(draft.key);
   return (
     <div className="ed-stack ssl-tab">
@@ -77,19 +81,19 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
         {isNew ? (
           <>
             {draft.cert !== undefined && draft.key === undefined && !pair.offered && <p className="ed-note">{t('ssl.key.needed')}</p>}
-            <CertField draft={draft} write={write('cert')} error={issueAt(issues, 'cert')} pair={pair} />
+            <CertField draft={draft} write={write('cert')} error={certError} pair={pair} />
             <KeyBox label={t('ssl.pem.key')} help={t('ssl.pem.keyHelp')} error={keyError} value={str(draft.key)} onValue={write('key')} pair={pair} />
             <KeyMatchLine verdict={verdict} />
           </>
         ) : (
           <>
-            {holdsPrivateKey(draft.cert) && (
+            {holdsKeyPart(draft.cert) && certError !== t('ssl.cert.holdsKey') && (
               <p className="ssl-warn" role="note">
                 {t('ssl.cert.holdsKey')}
               </p>
             )}
             <CertDetails pem={draft.cert} />
-            {issueAt(issues, 'cert') && <p className="ssl-issue">{issueAt(issues, 'cert')}</p>}
+            {certError && <p className="ssl-issue">{certError}</p>}
             <dl className="ssl-dl">
               <Row term={t('ssl.key.label')}>
                 {draft.key === undefined ? t('ssl.key.stored') : key !== undefined && isReference(key) ? <span className="ssl-wrap">{t('ssl.key.replacedRef', { ref: key.trim() })}</span> : t('ssl.key.replaced')}
@@ -104,7 +108,7 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
             )}
             {!locked && (
               <span className="ssl-keyline">
-                {stale && <Button onClick={() => setOpened('key')}>{t('ssl.extra.enterKey')}</Button>}
+                {(stale || keyRefused) && <Button onClick={() => setOpened('key')}>{t('ssl.extra.enterKey')}</Button>}
                 <Button onClick={() => setOpened('replace')}>{t('ssl.replace')}</Button>
               </span>
             )}

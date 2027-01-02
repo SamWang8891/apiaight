@@ -1,7 +1,7 @@
 # Known issues
 
-This page lists behaviour in apiaight's first release that is known to be wrong, incomplete or
-surprising, and that was left for a later release. None of it stops normal use: lists, editors and
+This page lists behaviour in this version of apiaight that is known to be wrong, incomplete or
+surprising, and that is left for a later one. None of it stops normal use: lists, editors and
 saves work, and APISIX still checks every write itself. Most items can be worked around in the JSON
 tab, which every editor has and which always shows and edits the whole object (secrets stay
 masked), or by reloading the page, which reads everything from APISIX again.
@@ -55,11 +55,12 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
-- The last lines of a private key without its first line are recognised only in the certificate boxes
-  of the SSL editor and of the upstream form, which refuse and hide them. Every other place, the JSON
-  views and Copy included, shows them as text, so an SSL or an upstream that another client stored
-  with them shows them in its JSON. An RSA key can be worked out from them, and everyone who can read
-  the Admin API can read them: take them out of the certificate and replace the key.
+- The last lines of a private key without its first line are recognised only in the certificates of an
+  SSL's form tabs and of the upstream form, which refuse and hide them, and when you save an SSL. Every
+  other place, the JSON views and Copy included, shows them as text, so an SSL or an upstream that
+  another client stored with them shows them in its JSON. An RSA key can be worked out from them, and
+  everyone who can read the Admin API can read them: take them out of the certificate and replace the
+  key.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
@@ -84,6 +85,8 @@ known gaps:
   longer text is shown like the rest of it: a header written as one line (`Authorization: Basic …`
   among an active check's request headers), a password or key in a URL, a value inside an external
   plugin's configuration or a script.
+- The lists, and At a glance on a route, show a plugin that this APISIX has not loaded like one that
+  runs. The object's Plugins tab says which ones are not loaded.
 - In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
   is stored reads as not set. Where empty text does something of its own (`body` in
   `response-rewrite` empties the response), set it in the plugin's JSON view.
@@ -126,7 +129,8 @@ known gaps:
 
 - When APISIX does not answer the server's connection attempts at all, the error can take about
   30 seconds to appear: the server waits up to 10 seconds for each connection, and the app tries
-  three times before it shows the error.
+  three times before it shows the error. Through an SSH tunnel whose SSH machine has gone silent it
+  can take about a minute.
 
 ## Limits by design
 
@@ -171,7 +175,9 @@ Paths are relative to the repository root.
   APISIX does not support.
 - An id containing a literal `%2F` reaches the page as `/`: React Router's `matchPath` turns `%2F`
   in a decoded parameter into `/` (read by `useParams()` in `web/src/router/routeElements.tsx`).
-  APISIX's id pattern allows no `%`, so no stored object has such an id.
+  Only a secret's id can hold one, as APISIX checks every other id against a pattern without `%`. The
+  create page refuses it (`secretIdProblem`, `web/src/resources/secrets/validate.ts`); a secret that
+  another client stored under such an id is listed, but its page says that it was not found.
 - The client does not read `X-API-VERSION`; it recognises the v2 format from the response's shape
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
 
@@ -229,9 +235,6 @@ Paths are relative to the repository root.
   more text is held from the moment the tab mounts, so every save is refused while that tab is open:
   `CertBox` (`web/src/resources/ssls/PemBoxes.tsx`) starts with the value as its text, and
   `heldWhy` (`pemBox.ts`) refuses it.
-- A CA holding a private key that exists only in the draft (typed in the JSON tab) shows on the
-  Client mTLS tab as held and blocks Save from there, while the same draft saves from the JSON tab
-  (`web/src/resources/ssls/ClientTab.tsx`).
 - The key/certificate comparison reduces EC points to x and parity, so an off-curve point can read
   "matches" (`web/src/resources/ssls/publicKey.ts`; OpenSSL refuses such a certificate anyway).
 - An IPv4 SNI with a trailing dot (`10.0.0.1.`) is matched as a DNS name

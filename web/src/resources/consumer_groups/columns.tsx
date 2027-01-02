@@ -1,6 +1,7 @@
 // The consumer groups list columns: what a group is, its plugins, and how many consumers are in it.
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
+import { epochOf } from '../../table/format';
 import { IdCell, LabelChips, NameDescCell, TimeCell, UseCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
@@ -8,7 +9,6 @@ import { labelPairs, nameOfValue, referenceUse } from '../resolve';
 import { ScopedPluginChips } from '../ScopedPluginChips';
 import { scopedPlugins } from '../scopedPlugins';
 
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 const idOf = (v: unknown): string | undefined => (typeof v === 'number' ? String(v) : typeof v === 'string' && v !== '' ? v : undefined);
 
 /** The consumers whose group_id is the group's id (a number counts as its text), for its own table; undefined until the consumers have loaded. */
@@ -71,7 +71,7 @@ export const consumerGroupColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,

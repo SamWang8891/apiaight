@@ -12,7 +12,7 @@ import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
 import { pathFor } from '../../router/paths';
 import { decryptsOnly } from '../../plugins/auth';
-import { consumerGroupWaiting, consumerInheritedPlugins, mayRunNeither } from '../../plugins/inherited';
+import { caveatOf, consumerGroupWaiting, consumerInheritedPlugins } from '../../plugins/inherited';
 import { Badge, Field, Input, useLocked } from '../../ui';
 import type { PluginChip } from '../cells';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
@@ -67,9 +67,7 @@ function Own({ plugins }: { plugins: PluginChip[] }) {
 
 /**
  * Its own plugins, then those of its group ("loading…" while the groups load, unknown once they could
- * not be read): one it sets itself reads "overridden here" (its own wins, merge_consumer_route), or
- * that it may not run (mayRunNeither), a group's auth plugin "sign-in skipped" (plugins/auth.ts).
- * "None" only when neither has any.
+ * not be read), each with what keeps it from simply running (caveatOf). "None" only when neither has any.
  */
 function plugins(draft: Obj, ctx: Ctx, all: Record<string, PluginInfo> | undefined) {
   const own = scopedPlugins(draft, 'consumer', all);
@@ -78,11 +76,10 @@ function plugins(draft: Obj, ctx: Ctx, all: Record<string, PluginInfo> | undefin
   if (waiting) parts.push(waiting === 'loading' ? t('picker.loading') : t('cs.overview.groupUnknown', { lists: t('kind.consumer_groups.plural') }));
   else {
     const mine = isObj(draft.plugins) ? draft.plugins : {};
-    const inherited = consumerInheritedPlugins(draft, ctx, all).map((p) =>
-      p.notApplied || !Object.hasOwn(mine, p.name)
-        ? named(p)
-        : t(mayRunNeither(p, mine[p.name]) ? 'cs.overview.mayNotRun' : 'cs.overview.overridden', { name: p.name }),
-    );
+    const inherited = consumerInheritedPlugins(draft, ctx, all).map((p) => {
+      const caveat = caveatOf(p, mine, all);
+      return caveat ? t(`cs.overview.${caveat}`, { name: p.name }) : named(p);
+    });
     if (inherited.length > 0) parts.push(t('cs.overview.fromGroup', { names: inherited.join(', ') }));
   }
   return parts.length > 0 ? <Parts parts={parts} /> : t('cs.overview.noPlugins');

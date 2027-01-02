@@ -170,3 +170,21 @@ g9C4mJEZRp4/W8nWL5FfrKSgDF0CIQChed6s6dn59GSxVnSujTN1XHm1MHJF/K8w
 RF98UcgDIQ==
 -----END CERTIFICATE-----
 `;
+
+/**
+ * The certificate of dev/seed.mjs as `openssl x509 -trustout` writes it: its trust settings (here two
+ * uses and an alias) stand after the certificate, inside the block.
+ */
+export const SEED_TRUSTED = `-----BEGIN TRUSTED CERTIFICATE-----
+MIIBsDCCAVagAwIBAgIUSTUStmCUeAJ3EF9sbzfaXtJswN4wCgYIKoZIzj0EAwIw
+GDEWMBQGA1UEAwwNYXBpYWlnaHQudGVzdDAeFw0yNjExMTQxMTI1NTRaFw0zNjEx
+MTExMTI1NTRaMBgxFjAUBgNVBAMMDWFwaWFpZ2h0LnRlc3QwWTATBgcqhkjOPQIB
+BggqhkjOPQMBBwNCAATz930mhXIBbkC5yZAPK3jSdrifXp8BBwSvDZLg3bXnVDH0
+6clBbHOb2bwIzdPscHQMxE6DvlFhXR5ahsj7RGbUo34wfDAdBgNVHQ4EFgQUGbgW
+mfWOfoZoiyb0jIQWARdcgzwwHwYDVR0jBBgwFoAUGbgWmfWOfoZoiyb0jIQWARdc
+gzwwDwYDVR0TAQH/BAUwAwEB/zApBgNVHREEIjAggg1hcGlhaWdodC50ZXN0gg8q
+LmFwaWFpZ2h0LnRlc3QwCgYIKoZIzj0EAwIDSAAwRQIhAIZjaPllGri+6NKv09ai
+jtqxRC3tsAxXVx8n8TEkt1I8AiB/Bcwc6KdJDvECm5q9YlktIKvRFOAMLUEpdsUZ
+XVPIMTAnMAoGCCsGAQUFBwMBoAoGCCsGAQUFBwMCDA1hcGlhaWdodCB0ZXN0
+-----END TRUSTED CERTIFICATE-----
+`;

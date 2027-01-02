@@ -29,8 +29,9 @@ type testSSHOptions struct {
 	// NoPAM also offers keyboard-interactive, and fails it without a question, as an OpenSSH built
 	// without PAM does (Alpine's, and so dev/sshd).
 	NoPAM bool
-	// SecondFactor asks for keyboard-interactive after the key, and accepts no answer.
-	SecondFactor bool
+	// SecondStep lists the methods it asks for after the right key or password, as one list of sshd's
+	// AuthenticationMethods does; it then accepts nothing.
+	SecondStep []string
 	// MaxAuthTries is sshd's setting: after so many refused tries it breaks off. 0 means 6.
 	MaxAuthTries int
 	// DropOnPassword closes the connection when a password arrives, as a server that goes down then.
@@ -111,6 +112,23 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 			}
 		},
 	}
+	secondStep := func() error {
+		if len(o.SecondStep) == 0 {
+			return nil
+		}
+		var next ssh.ServerAuthCallbacks
+		for _, method := range o.SecondStep {
+			switch method {
+			case "password":
+				next.PasswordCallback = func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) { return nil, errors.New("wrong password") }
+			case "publickey":
+				next.PublicKeyCallback = func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error) { return nil, errors.New("wrong key") }
+			case "keyboard-interactive":
+				next.KeyboardInteractiveCallback = refuseAnyAnswer
+			}
+		}
+		return &ssh.PartialSuccessError{Next: next}
+	}
 	if o.Password != "" {
 		s.config.PasswordCallback = func(_ ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
 			if o.DropOnPassword {
@@ -119,7 +137,7 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 			if string(password) != o.Password {
 				return nil, errors.New("wrong password")
 			}
-			return nil, nil
+			return nil, secondStep()
 		}
 	}
 	if o.AuthorizedKey != nil {
@@ -127,10 +145,7 @@ func startTestSSHServer(t *testing.T, o testSSHOptions) *testSSHServer {
 			if !bytes.Equal(key.Marshal(), o.AuthorizedKey.Marshal()) {
 				return nil, errors.New("not the authorized key")
 			}
-			if o.SecondFactor {
-				return nil, &ssh.PartialSuccessError{Next: ssh.ServerAuthCallbacks{KeyboardInteractiveCallback: refuseAnyAnswer}}
-			}
-			return nil, nil
+			return nil, secondStep()
 		}
 	}
 	if o.NoPAM {

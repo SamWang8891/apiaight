@@ -2,18 +2,19 @@ import { createContext, createElement, useContext, useSyncExternalStore, type FC
 import { isObj } from '../api/sanitize';
 import type { Connection } from '../api/types';
 import { serverBaseUrl, type ServerConfig } from './bootstrap';
+import { hostOf } from './url';
 
 /** Where connections live in the browser. Corrupt JSON in any of them reads as empty. */
 export const STORAGE_KEYS = {
   /** localStorage: JSON array of saved connections; a session-only one is stored without its key. */
   connections: 'apiaight.connections',
-  /** localStorage: id of the connection where a new tab starts, that of the tab last in front. */
+  /** localStorage: the connection where a new tab starts, that of the tab last in front, as `{ id, name, baseUrl }`. 1.2.0 wrote its id alone. */
   active: 'apiaight.activeConnection',
-  /** sessionStorage: id of this tab's connection, '' once disconnected. A reload goes by it, not by `active`, which every tab writes. */
+  /** sessionStorage: this tab's connection, the same way; '' once disconnected. A reload goes by it, not by `active`, which every tab writes. */
   tab: 'apiaight.tabConnection',
-  /** sessionStorage: JSON map id → key, for connections added without "remember". */
+  /** sessionStorage: JSON map id → `{ key, baseUrl }`, for connections added without "remember": the key goes to that address only. */
   sessionKeys: 'apiaight.sessionKeys',
-  /** localStorage, server-managed mode with keyRequired only: `{ id, key }` or `{ id, sessionOnly: true }`. */
+  /** localStorage, server-managed mode with keyRequired only: its connection as it is saved in `connections`. */
   server: 'apiaight.serverConnection',
 } as const;
 
@@ -32,15 +33,15 @@ export interface Connections {
   active?: SavedConnection;
   /**
    * Saves a connection and makes it active. `remember: false` keeps its key in this tab only. `replaces`
-   * is the saved connection that the key was asked for, whose place this one takes.
+   * is the saved connection that the key was asked for: it stays the same one, with this key.
    */
   add: (c: Omit<Connection, 'id'>, remember: boolean, replaces?: SavedConnection) => Connection;
-  /**
-   * Another key for this tab's connection, which stays the same in all else, its id included: so does what is
-   * open on it (an editor with unsaved changes). A key entered on the Connect page makes a new one (`add`).
-   */
+  /** Another key for this tab's connection, which stays the same in all else. */
   changeKey: (key: string, remember: boolean) => void;
+  /** The key this tab has for a connection by now: not always that of `conn`, as read earlier. For another address never. */
+  keyOf: (conn: Connection) => string | undefined;
   remove: (id: string) => void;
+  /** Makes a saved connection active, as it is saved: with the key that was remembered for it, if any. */
   setActive: (id: string) => void;
   /** Leaves the active connection; saved connections stay (server-managed: forgets the key). */
   disconnect: () => void;
@@ -61,12 +62,15 @@ export interface ConnectionStore {
 
 interface State {
   list: SavedConnection[];
-  /** This tab's connection. Only this tab changes it: another one may have removed it from the list since. */
+  /** This tab's connection. Another tab can give it a new key, nothing else; it may have removed it from the list since. */
   active?: SavedConnection;
 }
 
 /** The single connection of server-managed mode without a key to ask for; with one, its id starts like this. */
 export const SERVER_CONNECTION_ID = 'server';
+
+/** What tells that a tab is in use. */
+const USES = ['focus', 'pointerdown', 'keydown'] as const;
 
 /**
  * Creates the connection store for one app. Static mode (no `server`, or a `configError`): any number of saved
@@ -103,20 +107,17 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
   const current = (): SavedConnection[] => (mode === 'static' ? (readList() ?? state.list) : state.list);
 
   const add: Connections['add'] = (c, remember, replaces) => {
-    // A changed key is a new connection (new id), so no cached answer of the old one is reused. One that
-    // this tab only lacked, and keeps to itself, changes nothing that is saved: other tabs are on it.
-    const same = !remember && replaces !== undefined && needsKey(replaces);
     const conn: SavedConnection =
       mode === 'static'
-        ? { id: same ? replaces.id : newId(), name: c.name, baseUrl: c.baseUrl }
+        ? { id: replaces?.id ?? newId(), name: c.name, baseUrl: c.baseUrl }
         : { id: `${SERVER_CONNECTION_ID}-${newId()}`, name: location.host, baseUrl: serverBase };
     if (c.key !== undefined) {
       conn.key = c.key;
       if (!remember) conn.sessionOnly = true;
     }
     const list = current();
-    const saved = list.some((o) => o.id === replaces?.id);
-    if (mode === 'static') commit({ list: saved ? list.map((o) => (o.id === replaces?.id ? conn : o)) : [...list, conn], active: conn });
+    const saved = list.some((o) => o.id === conn.id);
+    if (mode === 'static') commit({ list: saved ? list.map((o) => (o.id === conn.id ? conn : o)) : [...list, conn], active: conn });
     else if (mode === 'serverKey') commit({ list: [conn], active: conn });
     return { id: conn.id, name: conn.name, baseUrl: conn.baseUrl, ...(conn.key !== undefined && { key: conn.key }) };
   };
@@ -129,16 +130,19 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     commit({ list: current().map((c) => (c.id === id ? conn : c)), active: conn });
   };
 
+  const keyOf = (conn: Connection) => (state.active?.id === conn.id && state.active.baseUrl === conn.baseUrl ? state.active.key : conn.key);
+
   const remove = (id: string) => {
     if (mode === 'serverAuto') return;
     commit({ list: current().filter((c) => c.id !== id), active: state.active?.id === id ? undefined : state.active });
   };
 
   const setActive = (id: string) => {
-    if (mode === 'serverAuto' || id === state.active?.id) return;
+    if (mode !== 'static') return;
     const list = current();
     // Not there any more when another tab removed it: this tab stays where it is.
-    commit({ list, active: list.find((c) => c.id === id) ?? state.active });
+    const saved = list.find((c) => c.id === id) ?? state.active;
+    commit({ list, active: sameKey(saved, state.active) ? state.active : saved });
   };
 
   const disconnect = () => {
@@ -151,6 +155,7 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     active: state.active,
     add,
     changeKey,
+    keyOf,
     remove,
     setActive,
     disconnect,
@@ -160,40 +165,48 @@ export function createConnectionStore(server?: ServerConfig, configError?: strin
     configError,
   });
 
-  // Another tab saved, removed or replaced a connection: take its list. This tab stays on its connection,
-  // even when that was the one: it may hold an editor with unsaved changes, which nobody was asked about.
+  // Another tab saved, removed or changed a connection: take its list. This tab stays on its connection, even
+  // when that is gone: it may hold an editor with unsaved changes, which nobody was asked about.
   const onStorage = (e: StorageEvent) => {
-    if (mode !== 'static' || (e.key !== null && e.key !== STORAGE_KEYS.connections)) return;
-    state = { ...state, list: readList() ?? [] };
+    if (mode === 'serverAuto' || (e.key !== null && e.key !== (mode === 'static' ? STORAGE_KEYS.connections : STORAGE_KEYS.server))) return;
+    if (mode === 'static') {
+      const list = readList() ?? [];
+      state = { list, active: withNewKey(state.active, list.find((c) => c.id === state.active?.id)) };
+    } else {
+      const active = withNewKey(state.active, loadServerKey(serverBase));
+      state = { list: active ? [active] : [], active };
+    }
     snapshot = build();
     for (const listener of listeners) listener();
   };
 
   // This tab is in front: a link opened from it in a new tab (Cmd-click) has no sessionStorage to go by,
-  // and must open on this tab's connection, not on the one chosen last in some other tab.
-  const onFocus = () => {
-    const id = mode === 'static' ? savedId(state) : undefined;
-    if (id !== undefined) write('localStorage', STORAGE_KEYS.active, id);
+  // and must open on this tab's connection, not on the one chosen last in some other tab. A press counts as
+  // well: on macOS, Cmd-click works in a window that stays behind, which gets no focus.
+  const onUse = () => {
+    if (mode !== 'static' || !state.active) return;
+    const place = JSON.stringify(placeOf(state.active));
+    if (read('localStorage', STORAGE_KEYS.active) !== place) write('localStorage', STORAGE_KEYS.active, place);
   };
 
   let state = load();
   let snapshot = build();
   // From the start: a reload stays on the connection this tab opened on, whatever the others choose.
-  if (mode === 'static' && state.active) write('sessionStorage', STORAGE_KEYS.tab, state.active.id);
+  if (mode === 'static' && state.active) saveTab(state);
 
   return {
     subscribe: (listener) => {
       if (listeners.size === 0) {
         window.addEventListener('storage', onStorage);
-        window.addEventListener('focus', onFocus);
-        if (document.hasFocus()) onFocus();
+        for (const use of USES) window.addEventListener(use, onUse, true);
+        if (document.hasFocus()) onUse();
       }
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
         if (listeners.size > 0) return;
         window.removeEventListener('storage', onStorage);
-        window.removeEventListener('focus', onFocus);
+        for (const use of USES) window.removeEventListener(use, onUse, true);
       };
     },
     getSnapshot: () => snapshot,
@@ -233,7 +246,10 @@ function read(area: 'localStorage' | 'sessionStorage', key: string): string | un
 }
 
 function readJson(area: 'localStorage' | 'sessionStorage', key: string): unknown {
-  const raw = read(area, key);
+  return parse(read(area, key));
+}
+
+function parse(raw: string | undefined): unknown {
   try {
     return raw === undefined ? undefined : (JSON.parse(raw) as unknown);
   } catch {
@@ -250,15 +266,44 @@ function write(area: 'localStorage' | 'sessionStorage', key: string, value: stri
   }
 }
 
-/** This tab's keys by connection id. A Map: an id such as `constructor` must find nothing of Object's. */
-function readSessionKeys(): Map<string, string> {
-  const raw = readJson('sessionStorage', STORAGE_KEYS.sessionKeys);
-  return new Map(isObj(raw) ? Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === 'string') : []);
+/**
+ * This tab's connection, with the key that another tab entered anew for it (`saved`): not for another address,
+ * and not over a key that this tab keeps for itself.
+ */
+function withNewKey(active: SavedConnection | undefined, saved: SavedConnection | undefined): SavedConnection | undefined {
+  if (!active || saved?.key === undefined || saved.key === active.key || saved.baseUrl !== active.baseUrl) return active;
+  return active.sessionOnly && !needsKey(active) ? active : { ...saved, id: active.id };
 }
 
-function writeSessionKeys(keys: Record<string, string>): void {
-  write('sessionStorage', STORAGE_KEYS.sessionKeys, Object.keys(keys).length > 0 ? JSON.stringify(keys) : undefined);
+/** The same connection with the same key: then the same object is kept, and with it the client that was made for it. */
+const sameKey = (a: SavedConnection | undefined, b: SavedConnection | undefined): boolean => a?.id === b?.id && a?.baseUrl === b?.baseUrl && a?.key === b?.key;
+
+/** A key kept for this tab only, and the address it was entered for. */
+type OwnKey = Required<Pick<Connection, 'key' | 'baseUrl'>>;
+
+/**
+ * This tab's keys by connection id. A Map: an id such as `constructor` must find nothing of Object's. Without
+ * its address, as 1.2.0 kept it, a key is not used: what the connection says now may be another one.
+ */
+function readSessionKeys(): Map<string, OwnKey> {
+  const raw = readJson('sessionStorage', STORAGE_KEYS.sessionKeys);
+  const keys = new Map<string, OwnKey>();
+  for (const [id, own] of Object.entries(isObj(raw) ? raw : {})) {
+    if (isObj(own) && typeof own.key === 'string' && typeof own.baseUrl === 'string') keys.set(id, { key: own.key, baseUrl: own.baseUrl });
+  }
+  return keys;
 }
+
+function writeSessionKeys(conns: SavedConnection[]): void {
+  const own = conns.flatMap(({ id, key, baseUrl, sessionOnly }) => (sessionOnly && key !== undefined ? [[id, { key, baseUrl }]] : []));
+  write('sessionStorage', STORAGE_KEYS.sessionKeys, own.length > 0 ? JSON.stringify(Object.fromEntries(own)) : undefined);
+}
+
+/**
+ * A saved connection with the key that this tab keeps for it. That goes where it was entered for, whatever
+ * address is saved by now: localStorage may not be this page's alone (openedFromDisk, url.ts).
+ */
+const withOwnKey = (c: SavedConnection, own: OwnKey | undefined): SavedConnection => (own ? { ...c, ...own, sessionOnly: true } : c);
 
 /** A stored connection, or undefined when its shape is wrong. The key is left out of session-only ones. */
 function parseSaved(value: unknown): SavedConnection | undefined {
@@ -266,17 +311,21 @@ function parseSaved(value: unknown): SavedConnection | undefined {
     return undefined;
   }
   if (value.key !== undefined && typeof value.key !== 'string') return undefined;
-  const conn: SavedConnection = { id: value.id, name: value.name, baseUrl: value.baseUrl };
+  // Without a name given, 1.2.0 called it after its host alone, as it did every other one behind that host.
+  const host = hostOf(value.baseUrl);
+  const conn: SavedConnection = { id: value.id, name: host.startsWith(`${value.name}/`) ? host : value.name, baseUrl: value.baseUrl };
   if (value.sessionOnly === true) conn.sessionOnly = true;
   else if (typeof value.key === 'string') conn.key = value.key;
   return conn;
 }
 
+/** Which connection, and where: what names it without its key. */
+const placeOf = ({ id, name, baseUrl }: Connection): Connection => ({ id, name, baseUrl });
+
 /** What goes to localStorage: never the key of a session-only connection. */
-function stored(c: SavedConnection): object {
-  const base = { id: c.id, name: c.name, baseUrl: c.baseUrl };
-  if (c.sessionOnly) return { ...base, sessionOnly: true };
-  return c.key === undefined ? base : { ...base, key: c.key };
+function stored(c: SavedConnection): SavedConnection {
+  if (c.sessionOnly) return { ...placeOf(c), sessionOnly: true };
+  return c.key === undefined ? placeOf(c) : { ...placeOf(c), key: c.key };
 }
 
 /** The saved connections, with the keys this tab has; undefined when none were ever saved, or storage is blocked. */
@@ -290,46 +339,53 @@ function readList(): SavedConnection[] | undefined {
     const conn = parseSaved(entry);
     if (!conn || seen.has(conn.id)) continue;
     seen.add(conn.id);
-    const key = conn.sessionOnly ? sessionKeys.get(conn.id) : undefined;
-    list.push(key === undefined ? conn : { ...conn, key });
+    const own = sessionKeys.get(conn.id);
+    // A remembered one stays as it is saved, for the other tabs: this tab's own key is its `active`'s alone.
+    list.push(conn.sessionOnly || conn.baseUrl !== own?.baseUrl ? withOwnKey(conn, own) : conn);
   }
   return list;
 }
 
 function loadStatic(): State {
   const list = readList() ?? [];
-  const id = read('sessionStorage', STORAGE_KEYS.tab) ?? read('localStorage', STORAGE_KEYS.active);
-  return { list, active: list.find((c) => c.id === id) };
+  const raw = read('sessionStorage', STORAGE_KEYS.tab) ?? read('localStorage', STORAGE_KEYS.active);
+  const place = parseSaved(parse(raw));
+  const saved = list.find((c) => c.id === (place?.id ?? raw));
+  if (!place) return { list, active: saved };
+  const conn = saved && withOwnKey(saved, readSessionKeys().get(place.id));
+  // Removed by another tab, or not at that address (any more): its key is asked for.
+  return { list, active: conn?.baseUrl === place.baseUrl ? conn : { ...placeOf(place), sessionOnly: true } };
 }
-
-/** The id of this tab's connection, while it is saved (another tab may have removed it). */
-const savedId = ({ list, active }: State): string | undefined => list.find((c) => c.id === active?.id)?.id;
 
 function saveStatic(state: State): void {
   write('localStorage', STORAGE_KEYS.connections, JSON.stringify(state.list.map(stored)));
-  write('localStorage', STORAGE_KEYS.active, savedId(state));
-  write('sessionStorage', STORAGE_KEYS.tab, state.active?.id ?? '');
-  const keys: Record<string, string> = {};
-  for (const c of state.list) if (c.sessionOnly && c.key !== undefined) keys[c.id] = c.key;
-  writeSessionKeys(keys);
+  write('localStorage', STORAGE_KEYS.active, state.active && JSON.stringify(placeOf(state.active)));
+  saveTab(state);
 }
 
+/** What only this tab knows: the connection it is on, and its own keys, but none for a connection that another tab removed. */
+function saveTab({ list, active }: State): void {
+  write('sessionStorage', STORAGE_KEYS.tab, active ? JSON.stringify(placeOf(active)) : '');
+  const current = active && list.some((c) => c.id === active.id) ? [active] : [];
+  writeSessionKeys([...list, ...current]);
+}
+
+/** The key for apiaight's own server at `baseUrl`. Another one may be at another path of this origin, with the same storage. */
 function loadServerKey(baseUrl: string): SavedConnection | undefined {
-  const sessionKeys = readSessionKeys();
-  const raw = readJson('localStorage', STORAGE_KEYS.server);
+  const name = location.host;
   // A key kept for this tab only comes first: localStorage names the last one entered in any tab.
-  const own = [...sessionKeys.keys()].find((id) => id.startsWith(`${SERVER_CONNECTION_ID}-`));
-  const id = own ?? (isObj(raw) && typeof raw.id === 'string' ? raw.id : undefined);
-  if (id === undefined) return undefined;
-  const sessionOnly = own !== undefined || (isObj(raw) && raw.sessionOnly === true);
-  const key = sessionOnly ? sessionKeys.get(id) : isObj(raw) && typeof raw.key === 'string' ? raw.key : undefined;
-  if (key === undefined) return undefined;
-  return { id, name: location.host, baseUrl, key, ...(sessionOnly && { sessionOnly }) };
+  for (const [id, own] of readSessionKeys()) {
+    if (id.startsWith(`${SERVER_CONNECTION_ID}-`) && own.baseUrl === baseUrl) return { id, name, ...own, sessionOnly: true };
+  }
+  const raw = readJson('localStorage', STORAGE_KEYS.server);
+  // 1.2.0 saved the id and the key alone.
+  const saved = isObj(raw) ? parseSaved({ name, baseUrl, ...raw }) : undefined;
+  return saved?.key !== undefined && saved.baseUrl === baseUrl ? { ...saved, name } : undefined;
 }
 
 function saveServerKey(conn: SavedConnection | undefined): void {
-  write('localStorage', STORAGE_KEYS.server, conn ? JSON.stringify({ id: conn.id, ...(conn.sessionOnly ? { sessionOnly: true } : { key: conn.key }) }) : undefined);
-  writeSessionKeys(conn?.sessionOnly && conn.key !== undefined ? { [conn.id]: conn.key } : {});
+  write('localStorage', STORAGE_KEYS.server, conn && JSON.stringify(stored(conn)));
+  writeSessionKeys(conn ? [conn] : []);
 }
 
 /** crypto.randomUUID needs a secure context; a plain-http LAN deployment only has getRandomValues. */

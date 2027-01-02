@@ -2,7 +2,7 @@ import { ChevronRight, Info, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
-import { isObj } from '../../schema/refs';
+import { isObj, ownValue } from '../../schema/refs';
 import { Button, PendingScope, refuseHeld, useHeld, useLocked, type PendingEntry } from '../../ui';
 import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { isWide, type ObjectNode } from '../analyze';
@@ -23,7 +23,7 @@ function Fields({ fields, value, path, onChange }: { fields: Shown[]; value: Obj
       node={prop.node}
       prop={prop}
       required={required}
-      value={value[prop.key]}
+      value={ownValue(value, prop.key)}
       name={prop.key}
       path={joinPath(path, prop.key)}
       onChange={onChange}
@@ -193,7 +193,7 @@ function summary(node: ObjectNode, value: Obj | undefined, open: boolean): strin
  * error opens, and one whose field holds input it has not emitted does not collapse (useHeld).
  * Emptied, one that was there stays (group.ts): an optional one has a Remove, which drops all it holds.
  */
-export function ObjectField({ node, value, name, path, onChange, prop, required }: FieldProps<ObjectNode>) {
+export function ObjectField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<ObjectNode>) {
   const locked = useLocked();
   const id = useFieldId(path);
   const error = useFieldError(path);
@@ -218,7 +218,7 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
   };
 
   const bodyId = `${id}-body`;
-  const key = prop?.key ?? String(name);
+  const key = prop?.key ?? ariaLabel ?? String(name);
   const state = summary(node, obj, open);
   return (
     <section className={open ? 'sf-group sf-group--open' : 'sf-group'} aria-labelledby={`${id}-toggle`}>

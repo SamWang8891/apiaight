@@ -18,6 +18,8 @@ export interface SaveArgs {
   parent?: Parent;
   /** The version the conflict dialog showed and the user agreed to overwrite: the conflict check is on that one then. */
   agreed?: Item;
+  /** Earlier saves of this draft that may be stored, as their answer was lost (maybeStored): each with the id it went to. */
+  lost?: readonly { id?: string; draft: Obj }[];
 }
 
 export type SaveResult =
@@ -162,7 +164,8 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
  * free; what is stored there as it would be anyway (isStored) is returned as saved, with no write. When
  * an edited object's modifiedIndex moved since `original` was loaded (someone else saved) it writes
  * nothing and returns the server's item as `conflict`, unless that is the version the user `agreed` to
- * overwrite. A stored SSL is the exception to the full PUT: its private keys can't be read back, so only
+ * overwrite, or what an earlier save whose answer was `lost` left there: then it goes on from that, and so
+ * does a create whose id holds it. A stored SSL is the exception to the full PUT: its private keys can't be read back, so only
  * the changes go, as a PATCH (see mergePatch) computed against the server's current value. A new main
  * `key` goes in it too: APISIX's PATCH encrypts `key` / `keys` and merges into the stored object
  * (admin/resource.lua 471–483), so the stored extra keys stay. Overwriting, a certificate someone else
@@ -170,11 +173,13 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
  */
 export async function saveResource(client: AdminClient, a: SaveArgs): Promise<SaveResult> {
   const body = stripTimestamps(a.draft);
+  const mine = (stored: Item) => a.lost?.some(({ id, draft }) => id === stored.id && isStored(stripTimestamps(draft), stored)) ?? false;
   try {
     if (a.isNew && a.id !== undefined) {
       const taken = await holderOf(client, a.kind, a.id, a.parent);
-      if (taken && 'exists' in taken) return isStored(body, taken.exists) ? { ok: true, item: taken.exists } : { ok: false, exists: taken.exists };
-      if (taken) return { ok: false, unchecked: taken.unchecked };
+      if (taken && 'unchecked' in taken) return { ok: false, unchecked: taken.unchecked };
+      if (taken && isStored(body, taken.exists)) return { ok: true, item: taken.exists };
+      if (taken && !mine(taken.exists)) return { ok: false, exists: taken.exists };
     }
     if (a.isNew) {
       const created = await client.create(a.kind, body, a.id, a.parent);
@@ -188,10 +193,11 @@ export async function saveResource(client: AdminClient, a: SaveArgs): Promise<Sa
       return { ok: false, error: asApiError(err), read: true };
     }
     if (isStored(body, current)) return { ok: true, item: current };
-    if (current.modifiedIndex !== (a.agreed ?? a.original)?.modifiedIndex) return { ok: false, conflict: current };
+    const own = mine(current);
+    if (!own && current.modifiedIndex !== (a.agreed ?? a.original)?.modifiedIndex) return { ok: false, conflict: current };
     if (a.kind === 'ssls') {
       const stored = stripTimestamps(current.value);
-      const next = sslToStore(body, a.original?.value ?? {}, stored);
+      const next = sslToStore(body, (own ? current : a.original)?.value ?? {}, stored);
       if ('needKey' in next) {
         const message = t(next.needKey === 'key' ? 'editor.conflict.needKey' : 'editor.conflict.needKeys');
         return { ok: false, error: new ApiError('refused', message), path: next.needKey };

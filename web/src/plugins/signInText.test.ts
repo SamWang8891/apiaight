@@ -39,7 +39,7 @@ describe('signInNote', () => {
     expect(signInNote('jwe-decrypt', stored)).toBe(t('pl.card.signIn.offNoteDecrypt', { field: 'key' }));
     expect(signInBadge('jwe-decrypt', stored.state).label).toBe(t('pl.card.signIn.stillUsed'));
     expect(signInBadge('jwe-decrypt', 'signsNobodyIn').label).toBe(t('pl.card.signIn.decryptsNothing'));
-    for (const conf of [{ key: 'k', secret }, { key: 'k', secret, ...off }, { key: 'k', secret: 'short', ...off }, off]) {
+    for (const conf of [{ key: 'k', secret }, { key: 'k', secret, ...off }, { key: 'k', secret: 'short' }, { key: 'k', secret: 'short', ...off }, off]) {
       expect(signInNote('jwe-decrypt', signInOf('jwe-decrypt', conf))).not.toMatch(/signs? (?:in|nobody)/);
     }
   });

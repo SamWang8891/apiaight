@@ -24,6 +24,12 @@ export type KeyState = 'stored' | 'entered' | 'needed' | 'stale';
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
+/** The public key of a certificate of any kind, to tell whether another one is for the same key; undefined when it can't be read. */
+function publicKeyOf(pem: unknown): string | undefined {
+  const info = typeof pem === 'string' ? parseCert(pem) : undefined;
+  return info?.publicKey ?? info?.otherKey;
+}
+
 /**
  * Whether the key stored with the certificate `stored` is the key of `cert` as well: the same text, or
  * a certificate for the same public key (renewed without a new key). One that can't be read, or a
@@ -31,9 +37,8 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
  */
 function fits(cert: unknown, stored: unknown): boolean {
   if (cert === stored) return true;
-  const publicKey = (pem: unknown) => (typeof pem === 'string' ? parseCert(pem)?.publicKey : undefined);
-  const of = publicKey(cert);
-  return of !== undefined && of === publicKey(stored);
+  const of = publicKeyOf(cert);
+  return of !== undefined && of === publicKeyOf(stored);
 }
 
 /** Whether the save keeps the stored extra keys: a stored object (always a PATCH) that sends no `keys`. */

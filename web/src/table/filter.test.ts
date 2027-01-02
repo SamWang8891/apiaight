@@ -55,6 +55,27 @@ describe('matchesQuery', () => {
     expect(named.filter((item) => matchesQuery(item, wordsOf('bulk route 1')))).toHaveLength(4);
     expect(matchesQuery(itemOf('r', { desc: 'the "old shop" one' }), wordsOf('"the \\"old shop\\""'))).toBe(true);
   });
+
+  it('finds one word in quotes as it is, wherever it stands (LISTS-3)', () => {
+    const items = [itemOf('r1', { name: 'billing-api', uri: '/v2/orders/*' }), itemOf('r2', { name: 'billing' }), itemOf('r3', { name: 'other' })];
+    const found = (query: string) => items.filter((item) => matchesQuery(item, wordsOf(query))).map((i) => i.id);
+    expect(found('"billing"')).toEqual(['r1', 'r2']);
+    expect(found('"v2/orders"')).toEqual(['r1']);
+    // Text joined to a quote is JSON: the whole value.
+    expect(found('"name":"billing"')).toEqual(['r2']);
+  });
+
+  it('reads a line break as the list shows it, a space: a phrase goes on across it, and it is no letter (LISTS-9)', () => {
+    const route = itemOf('r1', { desc: 'Handles billing \r\n\n\tfor EU\nand\tUK', vars: [['uri', '~~', 'a\\nb']] });
+    for (const query of ['"billing for"', '"handles billing for eu and"', 'billing for', '"and\tUK"', '"a\\nb"']) expect(matchesQuery(route, wordsOf(query)), query).toBe(true);
+    for (const query of ['nfor', 'tfor', 'nand', '"billing  for"']) expect(matchesQuery(route, wordsOf(query)), query).toBe(false);
+    // Copied from View JSON, with its quotes or without.
+    for (const query of [JSON.stringify(route.value.desc), 'billing \\r\\n\\n\\tfor', 'EU\\nand\\tUK']) expect(matchesQuery(route, wordsOf(query)), query).toBe(true);
+    const code = itemOf('r3', { functions: ['return "a\\n"\nend'] });
+    expect(matchesQuery(code, wordsOf('\\"a\\\\n\\"\\nend'))).toBe(true);
+    // A space at either end of a name is there to be found.
+    expect(matchesQuery(itemOf('r2', { name: ' lead' }), wordsOf('" lead"'))).toBe(true);
+  });
 });
 
 describe('applyFilters', () => {

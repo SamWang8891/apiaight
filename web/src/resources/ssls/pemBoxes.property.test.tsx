@@ -27,7 +27,7 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
-import { RSA_LEAF } from '../../test/certs';
+import { RSA_LEAF, SEED_TRUSTED } from '../../test/certs';
 import { itemOf } from '../../test/ctx';
 import { BoxRun, Coverage, FILE_NAMES, TEXT_NAMES, actionsFor, firstFailure, held, newModel, type Kind, type Model } from '../../test/pemBoxRun';
 import { prng } from '../../test/prng';
@@ -39,7 +39,7 @@ import { fingerprintOf } from './fingerprint';
 import { sslIssues } from './validate';
 
 beforeAll(async () => {
-  await Promise.all([SEED_CERT, RSA_LEAF].map(fingerprintOf));
+  await Promise.all([SEED_CERT, RSA_LEAF, SEED_TRUSTED].map(fingerprintOf));
 });
 
 const COMBINED = SEED_CERT + SEED_KEY;

@@ -98,26 +98,52 @@ describe('sign-in plugins of consumers and credentials', () => {
   });
 
   // APISIX doesn't check the settings of an entry marked off, so it can hold these. Each seen live on 3.20, beside one that does sign in.
-  describe('signInOf: marked off, with a secret no request can match', () => {
+  describe('signInOf: marked off, with a field no request can match', () => {
     const KEY32 = 'a'.repeat(32);
     const stateOf = (name: string, conf: Obj) => signInOf(name, { ...conf, _meta: { disable: true } });
 
     it.each([
-      ['basic-auth', { username: 'u', password: '' }, 'empty'],
-      ['jwt-auth', { key: 'k', secret: '!!not!!', base64_secret: true }, 'notBase64'],
+      ['basic-auth', { username: 'u', password: '' }, 'empty', 'password'],
+      // What a request sends loses its white space (what nginx's \s takes: ASCII only); what is stored keeps it.
+      ['basic-auth', { username: 'u', password: ' ' }, 'whiteSpace', 'password'],
+      ['basic-auth', { username: 'u', password: 'p\tw' }, 'whiteSpace', 'password'],
+      ['basic-auth', { username: 'u', password: 'p\vw' }, 'whiteSpace', 'password'],
+      ['basic-auth', { username: 'u\n', password: 'p' }, 'whiteSpace', 'username'],
+      // What it sends as its user name ends at the first colon.
+      ['basic-auth', { username: 'a:b', password: 'p' }, 'colon', 'username'],
+      ['basic-auth', { username: 'u', password: 123 }, 'notText', 'password'],
+      ['basic-auth', { username: 123, password: 'p' }, 'notText', 'username'],
+      ['key-auth', { key: 4711 }, 'notText', 'key'],
+      ['key-auth', { key: null }, 'notText', 'key'],
+      ['key-auth', { key: false }, 'notText', 'key'],
+      ['key-auth', { key: ['k'] }, 'notText', 'key'],
+      ['jwt-auth', { key: 'k', secret: 's', algorithm: 'HS999' }, 'unknownAlgorithm', 'algorithm'],
+      ['jwt-auth', { key: 'k', secret: '!!not!!', base64_secret: true }, 'notBase64', 'secret'],
       // One character over a whole group, and base64url's letters: nginx decodes neither.
-      ['jwt-auth', { key: 'k', secret: 'c2VjcmV0c', base64_secret: true }, 'notBase64'],
-      ['jwt-auth', { key: 'k', secret: 'c2Vj-_V0', base64_secret: true }, 'notBase64'],
-      ['jwe-decrypt', { key: 'k', secret: 'short' }, 'notKeyLength'],
+      ['jwt-auth', { key: 'k', secret: 'c2VjcmV0c', base64_secret: true }, 'notBase64', 'secret'],
+      ['jwt-auth', { key: 'k', secret: 'c2Vj-_V0', base64_secret: true }, 'notBase64', 'secret'],
+      ['jwe-decrypt', { key: 'k', secret: 'short' }, 'notKeyLength', 'secret'],
       // 32 characters that are 33 bytes.
-      ['jwe-decrypt', { key: 'k', secret: `${'a'.repeat(31)}é` }, 'notKeyLength'],
-      ['jwe-decrypt', { key: 'k', secret: btoa('a'.repeat(31)), is_base64_encoded: true }, 'notKeyLength'],
-    ])('%s %j: signs nobody in (%s)', (name, conf, unusable) => {
-      expect(stateOf(name, conf)).toMatchObject({ state: 'signsNobodyIn', unusable });
+      ['jwe-decrypt', { key: 'k', secret: `${'a'.repeat(31)}é` }, 'notKeyLength', 'secret'],
+      ['jwe-decrypt', { key: 'k', secret: btoa('a'.repeat(31)), is_base64_encoded: true }, 'notKeyLength', 'secret'],
+    ])('%s %j: signs nobody in (%s: %s)', (name, conf, why, field) => {
+      const state = stateOf(name, conf);
+      expect(state).toMatchObject({ state: 'signsNobodyIn', unusable: { why, field } });
+      expect(signInNote(name, state)).toMatch(new RegExp(`\\b${field}\\b.* so (?:it signs nobody in|no token is decrypted with it)\\. \\(It is marked off`));
     });
 
     it.each([
-      ['basic-auth', { username: 'u', password: ' ' }],
+      // Not white space to nginx: a no-break space, and one of Unicode's.
+      ['basic-auth', { username: 'u\u00a0', password: 'p\u2003w' }],
+      ['basic-auth', { username: 'u', password: 'a:b' }],
+      ['basic-auth', { username: '', password: 'p' }],
+      ['basic-auth', { username: '$env://USER', password: '$secret://vault/1/jo/p w' }],
+      ['key-auth', { key: ' k' }],
+      // `?apikey` without a value reads as true.
+      ['key-auth', { key: true }],
+      // A token's payload is JSON: its key can be a number.
+      ['jwt-auth', { key: 4711, secret: 's' }],
+      ['jwt-auth', { key: 'k', secret: 's', algorithm: 'HS512' }],
       // jwt-auth takes an empty secret: a token signed with "" passes.
       ['jwt-auth', { key: 'k', secret: '' }],
       ['jwt-auth', { key: 'k', secret: '!!not!!' }],
@@ -134,13 +160,44 @@ describe('sign-in plugins of consumers and credentials', () => {
       expect(stateOf(name, conf).state).toBe('stillSignsIn');
     });
 
-    it('the note says what is wrong with it, and the badge that it signs nobody in', () => {
+    it('the note says what is wrong with it and that the mark changes nothing, and the badge that it signs nobody in', () => {
+      const note = (why: string, params?: { field: string }) => `${t(`pl.card.signIn.unusable.${why}`, params)} ${t('pl.card.signIn.markedOff')}`;
       const basic = stateOf('basic-auth', { username: 'u', password: '' });
       expect(signInBadge('basic-auth', basic.state).label).toBe(t('pl.card.signIn.signsNobodyIn'));
-      expect(signInNote('basic-auth', basic)).toBe(t('pl.card.signIn.unusable.empty'));
-      expect(signInNote('jwt-auth', stateOf('jwt-auth', { key: 'k', secret: '!', base64_secret: true }))).toBe(t('pl.card.signIn.unusable.notBase64'));
-      expect(signInNote('jwe-decrypt', stateOf('jwe-decrypt', { key: 'k', secret: 'short' }))).toBe(t('pl.card.signIn.unusable.notKeyLength'));
+      expect(signInNote('basic-auth', basic)).toBe(note('empty'));
+      expect(signInNote('basic-auth', stateOf('basic-auth', { username: 'u', password: 'p w' }))).toBe(note('whiteSpace', { field: 'password' }));
+      expect(signInNote('jwt-auth', stateOf('jwt-auth', { key: 'k', secret: '!', base64_secret: true }))).toBe(note('notBase64'));
+      expect(signInNote('jwe-decrypt', stateOf('jwe-decrypt', { key: 'k', secret: 'short' }))).toBe(note('notKeyLength'));
     });
+  });
+
+  // APISIX stores either (the schema takes any text) and answers every request with 401: seen live on 3.20.
+  it('signInOf: on, with white space in its user name or password, or a colon in its user name, basic-auth signs nobody in either', () => {
+    for (const [conf, unusable] of [
+      [{ username: 'u', password: 'a pass phrase' }, { why: 'whiteSpace', field: 'password' }],
+      [{ username: 'jo e', password: 'p' }, { why: 'whiteSpace', field: 'username' }],
+      [{ username: 'a:b', password: 'p' }, { why: 'colon', field: 'username' }],
+    ] as const) {
+      const on = signInOf('basic-auth', conf);
+      expect(on).toEqual({ state: 'signsNobodyIn', field: 'username', unusable });
+      expect(signInNote('basic-auth', on)).toBe(t(`pl.card.signIn.unusable.${unusable.why}`, { field: unusable.field }));
+    }
+  });
+
+  // While it encrypts secrets in etcd (the default), APISIX stores a jwe-decrypt secret of any length (jwe-decrypt.lua 80–101):
+  // 201 on 3.20, and then 400 for every token.
+  it('signInOf: on, with a secret no token can match, it decrypts nothing either; the note speaks of no mark', () => {
+    for (const conf of [{ key: 'k', secret: 'short' }, { key: 'k', secret: 'not base64url!', is_base64_encoded: true }]) {
+      const on = signInOf('jwe-decrypt', conf);
+      expect(on).toEqual({ state: 'signsNobodyIn', field: 'key', unusable: { why: 'notKeyLength', field: 'secret' } });
+      expect(signInBadge('jwe-decrypt', on.state).label).toBe(t('pl.card.signIn.decryptsNothing'));
+      expect(signInNote('jwe-decrypt', on)).toBe(t('pl.card.signIn.unusable.notKeyLength'));
+    }
+    expect(signInNote('jwe-decrypt', signInOf('jwe-decrypt', { key: 'k', secret: 'short' }))).not.toMatch(/marked off/);
+    expect(signInOf('jwe-decrypt', { key: 'k', secret: 'a'.repeat(32) })).toEqual({ state: 'on', field: 'key', checked: 'secret' });
+    expect(signInOf('jwe-decrypt', { key: 'k', secret: '$env://JWE' }).state).toBe('on');
+    // Without a field APISIX stores none that is on: the card's schema check says what is missing.
+    expect(signInOf('jwe-decrypt', { key: 'k' }).state).toBe('on');
   });
 
   it('sharedSignInFields: the lookup fields a copy still holds', () => {

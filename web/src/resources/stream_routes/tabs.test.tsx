@@ -120,6 +120,20 @@ describe('Matching', () => {
     expect(h.value()).toEqual({ sni: '*.b.example' });
   });
 
+  // LISTS-10. Live on 3.20, with the SNI rvy.test:9100: the connection of a TLS client that names rvy.test is closed.
+  it('an SNI with a port is taken, with a note that TLS clients send none, locked too', async () => {
+    const note = t('sr.match.note.port', { host: 'a.test:9100', bare: 'a.test' });
+    const h = tab(MatchingTab, {});
+    await h.user.type(box('snis'), 'b.test{Enter}');
+    expect(screen.queryByText(note)).toBeNull();
+    await h.user.type(box('snis'), 'a.test:9100{Enter}');
+    expect(h.value()).toEqual({ snis: ['b.test', 'a.test:9100'] });
+    expect(h.held()).toEqual([]);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    h.lock(true);
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it('locked: mono values, and what an unset field means', () => {
     tab(MatchingTab, FULL, { locked: true });
     expect(screen.getByText('127.0.0.1')).toHaveClass('mono');

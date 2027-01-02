@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
+import { hostOf, mixedContent, normalizeAdminUrl, openedFromDisk } from './url';
 
 describe('normalizeAdminUrl', () => {
   it.each([
@@ -68,5 +68,16 @@ describe('mixedContent', () => {
   it('a name that only looks local is not', () => {
     expect(mixedContent('http://localhost.example.com', 'https:')).toBe('blocked');
     expect(mixedContent('http://127.0.0.1.example.com', 'https:')).toBe('blocked');
+  });
+});
+
+describe('hostOf', () => {
+  it.each([
+    ['http://10.0.0.5:9180', '10.0.0.5:9180'],
+    ['https://gw.example.com/staging', 'gw.example.com/staging'],
+    ['https://gw.example.com/a/b/', 'gw.example.com/a/b'],
+    ['', ''],
+  ])('%s is shown as %s', (baseUrl, shown) => {
+    expect(hostOf(baseUrl)).toBe(shown);
   });
 });

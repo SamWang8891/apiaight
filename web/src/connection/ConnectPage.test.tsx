@@ -77,6 +77,16 @@ describe('Connect page', () => {
     expect(await screen.findByRole('navigation', { name: t('shell.nav') })).toBeInTheDocument();
   });
 
+  it('without a name given, calls it after its host and path: several Admin APIs can be behind one host', async () => {
+    const { user } = await openConnect({ key: KEY });
+    await user.type(screen.getByLabelText(t('connect.url')), 'https://gw.example.com/staging/');
+    expect(screen.getByLabelText(t('connect.name'))).toHaveAttribute('placeholder', 'gw.example.com/staging');
+    await user.type(screen.getByLabelText(t('connect.key'), { exact: false }), KEY);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain('"name":"gw.example.com/staging"');
+  });
+
   it('uses the name given', async () => {
     const { user } = await openConnect({ key: KEY });
     await user.type(screen.getByLabelText(t('connect.name')), 'staging');
@@ -345,6 +355,14 @@ describe('saved connections', () => {
     expect(adminRequests(admin.requests).every((r) => r.url.origin === 'http://apisix.test:9180')).toBe(true);
   });
 
+  it('Remove says which one, also when another has the same name', async () => {
+    const at = (path: string) => ({ id: path, name: 'prod', baseUrl: `https://gw.example.com/${path}`, key: 'k' });
+    saveConnections([at('blue'), at('green')], 'blue');
+    const { user } = await openConnect();
+    await user.click(screen.getAllByRole('button', { name: t('connect.removeNamed', { name: 'prod' }) })[1]!);
+    expect(await screen.findByRole('alertdialog', { name: t('connect.removeTitle', { name: 'prod (gw.example.com/green)' }) })).toBeInTheDocument();
+  });
+
   it('a connection whose key stayed in another tab asks only for the key', async () => {
     saveConnections([{ id: 'tab', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true }], 'tab');
     const user = userEvent.setup();
@@ -381,6 +399,37 @@ describe('a rejected key', () => {
     await screen.findByText(t('connect.keyFor', { name: 'dev' }));
     return { user, ...view };
   }
+
+  it('a reload of the page tries it once more, as it may be right by now; if not, the page says so again', async () => {
+    const state = { reason: 'wrong apikey', connId: DEV_CONN.id, to: '/upstreams' };
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const { unmount } = renderApp({ hash: '#/connect', state, key: DEV_CONN.key });
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    unmount();
+    const { admin } = renderApp({ hash: '#/connect', state, key: 'another' });
+    expect(await screen.findByText(t('connect.keyFor', { name: 'dev' }))).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connect.reason.auth'));
+    expect(adminRequests(admin.requests).length).toBeGreaterThan(0);
+  });
+
+  it('a new key may write, though the one before it was found read-only', async () => {
+    const viewer = (req: { method: string; key: string | null }) =>
+      req.method === 'DELETE' && req.key !== 'new-key' ? json(401, { error_msg: 'failed to check token', description: 'invalid method for role viewer' }) : undefined;
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const user = userEvent.setup();
+    const { admin } = renderApp({ hash: '#/protos', objects: { protos: [{ id: 'p1', content: 'x' }] }, replies: { 'protos/p1': viewer } });
+    await user.click(await screen.findByRole('button', { name: t('table.actionsFor', { name: 'p1' }) }));
+    await user.click(await screen.findByRole('menuitem', { name: t('action.delete') }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await user.click(dialog.getByRole('button', { name: t('delete.confirm', { kind: t('kind.protos.singular') }) }));
+    expect(await screen.findByText(t('readOnly.banner'))).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: t('ui.cancel') }));
+    admin.rotateKey('new-key');
+    await user.click(screen.getByRole('button', { name: t('table.refresh') }));
+    await user.type(await screen.findByLabelText(t('connect.key'), { exact: false }), 'new-key{Enter}');
+    await screen.findByRole('button', { name: t('table.actionsFor', { name: 'p1' }) });
+    expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+  });
 
   it("says so, and asks for that connection's key", async () => {
     await rejected();
