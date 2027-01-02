@@ -3,6 +3,7 @@
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
+import { epochOf } from '../../table/format';
 import { IdCell, LabelChips, NameDescCell, NotKnown, RefCell, TimeCell, UpstreamCell } from '../cells';
 import type { ColumnDef } from '../registry';
 import { asStreamRoute, labelPairs, nameOfValue, resolveRef, streamEffectivePlugins, upstreamSortText, upstreamSummary } from '../resolve';
@@ -10,7 +11,6 @@ import { pluginChips, pluginsCell, refName } from '../routes/columns';
 import { inheritWaiting } from '../routes/inherit';
 import { readPair } from '../routes/pairs';
 
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
 /** The SNIs the route matches: `sni`, or the list `snis` (the schema refuses both). */
@@ -103,7 +103,7 @@ export const streamRouteColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -153,7 +153,7 @@ export const streamRouteColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,

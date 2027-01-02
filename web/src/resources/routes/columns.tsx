@@ -6,6 +6,7 @@ import { isObj } from '../../api/sanitize';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty, Lines } from '../../table/cells';
+import { epochOf } from '../../table/format';
 import { HostsCell, IdCell, LabelChips, MethodChips, MissingRef, NameDescCell, NotKnown, PluginChips, RefCell, TimeCell, UpstreamCell, type PluginChip } from '../cells';
 import { waitingFor, type Ctx, type Waiting } from '../ctx';
 import { ExpiryBadge } from '../expiry';
@@ -129,8 +130,6 @@ function pluginsNote(route: Obj, ctx: Ctx): ReactNode {
   return config && !config.item && <MissingRef kind="plugin_configs" id={config.id} />;
 }
 
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
-
 // Headers are getters, so they follow the language table at use (never spread a column). The
 // default columns' widths add up, with the status, checkbox and actions columns, to the 1010px a
 // 1280px window leaves beside the sidebar: a 20-character host, `10.0.2.10:8080`, two methods and
@@ -204,7 +203,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -292,7 +291,7 @@ export const routeColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,
