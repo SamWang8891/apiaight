@@ -2,9 +2,10 @@
 // name, and the one `openssl x509 -trustout` writes. Every PEM box takes all three, as given.
 import { screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { RSA_CA, SEED_TRUSTED } from '../../test/certs';
-import { itemOf } from '../../test/ctx';
+import { ctxOf, itemOf } from '../../test/ctx';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
 import { renderTab } from '../../test/tab';
 import { certLine } from '../../upstream/values';
@@ -45,6 +46,37 @@ describe.each([
 
   it('in an upstream: its line', () => {
     expect(certLine(pem)).toBe(certLine(SEED_CERT));
+  });
+});
+
+// OpenSSL reads the TRUSTED label on the first certificate of a text alone: a later one is left out of
+// the chain the gateway serves and of the client CAs it accepts, without a word (checked live).
+describe('a TRUSTED CERTIFICATE after the first certificate', () => {
+  const stored = { id: 's1', snis: ['a.test'], cert: SEED_CERT };
+  const LATER = SEED_CERT + SEED_TRUSTED;
+  const refused = (draft: Obj, loaded: Obj = stored) => sslIssues(draft, { isNew: false, ctx: ctxOf(), original: itemOf('s1', loaded) });
+
+  it.each<[string, (ca: string) => Obj]>([
+    ['cert', (cert) => ({ ...stored, cert })],
+    ['certs.0', (cert) => ({ ...stored, certs: [cert], keys: [SEED_KEY] })],
+    ['client.ca', (ca) => ({ ...stored, client: { ca } })],
+  ])('in %s is refused with the reason, which Save anyway goes past; any other order is taken, and so is the one the object was loaded with', (path, draft) => {
+    for (const text of [LATER, SEED_TRUSTED + SEED_TRUSTED, SEED_CERT + RSA_CA + SEED_TRUSTED]) expect(refused(draft(text))).toEqual([{ path, message: t('ssl.issue.trustedLater') }]);
+    for (const text of [SEED_TRUSTED, SEED_TRUSTED + RSA_CA, SEED_CERT + RSA_CA.replaceAll('CERTIFICATE', 'X509 CERTIFICATE'), `$secret://vault/1/a\n${LATER}`]) expect(refused(draft(text))).toEqual([]);
+    expect(refused({ ...draft(LATER), desc: 'x' }, draft(LATER))).toEqual([]);
+  });
+
+  it('typed in a box: its field says so; stored: Client mTLS says and holds nothing', async () => {
+    const typed = renderTab('ssls', ClientTab, { ...stored, client: {} }, sslIssues, { original: itemOf('s1', stored) });
+    await typed.user.click(screen.getByRole('textbox', { name: t('ssl.client.ca') }));
+    await typed.user.paste(LATER);
+    expect(screen.getByRole('textbox', { name: t('ssl.client.ca') })).toHaveAccessibleDescription(expect.stringContaining(t('ssl.issue.trustedLater')) as string);
+    typed.unmount();
+
+    const loaded = { ...stored, client: { ca: LATER } };
+    const { held } = renderTab('ssls', ClientTab, loaded, sslIssues, { original: itemOf('s1', loaded) });
+    expect(screen.queryByText(t('ssl.issue.trustedLater'))).toBeNull();
+    expect(held()).toEqual([]);
   });
 });
 
