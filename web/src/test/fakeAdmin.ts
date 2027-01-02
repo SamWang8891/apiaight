@@ -112,6 +112,7 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
   // etcd's revision: one counter for every write.
   const revision = { n: 100 };
   const counts = opts.counts ?? SEED_COUNTS;
+  let accepted = opts.key;
   const objects = new Map<string, Stored[]>(
     Object.entries(opts.objects ?? {}).map(([kind, list]) => [kind, list.map((value) => ({ value: { ...value }, index: ++revision.n }))]),
   );
@@ -142,7 +143,7 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
 
   /** The answer without a custom reply: the key check, the stored objects, the counted lists. */
   function byDefault(path: string, headers: Headers, req: FakeRequest): Response {
-    if (opts.key !== undefined && headers.get('X-API-KEY') !== opts.key) {
+    if (accepted !== undefined && headers.get('X-API-KEY') !== accepted) {
       const description = headers.has('X-API-KEY') ? 'wrong apikey' : 'missing apikey';
       return json(401, { description, error_msg: 'failed to check token' });
     }
@@ -199,7 +200,12 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
     entry.index = ++revision.n;
   }
 
-  return { fetch: fetchImpl, requests, stored, touch };
+  /** The admin key is changed in APISIX: from now on it accepts no other one. */
+  const rotateKey = (key: string): void => {
+    accepted = key;
+  };
+
+  return { fetch: fetchImpl, requests, stored, touch, rotateKey };
 }
 
 interface Stored {

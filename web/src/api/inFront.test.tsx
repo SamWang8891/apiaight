@@ -68,14 +68,14 @@ describe('a save', () => {
     await waitFor(() => expect(admin.stored('routes')[0]?.uri).toBe('/cart/*more'));
   });
 
-  it('refused because the key is wrong by now: Connect, asking first, as for a refused read; never read-only', async () => {
-    const { user, admin } = await editedRoute(() => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }));
-    const leave = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+  it('refused because the key is wrong by now: the page stays and asks for a new one, as for a refused read; never read-only', async () => {
+    const { admin } = await editedRoute(() => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }));
+    const banner = await main().findByRole('alert');
+    expect(banner).toHaveTextContent('failed to check token: wrong apikey');
+    expect(within(banner).getByRole('button', { name: t('editor.keyRejected.enter') })).toBeInTheDocument();
     expect(screen.queryByText(t('readOnly.banner'))).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(writesOf(admin)).toHaveLength(1);
-    await user.click(within(leave).getByRole('button', { name: t('editor.leave.confirm') }));
-    await waitFor(() => expect(window.location.hash).toBe('#/connect'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('wrong apikey');
   });
 });
 

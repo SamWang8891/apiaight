@@ -55,7 +55,7 @@ export function ConnectPage() {
 }
 
 function ConnectScreen({ reason, connId, to }: ConnectState) {
-  const { list, active, serverManaged, configError } = useConnections();
+  const { list, active, serverManaged, configError, add } = useConnections();
   const navigate = useNavigate();
   /** Where to go once connected to `id` (undefined: to a new one): an object's id means nothing on another connection. */
   const next = (id?: string) => (to !== undefined && (serverManaged || connId === undefined || id === connId) ? to : HOME);
@@ -92,7 +92,15 @@ function ConnectScreen({ reason, connId, to }: ConnectState) {
             </Button>
           </Alert>
         )}
-        <ConnectForm key={target?.id ?? 'new'} target={target} next={next(target?.id)} onOther={() => setAsking('nobody')} />
+        <ConnectForm
+          key={target?.id ?? 'new'}
+          target={target}
+          onConnect={(conn, remember) => {
+            add(conn, remember, target);
+            void navigate(next(target?.id));
+          }}
+          other={target && { label: t('connect.other'), onClick: () => setAsking('nobody') }}
+        />
         {!serverManaged && !target && list.length > 0 && <SavedList next={next} onUse={() => setAsking('chosen')} />}
         {!serverManaged && <p className="connect-note">{t('connect.note')}</p>}
       </div>
@@ -174,10 +182,19 @@ function oddCharacter(key: string): { position: number; code: string } | undefin
   return { position: at + 1, code: `U+${(key.codePointAt(at) ?? 0).toString(16).toUpperCase().padStart(4, '0')}` };
 }
 
-/** The form. With a `target`, only the key is asked for, and success replaces that saved connection. `next`: the page it opens. */
-function ConnectForm({ target, next, onOther }: { target?: SavedConnection; next: string; onOther: () => void }) {
-  const { add, serverManaged, keyRequired, serverBaseUrl } = useConnections();
-  const navigate = useNavigate();
+interface ConnectFormProps {
+  /** The connection whose key is asked for, and nothing else. */
+  target?: SavedConnection;
+  /** What was entered, once APISIX has answered to it. */
+  onConnect: (conn: Omit<Connection, 'id'>, remember: boolean) => void;
+  submitLabel?: string;
+  /** The way out, beside the submit button. */
+  other?: { label: string; onClick: () => void };
+}
+
+/** The form that makes a connection, or (with a `target`) asks for its key only. */
+export function ConnectForm({ target, onConnect, submitLabel = t('connect.submit'), other }: ConnectFormProps) {
+  const { serverManaged, keyRequired, serverBaseUrl } = useConnections();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [key, setKey] = useState('');
@@ -227,8 +244,7 @@ function ConnectForm({ target, next, onOther }: { target?: SavedConnection; next
     if (trimmedKey !== '') conn.key = trimmedKey;
     check.mutate(conn, {
       onSuccess: () => {
-        add(conn, rememberNow.current, target);
-        void navigate(next);
+        onConnect(conn, rememberNow.current);
       },
     });
   };
@@ -317,11 +333,11 @@ function ConnectForm({ target, next, onOther }: { target?: SavedConnection; next
       {check.error && <SubmitError error={check.error} baseUrl={check.variables?.baseUrl ?? ''} />}
       <div className="connect-actions">
         <Button type="submit" variant="primary" loading={check.isPending}>
-          {t('connect.submit')}
+          {submitLabel}
         </Button>
-        {target && (
-          <Button variant="ghost" onClick={onOther}>
-            {t('connect.other')}
+        {other && (
+          <Button variant="ghost" onClick={other.onClick}>
+            {other.label}
           </Button>
         )}
       </div>
