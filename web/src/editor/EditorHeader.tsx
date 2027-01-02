@@ -1,6 +1,6 @@
 // The editor's sticky header: what the object is, whether it is locked, and the actions.
 import { ArrowLeft, Braces, Copy, Ellipsis, Lock, Pencil, Trash2 } from 'lucide-react';
-import { Fragment, type MouseEvent, type ReactNode, type Ref } from 'react';
+import type { MouseEvent, Ref } from 'react';
 import { Link } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
@@ -13,6 +13,7 @@ import { useNow } from '../table/useNow';
 import { Badge, BusySwitch, Button, Menu, Tooltip } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
 import { usePhone } from '../ui/phone';
+import { breakable } from './breakable';
 
 export interface EditorHeaderProps {
   title: string;
@@ -53,19 +54,6 @@ export interface EditorHeaderProps {
   deleteLabel?: string;
   onViewJson: () => void;
   onDelete: () => void;
-}
-
-/**
- * A name that can go on in a second line after a mark inside it, where browsers break none:
- * "m_" and "consumer", not "m_consume" and "r".
- */
-function breakable(name: string): ReactNode {
-  return (name.match(/[^_.:/@]*[_.:/@]+|[^_.:/@]+/g) ?? [name]).map((part, i) => (
-    <Fragment key={i}>
-      {i > 0 && <wbr />}
-      {part}
-    </Fragment>
-  ));
 }
 
 /** Updated 4m ago · Created 2026-11-14 09:30:05, from the stored object. */
