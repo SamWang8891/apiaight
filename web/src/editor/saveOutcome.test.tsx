@@ -139,6 +139,22 @@ describe('a write that was carried out although its answer was lost', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
   });
 
+  it('an edit whose lost save someone else puts back later: asked about, as it is their save now', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    for (const more of ['/2', '/3']) {
+      lost.by(admin, 'routes', 'r1');
+      await user.click(button(t('editor.save')));
+      await main().findByText(t('editor.unreachable'));
+      await user.type(await main().findByRole('textbox', { name: 'URI' }), more);
+    }
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine/2');
+    admin.touch('routes', 'r1', { uri: '/a/mine' });
+    await user.click(button(t('editor.save')));
+    expect(await screen.findByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) })).toBeInTheDocument();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
+  });
+
   it('is forgotten once the edit ends: the same content, stored by someone else later, is asked about', async () => {
     const { lost, replies } = losing('PUT', 'routes/r1');
     const { user, admin } = await edited({ replies });

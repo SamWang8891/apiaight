@@ -29,7 +29,7 @@ import { JSON_TAB } from './json';
 import { JsonTab } from './JsonTab';
 import { newIdState } from './newId';
 import { NewIdField } from './NewIdField';
-import { saveResource } from './save';
+import { saveResource, type LostSave } from './save';
 import { SaveAnywayNotice } from './SaveAnyway';
 import { useSaveAnyway } from './useSaveAnyway';
 import type { EditorStart } from './start';
@@ -158,7 +158,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
    * Saves of this edit whose answer was lost: what they left stored is the user's own, not someone else's
    * (saveResource). While there is one, what is stored may not be what the page was loaded with.
    */
-  const [lostSaves, setLostSaves] = useState<{ id?: string; draft: Obj }[]>([]);
+  const [lostSaves, setLostSaves] = useState<LostSave[]>([]);
   /** Set by a refused save until the task ends: two presses in one task are one refusal (one count, one toast). */
   const refusedNow = useRef(false);
 
@@ -446,6 +446,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Focus goes back where the user was once the page shows why.
       refocusNext.current = { left, place, pressed, anyway };
       const { error } = result;
+      if (result.lost) setLostSaves(result.lost);
       if (original && isAbsent(error)) {
         // Deleted meanwhile: nothing was refused. The page finds that out as from any read, and says so (EditorFrame.tsx).
         saveAnyway.refused(false);
@@ -467,10 +468,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       setFailure(refusal);
       if (!mounted.current) tellAfterLeaving(refusal);
       // What the page and the lists hold may be out of date now.
-      if (!result.read && maybeStored(error)) {
-        setLostSaves([...lostSaves, { id: isNew ? createId : id, draft }]);
-        void invalidate(kind, parent);
-      }
+      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
       goToField(refusal.path);
     }
   }
