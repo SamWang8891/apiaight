@@ -6,6 +6,17 @@ import type { Obj } from '../api/types';
 
 export const META = '_meta';
 
+const EMPTY: Obj = {};
+
+/**
+ * The config as an object, undefined when it is anything else. An empty list is an empty config: APISIX
+ * takes one where a table is asked for, and returns it as it was sent (`"cors": []`).
+ */
+export function configOf(conf: unknown): Obj | undefined {
+  if (isObj(conf)) return conf;
+  return Array.isArray(conf) && conf.length === 0 ? EMPTY : undefined;
+}
+
 /** The config's `_meta` object, if it has one. */
 export function metaOf(conf: unknown): Obj | undefined {
   return isObj(conf) && isObj(conf[META]) ? conf[META] : undefined;

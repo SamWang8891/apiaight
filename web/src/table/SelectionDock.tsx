@@ -31,7 +31,7 @@ export function SelectionDock({ count, actions, progress, onClear }: SelectionBa
   return (
     <div ref={bar} className="tbl-dock" role="group" aria-label={selected}>
       <div className="tbl-dock__count">
-        <Button size="sm" variant="ghost" icon={<X size={18} />} aria-label={t('table.clearSelection')} disabled={progress !== undefined} onClick={onClear} />
+        <Button size="sm" variant="ghost" icon={<X size={18} />} aria-label={t('table.clearSelection')} aria-disabled={progress !== undefined} onClick={onClear} />
         <span role="status">
           {progress ? (
             <span className="tbl-dock__progress">

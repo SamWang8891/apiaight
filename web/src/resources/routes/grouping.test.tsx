@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { t } from '../../i18n';
 import { buildPage } from '../../table/rows';
 import { ctxOf, itemOf } from '../../test/ctx';
+import type { Ctx } from '../ctx';
 import { HOSTS_LOADING, HOSTS_UNKNOWN, hostGrouping } from './grouping';
 
 const DAY = 86_400_000;
@@ -27,6 +28,12 @@ describe('hostGrouping', () => {
     expect(hostGrouping.groupBy(itemOf('r2', { host: 'b.example' }), CTX)).toEqual(['b.example']);
     expect(hostGrouping.groupBy(itemOf('r3', { service_id: 's1' }), CTX)).toEqual(['www.example']);
     expect(hostGrouping.groupBy(itemOf('r4', { uri: '/*' }), CTX)).toEqual([]);
+  });
+
+  // APISIX compares hosts in lower case, its own and the request's (apisix/router.lua 39–42).
+  it('hosts that differ only in case are one group, a route in it once', () => {
+    expect(hostGrouping.groupBy(itemOf('r1', { hosts: ['API.example', 'api.example'] }), CTX)).toEqual(['api.example']);
+    expect(hostGrouping.groupBy(itemOf('r2', { host: 'Api.example' }), CTX)).toEqual(['api.example']);
   });
 
   it('puts a route with two hosts in two groups, and one without under the ungrouped group', () => {
@@ -58,6 +65,14 @@ describe('hostGrouping', () => {
     expect(container.querySelector('.cell-group__cert')).toHaveAttribute('title', t('group.sharedCert', { host: 'api.example', count: 2 }));
   });
 
+  it('two certificates for the wildcard that matches the host are not said to have the host as their SNI', () => {
+    const ctx = ctxOf({ ssls: [itemOf('c1', { sni: '*.example' }), itemOf('c2', { sni: '*.example' })] });
+    const { container } = render(<>{hostGrouping.header?.('api.example', [itemOf('r1')], ctx)}</>);
+    const title = container.querySelector('.cell-group__cert')?.getAttribute('title');
+    expect(title).toBe(t('group.sharedCert', { host: 'api.example', count: 2 }));
+    expect(title).not.toContain('have the SNI api.example');
+  });
+
   it('waits for the services like the cell and the filter: a route that takes its hosts from one is "loading…", then "unknown" if they failed, never "any host" (Task 16b, item 162)', () => {
     const via = itemOf('r1', { name: 'via', service_id: 's1' });
     const loading = ctxOf({ loaded: { services: false } });
@@ -74,9 +89,16 @@ describe('hostGrouping', () => {
     expect(unknown.container.querySelector('.cell-group__cert')).toBeNull();
   });
 
-  it('says nothing about a certificate while the SSL list loads', () => {
-    const { container } = render(<>{hostGrouping.header?.('plain.org', [itemOf('r1')], ctxOf({ loaded: { ssls: false } }))}</>);
-    expect(container.querySelector('.cell-group__cert')).toHaveAttribute('title', t('picker.loading'));
+  it('says nothing about a certificate while the SSL list loads, and that it is unknown once its read failed: never that there is none', () => {
+    const cert = (ctx: Ctx) => {
+      const { container, unmount } = render(<>{hostGrouping.header?.('plain.org', [itemOf('r1')], ctx)}</>);
+      const el = container.querySelector('.cell-group__cert');
+      const shown = [el?.textContent, el?.getAttribute('title')];
+      unmount();
+      return shown;
+    };
+    expect(cert(ctxOf({ loaded: { ssls: false } }))).toEqual([`${t('group.cert')}${t('picker.loading')}`, null]);
+    expect(cert(ctxOf({ loaded: { ssls: false }, failed: { ssls: true } }))).toEqual([`${t('group.cert')}${t('cell.unknown', { lists: t('kind.ssls.plural') })}`, null]);
   });
 
   it('shows an expired certificate as danger, and the empty mark with none', () => {

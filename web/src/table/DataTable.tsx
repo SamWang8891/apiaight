@@ -26,6 +26,7 @@ import { SortMenu } from './SortMenu';
 import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
+import { useFocusKept } from './useFocusKept';
 import { usePage } from './usePage';
 import { useView } from './useView';
 import './table.css';
@@ -83,7 +84,7 @@ export interface DataTableProps {
   statusEditable?: boolean;
 }
 
-/** How many rows the conditions could not decide on, and why: they are left out, and the list says so. */
+/** How many rows the conditions and filters could not decide on, and why: they are left out, and the list says so. */
 function UndecidedNote({ undecided, pluginsFailed }: { undecided: Undecided; pluginsFailed: boolean }) {
   const { count, failed } = undecided;
   if (count === 0) return null;
@@ -112,6 +113,7 @@ export function DataTable(props: DataTableProps) {
   const [view, setView] = useView(!embedded);
   const phone = usePhone();
   const list = useRef<HTMLDivElement>(null);
+  const focusKept = useFocusKept();
 
   // A kind that holds secrets is searched as its locked views show it (masked), with the plugin list
   // when a page has loaded it (without it, every plugin value is masked: nothing is found by one).
@@ -132,8 +134,9 @@ export function DataTable(props: DataTableProps) {
   const { items: filtered, undecided } = useMemo(() => narrow(items, query, filters, view.selection, env), [items, query, view.selection, filters, env]);
   const sorted = useMemo(() => sortItems(filtered, state.sort, allColumns, ctx), [filtered, state.sort, allColumns, ctx]);
 
-  // Back to the first page whenever what is listed, or how, changes.
-  const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize]));
+  // Back to the first page whenever what is listed, or how, changes. Of the grouping only whether there is
+  // one: its function is new with every reload of a list it reads.
+  const [page, setPage] = usePage(props.stateKey ?? kind, JSON.stringify([view, state.sort, state.pageSize, groupBy !== undefined]));
   const model = useMemo(() => buildPage(sorted, page, state.pageSize, groupBy), [sorted, page, state.pageSize, groupBy]);
 
   // Selected ids; a row the search or filters no longer show drops out of the selection.
@@ -215,7 +218,7 @@ export function DataTable(props: DataTableProps) {
         phone &&
         selectable &&
         (props.loading || filtered.length > 0) && (
-          <label className="tbl-all">
+          <label className="tbl-all" data-select-all="">
             <SelectBox checked={allSelected} onChange={selectAll} disabled={props.loading} label={t('table.selectAll', { count: filtered.length })} />
             {!narrowed && <span className="tbl-all__text">{t('table.selectAll.short')}</span>}
           </label>
@@ -258,7 +261,7 @@ export function DataTable(props: DataTableProps) {
     body = props.emptyState ?? <EmptyState kind={kind} parent={parent} />;
   } else if (!props.loading && filtered.length === 0) {
     const waiting = searchingPlugins ? t('table.search.plugins') : undecided.loading ? t('table.search.waiting') : undefined;
-    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} unknownFields={query.unknownFields} fields={def.searchFields} />;
+    body = waiting ? <SearchingState title={waiting} /> : <NoMatchState plural={plural} onClear={clearView} undecided={undecided.count > 0 || pluginsFailed !== undefined} unknownFields={query.unknownFields} fields={def.searchFields} />;
   } else if (phone) {
     body = (
       <Cards
@@ -309,7 +312,7 @@ export function DataTable(props: DataTableProps) {
   const showFooter = !props.loading && !props.error && filtered.length > 0;
   const SelectedBar = phone ? SelectionDock : SelectionBar;
   return (
-    <div className={`tbl tbl--${state.density}${embedded ? ' tbl--embedded' : ''}`}>
+    <div className={`tbl tbl--${state.density}${embedded ? ' tbl--embedded' : ''}`} {...focusKept}>
       {toolbar}
       {searchingPlugins && filtered.length > 0 && (
         <p className="tbl-searching" role="status">
@@ -340,7 +343,8 @@ export function DataTable(props: DataTableProps) {
                   key={action.id}
                   size="sm"
                   variant={action.danger ? 'danger' : 'secondary'}
-                  disabled={action.disabled || progress !== undefined}
+                  // Not `disabled`: the one pressed keeps the focus while it runs, and if the key turns out read-only.
+                  aria-disabled={action.disabled || progress !== undefined}
                   onClick={() => (action.confirm ? setConfirming(action.id) : void runBulk(action, selectedItems))}
                 >
                   {action.label}
@@ -355,7 +359,7 @@ export function DataTable(props: DataTableProps) {
               setPage(next);
               if (!phone) return;
               // The pager is under the cards: the new ones start at their top, where a reader goes on.
-              list.current?.scrollIntoView();
+              list.current?.scrollIntoView?.();
               list.current?.focus({ preventScroll: true });
             }}
             onPageSize={(pageSize) => patch({ pageSize })}

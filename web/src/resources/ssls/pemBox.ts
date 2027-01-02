@@ -4,9 +4,10 @@
 //  1. Only the user changes the text (typing, pasting, dropping text, an accepted file). Every path
 //     that sets it, the initial text included, goes through one function (`shown`): while the box
 //     has focus the text is shown as given; otherwise each private-key block in text that was not
-//     taken is a marker line at once (keyBlocks), and when the box loses focus the same happens. So
-//     no key rests on the page outside the focused box, whether or not a focus event ever arrives (a
-//     drop gives none). Nothing else changes the text; a whole key taken in a key box closes it.
+//     taken is a marker line at once (keyBlocks), and so is the end of a key whose BEGIN line is not
+//     with it (keyEnds); when the box loses focus the same happens. So no key rests on the page
+//     outside the focused box, whether or not a focus event ever arrives (a drop gives none). Nothing
+//     else changes the text; a whole key taken in a key box closes it.
 //  2. Text that was not taken is held while it is in the box (heldWhy: the box holds Save, names the
 //     field, turns a dialog's primary action off). Leaving never ends a hold; only an acceptable text
 //     (taken) or an empty box does.
@@ -20,8 +21,10 @@
 //  6. A key box takes text with exactly one private-key block and no certificate block, unencrypted;
 //     what OpenSSL skips may come with it (an EC PARAMETERS block, lines after the key). It takes it
 //     from its first "-----BEGIN" line (takenValue), as APISIX refuses a key with anything before it,
-//     and says when lines that were not white space were left out (leftOutBefore). A reference is
-//     taken, in any box, only as the whole text (takes), and without the white space around it.
+//     and says when lines that were not white space were left out (leftOutBefore). Either box takes a
+//     PEM laid out as OpenSSL reads it (laidOut), whatever it was copied out of; the text stays as
+//     given. A reference is taken, in any box, only as the whole text (takes), and without the white
+//     space around it.
 //  7. Dropped text is a paste, not a file; a drop with neither changes nothing (PemInput).
 //  8. The messages never contradict each other: why the text is held, and what is kept meanwhile.
 //  9. A box never opens or closes because focus moved (PemBoxes: Keep the entered key).
@@ -30,8 +33,8 @@
 //     one action; only that action puts the certificates in the certificate box and gives the key to
 //     the key box, each through its own path (so 1–9 hold for both). Not for the CA box.
 import { t } from '../../i18n';
-import { holdsPrivateKey, keyMaterialIn } from '../../schema/secrets';
-import { certProblem, keyProblem } from './pem';
+import { keyMaterialIn } from '../../schema/secrets';
+import { certProblem, keyProblem, laidOut } from './pem';
 
 export type BoxKind = 'cert' | 'key';
 
@@ -41,6 +44,8 @@ export type BoxKind = 'cert' | 'key';
  * checks, ssl.lua 192–199).
  */
 const LIKE_REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)/;
+/** What a reference starts with, and nothing else yet. */
+const REF_START = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)$/;
 /** One whole reference: nothing after it, no white space inside. */
 const REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)\S+$/;
 
@@ -48,6 +53,10 @@ const REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)\S+$/;
 export const isReference = (text: string): boolean => REF.test(text.trim());
 
 const KEY_BEGIN = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----/g;
+/** The first or last line of a private key: text with either holds a key, or a part of one. */
+const KEY_LINE = /-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/;
+/** The first or last line of any PEM block. */
+const PEM_LINE = /-----(BEGIN|END) ([A-Z0-9 ]+)-----/g;
 /** A certificate block of any label (CERTIFICATE, TRUSTED CERTIFICATE, CERTIFICATE REQUEST). */
 const CERT_BLOCK = /-----BEGIN [A-Z0-9 ]*CERTIFICATE[A-Z0-9 ]*-----/;
 /** The labels APISIX's OpenSSL reads a key under (PKCS#8, PKCS#1 RSA, SEC1 EC, DSA). */
@@ -82,13 +91,34 @@ function keyBlocks(text: string): KeyBlock[] {
   return blocks;
 }
 
-/** `text` with each private-key block a marker line; the rest as it was. */
+/**
+ * The ends of private keys in `text` outside its `blocks` (rule 1): each from after the PEM line
+ * before it, or the start, to an END line whose BEGIN line is not there, or is of a block that another
+ * one cut short (a certificate pasted into the middle of a key). An RSA key's last lines are enough to
+ * work out the rest.
+ */
+function keyEnds(text: string, blocks: KeyBlock[]): { start: number; end: number }[] {
+  const ends: { start: number; end: number }[] = [];
+  let from = 0;
+  for (const line of text.matchAll(PEM_LINE)) {
+    const at = line.index;
+    const end = at + line[0].length;
+    if (line[1] === 'END' && line[2]?.endsWith('PRIVATE KEY') && !blocks.some((block) => at >= block.start && at < block.end)) {
+      ends.push({ start: from + text.slice(from, at).search(/\S|$/), end });
+    }
+    from = end;
+  }
+  return ends;
+}
+
+/** `text` with each private-key block, and each end of one (keyEnds), a marker line; the rest as it was. */
 function masked(text: string): string {
+  const blocks = keyBlocks(text);
   let out = '';
   let at = 0;
-  for (const block of keyBlocks(text)) {
-    out += text.slice(at, block.start) + t('ssl.pem.marker');
-    at = block.end;
+  for (const { start, end } of [...blocks, ...keyEnds(text, blocks)].sort((a, b) => a.start - b.start)) {
+    out += text.slice(at, start) + t('ssl.pem.marker');
+    at = end;
   }
   return out + text.slice(at);
 }
@@ -109,9 +139,9 @@ function keyWhy(text: string): string | undefined {
 export function heldWhy(kind: BoxKind, text: string): string | undefined {
   const trimmed = text.trim();
   if (trimmed === '') return undefined;
-  const material = keyMaterialIn(text);
-  if (material === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
-  if (kind === 'cert' && material === 'key') return t('ssl.pem.hasKey');
+  if (keyMaterialIn(text) === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
+  if (kind === 'cert' && KEY_LINE.test(text)) return t('ssl.pem.hasKey');
+  if (REF_START.test(trimmed)) return t('ssl.pem.refUnfinished');
   if (LIKE_REF.test(trimmed)) return REF.test(trimmed) ? undefined : t('ssl.pem.refNotAlone');
   return kind === 'cert' ? certProblem(text) : keyWhy(text);
 }
@@ -122,17 +152,18 @@ export const takes = (kind: BoxKind, text: string): boolean => text.trim() !== '
 const FIRST_BEGIN = '-----BEGIN';
 
 /**
- * The field's value when a box of this kind takes `text` (rule 6): a key from its first "-----BEGIN"
- * line, since APISIX encrypts a key, and decrypts it before parsing, by whether its text starts with
- * "---" (ssl.lua 89–104), so anything before that line (Bag Attributes, comments, white space) makes
- * it refuse the key; a reference without the white space around it (Task 16b, item 104: APISIX
- * stores one with white space but never resolves it, and refuses one with white space before it,
- * secret.lua 91–100 being a prefix test); a certificate as it is.
+ * The field's value when a box of this kind takes `text` (rule 6): a PEM laid out as OpenSSL reads it
+ * (laidOut); a key from its first "-----BEGIN" line, since APISIX encrypts a key, and decrypts it
+ * before parsing, by whether its text starts with "---" (ssl.lua 89–104), so anything before that
+ * line (Bag Attributes, comments, white space) makes it refuse the key; a reference without the white
+ * space around it (Task 16b, item 104: APISIX stores one with white space but never resolves it, and
+ * refuses one with white space before it, secret.lua 91–100 being a prefix test).
  */
 export function takenValue(kind: BoxKind, text: string): string {
   if (isReference(text)) return text.trim();
-  const at = text.indexOf(FIRST_BEGIN);
-  return kind === 'key' && at > 0 ? text.slice(at) : text;
+  const pem = laidOut(text);
+  const at = pem.indexOf(FIRST_BEGIN);
+  return kind === 'key' && at > 0 ? pem.slice(at) : pem;
 }
 
 /** Whether taking `text` as a key leaves out lines before its first "-----BEGIN" line that are more than white space. */
@@ -151,10 +182,12 @@ const CERT_BLOCKS = /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE----
 
 /**
  * Rule 10: a text holding certificate blocks and exactly one private-key block, whole, that a key
- * box would take: the certificates (each block as it is, in their order, one per line) and the key
- * block alone. Undefined for anything else (no certificate, two keys, a half key, an encrypted one).
+ * box would take: the certificates (each block as OpenSSL reads it, in their order, one per line) and
+ * the key block alone. Undefined for anything else (no certificate, two keys, a half key, an
+ * encrypted one).
  */
-export function splitOf(text: string): SplitParts | undefined {
+export function splitOf(given: string): SplitParts | undefined {
+  const text = laidOut(given);
   const certs = text.match(CERT_BLOCKS) ?? [];
   const blocks = keyBlocks(text);
   const [block] = blocks;
@@ -201,6 +234,7 @@ const BARE: [string, string][] = [
   ['ssl.pem.notOneKey', 'ssl.pem.bare.notOneKey'],
   ['ssl.pem.incomplete', 'ssl.pem.bare.incomplete'],
   ['ssl.pem.refNotAlone', 'ssl.pem.bare.refNotAlone'],
+  ['ssl.pem.refUnfinished', 'ssl.pem.bare.refUnfinished'],
   ['ssl.pem.markerCert', 'ssl.pem.bare.marker'],
   ['ssl.pem.markerKey', 'ssl.pem.bare.marker'],
   ['ssl.pem.hasKey', 'ssl.pem.bare.hasKey'],
@@ -209,7 +243,7 @@ const bareOf = (problem: string): string => t(BARE.find(([key]) => t(key) === pr
 
 /** Why a file's text is refused by a box of this kind (rule 5), or undefined: it is put in the box (a certificate) or taken (a key). */
 export function fileRefusal(kind: BoxKind, text: string): FileReason | undefined {
-  if (kind === 'cert' && holdsPrivateKey(text)) return { full: t('ssl.pem.fileHasKey'), bare: t('ssl.pem.bare.hasKey') };
+  if (kind === 'cert' && KEY_LINE.test(text)) return { full: t('ssl.pem.fileHasKey'), bare: t('ssl.pem.bare.hasKey') };
   const why = text.trim() === '' ? t(kind === 'cert' ? 'ssl.pem.noCertLabel' : 'ssl.pem.noKeyLabel') : heldWhy(kind, text);
   return why === undefined ? undefined : { full: t('ssl.pem.fileRefused', { problem: why }), bare: bareOf(why) };
 }
@@ -218,14 +252,16 @@ export function fileRefusal(kind: BoxKind, text: string): FileReason | undefined
  * What the box says the field keeps (rules 3, 4, 8), or nothing: while held, the value kept; for an
  * empty box, what an empty box means here. A key box names what stays: the key that stood (`stood`),
  * or a value taken in the box since, which can only be a reference, as a whole key closes the box
- * (final wave, fix round 1, F1).
+ * (final wave, fix round 1, F1). A reference is shown, as it only points at the key.
  */
 export function kept(kind: BoxKind, text: string, a: { value: string | undefined; hidden: string | undefined; stood?: string }): string | undefined {
   const held = heldWhy(kind, text) !== undefined;
   const empty = text.trim() === '';
   if (kind === 'key') {
     if (!held && !empty) return undefined;
-    return t(a.value === undefined ? 'ssl.key.none' : a.value === a.stood ? 'ssl.key.stays' : 'ssl.key.refStays');
+    if (a.value === undefined) return t('ssl.key.none');
+    if (!isReference(a.value)) return t('ssl.key.stays');
+    return t(a.stood === undefined || a.stood === a.value ? 'ssl.key.refStays' : 'ssl.key.refStaysOver', { ref: a.value.trim() });
   }
   if (a.hidden !== undefined && a.value === a.hidden && (held || empty)) return t('ssl.box.hiddenStays');
   if (!held) return undefined;

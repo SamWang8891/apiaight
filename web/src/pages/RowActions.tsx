@@ -1,7 +1,7 @@
 import { Copy, Eye, EyeOff, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useAllPlugins } from '../api/hooks';
+import { useAllPlugins, useSupports } from '../api/hooks';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { useWrite, useWriteRefusal } from '../api/write';
 import { t } from '../i18n';
@@ -12,7 +12,7 @@ import { registry } from '../resources/registry';
 import { listNames, protoUse } from '../resources/protos/columns';
 import { referenceUse, type Reference, type ReferenceUse } from '../resources/resolve';
 import { pathFor } from '../router/paths';
-import { Button, CodeEditor, ConfirmDialog, Dialog, toast, useReveal } from '../ui';
+import { Button, CodeEditor, ConfirmDialog, copyText, Dialog, toast, useReveal } from '../ui';
 import './list.css';
 
 /**
@@ -29,8 +29,7 @@ export function ViewJsonDialog({ open, onClose, title, kind, id, value }: { open
 
   async function copy() {
     try {
-      if (!navigator.clipboard) throw new Error('clipboard unavailable');
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
       // The masked text says so: the clipboard has the mask characters, not the secrets.
       // The toast says what the clipboard lacks: secrets Show secrets would add, or a never-shown key.
       const without = copiedWithout(hidden, revealed);
@@ -132,6 +131,11 @@ export function References({ kind, id, ctx, use: given }: { kind: Kind; id: stri
   );
 }
 
+/** In the delete dialog of consumers: APISIX deletes their credentials with them (admin/resource.lua 373–378). Nothing where it has none. */
+export function CredentialsToo() {
+  return useSupports('credentials') === false ? null : <p>{t('delete.credentials')}</p>;
+}
+
 export interface DeleteResourceDialogProps {
   open: boolean;
   kind: Kind;
@@ -195,6 +199,7 @@ export function DeleteResourceDialog({ open, kind, item, parent, ctx, onClose, o
       body={
         <div className="list-delete">
           <p>{def.resets ? t('delete.reset.body', { name }) : t('delete.body')}</p>
+          {kind === 'consumers' && <CredentialsToo />}
           <References kind={kind} id={item.id} ctx={ctx} />
           {error && (
             <p className="list-error mono" role="alert">

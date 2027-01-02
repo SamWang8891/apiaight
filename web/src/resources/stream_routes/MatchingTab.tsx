@@ -10,6 +10,7 @@ import { t } from '../../i18n';
 import { Field, Input, NumberInput, TagInput, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import type { TabProps } from '../registry';
+import { superiorOf } from '../resolve';
 import { readPair, writePair } from '../routes/pairs';
 import { hostProblem } from '../routes/validate';
 
@@ -45,9 +46,11 @@ export function MatchingTab({ draft, setDraft, issues }: TabProps) {
   const snis = readPair(draft, 'sni', 'snis');
   const sniError = [...issuesUnder(issues, 'sni'), ...issuesUnder(issues, 'snis')][0]?.message;
   const port = typeof draft.server_port === 'number' ? draft.server_port : undefined;
+  // A subordinate's fields match nothing, set or not, so that is said locked too.
+  const note = superiorOf(draft) !== undefined ? t('sr.match.subordinate') : locked ? undefined : t('sr.match.help');
   return (
     <div className="ed-stack">
-      {!locked && <p className="ed-note">{t('sr.match.help')}</p>}
+      {note !== undefined && <p className="ed-note">{note}</p>}
       <div className="ed-grid">
         <Address
           draft={draft}

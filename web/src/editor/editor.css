@@ -223,8 +223,13 @@
 .ed-banner__text {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   min-width: 0;
+}
+
+.ed-banner__text > button {
+  margin-top: 6px;
 }
 
 .ed-banner__title {
@@ -375,6 +380,17 @@
   overflow-wrap: anywhere;
 }
 
+/* What a save would break although APISIX takes it: body text beside a warning rule. */
+.ed-json__warn {
+  margin: 0 0 var(--s1);
+  padding: 6px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .ed-issues {
   padding: var(--s2) var(--s3);
   border-left: 3px solid var(--danger);
@@ -431,6 +447,7 @@
 }
 
 .ed-diff {
+  position: relative;
   max-height: 50vh;
   padding: 6px 0;
   overflow: auto;
@@ -620,4 +637,257 @@
   margin: var(--s2) 0 0;
   padding-left: var(--s4);
   color: var(--text);
+}
+
+/* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
+ * The header is two parts (EditorHeader): a bar with the name and the actions, which takes the place
+ * of the shell's as the page scrolls (as high, and above its z-index 3: shell.css), and under it what
+ * tells of the object, which scrolls away.
+ */
+
+:root[data-layout='phone'] .ed-head {
+  z-index: 4;
+  align-items: center;
+  gap: 0;
+  min-height: var(--bar-h);
+  padding: 0 var(--s1) 0 0;
+
+  /* Nothing covers what is in the bar itself (shell.css). */
+  --covered-top: 0px;
+}
+
+/* A refused Save goes to the field in question and says so in a toast, which comes up at the bottom: the
+   field stops above it, as high as three lines of text make it on the narrowest screen. */
+:root[data-layout='phone'] .ed :is(a, button, input, select, textarea, [tabindex], [contenteditable='true']) {
+  scroll-margin-bottom: 104px;
+}
+
+:root[data-layout='phone'] .ed-back {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
+/* Two lines at most; the whole name is among the object's fields. */
+:root[data-layout='phone'] .ed-title {
+  display: -webkit-box;
+  flex: 1 1 0;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+:root[data-layout='phone'] .ed-actions {
+  gap: 6px;
+  padding-left: var(--s2);
+}
+
+/* With Save anyway there are three: they go on a line of their own where the name leaves no room, and the
+   bar covers that much more of the page. */
+:root[data-layout='phone'] .ed:has(.ed-head--three) {
+  --covered-top: calc(2 * var(--bar-h) + var(--s2));
+}
+
+:root[data-layout='phone'] .ed-head--three {
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .ed-head--three .ed-title {
+  flex: 1000 1 200px;
+}
+
+:root[data-layout='phone'] .ed-head--three .ed-actions {
+  flex: 1 0 auto;
+  padding: 0 var(--s1) 6px var(--s2);
+}
+
+:root[data-layout='phone'] .ed-head--three .ed-actions > button {
+  flex: 1 0 auto;
+}
+
+/* The wrapper takes the tap that tells why Edit is off. */
+:root[data-layout='phone'] .ed-tipwrap > button {
+  pointer-events: none;
+}
+
+:root[data-layout='phone'] .ed-facts {
+  padding: 0 var(--s3);
+}
+
+/* As high with the status's switch in it (editing) as without, so Edit moves nothing. */
+:root[data-layout='phone'] .ed-facts__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+  min-height: 48px;
+}
+
+/* On a line of its own height, for the switch, should the next part have to wrap. */
+:root[data-layout='phone'] .ed-facts .ed-status {
+  gap: 6px;
+  min-height: 44px;
+}
+
+/* As the badges before it, so that it fits beside them on the narrowest screen: it comes with the first
+   character typed, and moves nothing. */
+:root[data-layout='phone'] .ed-facts .ed-meta__dirty {
+  font-size: var(--fs-s);
+}
+
+:root[data-layout='phone'] .ed-meta {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  line-height: 24px;
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .ed-meta__item {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ed-meta__item + .ed-meta__item::before {
+  content: none;
+}
+
+/* What a tap copies or opens (TapTitle) is as high as its line, which is enough: it takes nothing from the
+   switch above it, nor from the line below. */
+:root[data-layout='phone'] .ed-meta .ed-id button::after {
+  inset: -2px -12px;
+}
+
+:root[data-layout='phone'] .ed-meta .ed-meta__item::after {
+  inset: 0 -4px;
+}
+
+:root[data-layout='phone'] .ed-id {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+:root[data-layout='phone'] .ed-owner {
+  position: relative;
+}
+
+:root[data-layout='phone'] .ed-owner::after {
+  position: absolute;
+  inset: -5px 0;
+  content: '';
+}
+
+:root[data-layout='phone'] .ed-body {
+  padding: 0 var(--s3) var(--s6);
+}
+
+/* The outlines while an object loads stand where its parts will. */
+:root[data-layout='phone'] .ed-head > .ed-skel {
+  width: 100%;
+  height: 147px;
+  gap: var(--s5);
+  padding: var(--s3) var(--s3) 0;
+}
+
+:root[data-layout='phone'] .ed-head .ed-skel__bar--title {
+  width: 200px;
+}
+
+/* One column on an upright phone, two where each field has 300px. */
+:root[data-layout='phone'] .ed-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--s4);
+}
+
+:root[data-layout='phone'] .ed-grid--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A spacer that keeps the second of two columns. */
+:root[data-layout='phone'] .ed-grid > span:empty {
+  display: none;
+}
+
+/* What stands between the facts and the tabs, apart from them. */
+:root[data-layout='phone'] .ed-banner,
+:root[data-layout='phone'] .ed-copynote,
+:root[data-layout='phone'] .ed-anyway,
+:root[data-layout='phone'] .ed-newid {
+  margin-top: var(--s2);
+}
+
+:root[data-layout='phone'] .ed-anyway__text {
+  flex-basis: 0;
+}
+
+/* A link alone on its line: as large as a finger needs. */
+:root[data-layout='phone'] .ed-banner__link,
+:root[data-layout='phone'] .ed-newid__taken {
+  position: relative;
+  align-self: flex-start;
+}
+
+:root[data-layout='phone'] .ed-banner__link::after,
+:root[data-layout='phone'] .ed-newid__taken::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+/* The hint over the tools, where both do not fit one line. */
+:root[data-layout='phone'] .ed-json__bar {
+  flex-wrap: wrap;
+  gap: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ed-json__hint {
+  flex: 1 1 320px;
+}
+
+:root[data-layout='phone'] .ed-json__tools {
+  flex-wrap: wrap;
+  margin-left: calc(-1 * var(--s2));
+}
+
+/* Lines wrap, and the dialog scrolls, not the comparison in it. */
+:root[data-layout='phone'] .ed-diff {
+  max-height: none;
+}
+
+:root[data-layout='phone'] .ed-diff__line {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+:root[data-layout='phone'] .ed-diff__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .ed-conflict__bar {
+  flex-wrap: wrap;
+  gap: 0 var(--s2);
+}
+
+:root[data-layout='phone'] .ed-state {
+  margin: var(--s6) auto;
+  padding: 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ed-state__link {
+  min-height: 44px;
+  margin-top: var(--s2);
 }

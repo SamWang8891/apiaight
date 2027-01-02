@@ -11,7 +11,7 @@ import type { Item, Kind } from '../api/types';
 import { t } from '../i18n';
 import { useCtx, type Ctx, type CtxList } from '../resources/ctx';
 import { kindFromSegment, pathFor } from '../router/paths';
-import { Button, Dialog } from '../ui';
+import { Button, composing, Dialog } from '../ui';
 import { AS_TYPED, usePhone } from '../ui/phone';
 import { NAV_KINDS } from './nav';
 import { usePaletteActions, type ActionGroup, type PaletteAction } from './paletteActions';
@@ -290,7 +290,7 @@ export default function CommandPalette({ onClose }: CommandPaletteProps) {
   });
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.nativeEvent.isComposing || choices.length === 0) return;
+    if (composing(e) || choices.length === 0) return;
     const n = choices.length;
     const own = groupStarts.filter((start) => start <= active).at(-1) ?? 0;
     const next: Record<string, number | undefined> = {

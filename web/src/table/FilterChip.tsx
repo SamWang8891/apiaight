@@ -4,8 +4,9 @@ import { useRef, useState } from 'react';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import type { Ctx } from '../resources/ctx';
-import { Button, escapeFallback, type Option } from '../ui';
+import { Button, escapeFallback, keepWhileComposing, type Option } from '../ui';
 import { usePhone } from '../ui/phone';
+import { TapShield } from '../ui/TapShield';
 import { SelectBox } from './cells';
 import type { FilterDef } from './filter';
 import { useRoomBelow } from './useRoomBelow';
@@ -45,6 +46,7 @@ export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChi
           </span>
         </Button>
       </Popover.Trigger>
+      {phone && open && <TapShield onTap={() => setOpen(false)} />}
       <Popover.Portal>
         <Popover.Content
           className="ui-popover tbl-menu"
@@ -52,6 +54,7 @@ export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChi
           sideOffset={4}
           collisionPadding={8}
           aria-label={filter.label}
+          onEscapeKeyDown={keepWhileComposing}
           onKeyDown={escapeFallback(() => setOpen(false))}
           // On a phone the field in it would bring up the keyboard, over the values there are to choose from.
           onOpenAutoFocus={phone ? focusItself : undefined}
@@ -111,7 +114,8 @@ function Options({ filter, items, ctx, selected, onChange }: FilterChipProps) {
         </ul>
       )}
       <div className="tbl-menu__foot">
-        <Button size="sm" variant="ghost" disabled={selected.length === 0} onClick={() => onChange([])}>
+        {/* aria-disabled, not disabled: pressed, it keeps the focus. */}
+        <Button size="sm" variant="ghost" aria-disabled={selected.length === 0} onClick={() => onChange([])}>
           {t('table.filter.clear')}
         </Button>
       </div>

@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Kind } from '../api/types';
+import type { Kind, PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { MASK_CHANGED } from '../plugins/secrets';
 import { MASK } from '../schema/secrets';
@@ -10,8 +10,8 @@ import { ConflictDialog } from './ConflictDialog';
 
 const noop = () => {};
 
-function show(loaded: Record<string, unknown>, theirs: Record<string, unknown>, resource: Kind = 'routes') {
-  render(<ConflictDialog kind="Route" name="web" resource={resource} plugins={pluginFixture().http} loaded={loaded} theirs={theirs} onOverwrite={noop} onReload={noop} onCancel={noop} />);
+function show(loaded: Record<string, unknown>, theirs: Record<string, unknown>, resource: Kind = 'routes', list: { plugins?: Record<string, PluginInfo> } = { plugins: pluginFixture().http }) {
+  render(<ConflictDialog kind="Route" name="web" resource={resource} plugins={list.plugins} loaded={loaded} theirs={theirs} onOverwrite={noop} onReload={noop} onCancel={noop} />);
   return screen.getByRole('dialog', { name: t('editor.conflict.title', { kind: 'Route', name: 'web' }) });
 }
 
@@ -58,6 +58,16 @@ describe('ConflictDialog', () => {
     }
   });
 
+  it('says which certificates overwriting leaves as they are, only when it keeps theirs (an SSL)', () => {
+    const ssl = (keepsCerts: boolean) => {
+      render(<ConflictDialog kind="SSL" name="a" resource="ssls" plugins={{}} loaded={{ cert: 'C1' }} theirs={{ cert: 'C2' }} keepsCerts={keepsCerts} onOverwrite={noop} onReload={noop} onCancel={noop} />);
+      return screen.getByRole('dialog', { name: t('editor.conflict.title', { kind: 'SSL', name: 'a' }) });
+    };
+    expect(ssl(true)).toHaveTextContent(t('editor.conflict.keepsCerts'));
+    cleanup();
+    expect(ssl(false)).not.toHaveTextContent(t('editor.conflict.keepsCerts'));
+  });
+
   it('offers overwrite, reload and cancel', () => {
     const dialog = show({ a: 1 }, { a: 2 });
     for (const name of [t('editor.conflict.overwrite'), t('editor.conflict.reload'), t('ui.cancel')]) {
@@ -88,6 +98,20 @@ describe('ConflictDialog', () => {
       cleanup();
       const plain = show({ a: 1 }, { a: 2 });
       expect(within(plain).queryByRole('button', { name: t('pl.card.secrets.show') })).not.toBeInTheDocument();
+    });
+
+    // Overwriting on "the content is the same" would switch the plugin back on without a word.
+    it.each([
+      ['the plugin list is not there', 'ip-restriction', undefined],
+      ['the plugin list does not have it', 'my-plugin', pluginFixture().http],
+    ])('someone else switched a plugin off while %s: shown as a change, never as "the content is the same"', async (_why, name, plugins) => {
+      const at = (disable: boolean) => ({ id: 'r1', plugins: { [name]: { _meta: { disable } } }, update_time: disable ? 2 : 1 });
+      const dialog = show(at(false), at(true), 'routes', { plugins });
+      expect(within(dialog).queryByText(t('editor.conflict.timeOnly'))).not.toBeInTheDocument();
+      expect(marked(dialog, 'ins')).toEqual([`"disable": "${MASK_CHANGED}"`]);
+      await userEvent.click(within(dialog).getByRole('button', { name: t('pl.card.secrets.show') }));
+      expect(marked(dialog, 'del')).toEqual(['"disable": false']);
+      expect(marked(dialog, 'ins')).toEqual(['"disable": true']);
     });
 
     it("an upstream's client_key is never shown, revealed or not; a different one reads as changed", () => {

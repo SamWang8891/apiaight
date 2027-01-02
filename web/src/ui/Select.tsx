@@ -2,6 +2,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
+import { composing, keepWhileComposing } from './composing';
 import { Field, type FieldProps } from './Field';
 import { escapeFallback } from './escape';
 import { useFieldIds } from './fieldIds';
@@ -66,9 +67,8 @@ export function Select({
   const activeId = open && filtered[active] ? optionId(active) : undefined;
   const field = { label, help, error, required, htmlFor: locked ? undefined : ids.id };
 
-  useEffect(() => {
-    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeId]);
+  const showActive = () => void (activeId && document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' }));
+  useEffect(showActive, [activeId]);
 
   if (locked) {
     return (
@@ -98,6 +98,7 @@ export function Select({
   }
 
   function onListKey(e: KeyboardEvent) {
+    if (composing(e)) return;
     const last = filtered.length - 1;
     const moves: Record<string, () => number> = {
       ArrowDown: () => Math.min(last, active + 1),
@@ -178,6 +179,8 @@ export function Select({
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               (filterFirst ? searchRef.current : listRef.current)?.focus();
+              // The selected option, once Radix has placed the list: until then it is as tall as all its options.
+              requestAnimationFrame(showActive);
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
@@ -188,6 +191,7 @@ export function Select({
               if (now instanceof HTMLElement && now !== document.body && now.isConnected) return;
               triggerRef.current?.focus();
             }}
+            onEscapeKeyDown={keepWhileComposing}
             onKeyDown={escapeFallback(() => setOpen(false))}
           >
             {searchable && (

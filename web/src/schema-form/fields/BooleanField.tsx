@@ -3,6 +3,7 @@ import { Select, Switch, useLocked } from '../../ui';
 import type { Node } from '../analyze';
 import { useFieldError, useFieldId } from '../context';
 import { FieldLabel } from './chrome';
+import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import type { FieldProps } from './types';
 
@@ -20,6 +21,8 @@ export function BooleanField({ node, value, name, path, onChange, prop, required
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
+  // The select and the switch stand in for each other, under the same id: the keyboard goes along.
+  const set = (next: boolean | undefined) => keepFocus(() => onChange(name, next), () => document.getElementById(id));
   const common = { id, label, help, error, required, 'aria-label': label ? undefined : ariaLabel };
 
   if (typeof value !== 'boolean') {
@@ -37,7 +40,7 @@ export function BooleanField({ node, value, name, path, onChange, prop, required
         value={required ? undefined : DEFAULT}
         options={options}
         onChange={(v) => {
-          if (v === ON || v === OFF) onChange(name, v === ON);
+          if (v === ON || v === OFF) set(v === ON);
         }}
       />
     );
@@ -47,7 +50,7 @@ export function BooleanField({ node, value, name, path, onChange, prop, required
     <div className="sf-bool">
       <Switch {...common} checked={value} onChange={(checked) => onChange(name, checked)} />
       {!locked && (
-        <button type="button" className="sf-link sf-bool__reset" onClick={() => onChange(name, undefined)}>
+        <button type="button" className="sf-link sf-bool__reset" onClick={() => set(undefined)}>
           {t('sf.bool.unset')}
         </button>
       )}

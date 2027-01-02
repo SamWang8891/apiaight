@@ -67,6 +67,7 @@
 
 .list-refs__list,
 .list-names {
+  position: relative;
   max-height: 220px;
   margin: 6px 0 0;
   padding-left: 22px;
@@ -113,4 +114,22 @@
 
 :root[data-layout='phone'] .list-title__count {
   white-space: nowrap;
+}
+
+/* What uses an object, in the delete dialog: each link is a row a finger can hit. */
+:root[data-layout='phone'] .list-refs__list {
+  padding: 0;
+  list-style: none;
+}
+
+:root[data-layout='phone'] .list-refs__list li + li {
+  margin-top: 0;
+}
+
+:root[data-layout='phone'] .list-refs__list a {
+  display: flex;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
 }

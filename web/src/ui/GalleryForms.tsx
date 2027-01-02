@@ -17,6 +17,7 @@ import {
   TagInput,
   Tabs,
   Textarea,
+  TextBox,
   toast,
   type Option,
 } from './index';
@@ -100,6 +101,10 @@ export function FormMatrix() {
       <Row
         name="Textarea"
         render={(s) => <Textarea label="Description" rows={2} value={desc} onChange={setDesc} error={err(s, 'Too long')} disabled={off(s)} />}
+      />
+      <Row
+        name="TextBox, one line until it holds more"
+        render={(s) => <TextBox label="Description" value={desc} onChange={setDesc} error={err(s, 'Too long')} disabled={off(s)} />}
       />
       <Row
         name="Select"

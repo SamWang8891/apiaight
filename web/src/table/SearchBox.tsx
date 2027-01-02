@@ -3,11 +3,13 @@ import { Popover } from 'radix-ui';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
+import { overlayOpen } from '../shell/usePaletteHotkey';
 import { usePhone } from '../ui/phone';
 import type { SearchEnv } from './filter';
 import type { SearchField } from './query';
 import { countValues, suggest, type Suggestion, type Suggestions } from './suggest';
 import { useRoomBelow } from './useRoomBelow';
+import { useTapSpent } from './useTapSpent';
 
 /** True while the user types into a field, where "/" is a character, not a shortcut. */
 function typing(target: EventTarget | null): boolean {
@@ -19,7 +21,7 @@ export interface SearchBoxProps {
   value: string;
   onChange: (v: string) => void;
   label: string;
-  /** "/" focuses it. */
+  /** "/" focuses it, while no dialog, menu or filter is open. */
   shortcut: boolean;
   /** The fields a condition can name. */
   fields: SearchField[];
@@ -52,11 +54,15 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
   const options = suggestions?.options ?? [];
   const current = active < options.length ? active : -1;
   useRoomBelow(input, suggestions !== undefined);
+  // The box itself, with the caret and its buttons, and the list are still there to be tapped.
+  useTapSpent((on) => suggestions !== undefined && !input.current?.parentElement?.contains(on) && !on.closest('.tbl-suggest'));
 
   useEffect(() => {
     if (!shortcut) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+      // An open filter, menu or dialog has the keyboard: focus leaving it would close it.
+      if (overlayOpen()) return;
       e.preventDefault();
       input.current?.focus();
       input.current?.select();
@@ -168,9 +174,11 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
           onKeyDown={onKeyDown}
         />
         {shortcut && value === '' && (
-          <kbd className="tbl-search__key" title={t('table.search.hint')} aria-hidden="true">
-            /
-          </kbd>
+          <span className="tbl-search__hint" aria-hidden="true">
+            <kbd className="tbl-search__key" title={t('table.search.hint')}>
+              /
+            </kbd>
+          </span>
         )}
         {phone && value !== '' && (
           // In place of the browser's own, which is too small for a finger (toolbar.css).
@@ -208,7 +216,7 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
           </button>
         )}
         <span className="ui-sr-only" aria-live="polite">
-          {suggestions && t('table.suggest.count', { count: options.length })}
+          {suggestions && t(options.length === 1 ? 'table.suggest.count.one' : 'table.suggest.count', { count: options.length })}
         </span>
         {suggestions && (
           <Popover.Content

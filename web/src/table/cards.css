@@ -22,6 +22,19 @@
   list-style: none;
 }
 
+/*
+ * While they load, as high as any list gets: after a reload the router puts back the place on the page (usePage.ts)
+ * before its cards are there. Their outlines stay in view.
+ */
+.tbl-cards--loading {
+  min-height: 200000px;
+}
+
+.tbl-cards--loading > .tbl-cards__list {
+  position: sticky;
+  top: calc(var(--bar-h) + var(--s2));
+}
+
 .tbl-card {
   position: relative;
   display: grid;

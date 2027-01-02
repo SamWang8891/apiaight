@@ -1,7 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import type { ColumnDef } from '../resources/registry';
@@ -12,7 +12,12 @@ import { DataTable } from './DataTable';
 // Going back to a list shows the page it was left at, as it does the place on that page (the router's
 // part) and the search and filters (the URL's).
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  delete document.documentElement.dataset.layout;
+  vi.restoreAllMocks();
+});
 
 const COLUMNS: ColumnDef[] = [{ id: 'name', header: 'Name', accessor: (item) => item.value.name, defaultVisible: true }];
 const ITEMS: Item[] = Array.from({ length: 240 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}` }));
@@ -100,5 +105,53 @@ describe('the page a list was left at', () => {
     await user.click(firstRow());
     await act(() => router.navigate(-1));
     pageIs(2);
+  });
+
+  // A phone's browser drops a page one left for another app, and loads it again on return: the router puts
+  // the place on it back then too.
+  describe('after the page was loaded again', () => {
+    /** The same address and history entry, with nothing in memory. */
+    const reload = (unmount: () => void) => {
+      unmount();
+      return open();
+    };
+
+    it('is there on a phone', async () => {
+      document.documentElement.dataset.layout = 'phone';
+      const { user, unmount } = open();
+      await press(user, 'table.page.next');
+      await press(user, 'table.page.next');
+      const again = reload(unmount);
+      pageIs(3);
+      await press(again.user, 'table.page.first');
+      reload(again.unmount);
+      pageIs(1);
+    });
+
+    it('is the first on a desktop, as ever', async () => {
+      const { user, unmount } = open();
+      await press(user, 'table.page.next');
+      reload(unmount);
+      pageIs(1);
+    });
+
+    it.each(['{', '{"a":1}', '[["x"],[1,2],["y",-1],["z","2"],null]'])('is the first when what was kept is no such thing: %s', (text) => {
+      document.documentElement.dataset.layout = 'phone';
+      sessionStorage.setItem('apiaight.pages', text);
+      open();
+      pageIs(1);
+    });
+
+    it('is the first where the browser keeps nothing', async () => {
+      document.documentElement.dataset.layout = 'phone';
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      const { user, unmount } = open();
+      await press(user, 'table.page.next');
+      pageIs(2);
+      reload(unmount);
+      pageIs(1);
+    });
   });
 });

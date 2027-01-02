@@ -1,0 +1,502 @@
+// The lists on a phone, with real touch: cards in the table's place, the controls above and below them, and
+// whole tasks done with a finger. The frame around them is in phone-shell.spec.ts.
+import AxeBuilder from '@axe-core/playwright';
+import type { Locator, Page } from '@playwright/test';
+import { Admin, KINDS, type Json } from './admin';
+import { ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
+import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+
+test.use(PHONE);
+
+const SIZES = [
+  ['upright', PHONE.viewport],
+  ['at its narrowest', NARROWEST],
+  ['on its side', ON_ITS_SIDE],
+] as const;
+
+const PREFIX = 'e2e-phone-list-';
+const LONG = `${PREFIX}checkout-orders-refunds-and-receipts-public-api`;
+const CONSUMER = `${PREFIX.replaceAll('-', '_')}a_consumer_with_a_rather_long_name`;
+/** Enough routes of its own for a second page of 25. */
+const MANY = Array.from({ length: 30 }, (_, i) => `${PREFIX}many-${String(i).padStart(2, '0')}`);
+
+/** One object of a kind with everything that makes a card long: names, hosts, paths, labels and plugins. */
+const RICH: [string, Json][] = [
+  [`upstreams/${PREFIX}pool`, { name: `${LONG}-backend`, type: 'chash', hash_on: 'header', key: 'x-a-rather-long-header-name-to-hash-on', nodes: Array.from({ length: 7 }, (_, i) => ({ host: `node-${i}.backend.eu-central-1.internal.example.com`, port: 8443, weight: 1 })) }],
+  [
+    `services/${PREFIX}svc`,
+    { name: `${LONG}-service`, desc: 'Everything between the basket and the receipt, for every region', hosts: ['checkout.shop.example.com', 'a-very-long-subdomain-for-a-customer.eu-central-1.internal.example.com'], upstream_id: `${PREFIX}pool`, labels: { team: 'payments', region: 'eu-central-1' }, plugins: { cors: {}, gzip: {} } },
+  ],
+  [
+    `routes/${PREFIX}rich`,
+    {
+      name: LONG,
+      desc: 'Orders, refunds and receipts for the public checkout, with the partners’ callbacks and the nightly export',
+      hosts: ['checkout.shop.example.com', 'pay.shop.example.com', 'a-very-long-subdomain-for-a-customer.eu-central-1.internal.example.com'],
+      uris: ['/api/v1/orders', '/api/v1/orders/*', '/api/v1/receipts/*/download'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+      priority: 20,
+      service_id: `${PREFIX}svc`,
+      labels: { team: 'payments', region: 'eu-central-1', compliance: 'pci-dss', owner: 'checkout-platform-team-with-a-long-name' },
+      remote_addrs: ['10.0.0.0/8', '2001:db8:85a3::/48'],
+      timeout: { connect: 3, send: 30, read: 60 },
+      plugins: { 'key-auth': {}, 'limit-count': { count: 100, time_window: 60, key_type: 'var', key: 'remote_addr' }, 'uri-blocker': { block_rules: ['x'] }, 'client-control': { max_body_size: 1 }, 'ip-restriction': { _meta: { disable: true }, whitelist: ['127.0.0.1'] } },
+    },
+  ],
+  ['consumers', { username: CONSUMER, desc: 'Nightly exports', group_id: 'partners', plugins: { 'key-auth': { key: `${PREFIX}key` } } }],
+  [`secrets/vault/${PREFIX}vault`, { uri: 'https://vault.production.eu-central-1.internal.example.com:8200', prefix: 'kv/apisix', token: 'e2e-not-a-token' }],
+  ['plugin_metadata/http-logger', { log_format: { host: '$host', '@timestamp': '$time_iso8601', client_ip: '$remote_addr' } }],
+];
+
+test.beforeAll(async () => {
+  const admin = new Admin();
+  for (const [path, value] of RICH) await admin.put(path, value);
+  for (const [i, id] of MANY.entries()) await admin.put(`routes/${id}`, echoRoute(id, `h${i % 4}.phone.e2e.test`));
+});
+
+test.afterAll(async () => {
+  const admin = new Admin();
+  await admin.removePrefixed(PREFIX);
+  await admin.del('plugin_metadata/http-logger');
+});
+
+/** Opens a list, or an editor's tab that has one, and waits for its cards. */
+async function openCards(page: Page, path: string): Promise<Locator> {
+  // The list of consumers asks each for its credentials.
+  expectNoCredentials(page, CONSUMER);
+  const main = await goto(page, path);
+  await expect(main.getByRole('listitem').first()).toBeVisible();
+  await settled(page);
+  return main;
+}
+
+/** An object's page is shown. */
+async function expectObject(page: Page, name: string): Promise<void> {
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 1, name })).toHaveCount(1);
+  await expect(main.getByRole('button', { name: t('editor.edit'), exact: true })).toBeVisible();
+}
+
+const select = (main: Locator, name: string) => main.getByRole('checkbox', { name: t('table.selectRow', { name }), exact: true });
+const card = (main: Locator, name: string) => main.getByRole('listitem').filter({ has: main.page().getByRole('checkbox', { name: t('table.selectRow', { name }), exact: true }) });
+/** What the cards are headed by, from the top. */
+const names = (main: Locator) => main.getByRole('listitem').evaluateAll((cards) => cards.map((el) => el.querySelector('a')?.textContent ?? ''));
+/** A card's labels, from the top. */
+const labels = (of: Locator) => of.locator('dt').allTextContents();
+const button = (within: Locator, name: string | RegExp) => within.getByRole('button', { name, exact: true });
+const searchBox = (main: Locator) => main.getByRole('searchbox');
+const dock = (main: Locator, count: number) => main.getByRole('group', { name: t('table.selected', { count }), exact: true });
+const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+
+/** Waits for what is sliding in. */
+async function still(page: Page): Promise<void> {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+}
+
+/** A tap on the screen where an element is, on whatever takes it there: a card's link lies over its values. */
+async function tapAt(page: Page, where: Locator): Promise<void> {
+  await where.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = (await where.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+/** Where a card shows beside what is open over the list. */
+async function besideIt(page: Page): Promise<{ x: number; y: number }> {
+  const at = await page.evaluate(() => {
+    const x = window.innerWidth * 0.75;
+    for (let y = window.innerHeight - 8; y > 60; y -= 6) {
+      const here = document.elementsFromPoint(x, y);
+      if (!here.some((el) => el.closest('[data-radix-popper-content-wrapper]')) && here.some((el) => el.matches('li a'))) return { x, y };
+    }
+    return undefined;
+  });
+  expect(at, 'a card shows beside what is open').toBeDefined();
+  return at!;
+}
+
+/** A finger that goes down in the middle of an element and moves up the screen. */
+async function swipeUp(page: Page, from: Locator, by: number): Promise<void> {
+  const box = (await from.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - (by * i) / 8 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+test.describe('every list fits', () => {
+  for (const [how, size] of SIZES) {
+    test(how, async ({ page }) => {
+      await page.setViewportSize(size);
+      for (const kind of KINDS) {
+        await openCards(page, kind);
+        await expectFits(page, `${kind}, ${how}`);
+      }
+    });
+  }
+
+  test('with every column shown, grouped, and nothing found', async ({ page }) => {
+    await page.setViewportSize(NARROWEST);
+    const main = await openCards(page, `routes?q=${LONG}`);
+    await button(main, t('table.columns')).tap();
+    const columns = page.getByRole('dialog', { name: t('table.columns.title') });
+    const hidden = columns.getByRole('checkbox', { checked: false });
+    for (let left = await hidden.count(); left > 0; left--) {
+      await hidden.first().tap();
+      await expect(hidden).toHaveCount(left - 1);
+    }
+    await expectFits(page, 'the Columns menu with every column');
+    await page.keyboard.press('Escape');
+    expect((await labels(card(main, LONG))).length).toBeGreaterThan(15);
+    await expectFits(page, 'a rich route with every column');
+    await main.getByRole('switch', { name: t('group.byHost') }).tap();
+    await expect(main.getByRole('heading', { level: 2 }).first()).toBeVisible();
+    await expectFits(page, 'a rich route under each of its hosts');
+    await searchBox(main).fill('no-such-route');
+    await expect(main.getByRole('heading', { name: t('table.empty.noMatch', { plural: t('kind.routes.plural') }) })).toBeVisible();
+    await expectFits(page, 'nothing found');
+  });
+});
+
+test.describe('a card', () => {
+  test('opens its object wherever it is tapped; what is on it does its own', async ({ page, admin }) => {
+    const id = `${PREFIX}one-${uid()}`;
+    await admin.put(`routes/${id}`, { name: id, uri: ECHO.path, upstream_id: 'web-pool' });
+    const main = await openCards(page, `routes?q=${id}`);
+    const list = page.url();
+    const it = card(main, id);
+
+    await it.getByRole('switch', { name: t('table.status.toggle', { name: id }) }).tap();
+    await expect.poll(async () => (await admin.raw(`routes/${id}`))?.status).toBe(0);
+    await select(main, id).tap();
+    await expect(dock(main, 1)).toBeVisible();
+    await button(dock(main, 1), t('table.clearSelection')).tap();
+    await expect(dock(main, 1)).toHaveCount(0);
+    await button(it, t('cell.nodes', { count: 2 })).tap();
+    await expect(page.getByText('10.0.0.12:8080').first()).toBeVisible();
+    // The tap that closes it is that one's only, though a card is under it.
+    await tapAt(page, it.locator('dt').first());
+    await expect(page.getByText('10.0.0.12:8080')).toHaveCount(0);
+    expect(page.url(), 'still on the list').toBe(list);
+
+    await it.getByRole('link', { name: 'web-pool', exact: true }).tap();
+    await expectObject(page, 'web-pool');
+    await page.goBack();
+    await tapAt(page, it.locator('dd').first());
+    await expectObject(page, id);
+  });
+
+  test('a scroll that starts on any control of it only scrolls', async ({ page, admin }) => {
+    const main = await openCards(page, 'routes');
+    const list = page.url();
+    const it = card(main, 'api-v1');
+    const controls = [button(it, t('table.actionsFor', { name: 'api-v1' })), it.getByRole('switch'), select(main, 'api-v1'), it.getByRole('link').first(), button(it, t('cell.nodes', { count: 2 }))];
+    for (const control of controls) {
+      await control.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const before = await scrolled(page);
+      await swipeUp(page, control, 200);
+      await expect.poll(() => scrolled(page)).toBeGreaterThan(before + 100);
+      await expect(page.locator('[data-radix-popper-content-wrapper]')).toHaveCount(0);
+    }
+    expect(page.url()).toBe(list);
+    await expect(select(main, 'api-v1')).not.toBeChecked();
+    expect((await admin.raw('routes/api-v1'))?.status ?? 1).toBe(1);
+  });
+});
+
+test.describe('above the cards', () => {
+  test('find one: by what is typed, by a field’s value, by a filter; the address keeps it', async ({ page }) => {
+    const main = await openCards(page, 'routes');
+    await searchBox(main).tap();
+    await page.keyboard.type('grpc');
+    await expect.poll(() => names(main)).toEqual(['grpc-greeter']);
+    await page.keyboard.press('Enter');
+    await expect(searchBox(main), 'the keyboard goes').not.toBeFocused();
+    await expect(page).toHaveURL(/[?&]q=grpc/);
+    await button(main, t('table.search.clear')).tap();
+    await expect.poll(async () => (await names(main)).length).toBeGreaterThan(20);
+
+    await button(main, t('table.suggest.help')).tap();
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await still(page);
+    await expectFits(page, 'the fields to search by');
+    await page.getByRole('option', { name: /^host/ }).first().tap();
+    await expect(searchBox(main)).toHaveValue(/^host=/);
+    await page.getByRole('option', { name: /^billing\.apiaight\.test/ }).tap();
+    await expect.poll(() => names(main)).toEqual(['billing-api']);
+    await button(main, t('table.search.clear')).tap();
+
+    await button(main, t('table.filter.label', { label: t('filter.host') })).tap();
+    const filter = page.getByRole('dialog', { name: t('filter.host') });
+    await still(page);
+    await expectFits(page, 'a filter with long values');
+    await filter.getByRole('checkbox', { name: 'wiki.example.org' }).tap();
+    await expect.poll(() => names(main)).toEqual(['old-wiki']);
+    await filter.press('Escape');
+    await expect(button(main, t('table.filter.labelCount', { label: t('filter.host'), count: 1 }))).toBeFocused();
+    await expect(main.getByText(/^1 of \d+$/)).toBeVisible();
+    await page.reload();
+    await expect.poll(() => names(main)).toEqual(['old-wiki']);
+  });
+
+  test('sort them, and choose what they show and in what order: kept after a reload', async ({ page }) => {
+    const main = await openCards(page, 'routes?q=apiaight.test');
+    const byName = { column: t('column.name'), direction: t('table.sort.ascending') };
+    await button(main, t('table.sort')).tap();
+    await still(page);
+    await expectFits(page, 'the Sort menu');
+    await page.getByRole('menuitemradio', { name: t('column.name'), exact: true }).tap();
+    const ascending = await names(main);
+    expect(ascending).toEqual([...ascending].sort((a, b) => new Intl.Collator('en', { numeric: true }).compare(a, b)));
+    await button(main, t('table.sort.by', byName)).tap();
+    await page.getByRole('menuitemradio', { name: new RegExp(`^${t('column.name')}`) }).tap();
+    await expect.poll(() => names(main)).toEqual([...ascending].reverse());
+
+    await button(main, t('table.columns')).tap();
+    const columns = page.getByRole('dialog', { name: t('table.columns.title') });
+    await still(page);
+    await expectFits(page, 'the Columns menu');
+    await columns.getByRole('checkbox', { name: t('column.updated'), exact: true }).tap();
+    await columns.getByRole('checkbox', { name: t('column.id'), exact: true }).tap();
+    const up = button(columns, t('table.columns.up', { column: t('column.plugins') }));
+    await up.tap();
+    await up.tap();
+    await page.keyboard.press('Escape');
+    const shown = [t('column.hosts'), t('column.uris'), t('column.plugins'), t('column.methods'), t('column.upstream'), t('column.id')];
+    const first = main.getByRole('listitem').first();
+    await expect.poll(() => labels(first)).toEqual(shown);
+    await page.reload();
+    await expect.poll(() => labels(first)).toEqual(shown);
+    expect(await names(main)).toEqual([...ascending].reverse());
+
+    await button(main, t('table.columns')).tap();
+    await button(columns, t('table.columns.reset')).tap();
+    await expect.poll(() => labels(first)).not.toContain(t('column.id'));
+  });
+
+  test('the tap that closes what is open over the cards opens none; the next one does', async ({ page }) => {
+    const open: [string, (main: Locator) => Promise<void>][] = [
+      ['Sort', (main) => button(main, t('table.sort')).tap()],
+      ['Columns', (main) => button(main, t('table.columns')).tap()],
+      ['a filter', (main) => button(main, t('table.filter.label', { label: t('table.status') })).tap()],
+      ['the fields to search by', (main) => button(main, t('table.suggest.help')).tap()],
+      ['a card’s menu', (main) => main.getByRole('button', { name: /^Actions for/ }).first().tap()],
+    ];
+    for (const [what, show] of open) {
+      const main = await openCards(page, 'routes');
+      const list = page.url();
+      const over = page.locator('[data-radix-popper-content-wrapper]');
+      await show(main);
+      await expect(over, what).toHaveCount(1);
+      await still(page);
+      const at = await besideIt(page);
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(over, `${what} closes`).toHaveCount(0);
+      expect(page.url(), `after ${what}, still on the list`).toBe(list);
+      await page.touchscreen.tap(at.x, at.y);
+      await expect(page, `after ${what}, the next tap is the card’s`).toHaveURL(/#\/routes\/./);
+    }
+  });
+});
+
+test('select some, disable them, then delete them: the bar stays in reach, and says what is going on', async ({ page, admin }) => {
+  const ids = [`${PREFIX}bulk-a-${uid()}`, `${PREFIX}bulk-b-${uid()}`];
+  for (const id of ids) await admin.put(`routes/${id}`, echoRoute(id, 'bulk.phone.e2e.test'));
+  const main = await openCards(page, `routes?q=${PREFIX}bulk`);
+  await main.getByRole('checkbox', { name: t('table.selectAll', { count: 2 }) }).tap();
+  const bar = dock(main, 2);
+  const onScreen = await bar.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
+  expect(onScreen, 'the bar is at the bottom of the screen').toBe(0);
+  await expectFits(page, 'two selected');
+
+  await button(bar, t('action.disable')).tap();
+  const done = toast(page, t('bulk.done', { action: t('action.disable'), done: 2 }));
+  await expect(done).toBeVisible();
+  for (const id of ids) expect((await admin.raw(`routes/${id}`))?.status).toBe(0);
+  await still(page);
+  const [over, under] = [(await done.boundingBox())!, (await bar.boundingBox())!];
+  expect(over.y + over.height, 'the message is above the bar').toBeLessThanOrEqual(under.y);
+
+  await button(bar, t('action.delete')).tap();
+  const question = page.getByRole('alertdialog', { name: t('bulk.delete.title', { count: 2, plural: t('kind.routes.plural') }) });
+  await expect(question).toBeVisible();
+  await still(page);
+  await expectFits(page, 'the question before two are deleted');
+  await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
+  await expect(button(bar, t('action.delete'))).toBeFocused();
+  await button(bar, t('action.delete')).tap();
+  await question.getByRole('button', { name: t('bulk.delete.confirm', { count: 2 }) }).tap();
+  await expect(main.getByRole('listitem')).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  for (const id of ids) expect(await admin.raw(`routes/${id}`)).toBeUndefined();
+});
+
+test('what a card’s menu opens fits, and the focus is back on the menu after it', async ({ page }) => {
+  await page.setViewportSize(NARROWEST);
+  const main = await openCards(page, 'upstreams');
+  const more = button(main, t('table.actionsFor', { name: 'web-pool' }));
+  await more.tap();
+  await still(page);
+  await expectFits(page, 'a card’s menu');
+  await page.getByRole('menuitem', { name: t('action.viewJson') }).tap();
+  const json = page.getByRole('dialog');
+  await expect(json.getByRole('textbox')).toBeVisible();
+  await still(page);
+  await expectFits(page, 'an object’s JSON');
+  await json.getByRole('button', { name: t('ui.close') }).last().tap();
+  await expect(more).toBeFocused();
+  await more.tap();
+  await page.getByRole('menuitem', { name: t('action.delete') }).tap();
+  const question = page.getByRole('alertdialog');
+  // What still uses it, each a link to go and look.
+  await expect(question.getByRole('link').first()).toBeVisible();
+  await still(page);
+  await expectFits(page, 'the question before one is deleted');
+  await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
+  await expect(more).toBeFocused();
+});
+
+/** The second page of 25, scrolled to one of its cards: its name, and how far down that is. */
+async function onPageTwo(page: Page, main: Locator): Promise<{ name: string; at: number }> {
+  await main.getByRole('combobox', { name: t('table.page.size') }).tap();
+  await page.getByRole('option', { name: '25', exact: true }).tap();
+  await button(main, t('table.page.next')).tap();
+  await expect(main.getByText(t('table.page.of', { page: 2, count: 2 }))).toBeVisible();
+  const link = main.getByRole('listitem').nth(4).getByRole('link').first();
+  await link.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  return { name: (await link.textContent()) ?? '', at: await scrolled(page) };
+}
+
+/** The list is as it was left: what it is narrowed to, its page, the place on it. */
+async function expectAsLeft(page: Page, main: Locator, { name, at }: { name: string; at: number }): Promise<void> {
+  await expect(main.getByText(t('table.page.of', { page: 2, count: 2 }))).toBeVisible();
+  await expect(searchBox(main)).toHaveValue(PREFIX);
+  await expect.poll(() => scrolled(page)).toBe(at);
+  await expect(main.getByRole('listitem').nth(4).getByRole('link').first()).toHaveText(name);
+}
+
+test.describe('pages', () => {
+  test('the next one starts at its top; Back from an object returns to the same card, after a reload too', async ({ page }) => {
+    const main = await openCards(page, `routes?q=${PREFIX}`);
+    const left = await onPageTwo(page, main);
+    await button(main, t('table.page.prev')).tap();
+    await expect(main.getByText(t('table.page.of', { page: 1, count: 2 }))).toBeVisible();
+    const top = await main.getByRole('listitem').first().evaluate((el) => el.getBoundingClientRect().top);
+    expect(top, 'the first card is in view').toBeGreaterThan(0);
+    expect(top).toBeLessThan(200);
+    await button(main, t('table.page.next')).tap();
+    await page.evaluate((y) => window.scrollTo(0, y), left.at);
+
+    const open = async () => {
+      await main.getByRole('link', { name: left.name, exact: true }).tap();
+      await expectObject(page, left.name);
+    };
+    await open();
+    await expect.poll(() => scrolled(page), 'an object starts at its top').toBe(0);
+    await page.goBack();
+    await expectAsLeft(page, main, left);
+    await open();
+    await page.reload();
+    await expectObject(page, left.name);
+    await page.goBack();
+    await expectAsLeft(page, main, left);
+  });
+
+  // Until EditorHeader.tsx and TopBar.tsx take BackLink (router/BackLink.tsx), where the three branches are joined.
+  test.fixme('the links on an object’s page back to its list lead to the same card; unsaved changes are asked about first', async ({ page }) => {
+    const links: [string, () => Locator][] = [
+      ['the arrow', () => page.getByRole('main').getByRole('link', { name: t('editor.back', { plural: t('kind.routes.plural') }), exact: true })],
+      ['the bar’s', () => page.getByRole('navigation', { name: t('shell.breadcrumb') }).getByRole('link', { name: t('kind.routes.plural'), exact: true })],
+    ];
+    const main = await openCards(page, `routes?q=${PREFIX}`);
+    const left = await onPageTwo(page, main);
+    const entry = () => page.evaluate(() => window.navigation.currentEntry?.index);
+    const list = await entry();
+    for (const [which, link] of links) {
+      await main.getByRole('link', { name: left.name, exact: true }).tap();
+      await unlock(page);
+      await main.getByRole('textbox', { name: t('rt.general.desc') }).fill('typed on a phone');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const [object, at] = [page.url(), await entry()];
+      await link().tap();
+      const question = page.getByRole('alertdialog', { name: t('editor.leave.title') });
+      await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
+      await expect(question).toHaveCount(0);
+      expect([page.url(), await entry()], `${which}: Cancel leaves the address and the history as they were`).toEqual([object, at]);
+      await expect(main.getByRole('textbox', { name: t('rt.general.desc') })).toHaveValue('typed on a phone');
+      await link().tap();
+      await question.getByRole('button', { name: t('editor.leave.confirm'), exact: true }).tap();
+      await expectAsLeft(page, main, left);
+      expect(await entry(), `${which}: no second entry for the list`).toBe(list);
+    }
+    // Opened by its address, an object has no list to go back to: the link leads to the whole of it.
+    await page.goto(`/#/routes/${MANY[0]}`);
+    await expectObject(page, MANY[0]!);
+    await links[0]![1]().tap();
+    await expect(page).toHaveURL(/#\/routes$/);
+  });
+});
+
+test('turning it, and a wider window: what was typed, selected and focused stays', async ({ page }) => {
+  const main = await openCards(page, 'routes');
+  await searchBox(main).tap();
+  await page.keyboard.type('apiaight');
+  await select(main, 'api-v1').tap();
+  await searchBox(main).tap();
+  const fields = card(main, 'api-v1').locator('dl > *');
+  const beside = async () => {
+    const [a, b] = [(await fields.nth(0).boundingBox())!, (await fields.nth(1).boundingBox())!];
+    return a.y === b.y;
+  };
+  expect(await beside(), 'one column of values').toBe(false);
+  await page.setViewportSize(ON_ITS_SIDE);
+  await expect.poll(beside, 'two or more on its side').toBe(true);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await expect(main.getByRole('table')).toBeVisible();
+  await expect(searchBox(main)).toBeFocused();
+  await expect(searchBox(main)).toHaveValue('apiaight');
+  await expect(select(main, 'api-v1')).toBeChecked();
+  await page.setViewportSize(PHONE.viewport);
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await expect(searchBox(main)).toHaveValue('apiaight');
+  await expect(dock(main, 1)).toBeVisible();
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`accessibility, ${scheme}`, () => {
+    test.use({ colorScheme: scheme });
+
+    async function scan(page: Page, what: string): Promise<void> {
+      await settled(page);
+      await still(page);
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      const failing = violations.filter((v) => v.id === 'color-contrast' || v.impact === 'serious' || v.impact === 'critical');
+      expect.soft(failing.flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(' ')}`)), `axe on ${what}`).toEqual([]);
+    }
+
+    test('the cards, grouped and selected, and all that opens over them', async ({ page }) => {
+      for (const kind of ['upstreams', 'ssls', 'consumers', 'plugin_metadata']) {
+        await openCards(page, kind);
+        await scan(page, kind);
+      }
+      const main = await openCards(page, 'routes?q=api');
+      await scan(page, 'the routes');
+      for (const [what, name] of [
+        ['the Sort menu', t('table.sort')],
+        ['the Columns menu', t('table.columns')],
+        ['a filter', t('table.filter.label', { label: t('filter.host') })],
+        ['a card’s menu', t('table.actionsFor', { name: 'api-v1' })],
+      ] as const) {
+        await button(main, name).tap();
+        await expect(page.locator('[data-radix-popper-content-wrapper]')).toHaveCount(1);
+        await scan(page, what);
+        await page.keyboard.press('Escape');
+      }
+      await main.getByRole('switch', { name: t('group.byHost') }).tap();
+      await expect(main.getByRole('heading', { level: 2 }).first()).toBeVisible();
+      await select(main, 'api-v1').first().tap();
+      await scan(page, 'the routes by host, one selected');
+    });
+  });
+}

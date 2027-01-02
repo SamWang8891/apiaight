@@ -21,7 +21,8 @@ describe('stripTimestamps', () => {
     },
   };
 
-  it('removes create_time/update_time at top level, in upstream and in every plugins.*', () => {
+  // admin/resource.lua check_forbidden_properties refuses them there; inside a plugin's config it stores them (seen live).
+  it("removes create_time/update_time at top level and in upstream, and keeps a plugin's own", () => {
     expect(stripTimestamps(body)).toEqual({
       id: 'r1',
       uri: '/a',
@@ -30,11 +31,7 @@ describe('stripTimestamps', () => {
         type: 'roundrobin',
         nodes: [{ host: '10.0.0.1', port: 80, weight: 1, update_time: 'kept: inside nodes' }],
       },
-      plugins: {
-        'limit-count': { count: 1, time_window: 60 },
-        'key-auth': {},
-        cors: { allow_origins: '*' },
-      },
+      plugins: body.plugins,
     });
   });
 
