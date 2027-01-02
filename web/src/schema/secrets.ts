@@ -2,11 +2,11 @@
 // locked JSON), the plugin cards and the editor's JSON views. Small and free of the form's analysis,
 // so the editor frame can mask a locked object without loading the form.
 import type { Obj } from '../api/types';
-import { holdsPrivateKey, withoutPrivateKeys } from '../ui/privateKeys';
+import { holdsKeyPart, holdsPrivateKey, withoutPrivateKeys } from '../ui/privateKeys';
 import { expand, isObj, testPattern } from './refs';
 
 // The detection of a PEM private key lives with the kit, which needs it too (fix round 1, Y2).
-export { holdsPrivateKey, withoutPrivateKeys };
+export { holdsKeyPart, holdsPrivateKey, withoutPrivateKeys };
 
 /** What a secret reads as while hidden (the kit's masked input shows the same). */
 export const MASK = '••••••••';
@@ -189,9 +189,10 @@ export function redactSecrets(value: unknown, path: string, encrypt: string[], s
 /**
  * Private-key material in a box's text, as every PEM box judges it (the SSL editor's, resources/ssls/
  * pemBox.ts heldWhy; the upstream form's certificate fields, upstream/fields.tsx), in this order: the
- * marker line left where a key was taken out of the page ('marker'), then a private key itself ('key').
+ * marker line left where a key was taken out of the page ('marker'), then a private key or a part of one
+ * ('key', holdsKeyPart).
  */
 export function keyMaterialIn(text: string): 'marker' | 'key' | undefined {
   if (text.includes(MASK.slice(0, 1))) return 'marker';
-  return holdsPrivateKey(text) ? 'key' : undefined;
+  return holdsKeyPart(text) ? 'key' : undefined;
 }

@@ -188,6 +188,66 @@ describe('private-key material where a certificate belongs (F3)', () => {
   });
 });
 
+// As in the SSL boxes (ssls/pemKeyEnd.test.ts): an RSA key's last lines are enough to work out the rest. APISIX stores
+// them beside a certificate, and returns them in clear to every reader (checked live).
+describe('the end of a private key where a certificate belongs', () => {
+  const lines = RSA_PKCS1_KEY.trimEnd().split('\n');
+  const head = `${lines.slice(0, 10).join('\n')}\n`;
+  const end = `${lines.slice(10).join('\n')}\n`;
+  const keyNotIn = (html: string) => {
+    for (const line of [lines[1], lines.at(-2)]) expect(html).not.toContain(line);
+  };
+  const M = t('ssl.pem.marker');
+
+  it.each([
+    ['after a certificate', RSA_LEAF + end, `${RSA_LEAF}${M}\n`],
+    ['before one', end + RSA_LEAF, `${M}\n${RSA_LEAF}`],
+    ['with a certificate pasted into the middle of the key', head + RSA_LEAF + end, `${M}\n${RSA_LEAF}${M}\n`],
+  ])('%s: refused in the client certificate and in a CA box, and hidden on leaving', async (_, text, left) => {
+    const stored = { tls: { client_cert: '', client_key: 'KEY', ca_certs: [''] } };
+    for (const label of [t('up.tls.cert'), ca1()]) {
+      const h = renderUpstream(stored, { section: 'tls' });
+      const box = screen.getByRole('textbox', { name: label });
+      await h.user.click(box);
+      await h.user.paste(text);
+      expect(box).toHaveAccessibleDescription(t('ssl.pem.hasKey'));
+      expect(h.value()).toEqual(stored);
+      expect(h.held()).toEqual([t('ui.pending.problem', { field: label, problem: t('ssl.pem.hasKey') })]);
+      await h.user.tab();
+      expect(box).toHaveValue(left);
+      keyNotIn(h.container.innerHTML);
+      expect(h.held()).toHaveLength(1);
+      h.unmount();
+    }
+  });
+
+  it('a file holding it is refused', async () => {
+    const h = renderUpstream({ tls: { ca_certs: [RSA_CA] } }, { section: 'tls' });
+    await h.user.upload(fileInput(ca1()), new File([RSA_LEAF + end], 'ca.pem', { type: 'text/plain' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: ca1() })).toHaveAccessibleDescription(t('ssl.pem.fileHasKey')));
+    expect(h.value()).toEqual({ tls: { ca_certs: [RSA_CA] } });
+    keyNotIn(h.container.innerHTML);
+  });
+
+  it('stored, it is never shown, locked or editing; an unrelated edit keeps it, and a certificate takes its place', async () => {
+    const stored = { tls: { client_cert: RSA_LEAF + end, client_key: 'KEY' } };
+    const h = renderUpstream(stored, { section: 'tls', locked: true });
+    keyNotIn(h.container.innerHTML);
+    expect(screen.getByText(t('up.tls.keyInCert'))).toBeInTheDocument();
+    h.update({ locked: false });
+    keyNotIn(h.container.innerHTML);
+    const box = screen.getByRole('textbox', { name: t('up.tls.cert') });
+    expect(box).toHaveValue('');
+    expect(box).toHaveAccessibleDescription(t('up.tls.keyInCertKept'));
+    await choose(h.user, t('up.tls.verify'), t('up.tls.verifyOff'));
+    expect(h.value()).toEqual({ tls: { ...stored.tls, verify: false } });
+    expect(h.held()).toEqual([]);
+    await h.user.click(box);
+    await h.user.paste(RSA_LEAF);
+    expect(h.value()).toEqual({ tls: { client_cert: RSA_LEAF, client_key: 'KEY', verify: false } });
+  });
+});
+
 describe('the client key box', () => {
   const key = () => screen.getByRole('textbox', { name: t('up.tls.key') });
   const replaceKey = () => screen.getByRole('button', { name: t('up.tls.replaceKey') });

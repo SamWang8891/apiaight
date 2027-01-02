@@ -304,11 +304,12 @@ export type Share = number | 'standby' | 'repeated' | undefined;
 
 /**
  * Each node's expected share of requests, as apisix/balancer.lua splits them. A node without a host is left
- * out (counted live). Of the others, a single one gets every request, whatever its weight (289). Else the nodes of the highest priority split them by weight (the priority
- * balancer only falls back to a lower one when all higher nodes are down), an address counting once per
- * priority, with the weight of its last entry (transform_node, 54–66; `port`: what an empty one stands for).
- * With every weight 0, round robin takes the nodes in turn; a consistent hash finds none, and goes on to the
- * next priority. Undefined for algorithms whose split depends on load rather than weight (ewma, least_conn).
+ * out (counted live). Of the others, a single one gets every request, whatever its weight (289). Else the
+ * nodes of the highest priority split them by weight (the priority balancer only falls back to a lower one
+ * when all higher nodes are down), an address counting once per priority, with the weight of its last entry
+ * (transform_node, 54–66; `port`: what an empty one stands for). With every weight 0, round robin takes the
+ * nodes in turn; a consistent hash finds none, and goes on to the next priority. Undefined for algorithms
+ * whose split depends on load rather than weight (ewma, least_conn).
  */
 export function sharesOf(rows: NodeRow[], type: string | undefined, port?: number): Share[] | undefined {
   if (type !== undefined && type !== 'roundrobin' && type !== 'chash') return undefined;
