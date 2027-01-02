@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
-import { useCallback, useMemo, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
+import { useCallback, useMemo, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { t } from '../i18n';
 import { composing } from './composing';
 import { Field, type FieldProps } from './Field';
@@ -43,6 +44,20 @@ const LINES = { separator: /[\r\n↵]+/, between: ' ↵ ' };
  * (fix round 2, Z2); a pasted marker splits with this run as its first part, so it is refused there too.
  */
 const TAKEN_OUT = '••••••••';
+
+/**
+ * Takes a tag out by its ✕. Its button goes with it, so focus that was on it goes to the one in its place, else
+ * the last one, else the text box. A press puts none there (onMouseDown): Enter would then remove that tag too.
+ */
+function removeTag({ currentTarget }: MouseEvent, remove: () => void, input: HTMLInputElement | null): void {
+  const box = currentTarget.closest('.ui-tags');
+  const crosses = () => [...(box?.querySelectorAll<HTMLElement>('.ui-chip__remove') ?? [])];
+  const at = crosses().findIndex((cross) => cross === document.activeElement);
+  flushSync(remove);
+  if (at === -1) return;
+  const left = crosses();
+  (left[at] ?? left.at(-1) ?? input)?.focus();
+}
 
 /**
  * A list of short strings. Enter, comma, Tab or leaving the box adds what was typed; a paste replaces
@@ -101,7 +116,13 @@ export function TagInput({
           {tag}
           {!locked && !disabled && (
             <LabelTip label={t('ui.tags.remove', { tag })}>
-              <button type="button" className="ui-chip__remove" aria-label={t('ui.tags.remove', { tag })} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+              <button
+                type="button"
+                className="ui-chip__remove"
+                aria-label={t('ui.tags.remove', { tag })}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => removeTag(e, () => onChange(value.filter((_, j) => j !== i)), inputRef.current)}
+              >
                 <X aria-hidden="true" size={12} strokeWidth={2.5} />
               </button>
             </LabelTip>

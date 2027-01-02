@@ -1,7 +1,7 @@
 import { CircleAlert } from 'lucide-react';
 import type { FC, ReactNode } from 'react';
 import { t } from '../i18n';
-import { errorId, helpId } from './fieldIds';
+import { errorId, helpId, labelId } from './fieldIds';
 import { useLocked } from './LockContext';
 import './field.css';
 
@@ -36,7 +36,7 @@ export const Field: FC<FieldProps & { children: ReactNode; action?: ReactNode; c
       {(label !== undefined || action !== undefined) && (
         <div className="ui-field__head">
           {label !== undefined && (
-            <label className="ui-field__label" htmlFor={htmlFor}>
+            <label className="ui-field__label" htmlFor={htmlFor} id={htmlFor && labelId(htmlFor)}>
               {label}
               {showRequired && (
                 <>
