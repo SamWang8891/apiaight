@@ -1,5 +1,5 @@
 import { Component, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
-import { pressesSoFar } from '../ui/doubleTap';
+import { pressesSoFar, wasPressed } from '../ui/doubleTap';
 import { dropStrayPress } from './strayPress';
 
 /** How long a row has to be in its place before a press on its status switch counts: nobody sees it come and presses it sooner. */
@@ -37,7 +37,8 @@ const scrolledBy = (list: HTMLElement) => window.scrollY + list.scrollTop + (lis
  * switch changes a live object at once, and the rows move on their own, as when the list is loaded anew or a
  * filter takes one away. So the row has to have been in that place, under the pointer, for a moment (SETTLED),
  * and to be the one the press began on: where a finger is lifted decides what it presses. Keys act on the row
- * with the focus, and are never stopped. Of presses that follow each other quickly see strayPress.ts.
+ * with the focus, and assistive technology on the one it names: neither is ever stopped. Of presses that follow
+ * each other quickly see strayPress.ts.
  *
  * A class, as only a class is asked before the rows change (getSnapshotBeforeUpdate): where they are is read
  * once per change, while the page is still laid out, and compared only if there is a press.
@@ -98,10 +99,9 @@ export class PressGuard extends Component<Props> {
 
   private readonly onClick = (e: MouseEvent): void => {
     dropStrayPress(e);
-    // A key's click has no count.
-    if (e.detail === 0) return;
     const pressed = this.pressed;
     this.pressed = undefined;
+    if (!wasPressed(e)) return;
     if (!(e.target as Element).closest('.tbl-status [role="switch"]')) return;
     if (pressed && !pressed.early && pressed.row === rowOf(e.target)) return;
     e.preventDefault();

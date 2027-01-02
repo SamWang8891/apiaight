@@ -215,6 +215,20 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
     expect(written()).toEqual([]);
   });
 
+  it('is never stopped without a press of its own, as some assistive technology clicks, whatever was pressed before', () => {
+    const { show, written } = renderRows([A, B, C]);
+    clock += 5000;
+    // Two quick presses on a switch (the second finds it busy), and one that became no click, as of a finger that went on to scroll.
+    press('a');
+    press('a');
+    fire('pointerDown', switchOf('a'), middle(0));
+    clock += 1000;
+    show([B, C]);
+    fire('click', switchOf('b'), middle(0));
+    fire('click', switchOf('c'), middle(1));
+    expect(written()).toEqual(['a', 'b', 'c']);
+  });
+
   it('is never stopped by the keyboard: a key acts on what has the focus', () => {
     const { show, written } = renderRows([A, B, C]);
     clock += 5000;
