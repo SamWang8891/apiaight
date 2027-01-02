@@ -490,6 +490,22 @@ describe('SchemaForm: values', () => {
     });
   });
 
+  // No 3.20 schema has a condition on such a field; a custom plugin's may.
+  it.each<[string, Obj, unknown]>([
+    ['a group', { type: 'object', properties: { verify: { type: 'boolean' } } }, { verify: true }],
+    ['a list', { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } }, [{ a: '1' }]],
+    ['a map', { type: 'object', additionalProperties: { type: 'string' } }, { a: '1' }],
+  ])('a condition on %s shows the fields it brings in, right after it', (_, on, value) => {
+    const schema: Obj = { type: 'object', properties: { on, other: { type: 'object', properties: {} } }, dependencies: { on: { properties: { sni: { type: 'string' } }, required: ['sni'] } } };
+    const form = renderSchemaForm(schema, { on: value });
+    const block = screen.getByRole('region', { name: t('sf.whenSet', { key: 'on' }) });
+    expect(within(block).getByRole('textbox', { name: /^sni/ })).toBeInTheDocument();
+    expect(block.previousElementSibling).toHaveTextContent(/^on/);
+    form.unmount();
+    renderSchemaForm(schema, {});
+    expect(screen.queryByRole('textbox', { name: /^sni/ })).toBeNull();
+  });
+
   describe('arrays of objects', () => {
     const item = { type: 'object', properties: { host: { type: 'string' }, port: { type: 'integer' } } };
     const schema: Obj = {
