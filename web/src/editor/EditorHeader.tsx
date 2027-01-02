@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { IdCell } from '../resources/cells';
+import { BackLink } from '../router/BackLink';
 import { epochOf, formatAbsolute, formatRelative } from '../table/format';
 import { StatusIgnored } from '../table/StatusCell';
 import { TapTitle } from '../table/TapTitle';
@@ -131,9 +132,9 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
   );
 
   const back = (
-    <Link className="ed-back" to={p.back.to} aria-label={p.back.label} title={p.back.label}>
+    <BackLink className="ed-back" to={p.back.to} aria-label={p.back.label} title={p.back.label}>
       <ArrowLeft size={phone ? 20 : 16} aria-hidden="true" />
-    </Link>
+    </BackLink>
   );
   const title = (
     <h1 className="ed-title" {...clipTitle(p.title)}>

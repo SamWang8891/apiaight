@@ -133,6 +133,16 @@
  * At the weight of the rules it takes back (:where), so a button's own look for "pressed" still wins.
  */
 @media (hover: none) {
+  :where(:root[data-layout='phone']) .ui-btn--primary:hover:not(:disabled, [aria-disabled='true'], :active) {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  :where(:root[data-layout='phone']) .ui-btn--danger:hover:not(:disabled, [aria-disabled='true'], :active) {
+    border-color: var(--danger);
+    background: var(--danger);
+  }
+
   :where(:root[data-layout='phone']) .ui-btn--secondary:hover:not(:disabled, [aria-disabled='true'], :active) {
     border-color: var(--border-strong);
     background: var(--bg-raised);

@@ -454,6 +454,16 @@ describe('on a phone, where a condition is a block', () => {
     expect(valuesBox(2)).toHaveFocus();
   });
 
+  it('after Remove the focus is on the Remove that came in its place, and after the last one on Add', async () => {
+    const { user } = renderVars([['arg_a', '==', 'x'], ['arg_b', '==', 'y']]);
+    const button = (name: string) => screen.getByRole('button', { name });
+    await user.click(button(t('rt.vars.removeN', { n: 1 })));
+    expect(variable(1)).toHaveValue('arg_b');
+    expect(button(t('rt.vars.removeN', { n: 1 }))).toHaveFocus();
+    await user.click(button(t('rt.vars.removeN', { n: 1 })));
+    expect(button(t('rt.vars.add'))).toHaveFocus();
+  });
+
   it('turning the phone moves only the tools, which come first on a phone; the field in use keeps its text and focus', async () => {
     const turn = onPhone();
     const { user, container } = renderVars([['arg_a', '==', 'x']]);

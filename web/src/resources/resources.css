@@ -316,8 +316,8 @@
   border-radius: var(--radius);
   background: var(--bg-sunken);
   color: var(--text);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
   overflow-wrap: anywhere;
 }
 

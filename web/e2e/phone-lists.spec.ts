@@ -441,9 +441,7 @@ test.describe('pages', () => {
       await expectAsLeft(page, main, left);
       expect(await entry(), 'no second entry for the list').toBe(list);
     };
-    // The arrow: until EditorHeader.tsx takes BackLink (router/BackLink.tsx).
-    if (which === 'the arrow') test.fixme(title, body);
-    else test(title, body);
+    test(title, body);
   }
 });
 

@@ -294,3 +294,14 @@
   inset: -3px 0;
   content: '';
 }
+
+/* A finger leaves no pointer behind (button.css): one tapped looks like the ones beside it. */
+@media (hover: none) {
+  :root[data-layout='phone'] :is(.ui-switch, .ui-checkbox):hover:not(:disabled, [aria-disabled='true'], [data-state='checked']) {
+    border-color: var(--border-strong);
+  }
+
+  :root[data-layout='phone'] .ui-checkbox[data-state='checked']:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+}
