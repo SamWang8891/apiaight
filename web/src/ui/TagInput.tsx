@@ -47,16 +47,18 @@ const TAKEN_OUT = '••••••••';
 
 /**
  * Takes a tag out by its ✕. Its button goes with it, so focus that was on it goes to the one in its place, else
- * the last one, else the text box. A press puts none there (onMouseDown): Enter would then remove that tag too.
+ * the last one, else the text box; focus on another tag's stays on that one's. A press puts none there (onMouseDown): Enter would then remove that tag too.
  */
 function removeTag({ currentTarget }: MouseEvent, remove: () => void, input: HTMLInputElement | null): void {
   const box = currentTarget.closest('.ui-tags');
   const crosses = () => [...(box?.querySelectorAll<HTMLElement>('.ui-chip__remove') ?? [])];
-  const at = crosses().findIndex((cross) => cross === document.activeElement);
+  const before = crosses();
+  const at = before.findIndex((cross) => cross === document.activeElement);
+  const gone = before.findIndex((cross) => cross === currentTarget);
   flushSync(remove);
   if (at === -1) return;
   const left = crosses();
-  (left[at] ?? left.at(-1) ?? input)?.focus();
+  (left[gone < at ? at - 1 : at] ?? left.at(-1) ?? input)?.focus();
 }
 
 /**
