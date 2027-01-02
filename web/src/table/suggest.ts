@@ -3,7 +3,7 @@
 import type { Item } from '../api/types';
 import { MASK } from '../schema/secrets';
 import { fieldValues, type SearchEnv } from './filter';
-import { parseQuery, typedValue, writeValue, type SearchField } from './query';
+import { inQuotes, parseQuery, typedValue, writeValue, type SearchField } from './query';
 
 export interface Suggestion {
   type: 'field' | 'value' | 'unset';
@@ -92,8 +92,8 @@ export function suggest(text: string, caret: number, fields: readonly SearchFiel
   let end: number;
   // No field starts inside a phrase.
   if (part) {
-    // A quote still open takes in all the text after it, other conditions too: only the word at the caret is meant.
-    end = open && open.from <= caret ? caret + (/^[^\s,]*/.exec(text.slice(caret))?.[0].length ?? 0) : part.to;
+    // A quote still open takes in all the text after it, other conditions too: only the word (or value) at the caret is meant.
+    end = open && open.from <= caret ? caret + ((phrase ? /^\S*/ : /^[^\s,]*/).exec(text.slice(caret))?.[0].length ?? 0) : part.to;
     if (condition && caret >= condition.valuesFrom) {
       const at = condition.values.find(atCaret);
       const from = at ? at.from : caret;
@@ -117,7 +117,12 @@ export function suggest(text: string, caret: number, fields: readonly SearchFiel
     }
   }
   if (!asked || fields.length === 0) return undefined;
-  // After a quote still open a field would be part of its value: it is closed first.
-  if (open) return { from: open.from, to: end, options: fieldOptions(fields, `${writeValue(typedValue(text.slice(open.from, end)))} `) };
+  // After a quote still open a field would be part of its text: it is closed first, or goes when nothing follows it.
+  if (open) {
+    const typed = typedValue(text.slice(open.from, end));
+    // A phrase keeps its quotes: without them it could read as a condition.
+    const closed = phrase ? typed && inQuotes(typed) : writeValue(typed);
+    return { from: open.from, to: end, options: fieldOptions(fields, closed && `${closed} `) };
+  }
   return { from: end, to: end, options: fieldOptions(fields, end > 0 ? ' ' : '') };
 }
