@@ -60,27 +60,28 @@ const rowButtons = (items: HTMLElement | null, index: number): HTMLButtonElement
   ...(items?.children[index]?.querySelectorAll<HTMLButtonElement>(':scope > .sf-row__actions > button, :scope > .sf-card__head > .sf-row__actions > button') ?? []),
 ];
 
-/** The keys an item's form marks secret (its own fields, those of its conditions and of its object forms). */
-function secretKeys(item: Node): Set<string> {
-  const keys = new Set<string>();
+/** The fields an item's form has (its own, those of its conditions and of its object forms), by key, and whether each is a secret one. */
+function itemFields(item: Node): Map<string, boolean> {
+  const fields = new Map<string, boolean>();
   const collect = (part: ObjectPart) => {
-    for (const p of part.props) if ((p.node.kind === 'string' || p.node.kind === 'number') && p.node.secret) keys.add(p.key);
+    for (const p of part.props) fields.set(p.key, fields.get(p.key) === true || ((p.node.kind === 'string' || p.node.kind === 'number') && p.node.secret === true));
     for (const c of part.conditionals) [c.then, c.else].forEach((x) => x && collect(x));
   };
   if (item.kind === 'object') collect(item);
   if (item.kind === 'variant') item.options.forEach((o) => o.node.kind === 'object' && collect(o.node));
-  return keys;
+  return fields;
 }
 
 /**
  * A short "host=127.0.0.1, port=6379" of a row's first scalar values, for its header; never a secret,
  * never what is never shown: a never-shown name's value, or text holding a PEM private key, stored or
- * typed (Codex final pass, fix round 1, Y1).
+ * typed (Codex final pass, fix round 1, Y1). A key that is no field of the form is judged as a map's is,
+ * as the JSON views judge it: it may be any header.
  */
-function rowSummary(item: unknown, node: Node, secret: Set<string>): string {
+function rowSummary(item: unknown, fields: Map<string, boolean>): string {
   if (!isObj(item)) return '';
   return Object.entries(item)
-    .filter(([k, v]) => (v === null || typeof v !== 'object') && !secret.has(k) && !isSecretEntry(k, v, node.kind !== 'map') && !isNeverShownName(k) && !holdsPrivateKey(v))
+    .filter(([k, v]) => (v === null || typeof v !== 'object') && fields.get(k) !== true && !isSecretEntry(k, v, fields.has(k)) && !isNeverShownName(k) && !holdsPrivateKey(v))
     .slice(0, 3)
     .map(([k, v]) => `${k}=${String(v)}`)
     .join(', ');
@@ -120,7 +121,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
     </span>
   );
   const label = t('sf.list.item', { n });
-  const secrets = useMemo(() => secretKeys(item), [item]);
+  const fields = useMemo(() => itemFields(item), [item]);
 
   // One-line items (a secret, a PEM) sit in a compact row; objects, maps and variants in a card.
   if (item.kind === 'string') {
@@ -146,7 +147,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
           <span className="sf-card__index" id={item.kind === 'object' ? `${id}-label` : undefined}>
             {label}
           </span>
-          <span className="sf-card__summary mono">{rowSummary(value, item, secrets)}</span>
+          <span className="sf-card__summary mono">{rowSummary(value, fields)}</span>
         </span>
         {actions}
       </div>
