@@ -428,6 +428,9 @@ async function expectAsLeft(page: Page, main: Locator, { name, at }: { name: str
 }
 
 test.describe('pages', () => {
+  /** Another page in the same tab: the app is loaded again after it, as by a bookmark or a link of another site. */
+  const ELSEWHERE = '/favicon-32x32.png';
+
   test('the next one starts at its top; Back from an object returns to the same card, after a reload too', async ({ page }) => {
     const main = await openCards(page, `routes?q=${PREFIX}`);
     const left = await onPageTwo(page, main);
@@ -452,6 +455,57 @@ test.describe('pages', () => {
     await expectObject(page, left.name);
     await page.goBack();
     await expectAsLeft(page, main, left);
+  });
+
+  test('the app opened anew in the tab starts at the top of the first page, in any list; Back into the visit before finds its own', async ({ page }) => {
+    const main = await openCards(page, 'routes');
+    const pageIs = (n: number) => expect(main.getByText(t('table.page.of', { page: n, count: '\u0000' }).split('\u0000')[0]!)).toBeVisible();
+    const asLeft = async (when: string) => {
+      await pageIs(2);
+      await expect.poll(() => scrolled(page), when).toBe(300);
+    };
+    await main.getByRole('combobox', { name: t('table.page.size') }).tap();
+    await page.getByRole('option', { name: '25', exact: true }).tap();
+    await button(main, t('table.page.next')).tap();
+    await pageIs(2);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.reload();
+    await asLeft('loaded again');
+    for (const path of ['routes', `routes?q=${PREFIX}`, 'upstreams']) {
+      await page.goto(ELSEWHERE);
+      await openCards(page, path);
+      await afterFrames(page);
+      expect(await scrolled(page), path).toBe(0);
+      if (path.startsWith('routes')) await pageIs(1);
+    }
+    // Each visit is two entries: the page elsewhere, and the list.
+    for (let i = 0; i < 6; i++) await page.goBack();
+    await asLeft('back in the first visit');
+  });
+
+  test('on a desktop the app opened anew starts there too, and so does a reload', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const inFrame = () => page.locator('.tbl-scroll').evaluate((el) => el.scrollTop);
+    const open = async () => {
+      const main = await goto(page, `routes?q=${PREFIX}`);
+      await expect(main.getByRole('link').first()).toBeVisible();
+      return main;
+    };
+    const main = await open();
+    await main.getByRole('combobox', { name: t('table.page.size') }).click();
+    await page.getByRole('option', { name: '25', exact: true }).click();
+    for (const how of ['opened anew', 'loaded again']) {
+      await button(main, t('table.page.next')).click();
+      await expect(main.getByText(t('table.page.of', { page: 2, count: 2 }))).toBeVisible();
+      await page.locator('.tbl-scroll').evaluate((el) => (el.scrollTop = 60));
+      if (how === 'loaded again') await page.reload();
+      else {
+        await page.goto(ELSEWHERE);
+        await open();
+      }
+      await expect(main.getByText(t('table.page.of', { page: 1, count: 2 })), how).toBeVisible();
+      expect(await inFrame(), how).toBe(0);
+    }
   });
 
   const WAYS_BACK = [
