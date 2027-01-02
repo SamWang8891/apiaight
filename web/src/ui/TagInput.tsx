@@ -77,6 +77,7 @@ export function TagInput({
     locked || rejected === undefined || text === ''
       ? undefined
       : t('ui.pending.tag', { field: nameOfField(fieldName, label, native['aria-label']), text: withoutPrivateKeys(text, t('ssl.pem.marker')), reason: rejected }),
+    error,
   );
   const inputRef = useRef<HTMLInputElement>(null);
   // React has no event of its own for this one, which says it before the change, whatever makes it.

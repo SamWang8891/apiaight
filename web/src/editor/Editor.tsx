@@ -219,7 +219,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const { active, pending, goTab } = tabState;
   // An id that is a body field (a username) counts once: as the kind's own issue there, if it has one.
   const idCounted = (idMissing || idRefused !== undefined) && !(def.idField !== undefined && issues.some((issue) => issue.path === def.idField));
-  const problems = issues.length + (idCounted ? 1 : 0) + pending.length;
+  // So does a field that holds input and has an issue: it shows one of the two (PendingEntry). Never 0 while one holds:
+  // what it was given may be APISIX's refusal, which is no issue.
+  const problems = Math.max(issues.length + (idCounted ? 1 : 0) + pending.filter((entry) => !entry.doubled).length, pending.length);
   // A typed ID and input a field holds (JSON text that doesn't parse, …) are unsaved work too.
   const unsaved = dirty || (isNew && newId !== '') || pending.length > 0;
   // Leaving the page asks while there is unsaved work; a tab change through the URL (Back, a link
@@ -367,7 +369,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
-    if (!isNew && !dirty && !agreed) {
+    if (!isNew && !dirty) {
       endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;

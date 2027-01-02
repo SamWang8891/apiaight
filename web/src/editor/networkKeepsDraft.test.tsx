@@ -89,6 +89,17 @@ describe('a create-when-missing page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'theirs' })).toBeInTheDocument();
   });
 
+  it('still says that it was stored meanwhile after a read that fails', async () => {
+    const stored = () => json(200, { key: '/apisix/consumer_groups/fresh', value: { id: 'fresh', name: 'theirs', plugins: {} }, modifiedIndex: 9 });
+    const { user } = open([notFound, stored, () => json(500, { error_msg: 'etcd down' })]);
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'typed');
+    await refocus();
+    expect(screen.getByRole('note', { name: t('editor.foundMeanwhile.title') })).toBeInTheDocument();
+    later60s();
+    await refocus();
+    expect(screen.getByRole('note', { name: t('editor.foundMeanwhile.title') })).toBeInTheDocument();
+  });
+
   it('after its entry was deleted, a read that fails does not say that it was stored meanwhile', async () => {
     const stored = () => json(200, { key: '/apisix/consumer_groups/fresh', value: { id: 'fresh', name: 'stored', plugins: {} }, modifiedIndex: 9 });
     open([stored, notFound, () => json(500, { error_msg: 'etcd down' })]);
@@ -191,6 +202,25 @@ describe("a stored object's page with unsaved changes", () => {
       await read();
       expect(await screen.findByRole('note', { name: t('editor.removed.title') })).toBeInTheDocument();
       expect(nameBox()).toHaveValue('stored!');
+    });
+
+    it('a read that fails after that takes nothing back: still deleted, and Discard does not show the object as stored', async () => {
+      const { user, elsewhere, read, fail } = await openG1();
+      await elsewhere('PUT');
+      await read();
+      await user.click(await screen.findByRole('button', { name: t('editor.edit') }));
+      await user.type(nameBox(), '!');
+      await elsewhere('DELETE');
+      await read();
+      const notice = await screen.findByRole('note', { name: t('editor.removed.title') });
+      fail(true);
+      await read();
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(notice).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: t('editor.discard') }));
+      await user.click(await screen.findByRole('button', { name: t('editor.leave.confirm') }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('editor.loadFailed', { kind: t('kind.consumer_groups.singular'), id: 'g1' }));
+      expect(screen.queryByRole('button', { name: t('editor.edit') })).toBeNull();
     });
 
     it('a read that fails does not bring the deleted object back: the page says that it could not be loaded', async () => {

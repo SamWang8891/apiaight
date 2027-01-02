@@ -1026,7 +1026,7 @@ describe('what the Client mTLS tab shows is what gets saved', () => {
     await user.type(ca, 'not a certificate');
     saveKeys();
     const held = t('ui.pending.problem', { field: t('ssl.client.ca'), problem: t('ssl.pem.noCertLabel') });
-    await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.fixHeld', { fix: t('editor.fixMany', { count: 2 }), message: held })));
+    await waitFor(() => expect(getToasts().at(-1)?.message).toBe(t('editor.fixHeld', { fix: t('editor.fixOne'), message: held })));
     await save(user);
     expect(writesOf(admin)).toEqual([]);
     expect(ca).toHaveAttribute('aria-invalid', 'true');

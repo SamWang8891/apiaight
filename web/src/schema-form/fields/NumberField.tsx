@@ -116,7 +116,7 @@ function NumberOrText({ common, fieldName, path, name, node, value, locked, onCh
   const secret = node.secret === true;
   const parsed = typed === undefined ? undefined : typedNumber(node, typed);
   const inexact = !locked && typed !== undefined && parsed === INEXACT;
-  usePending(inexact ? t('ui.pending.inexact', { field: fieldName, text: typed.trim() }) : undefined);
+  usePending(inexact ? t('ui.pending.inexact', { field: fieldName, text: typed.trim() }) : undefined, common.error);
   const error = common.error ?? (inexact ? t('ui.number.inexact') : undefined);
   const take = (next: string) => {
     setTyped(next);
