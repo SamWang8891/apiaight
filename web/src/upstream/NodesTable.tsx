@@ -11,7 +11,8 @@ import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
-import { Button, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
+import { Button, Input, NumberInput, Tooltip, useEditingState, useLocked, usePending, type InputProps } from '../ui';
+import { focusLabelled } from '../ui/blockLabel';
 import { usePhone } from '../ui/phone';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
@@ -478,21 +479,36 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
   /** A held duplicate's button that keeps both. */
   const keepButton = (i: number) =>
     otherOf(i) >= 0 && (
-      <Button
-        size="sm"
-        className="up-keep"
-        aria-label={i === fresh ? t('up.nodes.keepBothNew') : t('up.nodes.keepBothN', { n: i + 1 })}
-        title={t('up.nodes.keepBothTitle')}
-        onClick={() => keep(i)}
-      >
-        {t('up.nodes.keepBoth')}
-      </Button>
+      <>
+        <Button
+          size="sm"
+          className="up-keep"
+          aria-label={i === fresh ? t('up.nodes.keepBothNew') : t('up.nodes.keepBothN', { n: i + 1 })}
+          title={t('up.nodes.keepBothTitle')}
+          onClick={() => keep(i)}
+        >
+          {t('up.nodes.keepBoth')}
+        </Button>
+        {/* No pointer hovers there to read the title. */}
+        {phone && <p className="up-help">{t('up.nodes.keepBothTitle')}</p>}
+      </>
     );
 
   const nodeRow = (row: NodeRow, i: number) => {
     const n = i + 1;
     const address = shown(i);
     const copyable = canDuplicate(value, i);
+    const copy = (
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<Copy size={14} />}
+        aria-label={t('up.nodes.duplicateN', { n })}
+        title={copyable ? undefined : t('up.nodes.duplicateTaken')}
+        disabled={!copyable}
+        onClick={() => duplicate(i)}
+      />
+    );
     return (
       <tr key={idOf(i)}>
         {/* data-label: the cell's name on a phone, where a node is a block and the header row is not shown (upstream.css). */}
@@ -557,15 +573,13 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
           </td>
         )}
         <td className="up-table__actions">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<Copy size={14} />}
-            aria-label={t('up.nodes.duplicateN', { n })}
-            title={copyable ? undefined : t('up.nodes.duplicateTaken')}
-            disabled={!copyable}
-            onClick={() => duplicate(i)}
-          />
+          {phone && !copyable ? (
+            <Tooltip tap content={t('up.nodes.duplicateTaken')}>
+              <span className="ed-tipwrap">{copy}</span>
+            </Tooltip>
+          ) : (
+            copy
+          )}
           <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={() => remove(i)} />
         </td>
       </tr>
@@ -601,7 +615,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
 
   return (
     <>
-      <table className="up-table">
+      <table className="up-table" onClick={phone ? focusLabelled : undefined}>
         <Head priority shares={shares !== undefined} actions />
         <tbody>{[...rows.map(nodeRow), newRow]}</tbody>
       </table>

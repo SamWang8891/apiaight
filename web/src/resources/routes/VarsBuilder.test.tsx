@@ -3,7 +3,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
 import { LockProvider, PendingProvider, TooltipProvider, type PendingEntry } from '../../ui';
 import { VarsBuilder } from './VarsBuilder';
@@ -342,5 +342,28 @@ describe('VarsBuilder locked', () => {
     h.relock(false);
     expect(screen.queryByRole('textbox', { name: t('rt.vars.valueN', { n: 2 }) })).not.toBeInTheDocument();
     expect(h.held()).toEqual([]);
+  });
+});
+
+describe('on a phone, where a condition is a block', () => {
+  beforeEach(() => {
+    document.documentElement.dataset.layout = 'phone';
+  });
+  afterEach(() => {
+    delete document.documentElement.dataset.layout;
+  });
+
+  it('every field has a label one sees, the operator’s with what it means; a tap on one goes to its field', async () => {
+    const { user, container } = renderVars([['arg_a', '~~', 'x'], ['arg_b', 'in', ['1', '2']]]);
+    const labels = [...container.querySelectorAll<HTMLElement>('[data-row]')].map((row) => [...row.querySelectorAll<HTMLElement>('[data-label]')].map((cell) => cell.dataset.label));
+    const operator = (op: string) => t('rt.vars.operatorMeans', { meaning: t(`rt.vars.op.${op}`) });
+    expect(labels).toEqual([
+      [t('rt.vars.variableN', { n: 1 }), operator('~~'), t('rt.vars.value')],
+      [t('rt.vars.variableN', { n: 2 }), operator('in'), t('rt.vars.value')],
+    ]);
+    await user.click(valueBox(1).parentElement!);
+    expect(valueBox(1)).toHaveFocus();
+    await user.click(valuesBox(2).closest('[data-label]')!);
+    expect(valuesBox(2)).toHaveFocus();
   });
 });

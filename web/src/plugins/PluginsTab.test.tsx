@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
 import { renderPluginsTab } from '../test/plugins';
@@ -36,6 +36,17 @@ describe('adding a plugin', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(add).toHaveFocus());
+  });
+
+  it('on a phone the picker opens without its keyboard: the search takes no focus until it is tapped', async () => {
+    document.documentElement.dataset.layout = 'phone';
+    onTestFinished(() => void delete document.documentElement.dataset.layout);
+    const { user } = renderPluginsTab({ scope: 'route' });
+    const dialog = await openPicker(user);
+    const search = within(dialog).getByRole('combobox', { name: t('pl.picker.search') });
+    expect(search).not.toHaveFocus();
+    await user.type(search, 'limit');
+    expect(within(dialog).getByRole('option', { selected: true })).toHaveAttribute('data-plugin', 'limit-conn');
   });
 
   it('limit-count from the picker: a card with an empty form and a required-field error on count; count and time_window clear it', async () => {

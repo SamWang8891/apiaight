@@ -4,7 +4,9 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
+import { focusLabelled } from '../../ui/blockLabel';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from '../../ui/entryRows';
+import { usePhone } from '../../ui/phone';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, type Key, type MapMode } from '../model';
@@ -117,6 +119,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   onTaken: () => void;
 }) {
   const locked = useLocked();
+  const phone = usePhone();
   // Rows being typed belong to the editing session (the locked view shows them): Save and Discard
   // start them over from the value.
   const [rows, setRows] = useEditingState(() => (from ? rowsFromEditor(value, from) : toRows(value)));
@@ -178,7 +181,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
       {error !== undefined && <ErrorLine message={error} />}
       {locked && rows.length === 0 && <span className="sf-map__empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
-        <div className="sf-map__rows">
+        <div className="sf-map__rows" onClick={phone ? focusLabelled : undefined}>
           {rows.map((row, i) => {
             const n = i + 1;
             // A row the map leaves out though it holds something is flagged on its key: a refused

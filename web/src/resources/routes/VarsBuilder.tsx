@@ -10,6 +10,8 @@ import { isLuaArray } from '../../api/lua';
 import { deepEqual } from '../../editor/draft';
 import { t } from '../../i18n';
 import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, useEditingState, useHeld, useLocked, usePending } from '../../ui';
+import { focusLabelled } from '../../ui/blockLabel';
+import { usePhone } from '../../ui/phone';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { addrProblem } from './validate';
 import {
@@ -88,6 +90,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
     if (next !== rows) setRows(next);
   }
   usePending(heldMessage(rows));
+  const phone = usePhone();
   const listId = useId();
   const groupRef = useRef<HTMLDivElement>(null);
   const [focus, setFocus] = useState<{ row: number }>();
@@ -114,7 +117,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
   };
 
   return (
-    <div className="rt-vars__rows" ref={groupRef}>
+    <div className="rt-vars__rows" ref={groupRef} onClick={phone ? focusLabelled : undefined}>
       {rows.length > 0 && (
         <div className="rt-vars__head" aria-hidden="true">
           <span>{t('rt.vars.variable')}</span>

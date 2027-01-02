@@ -1,0 +1,35 @@
+import { screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import type { Obj } from '../api/types';
+import { t } from '../i18n';
+import { renderSchemaForm } from '../test/schemaForm';
+
+// An entry of a map or a list on a phone is a block: each field under its name, and a tap on the name goes to it.
+
+beforeEach(() => {
+  document.documentElement.dataset.layout = 'phone';
+});
+afterEach(() => {
+  delete document.documentElement.dataset.layout;
+});
+
+const labels = (root: Element) => [...root.querySelectorAll<HTMLElement>('[data-label]')].map((cell) => cell.dataset.label);
+
+it('a map’s entries: Key and Value, editing and locked', async () => {
+  const schema: Obj = { type: 'object', properties: { weights: { type: 'object', patternProperties: { '.*': { type: 'integer', minimum: 0 } } } } };
+  const h = renderSchemaForm(schema, { weights: { 'a:80': 1, 'b:80': 2 } });
+  const names = [t('sf.map.key'), t('sf.map.value'), t('sf.map.key'), t('sf.map.value')];
+  expect(labels(h.container)).toEqual(names);
+  const key = screen.getByRole('textbox', { name: t('sf.map.keyOf', { n: 2 }) });
+  await h.user.click(key.closest('[data-label]')!);
+  expect(key).toHaveFocus();
+  h.update({ locked: true });
+  expect(labels(h.container)).toEqual(names);
+});
+
+it('a list’s text items: their number', () => {
+  const schema: Obj = { type: 'object', properties: { functions: { type: 'array', items: { type: 'string', maxLength: 4096, minLength: 1, format: 'lua' } } } };
+  const h = renderSchemaForm(schema, { functions: ['return 1', 'return 2'] });
+  const rows = [...h.container.querySelectorAll('.sf-row')];
+  expect(rows.map((row) => labels(row)[0])).toEqual([t('sf.list.item', { n: 1 }), t('sf.list.item', { n: 2 })]);
+});

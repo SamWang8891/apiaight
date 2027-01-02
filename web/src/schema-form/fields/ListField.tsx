@@ -4,6 +4,8 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
+import { focusLabelled } from '../../ui/blockLabel';
+import { usePhone } from '../../ui/phone';
 import type { ArrayNode, Node, ObjectPart } from '../analyze';
 import { holdsPrivateKey, isNeverShownName, isSecretName } from '../../schema/secrets';
 import { useFieldError, useFieldId, useLatest } from '../context';
@@ -129,6 +131,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
  */
 export function ListField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<ListNode>) {
   const locked = useLocked();
+  const phone = usePhone();
   const id = useFieldId(path);
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
@@ -204,7 +207,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
       {help !== undefined && <p className="sf-help">{help}</p>}
       {error !== undefined && <ErrorLine message={error} />}
       {items.length > 0 && (
-        <div className="sf-list__items">
+        <div className="sf-list__items" onClick={phone ? focusLabelled : undefined}>
           {items.map((item, i) => (
             <Row
               key={keys[i] ?? i}

@@ -100,9 +100,11 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
     >
       <>
         {t('editor.edit')}
-        <kbd className="ed-kbd" aria-hidden="true">
-          E
-        </kbd>
+        {!phone && (
+          <kbd className="ed-kbd" aria-hidden="true">
+            E
+          </kbd>
+        )}
       </>
     </Button>
   );

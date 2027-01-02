@@ -685,11 +685,6 @@
   flex: 1 0 auto;
 }
 
-/* No keyboard, no key cap. */
-:root[data-layout='phone'] .ed-kbd {
-  display: none;
-}
-
 /* The wrapper takes the tap that tells why Edit is off. */
 :root[data-layout='phone'] .ed-tipwrap > button {
   pointer-events: none;
