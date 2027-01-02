@@ -1222,6 +1222,7 @@ export const en: Record<string, string> = {
   'up.sum.timeouts': 'timeouts {connect}/{send}/{read}s',
   'up.sum.retriesOne': '1 retry',
   'up.sum.retriesMany': '{count} retries',
+  'up.sum.retryTimeout': 'retry timeout {seconds}s',
   'up.sum.passHost': 'pass host: {value}',
   'up.sum.pool': 'keepalive pool',
   'up.sum.tlsNone': 'None',
