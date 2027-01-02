@@ -207,7 +207,7 @@ Paths are relative to the repository root.
   there.
 
 **Editor frame**
-- `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result
+- `web/src/editor/Editor.tsx` is over 600 lines, past 400; the next seam is the save function's result
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
