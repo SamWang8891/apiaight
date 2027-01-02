@@ -93,6 +93,9 @@ known gaps:
 - A long press does not select the text on a card, because the whole card is a link. Copy an ID with
   the button beside it, and anything else from View JSON in the card's menu.
 - A tablet wider than 768 px gets the desktop's layout.
+- Reloading a list while other lists are still loading can put it back about 100 px too far down: the
+  requests cut off by the reload show "Can't reach the Admin API" for a moment as the page goes, and
+  the place is kept with that line in it.
 
 ### Routes
 
