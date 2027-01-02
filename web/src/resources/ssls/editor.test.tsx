@@ -311,6 +311,7 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     await settled();
     // Once: the line the tab has for a stored one is not repeated. The CA's box names its own text first.
     expect(main().getAllByText(label === t('ssl.tab.client') ? t('ssl.pem.markerCert') : t('ssl.cert.holdsKey'))).toHaveLength(1);
+    expect(main().queryByRole('button', { name: t('editor.anyway.action') })).toBeNull();
     expect(writesOf(admin)).toEqual([]);
     expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
   });

@@ -56,15 +56,15 @@ type CheckCert = (path: string, text: unknown, length: string) => void;
 const certTexts = (ssl: Obj | undefined): unknown[] => [ssl?.cert, ...(Array.isArray(ssl?.certs) ? (ssl.certs as unknown[]) : []), isObj(ssl?.client) ? ssl.client.ca : undefined];
 
 /**
- * The check of a certificate's text. One that also holds a private key, or a part of one, is refused,
- * as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted and returns it with
- * every GET (checked live in all three places). Not a text the object was loaded with: another tool
- * stored it, and the tabs say so, but it stops no other change.
+ * The check of a certificate's text. One that also holds a private key, or a part of one, is refused
+ * with no way past it, as the boxes refuse it: APISIX takes it without a word, keeps the key unencrypted
+ * and returns it with every GET (checked live in all three places). Not a text the object was loaded
+ * with: another tool stored it, and the tabs say so, but it stops no other change.
  */
 function certCheck(original: Obj | undefined, add: Add): CheckCert {
   const loaded = certTexts(original);
   return (path, text, length) => {
-    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'));
+    if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
     else if (!pemOk(text, CERT_MIN)) add(path, length);
   };
 }

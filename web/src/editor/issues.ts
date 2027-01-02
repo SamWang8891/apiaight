@@ -17,8 +17,8 @@ export interface Issue {
    */
   missing?: boolean;
   /**
-   * Save anyway never goes past it: this check is not stricter than APISIX, which would answer with a
-   * crash (HTTP 500) that says nothing of the problem.
+   * Save anyway never goes past it, as APISIX is no judge of it: it would crash on the draft (HTTP 500),
+   * or store a private key where every reader of the Admin API sees it.
    */
   noAnyway?: boolean;
 }

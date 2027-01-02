@@ -79,7 +79,8 @@ describe('sslIssues: field formats', () => {
 
 describe('sslIssues: a private key inside a certificate’s text, which APISIX stores in clear and returns (checked live)', () => {
   const key = { key: KEY, snis: ['a.test'] };
-  const holdsKey = (path: string) => [{ path, message: t('ssl.cert.holdsKey') }];
+  /** Refused for good: APISIX would take it, so Save anyway would store the key for every reader. */
+  const holdsKey = (path: string) => [{ path, message: t('ssl.cert.holdsKey'), noAnyway: true }];
   const KEY_END = KEY.trim().split('\n').slice(-2).join('\n');
   const TEXTS: [string, string][] = [
     ['a whole key', CERT + KEY],
