@@ -5,7 +5,7 @@
   align-items: center;
   gap: 3px;
   max-width: 100%;
-  height: 22px;
+  min-height: 22px;
   padding: 0 6px;
   border: 1px solid var(--border);
   border-radius: 3px;
@@ -13,9 +13,9 @@
   color: var(--text);
   font-size: var(--fs-s);
   line-height: var(--lh-l);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* A long value (a pattern, a URL) takes more lines: it is never cut, and its ✕ stays in sight. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .ui-chip:has(.ui-chip__remove) {
@@ -197,6 +197,13 @@
 
 :root[data-layout='phone'] .ui-tags__input.mono {
   font-size: var(--fs-field-mono);
+}
+
+/* Nothing can be typed there: no empty line for it after the chips. */
+:root[data-layout='phone'] .ui-tags--disabled > .ui-chip ~ .ui-tags__input {
+  flex-basis: 0;
+  min-width: 0;
+  padding: 0;
 }
 
 /* An entry is a block: its key under its name, with the button that removes it; its value under its name. */

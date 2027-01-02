@@ -50,6 +50,12 @@ describe('consumer group columns', () => {
     expect(cell('consumers', PARTNERS, loading)).toHaveTextContent(t('picker.loading'));
   });
 
+  it('consumers: unknown, not "loading…" for ever, once the consumers could not be read', () => {
+    const failed = ctxOf({ loaded: { consumers: false }, failed: { consumers: true } });
+    expect(col('consumers').accessor(PARTNERS, failed)).toBeUndefined();
+    expect(cell('consumers', PARTNERS, failed)).toHaveTextContent(t('cell.usedBy.unknown'));
+  });
+
   it("plugins: an auth plugin is marked not applied (APISIX never runs one from a group), the others are not", () => {
     const group = itemOf('g', { plugins: { 'key-auth': {}, 'limit-count': { count: 1, time_window: 1 } } });
     expect(col('plugins').accessor(group, CTX)).toEqual(['key-auth', 'limit-count']);

@@ -4,27 +4,26 @@
 // has not loaded, the field says so (FieldValues.missing) instead of guessing.
 import type { Item, Kind, Obj, PluginInfo } from '../api/types';
 import { t } from '../i18n';
+import { runsForInstance } from '../plugins/scope';
 import type { FieldValues, Missing, SearchField } from '../table/query';
 import type { PluginChip } from './cells';
 import type { Ctx, CtxList } from './ctx';
 import {
   asStreamRoute,
   discoveryOf,
-  effectivePlugins,
   isEnabled,
   labelPairs,
   LIST_KINDS,
   nameOfValue,
   nodesOf,
   ownUpstream,
-  referenceLists,
   referenceUse,
   resolveRef,
   routeHosts,
-  routeScript,
   streamEffectivePlugins,
 } from './resolve';
-import { oneOrMany, pluginChips } from './routes/columns';
+import { certainPlugins, oneOrMany, pluginChips } from './routes/columns';
+import { inheritMissing } from './routes/inherit';
 import { methodsOf } from './routes/methods';
 import { scopedPlugins, type PluginOwner } from './scopedPlugins';
 import { managerName } from './secrets/columns';
@@ -81,6 +80,8 @@ interface UsedUpstream {
   upstream?: Obj;
   /** The referenced upstream's id. */
   id?: string;
+  /** The id of the service it is taken from, when it is not the object's own. */
+  service?: string;
   missing?: Missing;
 }
 
@@ -99,7 +100,7 @@ function usedUpstream(value: Obj, ctx: Ctx, subsystem: 'http' | 'stream'): UsedU
   const service = resolveRef('services', obj.service_id, ctx);
   if (!service) return {};
   if (!service.item) return { missing: missingList('services', ctx) };
-  return upstreamIn(service.item.value, subsystem === 'stream') ?? {};
+  return { ...upstreamIn(service.item.value, subsystem === 'stream'), service: service.id };
 }
 
 /** `host:port` per node, or `consul:billing` for a discovery upstream. */
@@ -113,6 +114,8 @@ const upstreamFields = (subsystem: 'http' | 'stream' = 'http'): SearchField[] =>
     const used = usedUpstream(item.value, ctx, subsystem);
     if (used.id !== undefined) return refValues('upstreams', used.id, ctx);
     if (!used.upstream) return { values: [], missing: used.missing };
+    // Its service's inline one has no ID and is not its own: the service finds it, as the Upstream column names it.
+    if (used.service !== undefined) return refValues('services', used.service, ctx);
     return { values: [INLINE, ...text(used.upstream.name)] };
   }),
   field('node', 'field.node', (item, ctx) => {
@@ -132,9 +135,10 @@ type PluginsOf = (item: Item, ctx: Ctx, all?: Record<string, PluginInfo>) => Plu
 
 /**
  * Whether a chip says the plugin runs for its object: "still signs in" does, "off", "not run" and
- * "not used" don't. "No effect" does: APISIX runs that plugin for the whole instance, whatever the entry says.
+ * "not used" don't. "No effect" does where APISIX runs that plugin for the whole instance, whatever the
+ * entry says, and doesn't on a consumer's multi-auth.
  */
-const runs = (chip: PluginChip): boolean => !(chip.disabled || chip.notRun || chip.notApplied || chip.notUsed);
+const runs = (chip: PluginChip): boolean => !(chip.disabled || chip.notRun || chip.notApplied || chip.notUsed || (chip.noEffect && !runsForInstance(chip.name)));
 
 /** `plugin` (it runs) and `plugin-off` (it is set and doesn't), as the list's plugin chips tell them apart. */
 function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPluginList = false): SearchField[] {
@@ -150,20 +154,11 @@ function pluginFields(pluginsOf: PluginsOf, hint: Hint = 'field.plugin', needsPl
   return [field('plugin', hint, having(true), more), field('plugin-off', 'field.pluginOff', having(false), more)];
 }
 
-const routePlugins: PluginsOf = ({ value }, ctx) => {
-  // Until the service is known, so is not whether its script runs instead of every plugin.
-  const script = routeScript(value, ctx);
-  if (script === 'loading' || script === 'unknown') return { chips: [], missing: missingList('services', ctx) };
-  const plugins = effectivePlugins(value, ctx);
-  const service = resolveRef('services', value.service_id, ctx) ? missingList('services', ctx) : undefined;
-  // A plugin config not read may set any plugin over the service's: only the route's own are certain.
-  const config = resolveRef('plugin_configs', value.plugin_config_id, ctx) ? missingList('pluginConfigs', ctx) : undefined;
-  return { chips: pluginChips(value, ctx, config ? plugins.filter((p) => p.from === 'route') : plugins, script), missing: config ?? service };
-};
+const routePlugins: PluginsOf = ({ value }, ctx) => ({ chips: certainPlugins(value, ctx), missing: inheritMissing(value, ctx) });
 
 const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({
   chips: pluginChips(value, ctx, streamEffectivePlugins(value, ctx)),
-  missing: resolveRef('services', asStreamRoute(value).service_id, ctx) ? missingList('services', ctx) : undefined,
+  missing: inheritMissing(asStreamRoute(value), ctx),
 });
 
 const ownPlugins: PluginsOf = ({ value }) => ({ chips: servicePlugins(value) });
@@ -190,10 +185,7 @@ const used = (kind: Kind): SearchField =>
 const sslUsed = field('used', 'field.used.ssl', (item, ctx) => {
   const usage = usageOf(item, ctx);
   if (!usage) return { values: [], missing: 'loading' };
-  if (usage.type === 'unknown') {
-    const lists: readonly CtxList[] = sslTypeOf(item.value) === 'server' ? ['routes', 'services'] : referenceLists('ssls');
-    return { values: [], missing: lists.filter((list) => ctx.failed[list]).map((list) => LIST_KINDS[list]) };
-  }
+  if (usage.type === 'unknown') return { values: [], missing: usage.failed };
   return { values: [(usage.type === 'server' ? usage.hosts : usage.refs).length > 0 ? 'yes' : 'no'] };
 });
 

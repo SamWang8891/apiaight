@@ -269,6 +269,11 @@
   padding: var(--s2) 0;
 }
 
+/* The row is a finger's size high: what is said about it moves up to its words. */
+:root[data-layout='phone'] .ui-toggle-row:has(.ui-checkbox__label) + p {
+  margin-top: -6px;
+}
+
 /* As wide as the fields around it, in equal parts as far as the words allow; they wrap in their part. */
 :root[data-layout='phone'] .ui-segmented {
   display: flex;

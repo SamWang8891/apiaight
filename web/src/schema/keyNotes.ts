@@ -13,7 +13,7 @@
 //     whether or not it parses (veilTypedText), with rule 1's detection: string by string first,
 //     property names included, so a block never crosses the end of the string it starts in (one with
 //     no END line ends with its string); then any block still in the raw text (between strings, where
-//     the text is broken) is veiled where it stands, to an END line or to the end of the text. A string
+//     the text is broken) is veiled where it stands, to an END line or the next quote or bracket. A string
 //     is read as a whole-key place's text only where a value goes: right after the place's name and
 //     colon, or as an item of its list (F5); any other string is ordinary text, its blocks veiled.
 //     A whole-key place's text that holds a key, or text and no note, becomes one note; notes of this
@@ -118,8 +118,9 @@ export function mayHoldKeys(text: string, session?: string): boolean {
 
 /**
  * Whether raw JSON text holds private-key material (rule 1's BEGIN line), as written or spelled with
- * `\u` escapes: what makes a view empty its undo history on leaving (fix round 4, F4). A certificate's
- * BEGIN line is none. Only text with an escape is decoded.
+ * `\u` escapes: what makes a view empty its undo history on leaving (fix round 4, F4), as does text
+ * leaving would veil (veilTypedText). A certificate's BEGIN line is none. Only text with an escape is
+ * decoded.
  */
 export function holdsKeyMaterial(text: string): boolean {
   return holdsPrivateKey(text) || (text.includes('\\u') && holdsPrivateKey(decode(text)));
@@ -359,6 +360,9 @@ function decode(raw: string): string {
   return raw.replace(/\\(u[0-9a-fA-F]{4}|.)/g, (all, esc: string) => (esc.length === 5 ? String.fromCharCode(parseInt(esc.slice(1), 16)) : (ESCAPES[esc] ?? all)));
 }
 
+/** The END line a whole key block ends with. */
+const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----$/;
+
 /**
  * Raw text being typed in an editing JSON view, which may not parse, with its key texts veiled (rule 3),
  * for leaving the view. Read string by string, so a block never crosses the end of the string it starts
@@ -366,8 +370,9 @@ function decode(raw: string): string {
  * note, becomes one note (the notes in it that may stand there resolved into its key text); in any
  * other string, property names included, each block becomes a note in place, found as rule 1 finds it
  * (withoutPrivateKeys: to an END line, or to the end of that string). Then any block still in the raw
- * text (between strings, where the text is broken) becomes a note there, to an END line or to the end
- * of the text. Only those strings and blocks are rewritten, the rest of the text is left as typed. Such
+ * text (between strings, where the text is broken) becomes a note there, to an END line or, without one,
+ * to the next quote or bracket, which no PEM holds, so that it takes none of the text after it.
+ * Only those strings and blocks are rewritten, the rest of the text is left as typed. Such
  * notes are made in typed text: they stand for the user's own keys, bound to where they are first taken;
  * one for a whole-key place that took in a note with a path is bound to that place (rule 2).
  */
@@ -422,7 +427,13 @@ export function veilTypedText(
   }
   out += text.slice(from);
   // What the reading above could not place: a block between strings, or in strings read wrongly.
-  if (holdsPrivateKey(out)) out = withoutPrivateKeys(out, (block) => mint(decode(block)));
+  const loose = (block: string): string => {
+    const end = KEY_END.test(block) ? -1 : block.search(/["[\]{}]/);
+    if (end < 0) return mint(decode(block));
+    const key = block.slice(0, end).trimEnd().replace(/,$/, '').trimEnd();
+    return mint(decode(key)) + withoutPrivateKeys(block.slice(key.length), loose);
+  };
+  if (holdsPrivateKey(out)) out = withoutPrivateKeys(out, loose);
   if (out === text) return { text, notes, veiled: false };
   return { text: out, notes: { session: notes.session, keys, at }, veiled: true };
 }

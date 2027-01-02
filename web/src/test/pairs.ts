@@ -25,6 +25,21 @@ Qvf25laFVMOkVhiso3uZVAof+zExP+erWSPv1y/31v7QEtSY3nK32qUn
 `,
 };
 
+/** EC_PAIR's certificate renewed for the same key, as `certbot --reuse-key` does: another text, the same public key. */
+export const EC_RENEWED = `-----BEGIN CERTIFICATE-----
+MIIBtzCCAV2gAwIBAgIUTcRXsRaAqiaWqVanFIOibM7ZFjIwCgYIKoZIzj0EAwIw
+IDEeMBwGA1UEAwwVcm90YXRlZC5hcGlhaWdodC50ZXN0MB4XDTI3MDEwMTIxMDQw
+MloXDTM2MTIyOTIxMDQwMlowIDEeMBwGA1UEAwwVcm90YXRlZC5hcGlhaWdodC50
+ZXN0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJkR1XQnXPIDp3Eg9DBCk4LcI
+44DAukL39uZWhVTDpFYYrKN7mVQKH/sxMT/nq1kj79cv99b+0BLUmN5yt9qlJ6N1
+MHMwHQYDVR0OBBYEFFnGGpmzEm5fgD3Lp/RQ1qEoOZfvMB8GA1UdIwQYMBaAFFnG
+GpmzEm5fgD3Lp/RQ1qEoOZfvMA8GA1UdEwEB/wQFMAMBAf8wIAYDVR0RBBkwF4IV
+cm90YXRlZC5hcGlhaWdodC50ZXN0MAoGCCqGSM49BAMCA0gAMEUCIQCn945Znv7M
+4+zA0tDGZe0/PoF+/oIKDFaFrUh0H8lfCgIgIP2Dp3bvMnStoC31+MTmFbLlea6Q
+sf5M1/3INf9sv94=
+-----END CERTIFICATE-----
+`;
+
 /** RSA-2048, CN and SAN rsa-extra.apiaight.test. */
 export const RSA_PAIR = {
   cert: `-----BEGIN CERTIFICATE-----

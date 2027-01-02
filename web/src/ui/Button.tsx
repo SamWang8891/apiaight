@@ -51,20 +51,12 @@ export function Button({ variant = 'secondary', size = 'md', icon, loading, chil
       disabled={disabled}
       aria-disabled={inert || undefined}
       aria-busy={loading || undefined}
-      // A press does nothing, a submit button submits nothing (implicit submission clicks it too), and
-      // nothing around it hears the click, as with `disabled`.
-      onClick={
-        inert
-          ? (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-            }
-          : onClick
-      }
+      // A press does nothing, and a submit button submits nothing (implicit submission clicks it too). The
+      // click goes on to the document: Radix closes an open list on it, unless something stopped it.
+      onClick={inert ? (e) => e.preventDefault() : onClick}
       // A trigger (a menu's, through asChild) opens on a key or a pointer press, not on the click: those
       // reach no handler either. The arrows are kept from the page only on a trigger (elsewhere they
-      // scroll it); every other key (Tab, Escape) goes on as usual. The press itself still reaches the
-      // document, so an open popover closes as on any press outside it.
+      // scroll it); every other key (Tab, Escape) goes on as usual. The press itself goes on to the document too.
       onKeyDown={
         inert
           ? (e) => {

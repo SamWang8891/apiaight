@@ -69,6 +69,20 @@ describe('routes', () => {
     expect(routes(text)).toEqual({ ids: expected, undecided: { count: 0, loading: false, plugins: false, failed: [] } });
   });
 
+  it('upstream: an inline one taken from the service is not the route’s own; the service finds it, as the column names it', () => {
+    const ctx = ctxOf({ services: [itemOf('s1', { name: 'web', upstream: { nodes: { 'a.test:80': 1 } } })] });
+    const own = { nodes: { 'b.test:80': 1 } };
+    for (const kind of ['routes', 'stream_routes'] as const) {
+      const items = [itemOf('own', { upstream: own }), itemOf('inherits', { service_id: 's1' }), itemOf('both', { service_id: 's1', upstream: own }), itemOf('none')];
+      const found = (text: string) => ids(kind, items, text, { ctx });
+      expect(found('upstream=inline'), kind).toEqual(['own', 'both']);
+      expect(found('upstream=web'), kind).toEqual(['inherits']);
+      expect(found('upstream=s1'), kind).toEqual(['inherits']);
+      expect(found('upstream=""'), kind).toEqual(['none']);
+      expect(found('node=a.test:80'), kind).toEqual(['inherits']);
+    }
+  });
+
   it('plugin: what runs, inherited ones included, in the order APISIX lays them; plugin-off: what is set and does not run', () => {
     expect(routes('plugin=key-auth').ids).toEqual(['r1']);
     expect(routes('-plugin=key-auth').ids).toEqual(['r2', 'r3', 'r4']);
@@ -168,7 +182,7 @@ describe('the other kinds', () => {
   });
 
   it('upstreams', () => {
-    const items = [itemOf('u1', { nodes: { 'a:80': 1 }, checks: { active: {} } }), itemOf('u2', { type: 'chash', scheme: 'grpc', discovery_type: 'dns', service_name: 'x' })];
+    const items = [itemOf('u1', { nodes: { 'a:80': 1 }, checks: { active: { healthy: {}, unhealthy: {} } } }), itemOf('u2', { type: 'chash', scheme: 'grpc', discovery_type: 'dns', service_name: 'x' })];
     for (const [text, expected] of [
       ['node=a:80', ['u1']],
       ['node=dns:x', ['u2']],
@@ -179,6 +193,8 @@ describe('the other kinds', () => {
       ['health=off', ['u2']],
       ['used=no', ['u1', 'u2']],
     ] as const) expect(ids('upstreams', items, text), text).toEqual(expected);
+    // Stored without the parts APISIX probes by (upstream/checkParts.ts).
+    expect(ids('upstreams', [...items, itemOf('u3', { checks: { active: {} } })], 'health=incomplete')).toEqual(['u3']);
   });
 
   it('consumers: an auth plugin stored as off still signs in, as its chip says; a custom one waits for the plugin list', () => {
@@ -195,6 +211,12 @@ describe('the other kinds', () => {
     expect(ids('consumers', items, 'plugin-off=limit-count', { ctx, plugins })).toEqual(['al']);
     expect(ids('consumers', items, 'plugin=mine', { ctx, plugins })).toEqual(['al']);
     expect(find('consumers', items, '-plugin=mine', { ctx })).toEqual({ ids: ['jo'], undecided: { count: 1, loading: false, plugins: true, failed: [] } });
+  });
+
+  it('a consumer’s multi-auth is set and does nothing ("no effect" on its chip)', () => {
+    const items = [itemOf('jo', { username: 'jo', plugins: { 'multi-auth': {}, 'key-auth': { key: 'k' } } })];
+    expect(ids('consumers', items, 'plugin-off=multi-auth')).toEqual(['jo']);
+    expect(ids('consumers', items, 'plugin=multi-auth')).toEqual([]);
   });
 
   it('a consumer group’s auth plugin never runs', () => {

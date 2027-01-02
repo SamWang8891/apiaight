@@ -102,7 +102,8 @@ export function Grid(props: GridProps) {
     );
   }
 
-  // Each group (with its header) is a <tbody> of its own.
+  // Each group (with its header) is a <tbody> of its own, kept while the group is there; ungrouped rows
+  // share one, kept whichever row comes first: a <tbody> built anew drops the focus in its rows.
   const bodies: TableRow[][] = [];
   for (const row of rows ?? []) {
     if (row.type === 'group' || bodies.length === 0) bodies.push([]);
@@ -135,7 +136,7 @@ export function Grid(props: GridProps) {
                   checked={props.allSelected}
                   onChange={props.onSelectAll}
                   disabled={!rows}
-                  label={t('table.selectAll', { count: props.matchCount })}
+                  label={props.matchCount === 1 ? t('table.selectAllOne') : t('table.selectAll', { count: props.matchCount })}
                 />
               </th>
             )}
@@ -163,8 +164,8 @@ export function Grid(props: GridProps) {
           </tr>
         </thead>
         {rows ? (
-          bodies.map((body, i) => (
-            <tbody key={body[0]?.key ?? i}>
+          bodies.map((body) => (
+            <tbody key={body[0]?.type === 'group' ? body[0].key : 'rows'}>
               {body.map((row) => (row.type === 'group' ? groupRow(row) : itemRow(row)))}
             </tbody>
           ))

@@ -52,6 +52,14 @@
   background: var(--bg-raised);
 }
 
+/* The same form in a dialog (NewKeyDialog), which is panel enough. */
+.connect-newkey .connect-form {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 /* The request Connect will make, rebuilt as the URL is typed: shows what the URL turns into. */
 .connect-request {
   color: var(--text);
@@ -139,6 +147,10 @@
   margin-top: var(--s1);
 }
 
+.connect-alert__action {
+  margin-top: var(--s2);
+}
+
 .connect-reason {
   margin-top: var(--s4);
   padding: var(--s2) var(--s3);
@@ -219,4 +231,61 @@
   color: var(--text-2);
   font-size: var(--fs-s);
   line-height: var(--lh-s);
+}
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .connect {
+  min-height: 100dvh;
+  padding: var(--s3) var(--s3) var(--s6);
+}
+
+:root[data-layout='phone'] .connect-top {
+  flex-wrap: wrap;
+  margin-bottom: var(--s3);
+}
+
+/* The way back names its connection: a long name takes a line under the logo, and wraps there. */
+:root[data-layout='phone'] .connect-top > button {
+  flex: 0 1 auto;
+  height: auto;
+  min-height: var(--control-h);
+  margin: 0 calc(-1 * var(--s2));
+  line-height: var(--lh-m);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root[data-layout='phone'] .connect-form {
+  padding: var(--s4);
+}
+
+:root[data-layout='phone'] .connect-alert {
+  overflow-wrap: anywhere;
+}
+
+/* The buttons share the width; one whose words need more takes a line of its own. */
+:root[data-layout='phone'] .connect-actions {
+  flex-wrap: wrap;
+}
+
+:root[data-layout='phone'] .connect-actions > button {
+  flex: 1 1 auto;
+}
+
+:root[data-layout='phone'] .connect-reason + .connect-actions {
+  margin-top: var(--s4);
+}
+
+/* A saved connection: what it is, then its two buttons under it. */
+:root[data-layout='phone'] .connect-saved__item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--s2);
+  padding: var(--s3);
+}
+
+:root[data-layout='phone'] .connect-saved__actions > button:first-child {
+  flex: 1;
 }

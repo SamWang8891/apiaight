@@ -11,16 +11,16 @@ import type { Obj, PluginInfo } from '../api/types';
 import { setPathRaw } from '../editor/draft';
 import { issuesUnder, withinPath, type Issue } from '../editor/issues';
 import { t } from '../i18n';
+import type { Waiting } from '../resources/ctx';
 import type { TabProps } from '../resources/registry';
 import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { Button, useLocked, useViewState } from '../ui';
-import { inheritLoading } from '../resources/routes/inherit';
-import { asStreamRoute } from '../resources/resolve';
-import { consumerGroupLoading, consumerInheritedPlugins, inheritedPlugins, streamInheritedPlugins, withEffect } from './inherited';
+import { asStreamRoute, resolveRef } from '../resources/resolve';
+import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
-import { emptyPlugins, subsystemOf, type Scope } from './scope';
+import { emptyPlugins, infoOf, subsystemOf, type Scope } from './scope';
 import { isAuthPlugin } from './auth';
 import './plugins.css';
 
@@ -48,6 +48,8 @@ export interface PluginsTabProps {
   issues?: Issue[];
   /** Plugins that also run here from other objects: listed read-only under the cards. */
   inherited?: InheritedPlugin[];
+  /** A script runs instead of every plugin (resolve.ts routeScript): the inherited ones are listed as not running. */
+  scripted?: boolean;
   /** Blocked Save attempts since editing began: each one opens the cards that have issues. */
   saveAttempts?: number;
   /** The plugins as the editor last loaded them from APISIX (TabProps.original); undefined for a new object. */
@@ -57,15 +59,12 @@ export interface PluginsTabProps {
 const NO_ISSUES: Issue[] = [];
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues = NO_ISSUES, inherited, saveAttempts = 0, stored }) => {
+export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues = NO_ISSUES, inherited, scripted = false, saveAttempts = 0, stored }) => {
   const locked = useLocked();
   const query = useAllPlugins(subsystemOf(scope));
   const all = query.data;
   const list = all ? 'loaded' : query.isError ? 'failed' : 'loading';
   const names = useMemo(() => Object.keys(value ?? {}).sort(byName), [value]);
-  // Rows a caller built without the plugin list (a route's own tab) are read against it too: a custom
-  // plugin it reports as global is never "off" (withEffect).
-  const rows = useMemo(() => inherited?.map((row) => withEffect(row, all?.[row.name])), [inherited, all]);
 
   // Each card's issues, paths relative to its config; the rest (about `plugins` itself, or about a
   // plugin with no card) shows above the cards.
@@ -180,7 +179,7 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
               name={name}
               conf={value?.[name]}
               stored={stored?.[name]}
-              info={all?.[name]}
+              info={infoOf(all, name)}
               list={list}
               scope={scope}
               issues={perPlugin.get(name) ?? NO_ISSUES}
@@ -193,19 +192,20 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
           ))}
         </div>
       )}
-      {rows && rows.length > 0 && <Inherited rows={rows} local={names} />}
+      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} scripted={scripted} />}
       {picking && all && <PluginPicker open onClose={() => setPicking(false)} onPick={add} all={all} scope={scope} configured={names} />}
     </div>
   );
 };
 
 /** The plugins that run here from other objects, read-only; one configured here overrides its namesake. */
-function Inherited({ rows, local }: { rows: InheritedPlugin[]; local: string[] }) {
+/** `local`: the plugins set here, by name; one in both wins here, or may not run at all. */
+function Inherited({ rows, local, scripted }: { rows: InheritedPlugin[]; local: Record<string, unknown>; scripted: boolean }) {
   const titleId = useId();
   return (
     <section className="pl-inherited">
       <h3 id={titleId} className="pl-inherited__title">
-        {t('pl.inherited.title')}
+        {t(scripted ? 'pl.inherited.titleScript' : 'pl.inherited.title')}
       </h3>
       <p className="pl-inherited__help">{t('pl.inherited.help')}</p>
       <ul className="pl-inherited__list" aria-labelledby={titleId}>
@@ -220,8 +220,13 @@ function Inherited({ rows, local }: { rows: InheritedPlugin[]; local: string[] }
                 <span className="pl-inherited__tag">{t('pl.inherited.notApplied')}</span>
                 <span className="pl-inherited__why">{t('pl.inherited.notAppliedWhy')}</span>
               </>
+            ) : !Object.hasOwn(local, row.name) ? null : mayRunNeither(row, local[row.name]) ? (
+              <>
+                <span className="pl-inherited__tag">{t('pl.inherited.mayNotRun')}</span>
+                <span className="pl-inherited__why">{t('pl.inherited.mayNotRunWhy')}</span>
+              </>
             ) : (
-              local.includes(row.name) && <span className="pl-inherited__tag pl-inherited__tag--over">{t('pl.inherited.overridden')}</span>
+              <span className="pl-inherited__tag pl-inherited__tag--over">{t('pl.inherited.overridden')}</span>
             )}
           </li>
         ))}
@@ -230,18 +235,26 @@ function Inherited({ rows, local }: { rows: InheritedPlugin[]; local: string[] }
   );
 }
 
-/** What an object of `scope` inherits, and whether that is still loading (a service, a consumer group). */
-function inheritance(scope: Scope, draft: Obj, ctx: TabProps['ctx'], all: Record<string, PluginInfo> | undefined): { inherited?: InheritedPlugin[]; waiting?: string } {
+/** What an object of `scope` inherits, and why that is not known (a service, a consumer group): still loading, or that list could not be read. */
+function inheritance(scope: Scope, draft: Obj, ctx: TabProps['ctx'], all: Record<string, PluginInfo> | undefined): { inherited?: InheritedPlugin[]; waiting?: Waiting } {
   switch (scope) {
     case 'route':
-      return { inherited: inheritedPlugins(draft, ctx, all) };
+      return { inherited: inheritedPlugins(draft, ctx) };
     case 'stream_route':
-      return { inherited: streamInheritedPlugins(draft, ctx, all), waiting: inheritLoading(asStreamRoute(draft), ctx).service ? t('pl.inherited.loading') : undefined };
+      return { inherited: streamInheritedPlugins(draft, ctx), waiting: resolveRef('services', asStreamRoute(draft).service_id, ctx)?.waiting };
     case 'consumer':
-      return { inherited: consumerInheritedPlugins(draft, ctx, all), waiting: consumerGroupLoading(draft, ctx) ? t('pl.inherited.groupLoading') : undefined };
+      return { inherited: consumerInheritedPlugins(draft, ctx, all), waiting: consumerGroupWaiting(draft, ctx) };
     default:
       return {};
   }
+}
+
+/** That what is inherited from a consumer's group, or from a service, is not known, and why. */
+function InheritedWaiting({ scope, waiting }: { scope: Scope; waiting: Waiting }) {
+  const group = scope === 'consumer';
+  if (waiting === 'loading') return <p className="pl-note">{t(group ? 'pl.inherited.groupLoading' : 'pl.inherited.loading')}</p>;
+  const lists = t(group ? 'kind.consumer_groups.plural' : 'kind.services.plural');
+  return <p className="pl-note pl-note--warn">{t(group ? 'pl.inherited.groupUnknown' : 'pl.inherited.unknown', { lists })}</p>;
 }
 
 /**
@@ -268,7 +281,7 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
         saveAttempts={saveAttempts}
         stored={isObj(original?.value.plugins) ? original.value.plugins : undefined}
       />
-      {waiting && <p className="pl-note">{waiting}</p>}
+      {waiting && <InheritedWaiting scope={scope} waiting={waiting} />}
       {groupAuth.length > 0 && (
         <p className="pl-note pl-note--warn" role="note">
           {t('pl.groupAuth', { names: groupAuth.join(', ') })}

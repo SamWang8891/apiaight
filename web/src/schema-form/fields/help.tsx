@@ -1,4 +1,4 @@
-// The help under a field: the description (two lines; the rest in a tooltip), then the constraints
+// The help under a field: the description (two lines, and a button for the rest), then the constraints
 // while editing; on a locked form, the default of an unset field instead (constraint hints such as
 // "matches a pattern" or "≥ 1" are for entering a value, not for reading one).
 import type { ReactNode } from 'react';

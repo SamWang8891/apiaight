@@ -117,6 +117,39 @@ describe('TagInput: a key pasted in, refused by validate', () => {
     expect(held()).toEqual([t('ui.pending.tag', { field: 'Hosts', text: `${MARKER} more`, reason: t('ui.tags.keyOut') })]);
     expect(inPage(BODY)).toBe(false);
   });
+
+  // They hold a comma of their own, which separates nothing.
+  it('the marker words stay one piece: a comma typed after them, an input method used there, deleting them from the front', async () => {
+    const { user, leave } = withProvider(<Tags validate={noDash} />);
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Hosts' });
+    const tags = screen.getByRole('status', { name: 'tags' });
+    await user.click(input);
+    await user.paste(KEY);
+    await leave();
+    await user.click(input);
+    await user.keyboard('{End}, x');
+    expect(input).toHaveValue(`${MARKER}, x`);
+    fireEvent.compositionEnd(input);
+    expect(input).toHaveValue(`${MARKER}, x`);
+    input.setSelectionRange(0, 0);
+    await user.keyboard('{Delete>9/}');
+    expect(input).toHaveValue(`${MARKER.slice(9)}, x`);
+    expect(tags).toHaveTextContent('');
+  });
+
+  it('text put over the whole of the marker words is split at its commas as usual', async () => {
+    const { user, leave } = withProvider(<Tags validate={noDash} />);
+    const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Hosts' });
+    await user.click(input);
+    await user.paste(KEY);
+    await leave();
+    await user.click(input);
+    input.setSelectionRange(0, input.value.length);
+    fireEvent(input, new InputEvent('beforeinput', { inputType: 'insertReplacementText', data: 'a, b', bubbles: true }));
+    fireEvent.change(input, { target: { value: 'a, b' } });
+    expect(screen.getByRole('status', { name: 'tags' })).toHaveTextContent(/^a$/);
+    expect(input).toHaveValue('b');
+  });
 });
 
 // Fix round 2, Z1: a validate message that quotes the text it refuses is kept with the key taken out,

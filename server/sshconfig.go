@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
@@ -33,14 +34,20 @@ type SSHConfig struct {
 // Target is "<user>@<addr>", as the messages name the SSH server.
 func (c *SSHConfig) Target() string { return c.User + "@" + c.Addr }
 
+// The ways to sign in, as the messages name them.
+const (
+	byKey      = "public key"
+	byPassword = "password"
+)
+
 // Methods lists the configured ways to sign in, in the order they are tried.
 func (c *SSHConfig) Methods() []string {
 	var methods []string
 	if c.Signer != nil {
-		methods = append(methods, "public key")
+		methods = append(methods, byKey)
 	}
 	if c.Password != "" {
-		methods = append(methods, "password")
+		methods = append(methods, byPassword)
 	}
 	return methods
 }
@@ -155,21 +162,28 @@ func loadSigner(file, passphrase, passphraseSource string) (ssh.Signer, error) {
 	}
 	data = []byte(strings.ReplaceAll(string(data), "\r\n", "\n"))
 	signer, err := ssh.ParsePrivateKey(data)
+	block, _ := pem.Decode(data)
 	var missing *ssh.PassphraseMissingError
 	switch {
 	case err == nil && passphrase != "":
 		return nil, fmt.Errorf("%s: the key in SSH_KEY_FILE has no passphrase; remove %[1]s", passphraseSource)
 	case err == nil:
 		return signer, nil
+	case block != nil && block.Type == "ENCRYPTED PRIVATE KEY":
+		return nil, errors.New("SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form")
 	case !errors.As(err, &missing):
 		return nil, errors.New("SSH_KEY_FILE: the file is not a private key apiaight can read (OpenSSH, PEM or PKCS#8; a .pub file holds only the public half)")
 	case passphrase == "":
 		return nil, errors.New("SSH_KEY_FILE: the key is protected by a passphrase: set SSH_KEY_PASSPHRASE (or SSH_KEY_PASSPHRASE_FILE)")
 	}
-	if signer, err = ssh.ParsePrivateKeyWithPassphrase(data, []byte(passphrase)); err != nil {
-		return nil, fmt.Errorf("%s: it does not decrypt the key in SSH_KEY_FILE", passphraseSource)
+	signer, err = ssh.ParsePrivateKeyWithPassphrase(data, []byte(passphrase))
+	switch {
+	case err == nil:
+		return signer, nil
+	case strings.Contains(err.Error(), "unknown cipher"): // x/crypto has no type for it
+		return nil, errors.New("SSH_KEY_FILE: the key is encrypted with a cipher apiaight does not know; ssh-keygen -p -f <key file> saves it with the default one")
 	}
-	return signer, nil
+	return nil, fmt.Errorf("%s: it does not decrypt the key in SSH_KEY_FILE", passphraseSource)
 }
 
 // hostKeyText returns the host key lines and the variable they came from; the file wins.

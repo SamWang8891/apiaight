@@ -60,6 +60,7 @@
 }
 
 .ui-dialog__body {
+  position: relative;
   padding: var(--s4);
   overflow-y: auto;
   font-size: var(--fs-m);
@@ -457,14 +458,30 @@
 
 /* With little room left (a keyboard up, the phone on its side) all of it scrolls, its head and buttons too. */
 @container (max-height: 320px) {
-  :root[data-layout='phone'] .ui-dialog {
+  :root[data-layout='phone'] .ui-dialog:not(.ui-dialog--full) {
     overflow-y: auto;
   }
 
-  :root[data-layout='phone'] .ui-dialog__body {
+  :root[data-layout='phone'] .ui-dialog:not(.ui-dialog--full) > .ui-dialog__body {
     flex: none;
     overflow: visible;
   }
+}
+
+/* All of what is seen (Dialog `fullScreen`): its content has the bar, and says what scrolls under it. */
+:root[data-layout='phone'] .ui-dialog--full {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-layout='phone'] .ui-dialog--full > .ui-dialog__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
 /* Under an open menu or list, over the page and its dialogs (TapShield.tsx). */
@@ -485,6 +502,19 @@
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/*
+ * A phone shows no scrollbar before one scrolls: where a menu or a list goes on, its edge is shaded. The first
+ * two layers move along with what is in it, and cover the shade where it ends.
+ */
+:root[data-layout='phone'] :is(.ui-menu, .ui-select__list) {
+  background:
+    linear-gradient(var(--bg-raised) 50%, transparent) top / 100% 32px no-repeat local,
+    linear-gradient(transparent, var(--bg-raised) 50%) bottom / 100% 32px no-repeat local,
+    linear-gradient(var(--border), transparent) top / 100% 16px no-repeat,
+    linear-gradient(transparent, var(--border)) bottom / 100% 16px no-repeat,
+    var(--bg-raised);
 }
 
 :root[data-layout='phone'] .ui-menu__item {

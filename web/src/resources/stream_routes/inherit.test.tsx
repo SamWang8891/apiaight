@@ -104,6 +104,12 @@ describe('while the services load', () => {
     expect(screen.getByRole('region', { name: t('sr.overview') })).toHaveTextContent(t('rt.overview.inheritedLoading'));
   });
 
+  it("once the services' read failed, its Plugins tab says the inherited plugins are unknown, naming the list", async () => {
+    renderTab('stream_routes', StreamPlugins, { service_id: 's-id', plugins: OWN }, streamRouteIssues, { ctx: { ...loading, failed: { ...loading.failed, services: true } }, locked: true });
+    expect(await screen.findByText(t('pl.inherited.unknown', { lists: t('kind.services.plural') }))).toBeInTheDocument();
+    expect(screen.queryByText(t('pl.inherited.loading'))).not.toBeInTheDocument();
+  });
+
   it('one with its own upstream_id inherits nothing, so nothing is loading', async () => {
     renderTab('stream_routes', StreamPlugins, { service_id: 's-id', upstream_id: 'own-pool', plugins: OWN }, streamRouteIssues, { ctx: loading, locked: true });
     await waitFor(() => expect(screen.queryByText(t('pl.loading'))).not.toBeInTheDocument());

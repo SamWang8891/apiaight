@@ -17,6 +17,11 @@ describe('the generated plugin catalog', () => {
     }
   });
 
+  it('cuts no description off in the middle of a sentence (one goes on in a line that starts with `code`)', () => {
+    const cut = Object.entries(catalog).filter(([, { description }]) => !/[.!?)]$/.test(description));
+    expect(cut.map(([name, { description }]) => `${name}: …${description.slice(-60)}`)).toEqual([]);
+  });
+
   it('has a label for every category, and for Other', () => {
     for (const category of [...CATEGORIES, 'other']) expect(en[`pl.category.${category}`], category).toBeDefined();
   });

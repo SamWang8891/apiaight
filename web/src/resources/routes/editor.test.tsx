@@ -132,6 +132,9 @@ describe('the route editor', () => {
     expect(getToasts().at(-1)?.message).toBe(t('editor.fixAnyway', { fix: t('editor.fixOne') }));
     expect(tab(t('rt.tab.upstream'))).toHaveAccessibleName(`${t('rt.tab.upstream')} ${t('ui.tabs.errors', { count: 1 })}`);
     expect(main().getByRole('radiogroup', { name: t('rt.up.source') })).toHaveAccessibleDescription(t('rt.issue.nothing'));
+    // This page's button is Create: nothing sends the user looking for a Save (EXPLORE-36).
+    expect(main().queryByRole('button', { name: t('editor.save') })).not.toBeInTheDocument();
+    for (const said of [getToasts().at(-1)?.message, main().getByRole('region', { name: t('editor.anyway.title') }).textContent]) expect(said).not.toMatch(/Save(?! anyway)/);
 
     // A node typed in makes it a route APISIX takes.
     await user.click(main().getByRole('textbox', { name: t('up.nodes.new') }));
@@ -491,7 +494,7 @@ describe('fix round 1', () => {
     await user.keyboard('e');
     const key1 = () => main().getByRole('textbox', { name: t('ui.kv.keyN', { n: 1 }) });
     const value1 = () => main().getByRole('textbox', { name: t('ui.kv.valueN', { n: 1 }) });
-    expect(key1()).toHaveValue('team');
+    expect(key1()).toHaveValue('env');
     await user.clear(key1());
     await user.click(tab(t('rt.tab.matching')));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.pending.title') });
@@ -501,8 +504,8 @@ describe('fix round 1', () => {
     expect(main().queryByText(t('editor.unsaved'))).not.toBeInTheDocument();
     await user.click(tab(t('rt.tab.general')));
     await settled();
-    expect(key1()).toHaveValue('team');
-    expect(value1()).toHaveValue('core');
+    expect(key1()).toHaveValue('env');
+    expect(value1()).toHaveValue('dev');
 
     await user.type(main().getByRole('textbox', { name: t('rt.general.desc') }), 'x');
     await user.click(main().getByRole('button', { name: t('editor.save') }));
@@ -512,30 +515,30 @@ describe('fix round 1', () => {
     await screen.findByText(t('editor.locked'));
     await user.keyboard('e');
     await user.clear(key1());
-    await user.type(key1(), 'squad');
+    await user.type(key1(), 'zone');
     await user.click(main().getByRole('button', { name: t('editor.save') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(2));
     const labels = writesOf(admin)[1]?.body?.labels as Obj;
-    expect(labels).toEqual({ squad: 'core', env: 'dev' });
-    expect(Object.keys(labels)).toEqual(['squad', 'env']);
+    expect(labels).toEqual({ zone: 'dev', team: 'core' });
+    expect(Object.keys(labels)).toEqual(['zone', 'team']);
   });
 
-  it("labels: key 2 → team, key 1 → squad, leave, Save: the PUT has what the rows show (fix round 2)", async () => {
+  it("labels: key 2 → env, key 1 → squad, leave, Save: the PUT has what the rows show (fix round 2)", async () => {
     const { user, admin } = await openRoute(API_V1);
     await settled();
     await user.keyboard('e');
     const key = (n: number) => main().getByRole('textbox', { name: t('ui.kv.keyN', { n }) });
-    expect(key(1)).toHaveValue('team');
-    expect(key(2)).toHaveValue('env');
+    expect(key(1)).toHaveValue('env');
+    expect(key(2)).toHaveValue('team');
     await user.clear(key(2));
-    await user.type(key(2), 'team');
+    await user.type(key(2), 'env');
     await user.clear(key(1));
     await user.type(key(1), 'squad');
     await user.click(main().getByRole('heading', { level: 1 }));
     await user.click(main().getByRole('button', { name: t('editor.save') }));
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     const labels = writesOf(admin)[0]?.body?.labels as Obj;
-    expect(labels).toEqual({ squad: 'core', team: 'dev' });
-    expect(Object.keys(labels)).toEqual(['squad', 'team']);
+    expect(labels).toEqual({ squad: 'dev', env: 'core' });
+    expect(Object.keys(labels)).toEqual(['squad', 'env']);
   });
 });

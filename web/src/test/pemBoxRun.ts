@@ -18,6 +18,7 @@ import { t } from '../i18n';
 import { RSA_LEAF } from './certs';
 import { RSA_CA } from './certs';
 import { BAG_KEY, EC_PAIR, EC_PARAMS_KEY, RSA_PAIR } from './pairs';
+import { LAYOUTS } from './pemLayouts';
 import { deferredFile } from './deferredFile';
 import type { prng } from './prng';
 import { SEED_CERT, SEED_KEY } from './sslSeed';
@@ -31,10 +32,13 @@ const KEY_BLOCK = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----(?:(?!\n-----BEGIN )[\
 /** A whole key: BEGIN to its END (anything between), as invariant 1 looks for it in the markup. */
 export const WHOLE_KEY = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----[\s\S]*?-----END \1PRIVATE KEY-----/g;
 
-/** 1″: every private-key block a marker line; the rest of the text as it was. */
-export const masked = (text: string): string => text.replace(KEY_BLOCK, () => t('ssl.pem.marker'));
+/** 1″: the end of a key whose BEGIN line is elsewhere or gone: from the PEM line (or marker) before it, or the start, to its END line. */
+const KEY_END = /(^\s*|-----(?:BEGIN|END) [A-Z0-9 ]+-----\s*|•[^•\n]*\n\s*)(?:(?!-----(?:BEGIN|END) )[^•])*-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 
-const keyMaterial = (text: string): boolean => /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(text);
+/** 1″: every private-key block, and every such end of one, a marker line; the rest of the text as it was. */
+export const masked = (text: string): string => text.replace(KEY_BLOCK, () => t('ssl.pem.marker')).replace(KEY_END, (_end, before: string) => before + t('ssl.pem.marker'));
+
+const keyMaterial = (text: string): boolean => /-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/.test(text);
 
 /** 6″: text that starts like a reference (APISIX's check_secret_uri: "$secret://", or "$env://" in any case). */
 const likeRef = (s: string): boolean => s.startsWith('$secret://') || s.slice(0, 7).toUpperCase() === '$ENV://';
@@ -62,14 +66,26 @@ export function takes(kind: Kind, text: string): boolean {
 }
 
 /**
+ * Texts copied out of something else than a PEM's own file, each with the PEM OpenSSL has to be given
+ * for it, written out (pemLayout.test.tsx has every layout).
+ */
+const COPIED: Record<string, { text: string; pem: string }> = {
+  yamlCert: { text: LAYOUTS['indented, as in YAML'](RSA_LEAF + RSA_CA), pem: RSA_LEAF + RSA_CA },
+  yamlKey: { text: LAYOUTS['indented, as in YAML'](EC_PAIR.key), pem: EC_PAIR.key },
+  jsonCombined: { text: LAYOUTS['its line ends written out, as in JSON'](SEED_CERT + SEED_KEY), pem: SEED_CERT + SEED_KEY },
+};
+const asOpenSslReads = (text: string): string => Object.values(COPIED).find((copied) => copied.text === text)?.pem ?? text;
+
+/**
  * The value a box takes from `text`: a reference without the white space around it (Task 16b, item
- * 104); a key from its first BEGIN line (APISIX refuses anything before it, ssl.lua 89–104); anything
- * else as it is.
+ * 104); a PEM as OpenSSL reads it; a key from its first BEGIN line (APISIX refuses anything before it,
+ * ssl.lua 89–104); anything else as it is.
  */
 export function taken(kind: Kind, text: string): string {
   if (isRef(text.trim())) return text.trim();
-  const at = text.indexOf('-----BEGIN');
-  return kind === 'key' && at > 0 ? text.slice(at) : text;
+  const pem = asOpenSslReads(text);
+  const at = pem.indexOf('-----BEGIN');
+  return kind === 'key' && at > 0 ? pem.slice(at) : pem;
 }
 
 /** A key taken from `text` left out lines before its BEGIN line that were more than white space (the box says so). */
@@ -85,7 +101,8 @@ export interface Split {
  * A text with certificate blocks and exactly one private-key block, whole, that a key box takes:
  * the CERTIFICATE blocks in their order, one per line, and the key block alone. Else undefined.
  */
-export function splitOf(text: string): Split | undefined {
+export function splitOf(given: string): Split | undefined {
+  const text = asOpenSslReads(given);
   const certs = text.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
   const keys = text.match(KEY_BLOCK) ?? [];
   const key = keys[0] === undefined ? undefined : `${keys[0]}\n`;
@@ -329,7 +346,7 @@ export function otherSplitLabel(m: Model): string {
  * stands in the box, whatever offered it. Every problem a box can state, and a refused file's reason.
  */
 const BY_HAND = [
-  ...['hasKey', 'fileHasKey', 'incomplete', 'notOneKey', 'refNotAlone', 'markerCert', 'markerKey', 'noCertLabel', 'noKeyLabel', 'isCert', 'encrypted'].map((key) => t(`ssl.pem.${key}`)),
+  ...['hasKey', 'fileHasKey', 'incomplete', 'notOneKey', 'refNotAlone', 'refUnfinished', 'markerCert', 'markerKey', 'noCertLabel', 'noKeyLabel', 'isCert', 'encrypted'].map((key) => t(`ssl.pem.${key}`)),
   t('ssl.pem.fileRefused', { problem: '\u0000' }).split('\u0000')[0] as string,
 ];
 /** What a message that names a refused file's bare reason says after it (fix round 1, R3.1: the reason itself stays). */
@@ -403,8 +420,14 @@ export const TEXTS: Record<string, string> = {
   refSpaced: '  $secret://vault/1/ssl/spaced \n',
   refThenKey: `$secret://vault/1/ssl\n${SEED_KEY}`,
   refThenText: '$env://SSL_PEM and more',
+  ...Object.fromEntries(Object.entries(COPIED).map(([name, { text }]) => [name, text])),
+  // A certificate pasted into the middle of a key, and one with the last lines of a key after it.
+  certInsideKey: EC_PAIR.key.replace(/^(?:.*\n){2}/, (start) => start + RSA_LEAF),
+  certThenKeyEnd: SEED_CERT + SEED_KEY.split('\n').slice(2).join('\n'),
 };
 export const TEXT_NAMES = Object.keys(TEXTS);
+/** The texts of the page level, whose few sequences only just reach every case they count: some of the oddest left to the other level. */
+export const PAGE_TEXT_NAMES = TEXT_NAMES.filter((name) => !(name in COPIED) && name !== 'certInsideKey' && name !== 'certThenKeyEnd');
 
 /** Every kind of file, as text (judged by the model) or refused before it is read. */
 export const FILES: Record<string, { file: () => File; text?: string }> = {
@@ -476,6 +499,8 @@ export class BoxRun {
   private slow: { read: PendingRead; release: () => void }[] = [];
   /** One upload in this many (of a file that is read) is left pending; a level may make it likelier. */
   slowOneIn = 3;
+  /** The texts it draws from; a level may leave some out. */
+  texts = TEXT_NAMES;
 
   constructor(m: Model, label: string, scope: () => HTMLElement, user: UserEvent, cov: Coverage) {
     this.m = m;
@@ -630,7 +655,7 @@ export class BoxRun {
     switch (action) {
       case 'paste':
       case 'empty': {
-        const name = action === 'empty' ? undefined : r.pick(TEXT_NAMES);
+        const name = action === 'empty' ? undefined : r.pick(this.texts);
         const text = name === undefined ? '' : (TEXTS[name] as string);
         if (action === 'empty' && !this.box()) return false;
         const el = await this.ensureBox();
@@ -645,7 +670,7 @@ export class BoxRun {
       case 'dropBox':
       case 'dropBar':
       case 'dropFocused': {
-        const name = r.pick(TEXT_NAMES);
+        const name = r.pick(this.texts);
         const text = TEXTS[name] as string;
         const el = await this.ensureBox();
         if (action === 'dropFocused') {
@@ -859,18 +884,23 @@ export class BoxRun {
       expect(el === active, `${where}: the box has focus`).toBe(m.focused);
     }
     const scope = within(this.scope());
-    const shows = (key: string) => scope.queryByText(t(key)) !== null;
+    const shows = (key: string, params?: Record<string, string>) => scope.queryByText(t(key, params)) !== null;
     if (m.kind === 'key') {
       // Rule 9: Keep the entered key wherever an open box stands over a key that is still the value (F1).
       expect(this.button(t('ssl.key.keep')) !== null, `${where}: Keep the entered key`).toBe(keepOffered(m));
       // What the page says of the key (rules 3, 4): entered (closed), or what stays while held or empty:
-      // the key that stood, or a value taken in the box since (a reference), named as such (F1).
+      // the key that stood, or a value taken in the box since (a reference), named as such (F1). A
+      // reference is shown, with what an empty box goes back to when that is something else.
       const quiet = present(m) && (held(m) || m.text.trim() === '');
-      expect(shows('ssl.key.entered'), `${where}: "entered"`).toBe(!present(m));
+      const ref = m.value !== undefined && isRef(m.value) ? { ref: m.value } : undefined;
+      const over = m.value !== standing(m) && standing(m) !== undefined;
+      expect(shows('ssl.key.entered'), `${where}: "entered"`).toBe(!present(m) && !ref);
+      if (ref) expect(shows('ssl.key.enteredRef', ref), `${where}: the reference entered`).toBe(!present(m));
       // B23: a key taken from its BEGIN line says when what came before it was left out.
       expect(shows('ssl.key.leftOut'), `${where}: the lines before the key were left out`).toBe(!present(m) && m.leftOut);
-      expect(shows('ssl.key.stays'), `${where}: the key that stood stays`).toBe(quiet && m.value !== undefined && m.value === standing(m));
-      expect(shows('ssl.key.refStays'), `${where}: the reference taken here stays`).toBe(quiet && m.value !== undefined && m.value !== standing(m));
+      expect(shows('ssl.key.stays'), `${where}: the key that stood stays`).toBe(quiet && m.value !== undefined && !ref);
+      if (ref) expect(shows('ssl.key.refStays', ref), `${where}: the reference stays`).toBe(quiet && !over);
+      if (ref) expect(shows('ssl.key.refStaysOver', ref), `${where}: the reference taken here stays, over what was entered before`).toBe(quiet && over);
       expect(shows('ssl.key.none'), `${where}: no key`).toBe(quiet && m.value === undefined);
       if (quiet && m.value !== undefined && m.value !== standing(m)) this.cov.add('the note names a value taken in the key box');
     } else {
@@ -886,12 +916,14 @@ export class BoxRun {
             : undefined;
       for (const key of ['ssl.box.hiddenStays', 'ssl.box.keptNone', 'ssl.box.keptCert']) expect(shows(key), `${where}: the note ${key}`).toBe(note === key);
       // A CA box that gave way to the stored CA it cannot show: that CA's details stand in its place,
-      // with the warning that it holds a key and Replace CA (fix round 3); while the box is open, none of these.
+      // with the warning that it holds a key and Replace CA (fix round 3); while the box is open, none of
+      // these but the details of a certificate it has taken.
       if (m.closesOverHidden) {
         const details = !present(m);
+        const ofTaken = present(m) && takes('cert', m.text) && /-----END CERTIFICATE-----/.test(m.text);
         expect(this.button(t('ssl.client.replaceCa')) !== null, `${where}: Replace CA`).toBe(details);
         expect(shows('ssl.cert.holdsKey'), `${where}: the stored CA's warning`).toBe(details);
-        expect(scope.queryByRole('definition', { name: t('ssl.cert.subject') }) !== null, `${where}: the stored CA's details`).toBe(details);
+        expect(scope.queryByRole('definition', { name: t('ssl.cert.subject') }) !== null, `${where}: the stored CA's details, or a taken one's`).toBe(details || ofTaken);
         if (details) this.cov.add("the stored CA's details stand in for the box");
       }
     }

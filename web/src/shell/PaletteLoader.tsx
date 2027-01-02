@@ -30,8 +30,11 @@ class PaletteBoundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 }
 
+/** The palette, and `preload`: its code fetched ahead of its first opening. */
+export type LazyPalette = ComponentType<CommandPaletteProps> & { preload: () => Promise<void> };
+
 /** The palette whose module `load` fetches, closing itself with a toast when it cannot be shown. */
-export function lazyPalette(load: () => Promise<{ default: ComponentType<CommandPaletteProps> }>): ComponentType<CommandPaletteProps> {
+export function lazyPalette(load: () => Promise<{ default: ComponentType<CommandPaletteProps> }>): LazyPalette {
   // A load that fails starts over at once, whether or not a palette is still mounted to see it (it
   // may have been closed while loading): a failed load is never served again.
   const start = () =>
@@ -41,7 +44,8 @@ export function lazyPalette(load: () => Promise<{ default: ComponentType<Command
         throw error;
       }),
     );
-  let current = start();
+  let current: ComponentType<CommandPaletteProps> = start();
+  let ahead: Promise<void> | undefined;
 
   function Palette({ onClose }: CommandPaletteProps) {
     const Loaded = current;
@@ -58,5 +62,16 @@ export function lazyPalette(load: () => Promise<{ default: ComponentType<Command
       </PaletteBoundary>
     );
   }
+  // The palette itself takes the place of the lazy one: React draws that only after a wait, however short, and
+  // iOS raises its keyboard only for a box that takes focus within the tap. One that fails is not missed yet.
+  Palette.preload = () =>
+    (ahead ??= load().then(
+      (loaded) => {
+        current = loaded.default;
+      },
+      () => {
+        ahead = undefined;
+      },
+    ));
   return Palette;
 }

@@ -7,7 +7,6 @@
 // can't compile) refuses nothing (schema/prepare.ts): a quiet note says what APISIX checks on save.
 import { Eye, EyeOff } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import type { Issue } from '../editor/issues';
@@ -16,7 +15,8 @@ import { SchemaGapsNote } from '../schema-form/SchemaGapsNote';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../schema/keyNotes';
 import { hideNeverShown, redactSecrets } from '../schema/secrets';
 import { Button, CodeEditor, useEditingState, useLocked, usePending, useReveal } from '../ui';
-import { inexactNumberIn } from '../ui/decimal';
+import { parseLoss } from '../ui/jsonText';
+import { configOf } from './meta';
 import { maskConfig } from './secrets';
 
 const pretty = (v: unknown): string => JSON.stringify(v, null, 2) ?? '';
@@ -92,7 +92,7 @@ export function ConfigJson({ name, conf, schema, encrypt, issues, onChange, onHe
 
   /** `text` from the editor (`notes`: those it was written with, new ones on leaving). */
   function change(text: string, notes: KeyNotes = current.notes) {
-    if (!sawKey.current && holdsKeyMaterial(text)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(text) || veilTypedText(text, notes).veiled)) sawKey.current = true;
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -101,14 +101,14 @@ export function ConfigJson({ name, conf, schema, encrypt, issues, onChange, onHe
       setState((s) => ({ ...s, text, notes, error, held: t('ui.pending.json', { field: name }) }));
       return;
     }
-    if (!isObj(parsed)) {
+    if (!configOf(parsed)) {
       setState((s) => ({ ...s, text, notes, error: t('pl.card.notObject'), held: t('ui.pending.jsonType', { field: name, type: 'object' }) }));
       return;
     }
-    // A number JSON.parse would round is not taken: what the text shows is what would be sent.
-    const inexact = inexactNumberIn(text);
-    if (inexact !== undefined) {
-      setState((s) => ({ ...s, text, notes, error: t('json.inexact', { number: inexact }), held: t('ui.pending.inexact', { field: name, text: inexact }) }));
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(text, name);
+    if (loss) {
+      setState((s) => ({ ...s, text, notes, ...loss }));
       return;
     }
     // Each note back to the key it stands for; a note that stands for none (or twice) holds the text.

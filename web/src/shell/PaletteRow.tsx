@@ -29,6 +29,8 @@ import { StatusBadge } from '../table/StatusCell';
 import type { PaletteAction } from './paletteActions';
 import { labelRanges, type FieldName, type Hit } from './search';
 import { clipTitle } from '../ui/clipTitle';
+import { usePhone } from '../ui/phone';
+import { TooltipsProvided } from '../ui/tooltipContext';
 
 export type Row =
   | { type: 'hit'; key: string; hit: Hit; item?: Item }
@@ -81,8 +83,11 @@ function State({ kind, item }: { kind: Kind; item?: Item }) {
   if (!disabled && !expired) return null;
   return (
     <span className="cp-row__end">
-      {disabled && <StatusBadge kind={kind} item={item} />}
-      {expired && <ExpiryBadge notAfter={notAfter} />}
+      {/* On a phone a badge with more to say is a button (Badge `title`), and a row is one choice. */}
+      <TooltipsProvided.Provider value={false}>
+        {disabled && <StatusBadge kind={kind} item={item} />}
+        {expired && <ExpiryBadge notAfter={notAfter} />}
+      </TooltipsProvided.Provider>
     </span>
   );
 }
@@ -168,10 +173,12 @@ export interface PaletteRowProps {
 
 /** One row; drawn again only when its own props change (the handlers are stable). */
 export const PaletteRow = memo(function PaletteRow({ row, index = -1, id, selected = false, onHover, onChoose }: PaletteRowProps) {
+  const phone = usePhone();
   if (row.type === 'note') {
     return (
       <div className={`cp-row cp-row--note${row.state === 'failed' ? ' cp-row--failed' : ''}`} role="option" aria-selected={false} aria-disabled title={row.error}>
         {content(row)}
+        {phone && row.error && <span className="cp-row__why">{row.error}</span>}
       </div>
     );
   }

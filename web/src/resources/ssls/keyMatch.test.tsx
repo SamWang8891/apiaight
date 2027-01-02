@@ -91,6 +91,12 @@ describe('useKeyVerdict', () => {
     expect(screen.getByText('match')).toBeInTheDocument();
   });
 
+  it('asks for a key no key box took (the JSON tab’s): the verdict comes without one', async () => {
+    const key = EC_PAIR.key.replace('-----END', '\n\n-----END');
+    render(<Verdict cert={EC_PAIR.cert} keyText={key} />);
+    expect(await screen.findByText('match')).toBeInTheDocument();
+  });
+
   it('a result arriving after the page that asked is gone reaches no component: unmounting ends the subscription', async () => {
     const key = RSA_PAIR.key.replace('-----END', '\n\n\n-----END');
     const before = listenerCount();

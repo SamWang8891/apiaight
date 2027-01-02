@@ -1,9 +1,10 @@
 import { LockKeyhole } from 'lucide-react';
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AdminClient } from '../api/client';
 import { ClientProvider } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
+import type { ConnectState } from '../connection/ConnectPage';
 import { needsKey, useConnections, type SavedConnection } from '../connection/store';
 import { t } from '../i18n';
 import { kindFromSegment, NEW_SEGMENT, pathFor } from '../router/paths';
@@ -25,12 +26,14 @@ const CommandPalette = lazyPalette(() => import('./CommandPalette'));
 
 /**
  * The frame of every page that talks to APISIX: sidebar, header, and the page in a scrolling main
- * area. Without a usable connection it sends the user to Connect.
+ * area. Without a usable connection it sends the user to Connect, and from there on to this page.
  */
 export function Shell() {
   const { active } = useConnections();
-  if (!active || needsKey(active)) return <Navigate to="/connect" replace />;
-  return <Frame conn={active} />;
+  const { pathname, search } = useLocation();
+  if (active && !needsKey(active)) return <Frame conn={active} />;
+  const state: ConnectState = { connId: active?.id, to: pathname + search };
+  return <Navigate to="/connect" replace state={state} />;
 }
 
 function Frame({ conn }: { conn: SavedConnection }) {
@@ -40,7 +43,7 @@ function Frame({ conn }: { conn: SavedConnection }) {
     <ClientProvider client={client}>
       <TooltipProvider>
         <Body connId={conn.id} />
-        <Toaster />
+        <Toaster link={Link} />
       </TooltipProvider>
     </ClientProvider>
   );
@@ -50,6 +53,13 @@ function Body({ connId }: { connId: string }) {
   const main = useRef<HTMLElement>(null);
   const palette = usePalette(main);
   const phone = usePhone();
+  // A phone may be on a slow network, and its keyboard waits for the search box (PaletteLoader.tsx): the
+  // palette's code comes ahead there, once the page has had its turn.
+  useEffect(() => {
+    if (!phone) return;
+    const timer = setTimeout(() => void CommandPalette.preload(), 2000);
+    return () => clearTimeout(timer);
+  }, [phone]);
   // Before the new page's effects run, so what it raises belongs to it; a refusal from the last page goes.
   const { pathname } = useLocation();
   useLayoutEffect(() => setToastPage(pathname), [pathname]);

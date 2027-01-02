@@ -33,6 +33,35 @@ export function keyProblem(text: string): string | undefined {
   return CERT_LABEL.test(text) ? t('ssl.pem.isCert') : t('ssl.pem.noKeyLabel');
 }
 
+/** A BEGIN mark followed by a line end written out, as JSON has it: `-----BEGIN CERTIFICATE-----\nMIIB…`. */
+const WRITTEN_ENDS = /-----BEGIN [A-Z0-9 ]+-----\\[rn]/;
+
+/**
+ * `text` with its PEM blocks laid out as APISIX's OpenSSL reads them: each BEGIN and END mark alone on
+ * its line, the lines between them from their first character, and none of those blank but the one
+ * that ends a block's headers (`Name: value`). Copied out of YAML a block is indented, out of JSON its
+ * line ends are written out, files joined without a last line end have an END and a BEGIN on one line:
+ * OpenSSL finds no PEM in any of these ("failed to parse cert", checked live), though our own reader
+ * does. A text laid out so already, and what stands outside the blocks, comes out as it is.
+ */
+export function laidOut(text: string): string {
+  const lines = (WRITTEN_ENDS.test(text) ? text.replace(/\\r\\n|\\[rn]/g, '\n') : text)
+    .replace(/\r(?!\n)/g, '\n')
+    .replace(/(-----(?:BEGIN|END) [A-Z0-9 ]+-----)[ \t]*(?=\S)/g, '$1\n')
+    .replace(/(\S)[ \t]*(?=-----(?:BEGIN|END) )/g, '$1\n')
+    .split('\n');
+  const out: string[] = [];
+  let inside = false;
+  for (const line of lines) {
+    const own = line.trimStart();
+    if (own.startsWith('-----BEGIN ')) inside = true;
+    if (!inside) out.push(line);
+    else if (own !== '' || out.at(-1)?.includes(':')) out.push(own);
+    if (own.startsWith('-----END ')) inside = false;
+  }
+  return out.join('\n');
+}
+
 /**
  * Why a typed SNI is refused: the schema's pattern (host_def_pat), or a wildcard that is not `*.`
  * followed by a name. The router takes "*foo.test" as covering "foo.test" and "xfoo.test" (a prefix

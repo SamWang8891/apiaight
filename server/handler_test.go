@@ -364,6 +364,35 @@ func TestRequestLog(t *testing.T) {
 	}
 }
 
+// An answer that breaks off ends the handler in a panic (http.ErrAbortHandler) under a real server,
+// which a ResponseRecorder is not.
+func TestRequestLogHoldsAnAnswerThatBreaksOff(t *testing.T) {
+	up := newUpstream(t)
+	h, logs := server(t, testConfig(t, up.URL, nil))
+	srv := httptest.NewServer(h)
+	r, err := http.NewRequest("GET", srv.URL+"/apisix/admin/truncated?api_key=query-secret", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("X-Apiaight-Request", "1")
+	res, err := http.DefaultClient.Do(r)
+	if err == nil {
+		_, err = io.ReadAll(res.Body)
+		_ = res.Body.Close()
+	}
+	if err == nil {
+		t.Error("the client read a whole answer: this test needs one that breaks off")
+	}
+	srv.Close() // waits for the handler, and so for its log lines
+	out := logs.String()
+	if !strings.Contains(out, "msg=request method=GET path=/apisix/admin/truncated status=200 ") || !strings.Contains(out, " incomplete=true\n") {
+		t.Errorf("no line for the request, or none that says the answer broke off:\n%s", out)
+	}
+	if strings.Contains(out, "query-secret") {
+		t.Errorf("the log holds the query:\n%s", out)
+	}
+}
+
 func assertErrorMsg(t *testing.T, w *httptest.ResponseRecorder, status int, msg string) {
 	t.Helper()
 	if w.Code != status {
