@@ -71,7 +71,13 @@ for (const [layout, use] of [
     test.use(use);
     const finger = use === PHONE;
     /** `count`: how often the system says the mouse was clicked there. */
-    const press = (page: Page, [x, y]: [number, number], count = 1) => (finger ? page.touchscreen.tap(x, y) : page.mouse.click(x, y, { clickCount: count }));
+    const press = async (page: Page, [x, y]: [number, number], count = 1) => {
+      if (finger) return page.touchscreen.tap(x, y);
+      await page.mouse.move(x, y);
+      // Not mouse.click: with a count it presses that many times.
+      await page.mouse.down({ clickCount: count });
+      await page.mouse.up({ clickCount: count });
+    };
 
     for (const [how, query, prefs, group] of [
       ['a filter takes the row away', '&f.status=enabled', undefined, undefined],
@@ -172,6 +178,18 @@ for (const [layout, use] of [
         await press(page, [box.x + box.width / 2, box.y + box.height / 2]);
         await expect.poll(() => patched(writes)).toEqual([off(ids[3]!)]);
       }).toPass({ timeout: 40_000 });
+    });
+
+    test('pressed on and on, every 350 ms, the switch is not ignored without end: after a second it is for the one that is there', async ({ page, admin }) => {
+      const { of, ids } = await made(admin);
+      const writes = recordWrites(page);
+      const main = await open(page, `routes?q=${of}&f.status=enabled`, ids[0]!);
+      const at = await centre(switchOf(main, ids[0]!));
+      for (let i = 1; i <= 4; i++) {
+        await press(page, at, i);
+        await page.waitForTimeout(350);
+      }
+      await expect.poll(() => patched(writes).slice(0, 2)).toEqual([off(ids[0]!), off(ids[1]!)]);
     });
 
     if (finger)
