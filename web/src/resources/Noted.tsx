@@ -11,7 +11,7 @@ export function Noted({ notes, children }: { notes: string[]; children: ReactNod
       {children}
       <div aria-live="polite">
         {notes.map((note) => (
-          <p key={note} className="res-note">
+          <p key={note} className="res-noted__note">
             {note}
           </p>
         ))}
