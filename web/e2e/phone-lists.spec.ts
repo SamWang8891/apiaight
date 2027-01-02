@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { Admin, KINDS, type Json } from './admin';
 import { scan, still } from './axe';
 import { ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
-import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
 
@@ -330,10 +330,42 @@ test('select some, disable them, then delete them: the bar stays in reach, and s
   await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
   await expect(button(bar, t('action.delete'))).toBeFocused();
   await button(bar, t('action.delete')).tap();
+  // The question's Delete is where the bar's was: at once, it would be the second tap of a double one (ui/doubleTap.ts).
+  await page.waitForTimeout(600);
   await question.getByRole('button', { name: t('bulk.delete.confirm', { count: 2 }) }).tap();
   await expect(main.getByRole('listitem')).toHaveCount(0);
   await expect(bar).toHaveCount(0);
   for (const id of ids) expect(await admin.raw(`routes/${id}`)).toBeUndefined();
+});
+
+test('what Tab reaches is never behind the bar of what is selected', async ({ page }) => {
+  // A window zoomed in, or a phone on its side with a keyboard.
+  await page.setViewportSize({ width: 640, height: 400 });
+  const main = await openCards(page, 'routes');
+  await main.getByRole('checkbox', { name: /^Select / }).nth(1).tap();
+  const top = async () => (await dock(main, 1).boundingBox())!.y;
+  await main.getByRole('listitem').first().getByRole('link').first().focus();
+  for (let i = 0; i < 24; i++) {
+    const at = await page.evaluate(() => [document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent, document.activeElement!.getBoundingClientRect().bottom] as const);
+    expect(at[1], `${at[0]}`).toBeLessThanOrEqual(await top());
+    await page.keyboard.press('Tab');
+  }
+});
+
+test('a double tap on Delete only asks: its second tap, which lands on the question’s own Delete, deletes nothing', async ({ page, admin }) => {
+  const id = `${PREFIX}double-${uid()}`;
+  await admin.put(`routes/${id}`, echoRoute(id, 'double.phone.e2e.test'));
+  const main = await openCards(page, `routes?q=${id}`);
+  await select(main, id).tap();
+  const question = page.getByRole('alertdialog');
+  const sent: string[] = [];
+  page.on('request', (r) => r.method() === 'DELETE' && sent.push(r.url()));
+  await doubleTap(page, button(dock(main, 1), t('action.delete')));
+  await expect(question).toBeVisible();
+  expect(sent).toEqual([]);
+  await question.getByRole('button', { name: t('bulk.delete.confirm', { count: 1 }) }).tap();
+  await expect(main.getByRole('listitem')).toHaveCount(0);
+  expect(await admin.raw(`routes/${id}`)).toBeUndefined();
 });
 
 test('what a card’s menu opens fits, and the focus is back on the menu after it', async ({ page }) => {

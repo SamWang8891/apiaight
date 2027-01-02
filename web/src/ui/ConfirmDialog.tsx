@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { composing } from './composing';
 import { ModalMark } from './Dialog';
 import { useReturnFocus } from './dialogFocus';
+import { isSecondTap } from './doubleTap';
 import { escapeFallback } from './escape';
 import { PendingProvider, type PendingEntry } from './PendingContext';
 import './overlay.css';
@@ -94,7 +95,8 @@ function BodyAndActions({ body, confirmLabel, cancelLabel, danger, busy, unavail
           disabled={held.length > 0}
           aria-disabled={unavailable !== undefined || undefined}
           aria-describedby={unavailable !== undefined ? whyId : undefined}
-          onClick={onConfirm}
+          // On a phone the question comes up at the bottom, where the button that asked it may be (the bar of the selected rows).
+          onClick={(e) => !isSecondTap(e) && onConfirm()}
         >
           {confirmLabel}
         </Button>

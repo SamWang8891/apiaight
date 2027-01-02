@@ -550,7 +550,8 @@
   padding: var(--s2);
 }
 
-:root[data-layout='phone'] .ui-toast-viewport--modal {
+/* Over a dialog, clear of the buttons at its bottom. One without any has its search box up there. */
+:root[data-layout='phone']:has(.ui-dialog__footer) .ui-toast-viewport--modal {
   top: calc(var(--seen-top, 0px) + var(--bar-h));
   bottom: auto;
 }

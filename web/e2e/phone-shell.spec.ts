@@ -3,7 +3,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { scan, still } from './axe';
 import { echoRoute, env, expect, goto, saveConnections, t, tabNamed, test, toast, uid, unlock } from './fixtures';
-import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
 
@@ -84,6 +84,24 @@ test.describe('the menu', () => {
     await expect(menuButton(page)).toBeFocused();
     await expect.poll(() => scrolled(page), 'a new page starts at its top').toBe(0);
     await expectFree(page, 'after the menu');
+  });
+
+  test('a double tap on its button opens it, and no more: the logo that comes up there is not pressed', async ({ page }) => {
+    await frame(page, 'upstreams');
+    const at = page.url();
+    await doubleTap(page, menuButton(page));
+    await expect(menu(page)).toBeVisible();
+    expect(page.url()).toBe(at);
+  });
+
+  test('an address typed by hand starts at its top as well, every time', async ({ page }) => {
+    await scrolledFrame(page, 'routes');
+    for (const of of ['upstreams', 'services', 'protos']) {
+      await page.evaluate((hash) => void (window.location.hash = hash), `#/${of}/no/such/page`);
+      await expect.poll(() => scrolled(page), of).toBe(0);
+      await page.evaluate(() => window.scrollTo(0, 200));
+      await expect.poll(() => scrolled(page)).toBe(200);
+    }
   });
 
   test('a tap beside it only closes it: the page stays where it was, and what is under the finger is not pressed', async ({ page }) => {
@@ -348,6 +366,15 @@ test.describe('with the keyboard up', () => {
     await still(page);
     expect(await bottomOf(said)).toBeLessThan(await question.evaluate((e) => e.getBoundingClientRect().top));
     await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
+    await expect(question).toHaveCount(0);
+
+    // One without buttons there has its search box at the top: the toast stays below, above the keyboard.
+    await bar(page).getByRole('button', { name: t('palette.open') }).tap();
+    await expect(page.getByRole('dialog', { name: t('palette.title') })).toBeVisible();
+    await still(page);
+    expect(await bottomOf(said)).toBeGreaterThan(PHONE.viewport.height - 20);
+    await keyboard(page, KEYBOARD);
+    expect(await bottomOf(said)).toBeLessThanOrEqual(PHONE.viewport.height - KEYBOARD);
   });
 });
 
@@ -375,6 +402,11 @@ test.describe('the editor’s parts of the kit', () => {
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
     // As far as the last tab's body lets it: a shorter page ends higher.
     expect(await scrolled(page)).toBeLessThanOrEqual(place);
+    // Turned on its side all of them fit; upright again, the chosen one is still there to be seen.
+    await page.setViewportSize(ON_ITS_SIDE);
+    await expect.poll(more, 'all of it is seen').toEqual([false, false]);
+    await page.setViewportSize(NARROWEST);
+    await expect.poll(more, 'its end again').toEqual([true, false]);
     // An address that names a tab opens with that one in view.
     await goto(page, 'routes/api-v1?tab=advanced');
     await expect.poll(() => tabNamed(page, t('rt.tab.advanced')).evaluate((tab) => tab.getBoundingClientRect().right <= window.innerWidth)).toBe(true);

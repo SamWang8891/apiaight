@@ -12,6 +12,7 @@ import { TapTitle } from '../table/TapTitle';
 import { useNow } from '../table/useNow';
 import { Badge, BusySwitch, Button, Menu, Tooltip } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
+import { isSecondTap } from '../ui/doubleTap';
 import { usePhone } from '../ui/phone';
 import { breakable } from './breakable';
 
@@ -81,10 +82,10 @@ function Times({ item }: { item: Item }) {
 
 /**
  * A press of Edit or Save, which take each other's place: the second click of a double click lands on
- * the one that came, and would undo the first. Only a click of its own counts (a key's has no count).
+ * the one that came, and would undo the first. Only a click of its own counts.
  */
 const pressed = (act: () => void) => (e: MouseEvent) => {
-  if (e.detail <= 1) act();
+  if (!isSecondTap(e)) act();
 };
 
 /**

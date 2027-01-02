@@ -257,6 +257,11 @@
   box-shadow: var(--shadow);
 }
 
+/* What takes focus stops above it, not behind it. */
+:root[data-layout='phone'] .tbl:has(.tbl-dock) :is(.tbl-cards, .tbl-foot) :is(a, button, [tabindex]) {
+  scroll-margin-bottom: calc(var(--dock-h, 112px) + var(--s2));
+}
+
 .tbl-dock__count {
   display: flex;
   align-items: center;

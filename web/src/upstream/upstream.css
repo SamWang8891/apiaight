@@ -503,8 +503,12 @@
   width: 32px;
 }
 
-/* A tap on it says what it means (TapTitle): the whole line, for a finger. */
+/* A tap on it says what it means (TapTitle): the whole line, for a finger, and no more: the port is above it. */
 :root[data-layout='phone'] .up-table .up-share::after {
+  inset: 0 -8px;
+}
+
+:root[data-layout='phone'] .up-table--locked .up-share::after {
   inset: -12px -8px;
 }
 

@@ -614,6 +614,11 @@
   outline-offset: -2px;
 }
 
+/* An editor's bar takes its place as the page scrolls (editor.css); what a keyboard has reached in it is seen. */
+.shell-bar:has(:focus-visible) {
+  z-index: 5;
+}
+
 .shell-bar__where {
   flex: 1 0 auto;
   font-weight: 600;

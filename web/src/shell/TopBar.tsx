@@ -9,6 +9,7 @@ import { t } from '../i18n';
 import { BackLink } from '../router/BackLink';
 import { kindFromSegment, pathFor } from '../router/paths';
 import { Button } from '../ui';
+import { isSecondTap } from '../ui/doubleTap';
 import { ConnectionSwitcher, ThemeToggle } from './Header';
 import { NAV_KINDS } from './nav';
 import { Brand, Kinds, Versions } from './Sidebar';
@@ -71,6 +72,8 @@ function MenuDrawer() {
     // With a key held it is the browser's (a new tab), as for every link of the router's.
     if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
+    // The logo comes up where the menu button is: the second tap of a double one chooses nothing.
+    if (isSecondTap(e)) return;
     chosen.current = link.hash.slice(1);
     setOpenOn(undefined);
   };

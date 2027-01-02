@@ -30,7 +30,7 @@ import {
   unlock,
   type Json,
 } from './fixtures';
-import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
+import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
 
@@ -385,6 +385,16 @@ test.describe('by touch', () => {
       const port = main(page).getByLabel(t('up.nodes.portN', { n: 3 }), { exact: true });
       await port.locator('xpath=ancestor::td').tap({ position: { x: 4, y: 6 } });
       await expect(port).toBeFocused();
+      // All of a field is the field's: the line under it, which a tap explains, begins where it ends.
+      for (const name of ['up.nodes.portN', 'up.nodes.weightN', 'up.nodes.priorityN'] as const) {
+        const field = main(page).getByLabel(t(name, { n: 1 }), { exact: true });
+        const whole = await field.evaluate((el) => {
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          return [2, r.height / 2, r.height - 2].every((y) => [8, r.width / 2, r.width - 8].every((x) => document.elementFromPoint(r.left + x, r.top + y) === el));
+        });
+        expect(whole, name).toBe(true);
+      }
       await page.keyboard.type('8080');
       await button(page, t('up.nodes.removeN', { n: 2 })).tap();
     });
@@ -414,6 +424,14 @@ test.describe('by touch', () => {
       }
     });
     expect(stored.plugins).toMatchObject({ 'limit-count': { count: 20, time_window: 60 } });
+  });
+
+  test('a double tap on Add plugin opens the list, and adds nothing: its second tap lands on a plugin', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=plugins`);
+    await tapEdit(page);
+    await doubleTap(page, button(page, t('pl.add')).first());
+    await expect(page.getByRole('dialog', { name: t('pl.picker.title') })).toBeVisible();
+    await expect(main(page).getByText(t('editor.unsaved'))).toHaveCount(0);
   });
 
   test('the JSON', async ({ page, admin }) => {
@@ -487,6 +505,24 @@ test.describe('by touch', () => {
     // With the keyboard up, iOS shows a lower part of the window; what it says of that is stood in for (ui/keyboard.ts).
     await page.evaluate(() => document.documentElement.style.setProperty('--seen-top', '180px'));
     expect(await bar(page).evaluate((el) => el.getBoundingClientRect().top)).toBe(180);
+  });
+
+  test('with a keyboard, what has the focus in the app’s own bar is seen, though the page is scrolled', async ({ page }) => {
+    await openEditor(page, `routes/${id('route')}?tab=matching`);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await button(page, t('editor.edit')).focus();
+    const seen = () =>
+      page.evaluate(() => {
+        const el = document.activeElement!;
+        const r = el.getBoundingClientRect();
+        return [el.closest('header')?.className, el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))];
+      });
+    await page.keyboard.press('Shift+Tab');
+    expect(await seen(), 'the editor’s').toEqual([expect.stringContaining('ed-head'), true]);
+    await page.keyboard.press('Shift+Tab');
+    expect(await seen(), 'the app’s').toEqual([expect.stringContaining('shell-bar'), true]);
+    await page.keyboard.press('Tab');
+    expect(await seen(), 'the editor’s again').toEqual([expect.stringContaining('ed-head'), true]);
   });
 
   test('a tap opens what the desktop tells in a tooltip: what Locked means, and what a node’s share is', async ({ page }) => {
