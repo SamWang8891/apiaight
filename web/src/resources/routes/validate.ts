@@ -103,13 +103,20 @@ export function uriNotes(uris: string[]): string[] {
   return [...(all === undefined ? [] : [t('rt.match.note.all', { uri: all })]), ...each];
 }
 
-/** Of each host with a port: APISIX compares nginx's $host, which has none. An IPv6 address is in brackets, its port after them. */
-export function hostNotes(hosts: string[]): string[] {
-  return hosts.flatMap((host) => {
-    const bare = /^([^:]+|\*?\[.*\]):\d+$/.exec(host)?.[1];
-    return bare === undefined ? [] : [t('rt.match.note.port', { host, bare })];
+/** `host` without its port; undefined when it has none. An IPv6 address is in brackets, its port after them. */
+export const withoutPort = (host: string): string | undefined => /^([^:]+|\*?\[.*\]):\d+$/.exec(host)?.[1];
+
+const portNotes = (hosts: string[], note: 'rt.match.note.port' | 'sr.match.note.port'): string[] =>
+  hosts.flatMap((host) => {
+    const bare = withoutPort(host);
+    return bare === undefined ? [] : [t(note, { host, bare })];
   });
-}
+
+/** Of each host with a port: APISIX compares nginx's $host, which has none. */
+export const hostNotes = (hosts: string[]): string[] => portNotes(hosts, 'rt.match.note.port');
+
+/** Of each SNI with a port, a stream route's or a certificate's: a TLS client sends the name alone (RFC 6066 section 3). */
+export const sniNotes = (snis: string[]): string[] => portNotes(snis, 'sr.match.note.port');
 
 type Add = (path: string, message: string) => void;
 

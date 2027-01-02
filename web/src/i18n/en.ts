@@ -1514,6 +1514,7 @@ export const en: Record<string, string> = {
   'sr.match.snis': 'SNIs',
   'sr.match.snisHelp': 'TLS server names, any of which matches. A leading * matches subdomains, as in *.example.org; * alone matches any name.',
   'sr.match.anySni': 'Any: tried after the routes with SNIs',
+  'sr.match.note.port': 'TLS clients send the server name without a port, so "{host}" matches none of them. Enter "{bare}".',
   'sr.adv.passthrough': 'TLS passthrough',
   'sr.adv.passthroughHelp': "On a listen that both terminates and passes TLS through, send this route's connections to the upstream still encrypted, for it to do the TLS. Other listens ignore it.",
   'sr.adv.protocol': 'Protocol (xRPC)',

@@ -6,14 +6,17 @@
 // "xfoo.test"). A note names the other certificates with one of these SNIs: APISIX presents the one
 // it loaded first. Another names the SNIs the certificate's DNS names don't cover as a client judges
 // them (sniCover.ts), when those names are known here: clients sent to them are shown a certificate
-// that doesn't name them. Both are notes; neither holds or refuses anything.
+// that doesn't name them. One with a port, which no client sends, has a note of its own (sniNotes). All
+// are notes; none holds or refuses anything.
 import type { Obj } from '../../api/types';
 import { issuesUnder } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Button, TagInput, useLocked } from '../../ui';
+import { Noted } from '../Noted';
 import type { TabProps } from '../registry';
 import { servedToClients, sniList } from '../resolve';
 import { readPair, writePair } from '../routes/pairs';
+import { sniNotes, withoutPort } from '../routes/validate';
 import { sniProblem } from './pem';
 import { parseCert } from './parseCert';
 import { uncoveredSnis } from './sniCover';
@@ -53,7 +56,7 @@ export function SnisTab({ draft, setDraft, issues, ctx, original }: TabProps) {
   const sansNote = sansNoteOf(draft.cert, dns);
   const client = typeOf(draft) === 'client';
   // A client certificate is shown to no TLS client; a certificate whose names aren't known says nothing.
-  const unnamed = info && !client ? uncoveredSnis(snis, dns, info.ips) : [];
+  const unnamed = info && !client ? uncoveredSnis(snis.filter((sni) => withoutPort(sni) === undefined), dns, info.ips) : [];
   // Other enabled server certificates with one of these SNIs, once the list has loaded.
   const own = new Set(sniList(draft));
   const others = ctx.loaded.ssls && servedToClients(draft)
@@ -61,16 +64,18 @@ export function SnisTab({ draft, setDraft, issues, ctx, original }: TabProps) {
     : [];
   return (
     <div className="ed-stack ssl-tab">
-      <TagInput
-        label={t('ssl.snis.label')}
-        fieldName={t('ssl.snis.label')}
-        mono
-        help={locked ? undefined : t('ssl.snis.help')}
-        error={error}
-        value={snis}
-        validate={sniProblem}
-        onChange={(next) => setDraft(writePair(draft, 'sni', 'snis', next))}
-      />
+      <Noted notes={client ? [] : sniNotes(snis)}>
+        <TagInput
+          label={t('ssl.snis.label')}
+          fieldName={t('ssl.snis.label')}
+          mono
+          help={locked ? undefined : t('ssl.snis.help')}
+          error={error}
+          value={snis}
+          validate={sniProblem}
+          onChange={(next) => setDraft(writePair(draft, 'sni', 'snis', next))}
+        />
+      </Noted>
       {!locked && (
         <div className="ssl-sans">
           <span>

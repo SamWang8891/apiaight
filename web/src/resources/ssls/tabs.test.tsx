@@ -1019,6 +1019,18 @@ describe('the SNIs tab', () => {
     expect(chips()).toEqual(['one.test', 'two.test']);
   });
 
+  // LISTS-10. Live on 3.20: a certificate for the SNI rvx.test:9443 is not presented to a client that asks for rvx.test.
+  it('an SNI with a port: a note that TLS clients send none, and not that they are shown a certificate without their name', () => {
+    const note = t('sr.match.note.port', { host: 'apiaight.test:9443', bare: 'apiaight.test' });
+    const server = renderSsl(SnisTab, { ...STORED, snis: ['apiaight.test:9443'] });
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(screen.queryByRole('note')).toBeNull();
+    server.unmount();
+    // A client certificate's SNIs are not used at all, which is said instead.
+    renderSsl(SnisTab, { ...STORED, type: 'client', snis: ['apiaight.test:9443'] });
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it('names another enabled server certificate with one of the same SNIs; not while the list loads', () => {
     const ctx = ctxOf({ ssls: [stored, itemOf('twin', { snis: ['apiaight.test'] }), itemOf('off', { snis: ['apiaight.test'], status: 0 })] });
     renderSsl(SnisTab, STORED, { ctx });
