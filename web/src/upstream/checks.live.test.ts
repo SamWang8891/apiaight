@@ -8,6 +8,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { AdminClient } from '../api/client';
 import type { Kind, Obj } from '../api/types';
+import { RSA_PAIR } from '../test/pairs';
 import { upstreamIssues } from './validate';
 
 const env = import.meta.env as Record<string, string | undefined>;
@@ -63,5 +64,21 @@ describe.skipIf(env.APISIX_LIVE !== '1')('upstreamIssues agrees with a live APIS
     expect(await accepts('routes', { uri: `/${tag}`, upstream: up }), "as a route's").toBe(passes);
     const streamPasses = upstreamIssues(up, 'upstream', { checkConf: false }).length === 0;
     expect(await accepts('stream_routes', { server_port: 9199, upstream: up }), "as a stream route's").toBe(streamPasses);
+  });
+
+  // The one check stricter than APISIX (checkTls), and why: what it refuses, APISIX stores and returns as it is.
+  it.each<[Kind, (up: Obj) => Obj, (value: Obj) => Obj]>([
+    ['upstreams', (up) => up, (value) => value],
+    ['services', (up) => ({ upstream: up }), (value) => value.upstream as Obj],
+    ['routes', (up) => ({ uri: `/${tag}`, upstream: up }), (value) => value.upstream as Obj],
+    ['stream_routes', (up) => ({ server_port: 9199, upstream: up }), (value) => value.upstream as Obj],
+  ])('a private key inside a certificate’s text, in %s', async (kind, holding, upstreamOf) => {
+    const text = RSA_PAIR.cert + RSA_PAIR.key;
+    const up = { nodes: [NODE], scheme: kind === 'stream_routes' ? 'tls' : 'https', tls: { client_cert: text, client_key: RSA_PAIR.key, ca_certs: [text] } };
+    expect(upstreamIssues(up, undefined, { checkConf: kind !== 'stream_routes' }).map((issue) => issue.path)).toEqual(['tls.client_cert', 'tls.ca_certs.0']);
+    await api.replace(kind, tag, holding(up));
+    const { value } = await api.get(kind, tag);
+    await api.remove(kind, tag);
+    expect(upstreamOf(value).tls).toMatchObject({ client_cert: text, ca_certs: [text] });
   });
 });

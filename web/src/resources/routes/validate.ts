@@ -215,7 +215,7 @@ export function routeIssues(draft: Obj, env: ValidateEnv): Issue[] {
   }
 
   // APISIX checks an inline upstream whenever it is there, also beside an upstream_id (which wins).
-  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream'));
+  if (isObj(draft.upstream)) issues.push(...upstreamIssues(draft.upstream, 'upstream', { stored: env.original?.value.upstream }));
   issues.push(...pluginIssues(draft, env, 'route'));
   return issues;
 }

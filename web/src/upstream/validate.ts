@@ -1,5 +1,6 @@
 // What APISIX 3.20 refuses in an upstream, checked in the browser so Save can say where, and nothing
-// stricter (addendum rule 10: these issues block Save on the whole draft, the JSON tab's too). Two
+// stricter (addendum rule 10: these issues block Save on the whole draft, the JSON tab's too), but for a
+// private key inside a certificate's text, which APISIX would store in clear (checkTls). Two
 // sources, each check citing its line (apisix/schema_def.lua, apisix/upstream.lua):
 // - the `upstream` schema (schema_def.lua 459–602): nodes, timeout, tls dependencies, health checker
 //   ranges, warm_up_conf, labels — what every kind refuses;
@@ -18,6 +19,7 @@ import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { HOST, isIPv6 } from '../resources/ip';
 import { labelsRefused } from '../resources/labels';
+import { holdsKeyPart } from '../schema/secrets';
 import { parseAddr } from './nodes';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -74,7 +76,8 @@ function numberIssue(value: unknown, { whole, min, max }: NumberRule): string | 
   return t('up.issue.min', { min: min ?? 0 });
 }
 
-type Add = (path: string, message: string) => void;
+/** `noAnyway`: Save anyway never goes past it (Issue). */
+type Add = (path: string, message: string, noAnyway?: boolean) => void;
 
 export interface UpstreamCheckOptions {
   /**
@@ -83,6 +86,8 @@ export interface UpstreamCheckOptions {
    * Default true; false for an upstream APISIX checks by the schema only (a stream route's).
    */
   checkConf?: boolean;
+  /** The upstream as loaded, when the object is a stored one and has one (SectionProps.stored): see checkTls. */
+  stored?: unknown;
 }
 
 /** Nodes or discovery, then each node. `conf`: check_upstream_conf's checks too. */
@@ -157,8 +162,20 @@ function checkTimeout(up: Obj, add: Add): void {
   }
 }
 
-/** tls (schema_def.lua 482–507): a cert with its key and not beside client_cert_id; CA entries; ws + CA (upstream.lua 694–698). */
-function checkTls(up: Obj, add: Add, conf: boolean): void {
+/** Every certificate text of an upstream: the client certificate and the CA certificates. */
+function certTexts(up: unknown): [path: string, text: unknown][] {
+  const tls = obj(obj(up).tls);
+  return [['tls.client_cert', tls.client_cert], ...(Array.isArray(tls.ca_certs) ? tls.ca_certs : []).map((pem, i): [string, unknown] => [`tls.ca_certs.${i}`, pem])];
+}
+
+/**
+ * tls (schema_def.lua 482–507): a cert with its key and not beside client_cert_id; CA entries; ws + CA (upstream.lua 694–698).
+ * And a certificate's text that also holds a private key, or a part of one, as in an SSL (ssls/validate.ts
+ * certCheck): APISIX takes it without a word, keeps the key unencrypted and returns it with every GET (checked
+ * live in all four kinds). Refused with no way past it, but for a text the object was loaded with: another tool
+ * stored it, and the form says so, but it stops no other change.
+ */
+function checkTls(up: Obj, add: Add, conf: boolean, stored: unknown): void {
   const tls = obj(up.tls);
   const cert = tls.client_cert !== undefined;
   const key = tls.client_key !== undefined;
@@ -167,6 +184,8 @@ function checkTls(up: Obj, add: Add, conf: boolean): void {
   if (tls.client_cert_id !== undefined && cert && key) add('tls.client_cert_id', t('up.issue.certBoth'));
   if (conf && (up.scheme === 'ws' || up.scheme === 'wss') && tls.ca_certs !== undefined) add('tls.ca_certs', t('up.issue.caWs'));
   if (Array.isArray(tls.ca_certs)) tls.ca_certs.forEach((pem, i) => !str(pem) && add(`tls.ca_certs.${i}`, t('up.issue.pem')));
+  const loaded = certTexts(stored).map(([, text]) => text);
+  for (const [path, text] of certTexts(up)) if (holdsKeyPart(text) && !loaded.includes(text)) add(path, t('ssl.cert.holdsKey'), true);
 }
 
 /** health_checker (schema_def.lua 315–325): active checks, with or without passive ones. */
@@ -199,16 +218,18 @@ function checkWarmUp(up: Obj, add: Add, conf: boolean): void {
  * Problems in an upstream, each at its path (`nodes.0.host`, `timeout.read`, `key`). With a
  * `pathPrefix` (e.g. 'upstream' for a route's inline upstream) every path starts with it.
  */
-export function upstreamIssues(up: Obj, pathPrefix?: string, { checkConf = true }: UpstreamCheckOptions = {}): Issue[] {
+export function upstreamIssues(up: Obj, pathPrefix?: string, { checkConf = true, stored }: UpstreamCheckOptions = {}): Issue[] {
   const issues: Issue[] = [];
-  const add: Add = (path, message) => issues.push({ path: pathPrefix ? (path === '' ? pathPrefix : `${pathPrefix}.${path}`) : path, message });
+  const add: Add = (path, message, noAnyway) => {
+    issues.push({ path: pathPrefix ? (path === '' ? pathPrefix : `${pathPrefix}.${path}`) : path, message, ...(noAnyway && { noAnyway }) });
+  };
 
   checkTarget(up, add, checkConf);
   if (checkConf) checkHashKey(up, add);
   checkTimeout(up, add);
   // check_upstream_conf (upstream.lua 685–690), http only, which the Admin API always is.
   if (checkConf && up.pass_host === 'rewrite' && !str(up.upstream_host)) add('upstream_host', t('up.issue.upstreamHost'));
-  checkTls(up, add, checkConf);
+  checkTls(up, add, checkConf, stored);
   checkChecks(up, add);
   for (const [path, rule] of NUMBERS) {
     const value = getPath(up, path.split('.'));
