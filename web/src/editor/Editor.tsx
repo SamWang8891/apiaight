@@ -634,6 +634,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           setConflict(undefined);
         }}
         onDeleted={() => {
+          if (!mounted.current) return;
           guard.leaveFreely();
           void navigate(listPath);
         }}
