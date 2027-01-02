@@ -52,6 +52,8 @@ const NOT_JSON = Symbol('not JSON');
 
 export class AdminClient {
   readonly conn: Connection;
+  /** The connection's key by now: another one may have been entered for it since `conn` was read. */
+  readonly key: () => string | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly adminUrl: string;
   /** apiaight's own server (same origin as the page): its proxy wants X-Apiaight-Request and the Basic-auth credentials. */
@@ -61,8 +63,9 @@ export class AdminClient {
   /** Resource schemas by name ('upstream', 'route', …), fetched once per client. */
   private readonly schemas = new Map<string, Promise<Obj>>();
 
-  constructor(conn: Connection, fetchImpl?: typeof fetch) {
+  constructor(conn: Connection, fetchImpl?: typeof fetch, key: () => string | undefined = () => conn.key) {
     this.conn = conn;
+    this.key = key;
     // Look the global up per call: an unbound reference to window.fetch throws "Illegal invocation".
     this.fetchImpl = fetchImpl ?? ((input, init) => fetch(input, init));
     this.adminUrl = `${conn.baseUrl.replace(/\/+$/, '')}/apisix/admin`;
@@ -248,7 +251,8 @@ export class AdminClient {
   ): Promise<{ body: unknown; headers: Headers }> {
     const search = query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query).toString()}` : '';
     const headers: Record<string, string> = {};
-    if (this.conn.key) headers['X-API-KEY'] = this.conn.key;
+    const key = this.key();
+    if (key) headers['X-API-KEY'] = key;
     if (this.viaServer) headers['X-Apiaight-Request'] = '1';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -295,7 +299,11 @@ export class AdminClient {
       const errorMsg = apisixMessage(parsed);
       const message = httpMessage(status, errorMsg);
       // The Admin API refuses a key with a 401 in JSON, with an error_msg; anything else was answered before it.
-      if (status === 401 && isObj(parsed) && typeof parsed.error_msg === 'string') throw new ApiError('auth', message, { status, errorMsg });
+      if (status === 401 && isObj(parsed) && typeof parsed.error_msg === 'string') {
+        // Another key was entered meanwhile, here or in another tab: nothing was done yet, so it is asked again with that.
+        if (this.key() !== key) return this.request(method, path, query, body);
+        throw new ApiError('auth', message, { status, errorMsg });
+      }
       throw new ApiError('blocked', `${message.replace(/\.$/, '')}. ${t('api.blocked')}`, { status });
     }
     if (parsed === NOT_JSON) throw notAdminApi(status);

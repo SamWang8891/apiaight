@@ -218,6 +218,29 @@ describe('requests', () => {
     for (const call of calls) expect(call.headers.get('X-API-KEY')).toBe('secret');
   });
 
+  it.each([
+    ['a read', (api: AdminClient) => api.get('routes', 'r1')],
+    ['a write', (api: AdminClient) => api.replace('routes', 'r1', { uri: '/b' })],
+  ])('%s that was refused goes out again when the key was changed since, with the new one', async (_, ask) => {
+    let key = 'old';
+    const sent: string[] = [];
+    const answer: typeof fetch = (_input, init) => {
+      const used = new Headers(init?.headers).get('X-API-KEY') ?? '';
+      sent.push(used);
+      // Entered while the answer was on its way.
+      key = 'new';
+      return Promise.resolve(used === 'new' ? json(entry('routes', 'r1')) : json({ error_msg: 'failed to check token' }, 401));
+    };
+    await ask(new AdminClient(CONN, answer, () => key));
+    expect(sent).toEqual(['old', 'new']);
+  });
+
+  it('a refusal of the key that the connection still has is one', async () => {
+    const { api, calls } = setup(() => json({ error_msg: 'failed to check token' }, 401));
+    expect((await apiError(api.get('routes', 'r1'))).kind).toBe('auth');
+    expect(calls).toHaveLength(1);
+  });
+
   it('omits X-API-KEY when the connection has no key', async () => {
     const { api, calls } = setup(respondForAll, { ...CONN, key: undefined });
     await exercise(api);
