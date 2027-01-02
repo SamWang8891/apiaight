@@ -132,6 +132,13 @@ describe('upstream columns', () => {
     }
   });
 
+  // init.lua `if not is_http`, counted live: with one dead node of two, 200 of 200 connections were fine.
+  it('health: the passive checks of a tcp, tls or udp upstream count whatever is stored in them, so they lack nothing', () => {
+    const checks = { active: { healthy: {}, unhealthy: {} }, passive: {} };
+    for (const scheme of ['tcp', 'tls', 'udp']) expect(value('health', itemOf('u9', { nodes: [], scheme, checks })), scheme).toBe(t('up.health.both'));
+    expect(value('health', itemOf('u9', { nodes: [], scheme: 'https', checks }))).toBe(t('up.health.incomplete'));
+  });
+
   it('the optional columns read their fields', () => {
     expect(value('retries', POOL)).toBe(1);
     expect(value('pass_host', API)).toBe('node');

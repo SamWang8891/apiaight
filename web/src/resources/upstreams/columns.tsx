@@ -1,12 +1,11 @@
 // The upstreams list columns. Accessors return plain values for sorting (strings, numbers, string
 // arrays); cells present them (../cells.tsx).
-import { isObj } from '../../api/sanitize';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Lines } from '../../table/cells';
 import { epochOf } from '../../table/format';
 import { clipTitle } from '../../ui/clipTitle';
-import { gapOf } from '../../upstream/checkParts';
+import { blockOf, gapOf } from '../../upstream/checkParts';
 import { balancerLabel, DEFAULT_SCHEME, DEFAULT_TYPE } from '../../upstream/meta';
 import { addrOf, rowsOf, usesDiscovery } from '../../upstream/nodes';
 import { IdCell, LabelChips, NameDescCell, TimeCell, UsedByCell } from '../cells';
@@ -32,17 +31,14 @@ export type HealthState = 'active' | 'both' | 'incomplete' | 'off';
 
 /** What the upstream's checks do not do, as a part of them is not stored or they can't start (upstream/checkParts.ts); empty when they run in full. */
 function healthGaps(up: Obj): string[] {
-  const checks = isObj(up.checks) ? up.checks : {};
-  const gaps = (['active', 'passive'] as const).map((which) => (isObj(checks[which]) ? gapOf(which, checks[which]) : undefined));
-  return gaps.filter((gap) => gap !== undefined);
+  return (['active', 'passive'] as const).map((which) => gapOf(up, which)).filter((gap) => gap !== undefined);
 }
 
 /** Which health checks run: active, active + passive, or none; `incomplete` when they are on but APISIX does not run them in full. */
 export function healthOf(up: Obj): HealthState {
-  const checks = isObj(up.checks) ? up.checks : {};
-  if (!isObj(checks.active)) return 'off';
+  if (!blockOf(up, 'active')) return 'off';
   if (healthGaps(up).length > 0) return 'incomplete';
-  return isObj(checks.passive) ? 'both' : 'active';
+  return blockOf(up, 'passive') ? 'both' : 'active';
 }
 
 export const healthLabel = (state: HealthState): string => (state === 'off' ? t('ui.off') : t(`up.health.${state}`));
