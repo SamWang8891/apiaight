@@ -308,6 +308,22 @@ describe('additional pairs', () => {
     expect(value()).toEqual(STORED);
   });
 
+  it.each(['by key', 'by mouse'])('after Remove %s the focus is on the one in its place, after the last one on the one before, and with none left on "Add"', async (how) => {
+    const { user } = renderSsl(CertificateTab, { ...withPairs, certs: [EC_IPV6, EC_IPV6, EC_IPV6], keys: [null, null, null] }, { original });
+    const removeN = (n: number) => screen.getByRole('button', { name: t('ssl.extra.remove', { n }) });
+    const press = async (n: number) => {
+      if (how === 'by mouse') return user.click(removeN(n));
+      removeN(n).focus();
+      return user.keyboard('{Enter}');
+    };
+    await press(1);
+    expect(removeN(1)).toHaveFocus();
+    await press(2);
+    expect(removeN(1)).toHaveFocus();
+    await press(1);
+    expect(screen.getByRole('button', { name: t('ssl.extra.add') })).toHaveFocus();
+  });
+
   it('a double tap on Remove takes one pair, though the next one comes up under the finger', async () => {
     const { user, value } = renderSsl(CertificateTab, withPairs, { original });
     await tapTwice(user, () => screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));

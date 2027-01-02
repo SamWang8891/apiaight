@@ -107,6 +107,32 @@ describe('the split, in a new SSL', () => {
     expect(await screen.findByText(t('ssl.pair.matches'))).toBeInTheDocument();
   });
 
+  it('a button that goes with what it did, pressed by key: the focus goes on to what is in its place', async () => {
+    const { user } = renderNew();
+    const press = async (name: string) => {
+      screen.getByRole('button', { name }).focus();
+      await user.keyboard('{Enter}');
+    };
+    await paste(user, document.body, t('ssl.pem.cert'), RSA_PAIR.cert + RSA_PAIR.key);
+    await press(t('ssl.split.toKeyBox'));
+    expect(screen.getByRole('textbox', { name: t('ssl.pem.cert') })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: t('ssl.key.replaceKey') }));
+    await press(t('ssl.key.keep'));
+    expect(screen.getByRole('button', { name: t('ssl.key.replaceKey') })).toHaveFocus();
+    await press(t('ssl.key.remove'));
+    expect(screen.getByRole('textbox', { name: t('ssl.pem.key') })).toHaveFocus();
+    await user.paste(RSA_PAIR.cert + RSA_PAIR.key);
+    await press(t('ssl.split.toCertBoxReplacing', { what: t('ssl.split.what.cert') }));
+    expect(screen.getByRole('button', { name: t('ssl.key.replaceKey') })).toHaveFocus();
+    noKeyInPage();
+  });
+
+  it('a finger’s Remove of the key leaves the key box alone: its keyboard would come up', async () => {
+    const { user } = renderNew({ status: 1, cert: RSA_PAIR.cert, key: RSA_PAIR.key });
+    await user.pointer({ keys: '[TouchA]', target: screen.getByRole('button', { name: t('ssl.key.remove') }) });
+    expect(screen.getByRole('textbox', { name: t('ssl.pem.key') })).not.toHaveFocus();
+  });
+
   it('a combined file dropped on the certificate box: refused as before (nothing in the box), and the split offered; the action works', async () => {
     const { user, value } = renderNew();
     const certBox = screen.getByRole('textbox', { name: t('ssl.pem.cert') });

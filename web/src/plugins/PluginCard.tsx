@@ -4,7 +4,7 @@
 // A field that holds input it has not emitted (usePending) keeps what shows it on screen: the card,
 // `_meta` and the Form/JSON view refuse to close or switch until it is fixed or cleared.
 import { BookOpen, ChevronRight, Trash2 } from 'lucide-react';
-import { memo, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import { withinPath, type Issue } from '../editor/issues';
@@ -41,7 +41,7 @@ export interface PluginCardProps {
   /** These take the plugin's name, so one stable function serves every card (cards are memoised). */
   onToggle: (name: string) => void;
   onChange: (name: string, conf: unknown) => void;
-  onRemove: (name: string) => void;
+  onRemove: (name: string, click: MouseEvent) => void;
   /** Called with the card's element (null on unmount), to scroll it into view. */
   cardRef?: (name: string, el: HTMLDivElement | null) => void;
 }
@@ -158,7 +158,7 @@ export const PluginCard = memo(function PluginCard({ name, conf, stored, info, l
               <BookOpen size={15} aria-hidden="true" />
             </a>
           )}
-          {!locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('pl.card.remove', { name })} onClick={(e) => !isSecondTouch(e) && onRemove(name)} />}
+          {!locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} className="pl-card__remove" aria-label={t('pl.card.remove', { name })} onClick={(e) => !isSecondTouch(e) && onRemove(name, e)} />}
         </div>
       </div>
       {open && (

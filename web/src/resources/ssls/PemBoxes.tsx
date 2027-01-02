@@ -15,8 +15,9 @@
 //   -----BEGIN line, and a line says when what came before it was left out.
 // - The two boxes of a pair (`pair`: a new SSL, the pair dialog) offer to split a combined text or
 //   file (rule 10, pairLink.ts): the action gives each part to its box's own `set`.
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
+import { keepFocus } from '../../schema-form/fields/focus';
 import { Button, Field, useEditingState, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { CertDetails } from './CertDetails';
@@ -123,8 +124,11 @@ function splitLabel(own: 'cert' | 'key', replaces: { cert: PairSide; key: PairSi
   return t(`${action}Replacing`, { what });
 }
 
+/** Where focus goes when a button of a box goes with what it did: to the box, for a key only, as for a finger the keyboard would come up. */
+const boxFor = (click: MouseEvent, box: HTMLTextAreaElement | null) => (click.detail === 0 ? box : undefined);
+
 /** The split action, under the box the combined text reached. */
-function SplitAction({ label, onUse }: { label: string; onUse: () => void }) {
+function SplitAction({ label, onUse }: { label: string; onUse: (click: MouseEvent) => void }) {
   return (
     <p className="ssl-keyline">
       <Button size="sm" onClick={onUse}>
@@ -208,7 +212,7 @@ export function CertBox({ label, help, error, value, onValue, hidden, details, k
         onGone={split.inputGone}
         onBlur={box.leave}
       />
-      {split.offered && !locked && <SplitAction label={splitLabel('cert', { cert: { value: value !== undefined, held: false }, key: pair?.key ?? NOTHING })} onUse={split.apply} />}
+      {split.offered && !locked && <SplitAction label={splitLabel('cert', { cert: { value: value !== undefined, held: false }, key: pair?.key ?? NOTHING })} onUse={(e) => keepFocus(split.apply, () => boxFor(e, box.ref.current))} />}
       {note && (
         <p className="ssl-keyline">
           <span className="ssl-muted">{note}</span>
@@ -234,6 +238,7 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
   // a key already taken (Replace key); the key that stood when this editing began (undefined until it
   // begins); whether the key just taken had lines before its BEGIN line that were left out.
   const box = useBoxText('key', () => '');
+  const replaceRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useEditingState(false);
   const [stood, setStood] = useEditingState<{ key: string | undefined } | undefined>(undefined);
   const [leftOut, setLeftOut] = useEditingState(false);
@@ -288,6 +293,7 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
         <span className="ssl-keyline">
           <span className="ssl-wrap">{enteredLine(value)}</span>
           <Button
+            ref={replaceRef}
             size="sm"
             onClick={() => {
               setOpen(true);
@@ -299,10 +305,15 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => {
-              setLeftOut(false);
-              onValue(undefined);
-            }}
+            onClick={(e) =>
+              keepFocus(
+                () => {
+                  setLeftOut(false);
+                  onValue(undefined);
+                },
+                () => boxFor(e, box.ref.current),
+              )
+            }
           >
             {t('ssl.key.remove')}
           </Button>
@@ -338,12 +349,12 @@ export function KeyBox({ label, help, error, value, onValue, pair }: BoxProps & 
         onBlur={box.leave}
       />
       {/* The action replaces the key the field holds now (while held, the last one taken), so its name says so (F1). */}
-      {split.offered && <SplitAction label={splitLabel('key', { cert: pair?.cert ?? NOTHING, key: { value: value !== undefined, held: false } })} onUse={split.apply} />}
+      {split.offered && <SplitAction label={splitLabel('key', { cert: pair?.cert ?? NOTHING, key: { value: value !== undefined, held: false } })} onUse={(e) => keepFocus(split.apply, () => replaceRef.current ?? boxFor(e, box.ref.current))} />}
       {(note || keeps) && (
         <p className="ssl-keyline">
           {note && <span className="ssl-muted ssl-wrap">{note}</span>}
           {keeps && (
-            <Button size="sm" variant="ghost" onClick={keep}>
+            <Button size="sm" variant="ghost" onClick={() => keepFocus(keep, () => replaceRef.current)}>
               {t('ssl.key.keep')}
             </Button>
           )}

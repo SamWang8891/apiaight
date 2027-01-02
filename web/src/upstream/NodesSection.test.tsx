@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
@@ -155,6 +155,76 @@ describe('the node list', () => {
 // holding a port says so and offers to move it; a map can't hold a stray colon, so it is held until changed
 // or its port moved; a bare IPv6 address is taken, shown as typed. "Add a node" takes host:port however it is
 // committed (EXPLORE-6).
+describe.each([
+  ['a list', [{ host: '10.0.0.1', port: 80, weight: 1 }, { host: '10.0.0.2', port: 80, weight: 1 }, { host: '10.0.0.3', port: 80, weight: 1 }]],
+  ['a map', { '10.0.0.1:80': 1, '10.0.0.2:80': 1, '10.0.0.3:80': 1 }],
+])('the focus after Remove, %s', (_, nodes) => {
+  const removeN = (n: number) => screen.getByRole('button', { name: t('up.nodes.removeN', { n }) });
+
+  describe.each(['desktop', 'phone'])('%s', (layout) => {
+    beforeEach(() => {
+      document.documentElement.dataset.layout = layout;
+    });
+    afterEach(() => {
+      delete document.documentElement.dataset.layout;
+    });
+
+    it('by key: on the next node’s Remove, after the last one on the one before, and with none left on the field that adds one', async () => {
+      const h = renderUpstream({ nodes }, { section: 'nodes' });
+      removeN(2).focus();
+      await h.user.keyboard('{Enter}');
+      expect(host(2)).toHaveValue('10.0.0.3');
+      expect(removeN(2)).toHaveFocus();
+      await h.user.keyboard(' ');
+      expect(removeN(1)).toHaveFocus();
+      await h.user.keyboard('{Enter}');
+      expect(screen.queryByRole('textbox', { name: t('up.nodes.hostN', { n: 1 }) })).toBeNull();
+      expect(newHost()).toHaveFocus();
+    });
+
+    it('by mouse or finger: on a Remove as well, but never in the field, which would bring up the keyboard of a phone', async () => {
+      const h = renderUpstream({ nodes }, { section: 'nodes' });
+      await h.user.click(removeN(3));
+      expect(removeN(2)).toHaveFocus();
+      await h.user.pointer({ keys: '[TouchA]', target: removeN(1) });
+      expect(removeN(1)).toHaveFocus();
+      await h.user.pointer({ keys: '[TouchA]', target: removeN(1) });
+      expect(document.body).toHaveFocus();
+    });
+  });
+});
+
+it('"Move <port> to Port" and "Keep both", which go with what they did: by key the focus goes on to the node’s host', async () => {
+  const h = renderUpstream({ nodes: [{ host: 'web:8080', weight: 1 }] }, { section: 'nodes' });
+  screen.getByRole('button', { name: t('up.nodes.movePortN', { port: 8080, n: 1 }) }).focus();
+  await h.user.keyboard('{Enter}');
+  expect(host(1)).toHaveValue('web');
+  expect(host(1)).toHaveFocus();
+  h.unmount();
+  const map = renderUpstream({ nodes: { '10.0.0.1:80': 1, '10.0.0.2:80': 1 } }, { section: 'nodes' });
+  await map.user.clear(host(2));
+  await map.user.type(host(2), '10.0.0.1');
+  screen.getByRole('button', { name: t('up.nodes.keepBothN', { n: 2 }) }).focus();
+  await map.user.keyboard('{Enter}');
+  expect(map.value().nodes).toHaveLength(2);
+  expect(host(2)).toHaveFocus();
+});
+
+it('Duplicate, which a map takes once: by key the focus goes on to the copy’s host, which is to be filled in; a list’s stays', async () => {
+  const duplicate = () => screen.getByRole('button', { name: t('up.nodes.duplicateN', { n: 1 }) });
+  const h = renderUpstream({ nodes: { '10.0.0.1:80': 1 } }, { section: 'nodes' });
+  duplicate().focus();
+  await h.user.keyboard('{Enter}');
+  expect(duplicate()).toBeDisabled();
+  expect(host(2)).toHaveValue('');
+  expect(host(2)).toHaveFocus();
+  h.unmount();
+  const list = renderUpstream({ nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] }, { section: 'nodes' });
+  duplicate().focus();
+  await list.user.keyboard('{Enter}');
+  expect(duplicate()).toHaveFocus();
+});
+
 describe('host:port typed by hand', () => {
   const move = (n: number, port: number) => screen.getByRole('button', { name: t('up.nodes.movePortN', { port, n }) });
 

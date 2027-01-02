@@ -750,6 +750,37 @@ describe('inherited plugins', () => {
   });
 });
 
+describe('the focus after Remove', () => {
+  const removeOf = (name: string) => screen.getByRole('button', { name: t('pl.card.remove', { name }) });
+  const press = async (user: ReturnType<typeof renderPluginsTab>['user'], how: string, name: string) => {
+    if (how === 'by mouse') return user.click(removeOf(name));
+    removeOf(name).focus();
+    return user.keyboard('{Enter}');
+  };
+
+  it.each(['by key', 'by mouse'])('%s: on the next card’s, which neither opens nor closes; after the last one on the one before, and with none left on "Add plugin"', async (how) => {
+    // The cards are in the order of their names, whatever the config's.
+    const { user } = renderPluginsTab({ scope: 'route', value: { 'key-auth': {}, cors: {}, gzip: {} } });
+    await user.click(toggle(await card('cors'), 'cors'));
+    await press(user, how, 'gzip');
+    expect(removeOf('key-auth')).toHaveFocus();
+    expect(toggle(await card('key-auth'), 'key-auth')).toHaveAttribute('aria-expanded', 'false');
+    await press(user, how, 'key-auth');
+    expect(removeOf('cors')).toHaveFocus();
+    expect(toggle(await card('cors'), 'cors')).toHaveAttribute('aria-expanded', 'true');
+    await press(user, how, 'cors');
+    expect(screen.getByRole('button', { name: t('pl.add') })).toHaveFocus();
+  });
+
+  it('a credential’s only plugin: on "Add plugin", which comes with its going', async () => {
+    const { user } = renderPluginsTab({ scope: 'credential', value: { 'key-auth': { key: 'k' } } });
+    await card('key-auth');
+    expect(screen.queryByRole('button', { name: t('pl.add') })).toBeNull();
+    await press(user, 'by key', 'key-auth');
+    expect(screen.getByRole('button', { name: t('pl.add') })).toHaveFocus();
+  });
+});
+
 describe('a double tap on Remove', () => {
   beforeAll(followTaps);
 
