@@ -193,14 +193,17 @@ test('the bar fits at its narrowest in a wide font too', async ({ page }) => {
   await page.setViewportSize(NARROWEST);
   await frame(page, 'consumer_groups');
   for (const size of [112, 125, 140]) {
-    await page.addStyleTag({ content: `@font-face { font-family: wide${size}; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: ${size}% } :root { --font-sans: wide${size}, system-ui }` });
-    await page.evaluate((font) => document.fonts.load(`16px ${font}`), `wide${size}`);
+    // In some fonts the bold letters are wider than the others, the digits too.
+    const face = (weight: string, adjust: number) =>
+      `@font-face { font-family: wide${size}; font-weight: ${weight}; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: ${adjust}% }`;
+    await page.addStyleTag({ content: `${face('100 500', size)} ${face('600 900', size + 10)} :root { --font-sans: wide${size}, system-ui }` });
+    await page.evaluate((font) => Promise.all([document.fonts.load(`16px ${font}`), document.fonts.load(`600 16px ${font}`)]), `wide${size}`);
     for (const kind of ['consumer_groups', 'plugin_metadata', 'ssls'] as const) {
       await page.evaluate((to) => void (window.location.hash = to), `#/${kind}/no/such/page`);
       const where = bar(page).getByRole('link', { name: t(`kind.${kind}.plural`), exact: true });
       await expect(where).toBeVisible();
       const reach = await bar(page).evaluate((el) => Math.max(...[...el.querySelectorAll('*')].map((part) => part.getBoundingClientRect().right)));
-      expect(reach, `${kind}, ${size}%`).toBeLessThanOrEqual(NARROWEST.width);
+      expect(Math.round(reach), `${kind}, ${size}%: to the end of the bar, and no further`).toBe(NARROWEST.width);
       expect(await bar(page).evaluate((el) => [...el.querySelectorAll('a, .shell-conn__name')].filter((part) => part.scrollWidth > part.clientWidth).map((part) => part.textContent)), `${kind}, ${size}%: cut off`).toEqual([]);
     }
   }

@@ -643,6 +643,11 @@
   flex: none;
 }
 
+/* What follows stays at the bar's end, whatever room is left. */
+.shell-bar__where + * {
+  margin-left: auto;
+}
+
 /* The connection's name gives way to where the user is; its menu has the whole. */
 .shell-bar .shell-conn {
   flex: 0 1 auto;
