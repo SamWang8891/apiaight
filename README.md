@@ -21,7 +21,7 @@ the same Admin API, built to fix those things.
 
 ## What it does
 
-- **Every Admin API resource:** routes, stream routes, services, upstreams, consumers and their
+- **The Admin API's resources:** routes, stream routes, services, upstreams, consumers and their
   credentials, consumer groups, SSL certificates, secrets, global rules, plugin configs, plugin
   metadata and protos. Each can be listed, created, edited and deleted.
 - **A routes list you can work with:** sort by any column, choose and reorder the columns
@@ -66,7 +66,7 @@ A route, with a plugin's form open:
 Each release publishes the Docker image to GitHub's container registry, for `linux/amd64` and
 `linux/arm64`, and attaches the static folder, as `apiaight-<version>-static.zip`, to its page under
 [Releases](../../releases). You can build all three from this repository as well. You need Node.js
-22 for the web builds and Docker for the image (`make` targets are listed under
+26 (or 22.22.2 and later 22.x) for the web builds and Docker for the image (`make` targets are listed under
 [Development](#development)). On a fresh checkout, the first `make` target that builds the web app
 installs its dependencies first (`cd web && npm ci`).
 
@@ -79,7 +79,9 @@ make single          # writes dist/apiaight.html (and its licence files)
 Open `dist/apiaight.html` in your browser (double-click it; it works from `file://`, and from any
 web server too). Enter the Admin API address, such as `http://127.0.0.1:9180`, and an admin key
 (see [Admin keys](#admin-keys)).
-apiaight checks them with one small request, then saves the connection in this browser.
+apiaight checks them with one small request, then saves the connection in this browser. Opened from
+disk, it keeps the key for the current tab only unless you tick "Remember the key on this device";
+[Security notes](#security-notes) says why.
 
 The file holds everything (scripts, styles, icons), about 1.8 MB, and loads nothing else. Your
 browser talks to the Admin API directly, so APISIX must allow it; see
@@ -144,13 +146,15 @@ deployment:
   Docker gateway rather than from `127.0.0.1`.
 - `enable_admin_cors` must stay `true`: it is what lets a page from another origin (including a
   `file://` page) read the Admin API's answers.
-- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content.
-  Serve the static folder over `http://`, open its `index.html` (or the single file) from disk, or
-  put the Admin API behind HTTPS too.
+- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content
+  (except, in Chrome for one, to an APISIX on the same machine at `http://127.0.0.1`). Serve the
+  static folder over `http://`, open its `index.html` (or the single file) from disk, or put the
+  Admin API behind HTTPS too.
 
 ## Searching a list
 
-Words in a list's search box match any field. To search one field, name it:
+Words in a list's search box match any field, each on its own; `"my route"`, in quotes, is looked for
+as it is. To search one field, name it:
 
 | Type                              | To find                                                      |
 | --------------------------------- | ------------------------------------------------------------ |
@@ -174,8 +178,8 @@ plugins of its service and plugin config, but not those of global rules. `servic
 upstream of their own. A host is compared as it is written: `host=a.example.com` does not find
 `*.example.com`. Secrets are never searched or suggested.
 
-When something a condition needs could not be loaded (the services, say), the rows it can't decide on
-are left out, and a line above the list says how many and why.
+When something a condition or a quick filter needs could not be loaded (the services, say), the rows it
+can't decide on are left out, and a line above the list says how many and why.
 
 ## Quick start: Docker
 
@@ -289,7 +293,8 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   with a passphrase), a password (`SSH_PASSWORD` or `SSH_PASSWORD_FILE`), or both. With both, the
   key is tried first; the password also answers keyboard-interactive prompts. The key file must be
   readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
-  `0400`).
+  `0400`). A PKCS#8 key with a passphrase (`BEGIN ENCRYPTED PRIVATE KEY`) cannot be read:
+  `ssh-keygen -p -f <key file>` saves it in OpenSSH's form, with the same passphrase or a new one.
 - **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
   then `SSH_USER`, a way to sign in, and the host key are all required.
 
@@ -360,15 +365,21 @@ A settings mistake stops the server at start (exit 2) with a message naming the 
 machine that is down does not: the server tries the tunnel at start and logs the outcome (the
 start-up line names the tunnel with `ssh=` and `ssh_host_keys=`, and a second line says whether it
 connected), and connects again when a request needs it. One SSH connection serves every request; a
-dropped one is replaced on the next request. When the tunnel cannot be used, proxied requests answer
-`502`, and the app says "APISIX can't be reached from the apiaight server" followed by the server's
-sentence, such as:
+dropped one is replaced on the next request, and so is one that stays silent for 10 seconds while a
+request needs it. When the tunnel cannot be used, proxied requests answer `502`, and the app says
+"APISIX can't be reached from the apiaight server" followed by the server's sentence, such as:
 
 ```
 apiaight: cannot reach the APISIX Admin API at 127.0.0.1:9180: through SSH to
 apiaight@ssh.example.com:22: the SSH server's host key (SHA256:abc...) does not match
-SSH_HOST_KEY: the key changed, or someone is intercepting the connection
+SSH_HOST_KEY: the key changed, or someone is intercepting the connection; apiaight waits
+30 s before it tries again
 ```
+
+After a refused sign-in or host key, apiaight gives that answer for 30 seconds without connecting
+again: sshd and tools such as fail2ban block an address that keeps failing to sign in. What you
+correct on the SSH machine therefore works within 30 seconds, without a restart; a corrected
+setting of apiaight's needs one, like any setting.
 
 `/healthz` reports apiaight itself, not the tunnel.
 
@@ -425,7 +436,7 @@ with a message naming the variable.
 | `BASIC_AUTH_PASSWORD_FILE` | The absolute path of a file holding the password; wins over `BASIC_AUTH_PASSWORD`. Trimmed and checked like the key file. |
 | `ALLOWED_HOSTS` | Optional. Comma-separated host names (no scheme, no port) apiaight may be opened under, besides IP addresses and `localhost`. `*` turns the check off. Not needed with Basic auth. |
 | `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Ignored on purpose: apiaight always connects to `APISIX_ADMIN_URL` directly, never through a forward proxy (Docker can set these in every container). |
-| `SSL_CERT_FILE` | Optional. A CA certificate (PEM) to trust for an `https://` Admin API; see [An `https://` Admin API](#an-https-admin-api). |
+| `SSL_CERT_FILE` | Optional. The path of a file with a CA certificate (PEM) to trust for an `https://` Admin API, and checked only for one; see [An `https://` Admin API](#an-https-admin-api). |
 | `SSH_HOST` | Optional. The SSH server for a tunnel to the Admin API, as `host` or `host:port` (port 22 by default). Setting it turns the tunnel on; see [Through an SSH tunnel](#through-an-ssh-tunnel). Any other `SSH_*` variable without it is an error. |
 | `SSH_USER` | Required with `SSH_HOST`. The account apiaight signs in as. |
 | `SSH_PASSWORD` | A password for that account. With `SSH_KEY_FILE` too, the key is tried first. |
@@ -469,16 +480,21 @@ The server answers:
   `LISTEN` and exits 0 when healthy; the image and `compose.yaml` use it as the health check.
 
 It logs one line per request (method, path, status, duration, client address) to standard
-output, except for `/healthz`. When a request body cannot be read, it also logs the path and a
+output, except for `/healthz`; `incomplete=true` at its end means that the answer broke off before
+its end, whatever the status says. When a request body cannot be read, it also logs the path and a
 one-word reason (`timeout`, `truncated` or `malformed`), never the parser's message, which can quote
 the client's data.
 
 ## Security notes
 
 - **Where the key lives.** Single file and static folder: in your browser's local storage, or for
-  the current tab only if you untick "Remember the key"; requests go straight from the browser to
-  APISIX. Docker without a server key: the same, and the server only passes the key on. Docker
-  with a server key: in the container's environment or secret file; it never reaches the browser.
+  the current tab only if you untick "Remember the key on this device"; requests go straight from
+  the browser to APISIX. Docker without a server key: the same, and the server only passes the key
+  on. Docker with a server key: in the container's environment or secret file; it never reaches the
+  browser.
+- **Opened from disk, apiaight does not remember the key unless you tick the box.** Browsers can give
+  all local HTML files one local storage (Chrome does), so any other HTML file you open from disk,
+  such as an attachment or a download, could read a remembered key and use it.
 - **The server-key mode without Basic auth gives full Admin API access to anyone who can open the
   page.** Keep the port on `127.0.0.1` (as `compose.yaml` does), or set `BASIC_AUTH_*`.
 - **A viewer key gives a read-only UI.** APISIX refuses its writes; apiaight notices at the first
@@ -490,9 +506,11 @@ the client's data.
   `localhost` and the names in `ALLOWED_HOSTS` (any name once Basic auth is on), so an attacker's
   domain that resolves to your apiaight (DNS rebinding) gets nothing.
 - **What reaches APISIX and the logs.** The browser's `Authorization` (Basic auth) and cookies are
-  never forwarded to APISIX, and the connection to APISIX never goes through `HTTP_PROXY`. The
-  server never logs or prints keys, credentials, query strings or request bodies, not even in an
-  error about a malformed setting.
+  never forwarded to APISIX. Nor are the headers in which a reverse proxy passes on the browser's
+  address (`X-Forwarded-For`, `X-Real-IP` and the like): `allow_admin` and APISIX's log see where the
+  connection comes from, which is apiaight or, with a tunnel, the SSH machine. That connection never
+  goes through `HTTP_PROXY`. The server never logs or prints keys, credentials, query strings or
+  request bodies, not even in an error about a malformed setting.
 - **The SSH tunnel's host key is required.** With `SSH_HOST`, apiaight refuses to start without
   `SSH_HOST_KEY` (or `_FILE`) and checks the SSH server against it on every connection; there is
   no "accept any key" and no trust on first use. Without the check, anyone who could intercept the
@@ -544,11 +562,16 @@ curl -si -H 'X-API-KEY: <admin key>' http://127.0.0.1:9180/apisix/admin/routes |
 
 ## Status
 
-What is covered: every resource type of the 3.20 Admin API, with lists, tabbed editors, plugin
-forms, a JSON tab and the command palette, and the three ways to run it described above.
+What is covered: every resource type of the 3.20 Admin API but one (the first limitation below), with
+lists, tabbed editors, plugin forms, a JSON tab and the command palette, and the three ways to run it
+described above.
 
 Known limitations:
 
+- A service's GraphQL cost decorations, the weights that the `graphql-limit-count` plugin counts
+  with, are not shown. Manage them with the Admin API itself
+  (`/apisix/admin/services/<id>/graphql_cost_decorations`). APISIX deletes them with their service,
+  and apiaight does not say so when you delete one.
 - Only what the Admin API offers: no metrics, logs or traffic data, no editing of APISIX's own
   `config.yaml`, no user accounts (access is whatever the admin key allows).
 - Everything is loaded into the browser, which suits up to a few thousand objects per type.
@@ -564,7 +587,7 @@ surprising in this release, with workarounds, including where private keys are a
 
 ## Development
 
-You need Node.js 22, Go 1.27 and Docker.
+You need Node.js 26 (or 22.22.2 and later 22.x), Go 1.27 and Docker.
 
 ```sh
 make dev-up     # APISIX 3.20 + etcd from dev/compose.yaml (the file says which host ports it uses)

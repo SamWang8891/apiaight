@@ -134,7 +134,7 @@ export const catalog: Record<string, CatalogEntry> = {
   "ua-restriction": {"category":"security","description":"The ua-restriction Plugin restricts access to upstream resources using an allowlist or denylist of user agents, preventing overload from web crawlers and enhancing API security."},
   "udp-logger": {"category":"loggers","description":"The udp-logger Plugin can be used to push log data requests to UDP servers."},
   "uri-blocker": {"category":"security","description":"The uri-blocker Plugin intercepts user requests with a set of blockrules."},
-  "websocket-proxy": {"category":"other-protocols","description":"The websocket-proxy plugin configures advanced parameters for a route whose upstream.scheme is"},
+  "websocket-proxy": {"category":"other-protocols","description":"The websocket-proxy plugin configures advanced parameters for a route whose upstream.scheme is ws or wss. It currently controls the maximum size of a single WebSocket frame APISIX accepts on each side of the connection."},
   "wolf-rbac": {"category":"authentication","description":"The wolf-rbac Plugin provides a role-based access control system with wolf to a Route or a Service. This Plugin can be used with a Consumer."},
   "workflow": {"category":"traffic","description":"The workflow Plugin supports the conditional execution of user-defined actions to client traffic based on a given set of rules. This provides a granular approach to traffic management."},
   "zipkin": {"category":"tracers","description":"Zipkin is an open-source distributed tracing system. The zipkin Plugin instruments APISIX and sends traces to Zipkin based on the Zipkin API specification."},

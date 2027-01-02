@@ -43,6 +43,14 @@ describe('segmentProblem and newIdState', () => {
     expect(secretIdProblem('vault/my-id')).toBeUndefined();
   });
 
+  it('white space around an id typed in its field is not part of it, nor around the part after a secret’s manager', () => {
+    const secret = { idMode: 'required' as const, idProblem: secretIdProblem, idWithSlash: true };
+    expect(newIdState(secret, {}, { isNew: true, newId: 'vault/ my-id ' })).toMatchObject({ createId: 'vault/my-id', fieldId: 'vault/my-id', refused: undefined });
+    expect(newIdState(secret, {}, { isNew: true, newId: 'vault/  ' })).toMatchObject({ createId: 'vault/', refused: t('sc.id.empty') });
+    expect(newIdState({ idMode: 'optional' as const }, { id: 'typed' }, { isNew: true, newId: ' r1 ' })).toMatchObject({ createId: 'r1', fieldId: 'r1' });
+    expect(newIdState({ idMode: 'optional' as const }, { id: 'typed' }, { isNew: true, newId: '  ' })).toMatchObject({ createId: 'typed', fieldId: '' });
+  });
+
   it('a consumer: a missing username is missing, a refused one is refused', () => {
     const consumer = { idMode: 'required' as const, idFromDraft: (d: Obj) => (typeof d.username === 'string' && d.username !== '' ? d.username : undefined), idProblem: (id: string) => (/^[\w-]+$/.test(id) ? undefined : 'bad') };
     expect(newIdState(consumer, {}, { isNew: true, newId: '' })).toMatchObject({ createId: undefined, missing: true });
@@ -86,7 +94,7 @@ describe('the API client is the last line (fix round 2, R4)', () => {
   it("a write it refused is named as not sent, not as APISIX's refusal", () => {
     const error = new ApiError('refused', 'nothing sent', { status: 404, errorMsg: '"a/b" can’t be an ID' });
     expect(saveFailure(error)).toEqual({ title: t('editor.notSent'), message: '"a/b" can’t be an ID' });
-    expect(saveFailure(new ApiError('http', 'HTTP 400', { status: 400, errorMsg: 'bad' }), 'uri')).toEqual({ message: 'bad', path: 'uri' });
+    expect(saveFailure(new ApiError('http', 'HTTP 400', { status: 400, errorMsg: 'bad' }), { path: 'uri' })).toEqual({ message: 'bad', path: 'uri' });
   });
 });
 

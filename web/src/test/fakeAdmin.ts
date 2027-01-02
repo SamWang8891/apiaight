@@ -73,6 +73,30 @@ export function html502(): Response {
   });
 }
 
+/**
+ * An HTML error page: a proxy's own answer, or what APISIX's nginx sends an address that allow_admin does
+ * not list (403, cli/ngx_tpl.lua: `allow …; deny all;`). Never an answer of the Admin API, whose errors are JSON.
+ */
+export function errorPage(status: number): Response {
+  return new Response(`<html><body><center><h1>${status}</h1></center><hr><center>openresty</center></body></html>`, {
+    status,
+    headers: { 'Content-Type': 'text/html' },
+  });
+}
+
+/** `unsupported_methods` of each resource in apisix/admin/*.lua, with the name its 405 gives the kind (admin/resource.lua). */
+const UNSUPPORTED: Record<string, { kind: string; methods: string[] }> = {
+  consumer_groups: { kind: 'consumer group', methods: ['POST'] },
+  consumers: { kind: 'consumer', methods: ['POST', 'PATCH'] },
+  credentials: { kind: 'credential', methods: ['POST', 'PATCH'] },
+  global_rules: { kind: 'global rule', methods: ['POST'] },
+  plugin_configs: { kind: 'plugin config', methods: ['POST'] },
+  plugin_metadata: { kind: 'plugin_metadata', methods: ['POST', 'PATCH'] },
+  protos: { kind: 'proto', methods: ['PATCH'] },
+  secrets: { kind: 'secret', methods: ['POST'] },
+  stream_routes: { kind: 'stream route', methods: ['PATCH'] },
+};
+
 const KINDS = new Set<string>([
   'routes', 'services', 'upstreams', 'consumers', 'consumer_groups', 'ssls', 'global_rules',
   'plugin_configs', 'plugin_metadata', 'protos', 'secrets', 'stream_routes',
@@ -306,6 +330,8 @@ function shown(kind: string, value: Obj): Obj {
  * collection's etcd key (a consumer's credentials live under the consumer).
  */
 function answer(kind: string, stored: Stored[], id: string | undefined, req: FakeRequest, revision: { n: number }, prefix = `/apisix/${kind}`): Response {
+  const unsupported = UNSUPPORTED[kind];
+  if (unsupported?.methods.includes(req.method)) return json(405, { error_msg: 'not supported `' + req.method + '` method for ' + unsupported.kind });
   const entry = (value: Obj) => ({ key: `${prefix}/${idOf(kind, value)}`, value });
   // A write's response, as APISIX sends it: secrets as ciphertext (echoed), and no modifiedIndex.
   const written = (value: Obj) => entry(echoed(kind, value));

@@ -1,6 +1,6 @@
 // The consumers list page: its credentials count per row, which follows a delete, and the header of
 // that column, which does not sort.
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { queryKeys, scopedKey } from '../../api/hooks';
@@ -8,6 +8,7 @@ import { resetReadOnlyKeys } from '../../api/write';
 import { t } from '../../i18n';
 import { ListPage } from '../../pages/ListPage';
 import { DEV_CONN } from '../../test/app';
+import { json, type FakeAdminOptions } from '../../test/fakeAdmin';
 import { renderWithProviders } from '../../test/providers';
 
 afterEach(() => {
@@ -28,6 +29,37 @@ describe('the consumers list', () => {
     const header = screen.getByRole('columnheader', { name: t('column.credentials') });
     expect(within(header).queryByRole('button')).not.toBeInTheDocument();
     expect(within(screen.getByRole('columnheader', { name: t('column.username') })).getByRole('button')).toBeInTheDocument();
+  });
+
+  // APISIX deletes a consumer's credentials with it (admin/resource.lua 373–378; seen live).
+  describe('Delete says that the credentials go too', () => {
+    const open = async (kind: 'consumers' | 'consumer_groups', name: string, bulk: boolean, opts: FakeAdminOptions = {}) => {
+      const user = userEvent.setup();
+      renderWithProviders(<ListPage kind={kind} />, { path: `/${kind}`, objects, credentials, ...opts });
+      const row = (await screen.findByRole('link', { name })).closest('tr') as HTMLElement;
+      if (bulk) {
+        await user.click(within(row).getByRole('checkbox'));
+        await user.click(await screen.findByRole('button', { name: t('action.delete') }));
+      } else {
+        await user.click(within(row).getByRole('button', { name: t('table.actionsFor', { name }) }));
+        await user.click(await screen.findByRole('menuitem', { name: t('action.delete') }));
+      }
+      return screen.findByRole('alertdialog');
+    };
+
+    it.each([
+      ['one', false],
+      ['several', true],
+    ])('deleting %s', async (_what, bulk) => {
+      expect(await open('consumers', 'alice', bulk)).toHaveTextContent(t('delete.credentials'));
+    });
+
+    it('not for another kind, nor on an APISIX without credentials', async () => {
+      expect(await open('consumer_groups', 'partners', false)).not.toHaveTextContent(t('delete.credentials'));
+      cleanup();
+      const old = await open('consumers', 'alice', false, { replies: { credentials: () => json(404, { error_msg: 'Unsupported resource type' }) } });
+      await waitFor(() => expect(old).not.toHaveTextContent(t('delete.credentials')));
+    });
   });
 
   it("deleting a consumer also drops (or reloads) its credentials' query", async () => {

@@ -90,7 +90,7 @@ describe('schema-form fields hold what they do not emit', () => {
     expect(form.held()).toEqual([]);
     const key2 = group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n: 2 }) });
     await form.user.type(key2, 'a');
-    // Task 16b item 51: Save is refused and nothing is kept, so the refusal does not say "only the first is kept".
+    // Task 16b item 51: the refusal of Save names the field; the row's own line says what to do about it.
     expect(form.held()).toEqual([t('ui.pending.duplicateKey', { field: 'limits', key: 'a' })]);
     expect(form.held().join()).not.toContain(t('sf.map.duplicate', { key: 'a' }));
     expect(key2).toHaveAccessibleDescription(t('sf.map.duplicate', { key: 'a' }));
@@ -349,6 +349,22 @@ describe('map rows equal their value after an outside change too (fix round 3)',
     await page.user.type(group('limits').getByRole('spinbutton', { name: t('sf.map.valueOf', { key: 'a' }) }), '0');
     expect(page.held()).toEqual([]);
     expect(page.value()).toEqual({ limits: { a: 20 } });
+  });
+
+  it('removing a kept row gives back the entry of the new value it stood for; removing that takes it out', async () => {
+    const page = renderWithOutside({ limits: { a: 1, b: 2 } }, () => ({ limits: { a: 1, b: 9 } }));
+    const key = (n: number) => group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n }) });
+    await page.user.clear(key(1));
+    await page.user.type(key(1), 'b');
+    await page.user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(page.held()).toEqual([t('ui.pending.kept', { field: 'limits', n: 1 })]);
+    const first = () => group('limits').getAllByRole('button', { name: new RegExp(`^${t('sf.map.remove', { key: '' })}`) })[0] as HTMLElement;
+    await page.user.click(first());
+    expect(key(1)).toHaveValue('a');
+    expect(page.value()).toEqual({ limits: { a: 1, b: 9 } });
+    expect(page.held()).toEqual([]);
+    await page.user.click(first());
+    expect(page.value()).toEqual({ limits: { b: 9 } });
   });
 
   it('a key edit and leaving the row, or two row edits, in one task all land (no stale rows)', () => {

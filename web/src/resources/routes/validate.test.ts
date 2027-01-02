@@ -77,11 +77,38 @@ describe('routeIssues', () => {
     it('a value listed twice', () => {
       expect(issues({ ...ok, hosts: ['a', 'a'] })).toEqual([{ path: 'hosts.1', message: t('rt.issue.twice', { value: 'a' }) }]);
     });
+
+    // Each answered with 400 on 3.20.
+    it.each([
+      [{ host: '' }, 'host', () => t('rt.issue.host', { host: '' })],
+      [{ host: 5 }, 'host', () => t('rt.issue.text')],
+      [{ host: ['a.test'] }, 'host', () => t('rt.issue.text')],
+      [{ hosts: 'a.test' }, 'hosts', () => t('rt.issue.list')],
+      [{ hosts: [] }, 'hosts', () => t('rt.issue.listEmpty')],
+      [{ hosts: {} }, 'hosts', () => t('rt.issue.listEmpty')],
+      [{ hosts: ['a.test', 5] }, 'hosts.1', () => t('rt.issue.text')],
+      [{ remote_addrs: '10.0.0.1' }, 'remote_addrs', () => t('rt.issue.list')],
+      [{ remote_addrs: [] }, 'remote_addrs', () => t('rt.issue.listEmpty')],
+      [{ remote_addr: '' }, 'remote_addr', () => t('rt.issue.addr', { addr: '' })],
+    ])('one key is text, the other a list of at least one: %j', (part, path, message) => {
+      expect(issues({ ...ok, ...part })).toEqual([{ path, message: message() }]);
+    });
+
+    it('the same for URIs, of which one is needed', () => {
+      expect(issues({ upstream_id: 'u1', uris: ['/a', 5] })).toEqual([{ path: 'uris.1', message: t('rt.issue.text') }]);
+      expect(issues({ upstream_id: 'u1', uris: '/a' })).toEqual([{ path: 'uri', message: t('rt.issue.noUri') }]);
+      expect(issues({ upstream_id: 'u1', uri: 5 })).toEqual([{ path: 'uri', message: t('rt.issue.noUri') }]);
+    });
   });
 
   it('methods APISIX does not know, or listed twice', () => {
     expect(issues({ ...ok, methods: ['GET', 'get'] })).toEqual([{ path: 'methods', message: t('rt.issue.method', { method: 'get' }) }]);
     expect(issues({ ...ok, methods: ['GET', 'GET'] })).toEqual([{ path: 'methods', message: t('rt.issue.twice', { value: 'GET' }) }]);
+  });
+
+  it('methods is a list; an empty one is any method', () => {
+    for (const methods of ['GET', { a: 1 }]) expect(issues({ ...ok, methods })).toEqual([{ path: 'methods', message: t('rt.issue.list') }]);
+    for (const methods of [[], {}]) expect(issues({ ...ok, methods })).toEqual([]);
   });
 
   it('priority is a whole number', () => {
@@ -199,6 +226,12 @@ describe('field checks the Matching tab uses', () => {
     expect(uriProblem('/a/*')).toBeUndefined();
     expect(uriProblem('a')).toBe(t('rt.issue.uriSlash', { uri: 'a' }));
     expect(uriProblem(`/${'a'.repeat(4096)}`)).toBe(t('rt.issue.uriLong'));
+  });
+
+  // Live on 3.20: what follows a * up to the next / is a name APISIX gives that part, not text it compares.
+  it('uriProblem: * is every path and */edit every path that ends so; *.php is every path too, so it is not taken as typed', () => {
+    for (const ok of ['*', '*/edit', '/*', '/api/*/edit']) expect(uriProblem(ok), ok).toBeUndefined();
+    for (const uri of ['*.php', '*foo']) expect(uriProblem(uri), uri).toBe(t('rt.issue.uriStar', { uri }));
   });
 
   it('addrProblem (as typed): IPv4, IPv6 and CIDR, an IPv6 prefix of at most 128', () => {

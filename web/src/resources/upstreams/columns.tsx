@@ -4,6 +4,8 @@ import { isObj } from '../../api/sanitize';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Lines } from '../../table/cells';
+import { clipTitle } from '../../ui/clipTitle';
+import { gapOf } from '../../upstream/checkParts';
 import { balancerLabel, DEFAULT_SCHEME, DEFAULT_TYPE } from '../../upstream/meta';
 import { addrOf, rowsOf, usesDiscovery } from '../../upstream/nodes';
 import { IdCell, LabelChips, NameDescCell, TimeCell, UsedByCell } from '../cells';
@@ -20,18 +22,26 @@ export const typeOf = (up: Obj): string => str(up.type) ?? DEFAULT_TYPE;
 /** The scheme, `http` when unset (APISIX's default). */
 export const schemeOf = (up: Obj): string => str(up.scheme) ?? DEFAULT_SCHEME;
 
-/** `host:port` per node, or `consul: billing` for a discovery upstream. */
+/** `host:port` per node, or `consul:billing` for a discovery upstream, as the search takes it. */
 function nodeLines(up: Obj): string[] {
-  if (usesDiscovery(up)) return [`${str(up.discovery_type) ?? '?'}: ${str(up.service_name) ?? '?'}`];
+  if (usesDiscovery(up)) return [`${str(up.discovery_type) ?? '?'}:${str(up.service_name) ?? '?'}`];
   return rowsOf(up.nodes).map((row) => row.addr ?? addrOf(row.host ?? '?', row.port));
 }
 
-export type HealthState = 'active' | 'both' | 'off';
+export type HealthState = 'active' | 'both' | 'incomplete' | 'off';
 
-/** Which health checks run: active, active + passive, or none. */
+/** What the upstream's checks do not do, as a part of them is not stored (upstream/checkParts.ts); empty when they are whole. */
+function healthGaps(up: Obj): string[] {
+  const checks = isObj(up.checks) ? up.checks : {};
+  const gaps = (['active', 'passive'] as const).map((which) => (isObj(checks[which]) ? gapOf(which, checks[which]) : undefined));
+  return gaps.filter((gap) => gap !== undefined);
+}
+
+/** Which health checks run: active, active + passive, or none; `incomplete` when they are on but APISIX does not run them in full. */
 export function healthOf(up: Obj): HealthState {
   const checks = isObj(up.checks) ? up.checks : {};
   if (!isObj(checks.active)) return 'off';
+  if (healthGaps(up).length > 0) return 'incomplete';
   return isObj(checks.passive) ? 'both' : 'active';
 }
 
@@ -102,7 +112,7 @@ export const upstreamColumns: ColumnDef[] = [
     },
     accessor: (item) => schemeOf(item.value),
     defaultVisible: true,
-    width: 84,
+    width: 92,
     mono: true,
   },
   {
@@ -167,6 +177,20 @@ export const upstreamColumns: ColumnDef[] = [
       return t('column.health');
     },
     accessor: (item) => healthLabel(healthOf(item.value)),
+    cell: (item) => {
+      const state = healthOf(item.value);
+      const gaps = healthGaps(item.value).join('; ');
+      return (
+        <>
+          <span className="tbl-line">{healthLabel(state)}</span>
+          {state === 'incomplete' && (
+            <span className="cell-sub" {...clipTitle(gaps)}>
+              {gaps}
+            </span>
+          )}
+        </>
+      );
+    },
     defaultVisible: false,
     width: 130,
   },

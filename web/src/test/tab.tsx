@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { vi, type Mock } from 'vitest';
 import type { Item, Kind, Obj } from '../api/types';
 import type { Issue } from '../editor/issues';
-import type { Ctx } from '../resources/ctx';
+import { useCtx, type Ctx } from '../resources/ctx';
 import type { TabProps, ValidateEnv } from '../resources/registry';
 import { LockProvider, PendingProvider, type PendingEntry } from '../ui';
 import { ctxOf } from './ctx';
@@ -26,6 +26,13 @@ export interface TabOptions {
   /** Where the harness's router starts (the tab may link elsewhere). */
   path?: string;
   admin?: FakeAdminOptions;
+}
+
+/** `Tab` on the lists as the page reads them from the (fake) Admin API, in place of the harness's fixed `ctx`. */
+export function live(Tab: ComponentType<TabProps>): ComponentType<TabProps> {
+  return function Live(p: TabProps) {
+    return <Tab {...p} ctx={useCtx()} />;
+  };
 }
 
 export function renderTab(

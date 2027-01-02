@@ -17,7 +17,7 @@ const api = new AdminClient({
   baseUrl: env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180',
   key: env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key',
 });
-const tag = `apiaight-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-checks-${Date.now().toString(36)}`;
 const NODE = { host: '127.0.0.1', port: 1980, weight: 1 };
 
 /** Upstreams the old checks refused or that sit at an edge of a rule, each with what APISIX does. */
@@ -31,6 +31,10 @@ const CASES: [name: string, up: Obj][] = [
   ['chash without a key', { type: 'chash', nodes: [NODE] }],
   ['a map port out of range', { nodes: { '127.0.0.1:70000': 1 } }],
   ['an unbracketed IPv6 node host', { nodes: [{ host: '::1', port: 1980, weight: 1 }] }],
+  ['a URL as a node host', { nodes: [{ host: 'http://127.0.0.1', port: 1980, weight: 1 }] }],
+  ['a space after a node host', { nodes: [{ host: '127.0.0.1 ', port: 1980, weight: 1 }] }],
+  ['a node host holding its port', { nodes: [{ host: '127.0.0.1:1980', weight: 1 }] }],
+  ['a URL and a space in map keys', { nodes: { 'http://127.0.0.1': 1, '127.0.0.1 ': 1 } }],
   ['nodes beside both discovery keys', { nodes: [NODE], discovery_type: '', service_name: 'web' }],
   ['pass_host rewrite without upstream_host', { nodes: [NODE], pass_host: 'rewrite' }],
   ['no node list nor discovery', { type: 'roundrobin' }],

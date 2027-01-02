@@ -14,7 +14,8 @@
  *   .up-pem             PEM text with its Upload (and Remove) controls
  *   .up-help / .up-issue / .up-alert   help under a part, a problem with a part, problems with the whole
  *   .up-warn            a consequence worth knowing that blocks nothing (no nodes; a setting with no
- *                       effect on a stream route): body text beside a warning rule
+ *                       effect on a stream route): body text beside a warning rule; --act with a
+ *                       button under it that settles it
  */
 
 .up {
@@ -54,6 +55,13 @@
   color: var(--text);
   font-size: 13px;
   line-height: 18px;
+}
+
+.up-warn--act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
 }
 
 .up-issue {

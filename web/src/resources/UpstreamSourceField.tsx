@@ -14,7 +14,7 @@ import { t } from '../i18n';
 import { UpstreamForm } from '../upstream/UpstreamForm';
 import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
-import type { Ctx } from './ctx';
+import { waitingFor, type Ctx } from './ctx';
 import type { Subsystem } from './resolve';
 import { ResourcePicker } from './ResourcePicker';
 import { isEmptyUpstream, sourceOf, targetOf, withSource, type UpstreamSource } from './upstreamSource';
@@ -161,7 +161,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
           <ResourcePicker
             kind="services"
             items={ctx.services}
-            loading={!ctx.loaded.services}
+            waiting={waitingFor(ctx, 'services')}
             clearable
             label={t('rt.up.service')}
             help={locked ? undefined : t('rt.up.serviceHelp')}
@@ -197,7 +197,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
           <ResourcePicker
             kind="upstreams"
             items={ctx.upstreams}
-            loading={!ctx.loaded.upstreams}
+            waiting={waitingFor(ctx, 'upstreams')}
             clearable
             label={t('rt.up.upstream')}
             value={idOf(draft.upstream_id)}

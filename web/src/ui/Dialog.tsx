@@ -3,6 +3,7 @@ import { Dialog as RadixDialog } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import { Button } from './Button';
+import { keepWhileComposing } from './composing';
 import { useReturnFocus } from './dialogFocus';
 import { escapeFallback } from './escape';
 import { useModalMark } from './modal';
@@ -37,6 +38,7 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md' }: 
           <RadixDialog.Content
             className={`ui-dialog ui-dialog--${size}`}
             aria-describedby={undefined}
+            onEscapeKeyDown={keepWhileComposing}
             onKeyDown={escapeFallback(onClose)}
             onOpenAutoFocus={returnFocus.onOpenAutoFocus}
             onFocusCapture={returnFocus.onFocusCapture}

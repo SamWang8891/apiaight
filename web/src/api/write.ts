@@ -3,11 +3,11 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { t } from '../i18n';
 import { toast } from '../ui/toast';
 import type { AdminClient } from './client';
-import { ApiError } from './errors';
+import { ApiError, mayNotWrite } from './errors';
 import { queryKeys, scopedKey, useClient, useInvalidate } from './hooks';
 import type { Kind, Parent } from './types';
 
-// Connections whose key turned out read-only (a write came back 401/403), by connection id. Kept in
+// Connections whose key turned out read-only (mayNotWrite, api/errors.ts), by connection id. Kept in
 // memory only: a reload, or a new key (which gets a new connection id), starts over.
 const readOnly = new Set<string>();
 const listeners = new Set<() => void>();
@@ -85,8 +85,8 @@ function asApiError(err: unknown): ApiError {
 /**
  * Every write in the app goes through this (the editor's save included). It runs `action` with the
  * active client and never throws. On success it reloads the `invalidate` lists (waiting for them),
- * then toasts `success`. On failure it toasts APISIX's message (unless `silent`); an auth failure (a
- * viewer key writing) marks the connection read-only and stays on the page. The one rule of the write
+ * then toasts `success`. On failure it toasts APISIX's message (unless `silent`); a viewer key's
+ * refusal marks the connection read-only and stays on the page. The one rule of the write
  * path: once the connection is known read-only, `action` is not run at all, so nothing is sent
  * (another GET and PUT, a second DELETE): the refusal comes back at once, an `auth` error saying so.
  */
@@ -106,7 +106,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
         value = await action(client);
       } catch (err) {
         const error = asApiError(err);
-        if (error.kind === 'auth') markReadOnly(client.conn.id);
+        if (mayNotWrite(error)) markReadOnly(client.conn.id);
         if (!opts.silent) toast.error(error.errorMsg ?? error.message);
         return { ok: false, error };
       }

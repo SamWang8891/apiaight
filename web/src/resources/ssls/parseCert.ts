@@ -7,6 +7,8 @@ import { spkiPublicKey } from './publicKey';
 export interface CertInfo {
   subject: string;
   issuer: string;
+  /** The issuer in short: its CN, else its O, else all of it. */
+  issuerName: string;
   /** dNSName and iPAddress entries of subjectAltName, in certificate order. */
   sans: string[];
   /** The dNSName entries alone, in order: the names a client can send as SNI (an address is not one). */
@@ -70,18 +72,21 @@ const ATTRIBUTES: Record<string, string> = {
   '2.5.4.11': 'OU',
 };
 
-/** `CN=…, O=…` in certificate order; unknown attribute types by their dotted OID. */
-function name(der: Uint8Array, node: Node): string {
-  const parts: string[] = [];
+/** A name's attributes in certificate order, each type by its short form, or its dotted OID when it has none. */
+function name(der: Uint8Array, node: Node): { type: string; value: string }[] {
+  const parts: { type: string; value: string }[] = [];
   for (const rdn of children(der, ofTag(node, SEQUENCE))) {
     for (const atv of children(der, ofTag(rdn, SET))) {
       const [type, value] = children(der, ofTag(atv, SEQUENCE));
       const id = oid(bytesOf(der, ofTag(type, OID)));
-      parts.push(`${ATTRIBUTES[id] ?? id}=${text(der, value ?? fail())}`);
+      parts.push({ type: ATTRIBUTES[id] ?? id, value: text(der, value ?? fail()) });
     }
   }
-  return parts.join(', ');
+  return parts;
 }
+
+/** `CN=…, O=…`. */
+const written = (parts: { type: string; value: string }[]): string => parts.map(({ type, value }) => `${type}=${value}`).join(', ');
 
 /** UTCTime (two-digit year: 50–99 → 19xx, else 20xx, RFC 5280) or GeneralizedTime, in UTC. */
 function time(der: Uint8Array, node: Node): number {
@@ -95,8 +100,12 @@ function time(der: Uint8Array, node: Node): number {
   if (!match) fail();
   const [y, mo, d, h, mi, s] = match.slice(1).map(Number) as [number, number, number, number, number, number];
   const year = node.tag === UTC_TIME ? (y >= 50 ? 1900 + y : 2000 + y) : y;
-  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) fail();
-  return Date.UTC(year, mo - 1, d, h, mi, s);
+  // Not Date.UTC, which reads the years 0–99 as 1900–1999. A day its month doesn't have (31 February)
+  // lands in another month, on another day.
+  const date = new Date(0);
+  date.setUTCFullYear(year, mo - 1, d);
+  if (mo < 1 || mo > 12 || date.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) fail();
+  return date.setUTCHours(h, mi, s);
 }
 
 function ip(bytes: Uint8Array): string | undefined {
@@ -168,10 +177,13 @@ function parseDer(der: Uint8Array): CertInfo {
   if (serial.length > 1 && serial[0] === 0 && (serial[1] ?? 0) & 0x80) serial = serial.subarray(1);
 
   const { sans, dns, ips } = subjectAltNames(der, optional.find((node) => node.tag === EXTENSIONS));
+  const issuer = name(der, issuerNode ?? fail());
+  const issuerPart = (type: string) => issuer.find((part) => part.type === type)?.value;
   return {
     publicKey: publicKeyOf(der, publicKey ?? fail()),
-    subject: name(der, subjectNode ?? fail()),
-    issuer: name(der, issuerNode ?? fail()),
+    subject: written(name(der, subjectNode ?? fail())),
+    issuer: written(issuer),
+    issuerName: issuerPart('CN') ?? issuerPart('O') ?? written(issuer),
     sans,
     dns,
     ips,
@@ -196,7 +208,12 @@ export function certBlockOf(pem: string): string | undefined {
 /** The DER bytes of a certificate block's base64, or undefined when it is missing or broken. */
 function derOf(body: string | undefined): Uint8Array<ArrayBuffer> | undefined {
   if (!body || body.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(body)) return undefined;
-  return Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
+  // A loop: Uint8Array.from over the text takes longer than all the rest of a parse, and a list of
+  // certificates is sorted and filtered by what they say.
+  const text = atob(body);
+  const der = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) der[i] = text.charCodeAt(i);
+  return der;
 }
 
 const CACHE_SIZE = 200;

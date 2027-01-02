@@ -7,13 +7,14 @@ import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { itemOf } from '../test/ctx';
 import { LockProvider } from '../ui';
+import type { Waiting } from './ctx';
 import { ResourcePicker } from './ResourcePicker';
 
 const ITEMS: Item[] = [itemOf('u1', { name: 'web-pool' }), itemOf('u2', { name: 'api-backend', type: 'chash' }), itemOf('u3')];
 
 function Harness({
-  initial, locked = false, onChange, filter, loading, items = ITEMS,
-}: { initial?: string; locked?: boolean; onChange?: (id: string | undefined) => void; filter?: (item: Item) => boolean; loading?: boolean; items?: Item[] }) {
+  initial, locked = false, onChange, filter, waiting, items = ITEMS,
+}: { initial?: string; locked?: boolean; onChange?: (id: string | undefined) => void; filter?: (item: Item) => boolean; waiting?: Waiting; items?: Item[] }) {
   const [value, setValue] = useState(initial);
   return (
     <MemoryRouter>
@@ -21,7 +22,7 @@ function Harness({
         <ResourcePicker
           kind="upstreams"
           items={items}
-          loading={loading}
+          waiting={waiting}
           value={value}
           label="Upstream"
           clearable
@@ -83,7 +84,7 @@ describe('ResourcePicker', () => {
 
   describe('while the list is loading', () => {
     it('shows the id with a quiet loading note, not "not found"', () => {
-      render(<Harness initial="u1" items={[]} loading />);
+      render(<Harness initial="u1" items={[]} waiting="loading" />);
       const box = screen.getByRole('combobox', { name: 'Upstream' });
       expect(box).toHaveTextContent('u1');
       expect(box).toHaveAccessibleDescription(t('picker.loading'));
@@ -91,15 +92,39 @@ describe('ResourcePicker', () => {
     });
 
     it('locked, the id and the note', () => {
-      render(<Harness initial="u1" items={[]} loading locked />);
+      render(<Harness initial="u1" items={[]} waiting="loading" locked />);
       expect(screen.getByText('u1')).toHaveClass('mono');
       expect(screen.getByText(t('picker.loading'))).toBeInTheDocument();
       expect(screen.queryByText(t('picker.notFound', { id: 'u1' }))).not.toBeInTheDocument();
     });
 
-    it('once loaded (loading false), an id with no match is flagged', () => {
-      render(<Harness initial="u9" loading={false} />);
+    it('once loaded, an id with no match is flagged', () => {
+      render(<Harness initial="u9" />);
       expect(screen.getByRole('combobox', { name: 'Upstream' })).toHaveAccessibleDescription(t('picker.notFound', { id: 'u9' }));
+    });
+  });
+
+  describe('once the list could not be read', () => {
+    const plural = t('kind.upstreams.plural');
+
+    it('says the id could not be checked, neither "loading…" nor "not found"', () => {
+      render(<Harness initial="u1" items={[]} waiting="failed" />);
+      const box = screen.getByRole('combobox', { name: 'Upstream' });
+      expect(box).toHaveTextContent('u1');
+      expect(box).toHaveAccessibleDescription(t('cell.unchecked', { lists: plural }));
+    });
+
+    it('locked, the id and the same', () => {
+      render(<Harness initial="u1" items={[]} waiting="failed" locked />);
+      expect(screen.getByText('u1')).toHaveClass('mono');
+      expect(screen.getByText(t('cell.unchecked', { lists: plural }))).toBeInTheDocument();
+      expect(screen.queryByText(t('picker.loading'))).not.toBeInTheDocument();
+      expect(screen.queryByText(t('picker.notFound', { id: 'u1' }))).not.toBeInTheDocument();
+    });
+
+    it('with nothing chosen, says why there is nothing to choose from', () => {
+      render(<Harness items={[]} waiting="failed" />);
+      expect(screen.getByRole('combobox', { name: 'Upstream' })).toHaveAccessibleDescription(t('picker.failed', { plural }));
     });
   });
 });

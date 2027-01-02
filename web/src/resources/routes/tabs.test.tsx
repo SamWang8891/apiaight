@@ -111,11 +111,42 @@ describe('Matching: hosts and URIs (one value → host/uri, several → hosts/ur
     expect(h.value()).not.toHaveProperty('host');
   });
 
+  it.each([
+    [{ uri: '/x', host: '$env://HOST' }, 'hosts', () => t('rt.issue.host', { host: '$env://HOST' })],
+    [{ uris: ['/x', '/x'] }, 'uris', () => t('rt.issue.twice', { value: '/x' })],
+    [{}, 'uris', () => t('rt.issue.noUri')],
+    [{ uri: '/x', remote_addr: '10.0.0.256' }, 'addrs', () => t('rt.issue.addr', { addr: '10.0.0.256' })],
+    [{ uri: '/x', remote_addrs: [] }, 'addrs', () => t('rt.issue.listEmpty')],
+  ] as const)('locked, says at the list what is wrong with it, as the badge of the tab counts it: %j', (draft, field, message) => {
+    renderRouteTab(MatchingTab, { ...draft, upstream_id: 'u1' }, { locked: true, ctx: CTX });
+    expect(screen.getByRole('group', { name: t(`rt.match.${field}`) })).toHaveTextContent(message());
+  });
+
   it('says what an empty host list means when locked, and shows the service hosts it inherits', () => {
     renderRouteTab(MatchingTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: CTX });
     const hosts = screen.getByRole('group', { name: t('rt.match.hosts') });
     expect(hosts).toHaveTextContent('apiaight.test');
     expect(hosts).toHaveTextContent(t('rt.match.fromService', { name: 'web' }));
+  });
+
+  // APISIX gives a route without hosts its service's (radixtree_host_uri.lua 56–71, http/route.lua 61–69).
+  it('while editing, says what an empty host list takes: the hosts of its service, or any host', () => {
+    const many = ['a.test', 'b.test', 'c.test', 'd.test', 'e.test'];
+    const ctx = ctxOf({ services: [...CTX.services, itemOf('s3', { hosts: many }), itemOf('s4', { name: '  ', hosts: ['a.test'] })] });
+    for (const [draft, lists, help] of [
+      [{}, ctx, t('rt.match.hostsHelp')],
+      [{ service_id: 's2' }, ctx, t('rt.match.hostsHelp')],
+      [{ service_id: 's1' }, ctx, t('rt.match.hostsHelpFrom', { name: 'web', hosts: 'apiaight.test' })],
+      [{ service_id: 's3' }, ctx, t('rt.match.hostsHelpFrom', { name: 's3', hosts: `a.test, b.test, c.test ${t('cell.usedByMore', { count: 2 })}` })],
+      // A name of spaces is no name (EXPLORE-28).
+      [{ service_id: 's4' }, ctx, t('rt.match.hostsHelpFrom', { name: 's4', hosts: 'a.test' })],
+      [{ service_id: 's1' }, ctxOf({ loaded: { services: false } }), t('rt.match.hostsHelpService')],
+      [{ service_id: 's1' }, ctxOf({ loaded: { services: false }, failed: { services: true } }), t('rt.match.hostsHelpService')],
+    ] as const) {
+      const h = renderRouteTab(MatchingTab, { uri: '/x', ...draft }, { ctx: lists });
+      expect(screen.getByRole('textbox', { name: t('rt.match.hosts') })).toHaveAccessibleDescription(help);
+      h.unmount();
+    }
   });
 });
 
@@ -350,6 +381,28 @@ describe('Upstream: where requests go', () => {
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).not.toHaveTextContent(t('rt.issue.missing.upstream', { id: 'u9' }));
   });
 
+  it('once the upstreams could not be read: the id could not be checked and where it goes is unknown, not "loading" for ever', () => {
+    renderRouteTab(UpstreamTab, { uri: '/x', upstream_id: 'u9' }, { locked: true, ctx: ctxOf({ loaded: { upstreams: false }, failed: { upstreams: true } }) });
+    const lists = t('kind.upstreams.plural');
+    expect(screen.getByText(t('cell.unchecked', { lists }))).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent(`${t('rt.up.resolves')}${t('cell.unknown', { lists })}`);
+  });
+
+  it('"Resolves to" names the service while the upstream it takes from it loads, and once that could not be read', () => {
+    for (const [failed, label] of [[false, t('picker.loading')], [true, t('cell.unknown', { lists: t('kind.upstreams.plural') })]] as const) {
+      const view = renderRouteTab(UpstreamTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: { ...CTX, upstreams: [], loaded: { ...CTX.loaded, upstreams: false }, failed: { ...CTX.failed, upstreams: failed } } });
+      expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent(`${label}${t('rt.up.viaService', { name: 'web' })}`);
+      view.unmount();
+    }
+  });
+
+  it('a missing service is what the route resolves to, not the upstream of its own', () => {
+    renderRouteTab(UpstreamTab, { uri: '/x', service_id: 'gone', upstream_id: 'u1' }, { locked: true, ctx: CTX });
+    const line = screen.getByRole('group', { name: t('rt.up.resolves') });
+    expect(line).toHaveTextContent(t('rt.issue.missing.service', { id: 'gone' }));
+    expect(line).not.toHaveTextContent('web-pool');
+  });
+
   it('a service route resolves to the upstream it inherits, named, not to the service', () => {
     renderRouteTab(UpstreamTab, { uri: '/x', service_id: 's1' }, { locked: true, ctx: CTX });
     const line = screen.getByRole('group', { name: t('rt.up.resolves') });
@@ -374,7 +427,20 @@ describe('Plugins', () => {
   });
 
   // Final wave E1: the service's script is inherited and runs instead of the route's plugins (apisix/plugin.lua 705–735, init.lua 1064–1070).
-  const SCRIPTED_SERVICE = ctxOf({ services: [itemOf('s3', { name: 'scripted', script: 'return {} -- service' })] });
+  const SCRIPTED_SERVICE = ctxOf({ services: [itemOf('s3', { name: 'scripted', script: 'return {} -- service', plugins: { cors: {} } })] });
+
+  // EXPLORE-27: the note above said that no plugin runs, and the list below that the service's do.
+  it("beside a script, the route's own or its service's, the plugins of its service and plugin config are listed as not running", async () => {
+    for (const [draft, ctx, name] of [
+      [{ uri: '/x', service_id: 's1', plugin_config_id: 'pc1', script: 'return {}  -- x' }, CTX, 'response-rewrite'],
+      [{ uri: '/x', service_id: 's3' }, SCRIPTED_SERVICE, 'cors'],
+    ] as const) {
+      const view = renderRouteTab(RoutePluginsTab, draft, { locked: true, ctx });
+      expect(within(await screen.findByRole('list', { name: t('pl.inherited.titleScript') })).getByText(name)).toBeInTheDocument();
+      expect(screen.queryByText(t('pl.inherited.title'))).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
 
   it("a route whose service has a script says the service's script takes over, locked and editing", () => {
     for (const locked of [true, false]) {
@@ -398,6 +464,24 @@ describe('Plugins', () => {
     // Fix round 2, item 6: the inherited plugins are unknown too, naming the list, never "loading…" for ever.
     expect(screen.getByText(t('rt.pl.inheritedUnknown', { lists: t('kind.services.plural') }))).toBeInTheDocument();
     expect(screen.queryByText(t('rt.pl.inheritedLoading'))).not.toBeInTheDocument();
+  });
+
+  it("the hosts it takes from a service: loading, then unknown once the services' read failed, on General and Matching; never any host", () => {
+    const route = { uri: '/x', service_id: 's1' };
+    const states = [
+      [ctxOf({ loaded: { services: false } }), t('rt.overview.hostsLoading'), t('picker.loading')],
+      [ctxOf({ loaded: { services: false }, failed: { services: true } }), t('rt.overview.hostsUnknown', { lists: t('kind.services.plural') }), t('cell.hostsUnknown')],
+    ] as const;
+    for (const [ctx, overview, field] of states) {
+      const general = renderRouteTab(GeneralTab, route, { locked: true, ctx });
+      const row = within(screen.getByRole('region', { name: t('rt.overview') })).getByRole('link', { name: t('rt.tab.matching') }).closest('div');
+      expect(row).toHaveTextContent(overview);
+      expect(row).not.toHaveTextContent(t('rt.match.anyHost'));
+      general.unmount();
+      const matching = renderRouteTab(MatchingTab, route, { locked: true, ctx });
+      expect(screen.getByText(t('rt.match.hosts')).closest('.ui-field')).toHaveTextContent(field);
+      matching.unmount();
+    }
   });
 
   it('the overview says the plugin config\'s plugins are unknown, naming the list, once its read failed', () => {
@@ -490,6 +574,19 @@ describe('General', () => {
     }
     expect(overview).toHaveTextContent('a.example');
     expect(overview).toHaveTextContent('web-pool');
+  });
+
+  it('the overview names the filter function among what the route matches, as the Matching tab has it', () => {
+    renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', filter_func: 'function(vars) return true end' }, { locked: true, ctx: CTX });
+    const row = (tab: string) => within(screen.getByRole('region', { name: t('rt.overview') })).getByRole('link', { name: t(`rt.tab.${tab}`) }).closest('div') as HTMLElement;
+    expect(row('matching')).toHaveTextContent(t('rt.overview.filter'));
+    expect(row('advanced')).toHaveTextContent(t('rt.overview.defaults'));
+  });
+
+  it('the overview counts the conditions, those of a group too, as the list does', () => {
+    const vars = ['OR', ['arg_a', '==', '1'], ['arg_b', '==', '2']];
+    renderRouteTab(GeneralTab, { uri: '/x', upstream_id: 'u1', vars }, { locked: true, ctx: CTX });
+    expect(screen.getByRole('region', { name: t('rt.overview') })).toHaveTextContent(t('rt.overview.conditions', { count: 2 }));
   });
 
   it('a partial timeout reads as what is set, and what is not', () => {

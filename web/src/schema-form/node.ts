@@ -87,7 +87,8 @@ export type Node =
   /** An enum or const whose values are not all strings. */
   | { kind: 'enum'; values: unknown[] }
   | ({ kind: 'object'; allowsExtra: boolean; minProperties?: number } & ObjectPart)
-  | ({ kind: 'array-scalar'; item: Node } & ArrayBounds)
+  /** `freeText`: the items are text that may hold commas and spaces (patterns, user agents, sentences), so neither separates two of them. */
+  | ({ kind: 'array-scalar'; item: Node; freeText?: true } & ArrayBounds)
   | ({ kind: 'array-object'; item: Node } & ArrayBounds)
   | { kind: 'map'; value: Node; patterns: string[]; minProperties?: number }
   /** `schema` is the whole combinator, for the JSON editor shown when a value matches no option. */

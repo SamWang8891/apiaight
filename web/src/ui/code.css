@@ -30,13 +30,14 @@
   overflow: auto;
 }
 
-/* Shown while CodeMirror loads: the same text, metrics and height bounds. Focused, the frame rings it
-   (:focus-within above): no second ring inside. */
+/* Shown while CodeMirror loads, and when it can't be: the same text, metrics and height bounds. Focused,
+   the frame rings it (:focus-within above): no second ring inside. */
 .ui-code__fallback:focus-visible {
   outline: none;
 }
 
 .ui-code__fallback {
+  position: relative;
   min-height: calc(var(--code-min-lines) * var(--code-line) + 12px);
   max-height: calc(var(--code-max-lines) * var(--code-line) + 12px);
   margin: 0;
@@ -47,4 +48,28 @@
   font-size: 12px;
   line-height: var(--code-line);
   white-space: pre;
+}
+
+/* Above the text when CodeMirror could not be fetched: why, and a Retry. */
+.ui-code__failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: var(--s2) 10px;
+  border-bottom: 1px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--text);
+}
+
+.ui-code__failed > svg {
+  flex: none;
+  color: var(--danger);
+}
+
+.ui-code__failed p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
 }

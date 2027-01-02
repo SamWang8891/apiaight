@@ -3,8 +3,9 @@ import { AdminClient } from '../api/client';
 import { ApiError } from '../api/errors';
 import { stripTimestamps } from '../api/sanitize';
 import type { Kind, Obj } from '../api/types';
+import { t } from '../i18n';
 import { DEV_CONN } from '../test/app';
-import { fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { errorPage, fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
 import { setPath } from './draft';
 import { mergePatch, saveResource } from './save';
 
@@ -57,7 +58,7 @@ describe('saveResource, edit', () => {
   it('sends no create_time / update_time at the top level, in upstream or in a plugin, even if the draft has them', async () => {
     const { client, writes } = setup({ objects: { routes: [ROUTE] } });
     const original = await client.get('routes', 'r1');
-    await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: original.value, original });
+    await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: { ...original.value, desc: 'x' }, original });
     const body = writes()[0]?.body as Obj;
     expect(JSON.stringify(body)).not.toMatch(/create_time|update_time/);
   });
@@ -80,14 +81,34 @@ describe('saveResource, edit', () => {
     expect(writes()).toEqual([]);
   });
 
-  it('with force the PUT is sent despite the conflict', async () => {
+  it('the version the user agreed to overwrite is overwritten; once it changed again, it is a conflict again', async () => {
     const { admin, client, writes } = setup({ objects: { routes: [ROUTE] } });
     const { original, draft } = await load(client, 'routes', 'r1');
+    const args = { kind: 'routes' as const, id: 'r1', isNew: false, draft: { ...draft, uri: '/mine' }, original };
     admin.touch('routes', 'r1', { uri: '/theirs' });
-    const result = await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: { ...draft, uri: '/mine' }, original, force: true });
+    const agreed = await client.get('routes', 'r1');
+    admin.touch('routes', 'r1', { uri: '/theirs', desc: 'never shown' });
+    expect(await saveResource(client, { ...args, agreed })).toMatchObject({ ok: false, conflict: { value: { desc: 'never shown' } } });
+    expect(writes()).toEqual([]);
+
+    const result = await saveResource(client, { ...args, agreed: await client.get('routes', 'r1') });
     expect(result.ok).toBe(true);
     expect(writes()).toMatchObject([{ method: 'PUT', path: 'routes/r1', body: { uri: '/mine' } }]);
-    expect(admin.stored('routes')[0]?.uri).toBe('/mine');
+    expect(admin.stored('routes')[0]).toMatchObject({ uri: '/mine' });
+    expect(admin.stored('routes')[0]?.desc).toBeUndefined();
+  });
+
+  it('what would be sent is stored already (by an earlier save whose answer was lost): saved, with no write and no conflict', async () => {
+    const { admin, client, writes } = setup({ objects: { routes: [ROUTE] } });
+    const { original, draft } = await load(client, 'routes', 'r1');
+    admin.touch('routes', 'r1', { uri: '/mine' });
+    const args = { kind: 'routes' as const, id: 'r1', isNew: false, original };
+    const result = await saveResource(client, { ...args, draft: { ...draft, uri: '/mine' } });
+    expect(result).toMatchObject({ ok: true, item: { id: 'r1', value: { uri: '/mine' } } });
+    if (result.ok) expect(result.item.modifiedIndex).toBe((await client.get('routes', 'r1')).modifiedIndex);
+    expect(writes()).toEqual([]);
+    // Anything else in it, on either side, is a conflict as before.
+    expect(await saveResource(client, { ...args, draft: { ...draft, uri: '/mine', desc: 'x' } })).toMatchObject({ ok: false, conflict: { id: 'r1' } });
   });
 
   it("APISIX's refusal comes back as the ApiError, with error_msg verbatim", async () => {
@@ -146,12 +167,32 @@ describe('saveResource, create never overwrites (APISIX takes a PUT to an id tha
     expect(writes()).toHaveLength(1);
   });
 
+  it('an id that holds exactly what would be created (an earlier Create whose answer was lost): created, with no second write', async () => {
+    const { client, writes } = setup({ objects: { routes: [{ ...ROUTE, id: 'r1' }] } });
+    const { id: _id, ...draft } = stripTimestamps(ROUTE);
+    expect(await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft })).toMatchObject({ ok: true, item: { id: 'r1' } });
+    expect(await saveResource(client, { kind: 'routes', isNew: true, id: 'r1', draft: { ...draft, desc: 'x' } })).toMatchObject({ ok: false, exists: { id: 'r1' } });
+    expect(writes()).toEqual([]);
+  });
+
   it('a GET that fails for another reason refuses too, saying why; nothing is written', async () => {
     const { client, writes } = setup({ objects: { consumers: [] }, replies: { 'consumers/bob': (req) => (req.method === 'GET' ? json(503, { error_msg: 'etcd unavailable' }) : undefined) } });
     const result = await saveResource(client, { kind: 'consumers', id: 'bob', isNew: true, draft: { username: 'bob' } });
     expect(writes()).toEqual([]);
     if (result.ok || !('unchecked' in result)) throw new Error('expected the check to fail');
     expect(result.unchecked.errorMsg).toBe('etcd unavailable');
+  });
+
+  it("a 404 that is not APISIX's says nothing about the id: refused, and what is stored stays", async () => {
+    let gets = 0;
+    const { client, admin, writes } = setup({
+      objects: { routes: [{ id: 'r1', uri: '/theirs' }] },
+      replies: { 'routes/r1': (req) => (req.method === 'GET' && gets++ === 0 ? errorPage(404) : undefined) },
+    });
+    const result = await saveResource(client, { kind: 'routes', id: 'r1', isNew: true, draft: { uri: '/mine' } });
+    expect(writes()).toEqual([]);
+    expect(result.ok === false && 'unchecked' in result).toBe(true);
+    expect(admin.stored('routes')).toEqual([{ id: 'r1', uri: '/theirs' }]);
   });
 
   it('an id the client refuses to put in a path (empty, ".", "..", a slash) could not be checked: never free, nothing sent (Task 16b, item 142)', async () => {
@@ -208,6 +249,27 @@ describe('saveResource, SSL', () => {
     expect(admin.stored('ssls')[0]).toMatchObject({ cert: 'NEW CERT', key: 'NEW KEY', certs: ['C1'], keys: ['K1'] });
   });
 
+  // Without it APISIX refuses a server certificate ("mismatched number of certs and keys"), and keeps
+  // a client one's keys stored where no GET shows them (both checked live).
+  it.each<[string, (draft: Obj) => Obj, Obj]>([
+    ['deleted', (draft) => setPath(draft, ['certs'], undefined), { certs: null, keys: [] }],
+    ['emptied', (draft) => ({ ...draft, certs: [] }), { certs: [], keys: [] }],
+  ])('all additional certificates %s: their stored keys go too', async (_what, mine, body) => {
+    const { admin, client, writes } = setup({ objects: { ssls: [{ ...SSL, certs: ['C1'], keys: ['K1'] }] } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    expect(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: mine(draft), original })).toMatchObject({ ok: true });
+    expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body }]);
+    expect(admin.stored('ssls')[0]).toMatchObject({ cert: 'CERT', keys: [] });
+  });
+
+  it('a key in the draft is always sent: a GET never returns one, so what is stored can’t be told to hold it', async () => {
+    const { client, writes } = setup({ objects: { ssls: [SSL] } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    const result = await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...draft, key: 'NEW KEY' }, original });
+    expect(result.ok).toBe(true);
+    expect(writes()).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { key: 'NEW KEY' } }]);
+  });
+
   it('the saved item is re-read, so it never carries the key a write response echoes', async () => {
     const { client } = setup({ objects: { ssls: [SSL] } });
     const { original, draft } = await load(client, 'ssls', 's1');
@@ -215,6 +277,76 @@ describe('saveResource, SSL', () => {
     if (!result.ok || !('item' in result)) throw new Error('expected a saved item');
     expect(result.item.value.key).toBeUndefined();
     expect(result.item.value.snis).toEqual(['c.test']);
+  });
+
+  // APISIX never returns a private key and never compares one with its certificate (ssl.lua 131): a
+  // certificate of mine beside a key of theirs is stored without a word, and TLS fails for its SNIs.
+  describe('Overwrite after someone else saved it too', () => {
+    /** I load the SSL and change it, they change it meanwhile, and I overwrite. */
+    async function overwrite(stored: Obj, mine: (draft: Obj) => Obj, theirs: Obj) {
+      const { admin, client, writes } = setup({ objects: { ssls: [stored] } });
+      const { original, draft } = await load(client, 'ssls', 's1');
+      admin.touch('ssls', 's1', theirs);
+      const args = { kind: 'ssls' as const, id: 's1', isNew: false, draft: mine(draft), original };
+      expect(await saveResource(client, args)).toMatchObject({ ok: false, conflict: { id: 's1' } });
+      const result = await saveResource(client, { ...args, agreed: await client.get('ssls', 's1') });
+      return { result, sent: writes(), now: admin.stored('ssls')[0] as Obj };
+    }
+    const noted = (draft: Obj): Obj => ({ ...draft, desc: 'mine' });
+
+    it('a certificate renewed meanwhile stays with its key: I changed neither', async () => {
+      const { sent, now } = await overwrite(SSL, noted, { cert: 'RENEWED', key: 'RENEWED KEY' });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+      expect(now).toMatchObject({ cert: 'RENEWED', key: 'RENEWED KEY', desc: 'mine' });
+    });
+
+    it.each<[string, Obj, Obj]>([
+      ['renewed', { certs: ['C1'], keys: ['K1'] }, { certs: ['C2'], keys: ['K2'] }],
+      ['added', {}, { certs: ['C2'], keys: ['K2'] }],
+      ['added beside mine', { certs: ['C1'], keys: ['K1'] }, { certs: ['C1', 'C2'], keys: ['K1', 'K2'] }],
+      ['removed', { certs: ['C1', 'C2'], keys: ['K1', 'K2'] }, { certs: ['C2'], keys: ['K2'] }],
+    ])('additional certificates %s meanwhile stay with their keys', async (_what, before, theirs) => {
+      const { sent, now } = await overwrite({ ...SSL, ...before }, noted, theirs);
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+      expect(now).toMatchObject(theirs);
+    });
+
+    it('with my keys in the draft, my certificates go with them, main and additional', async () => {
+      const mine = (draft: Obj): Obj => ({ ...draft, key: 'MY KEY', keys: ['MY K1'] });
+      const { sent } = await overwrite({ ...SSL, certs: ['C1'], keys: ['K1'] }, mine, { cert: 'RENEWED', key: 'RENEWED KEY', certs: ['C2', 'C3'], keys: ['K2', 'K3'] });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { cert: 'CERT', key: 'MY KEY', certs: ['C1'], keys: ['MY K1'] } }]);
+    });
+
+    it.each<[string, 'key' | 'keys', Obj, Obj]>([
+      ['the certificate', 'key', { cert: 'MINE' }, { cert: 'RENEWED', key: 'RENEWED KEY' }],
+      ['an additional certificate', 'keys', { certs: ['MINE'] }, { certs: ['C2'], keys: ['K2'] }],
+    ])('%s changed on both sides, mine without its key: nothing is written, and the key is asked for', async (_what, field, mine, theirs) => {
+      const before = { ...SSL, certs: ['C1'], keys: ['K1'] };
+      const { result, sent, now } = await overwrite(before, (draft) => ({ ...noted(draft), ...mine }), theirs);
+      expect(result).toMatchObject({ ok: false, path: field, error: { kind: 'refused', message: t(field === 'key' ? 'editor.conflict.needKey' : 'editor.conflict.needKeys') } });
+      expect(sent).toEqual([]);
+      expect(now).toMatchObject({ ...before, ...theirs, update_time: expect.any(Number) as number });
+    });
+
+    it('additional certificates I deleted go with their keys, whatever they have become; none is sent for when they are gone already', async () => {
+      const before = { ...SSL, certs: ['C1'], keys: ['K1'] };
+      const mine = (draft: Obj): Obj => setPath(noted(draft), ['certs'], undefined);
+      const renewed = await overwrite(before, mine, { certs: ['C2', 'C3'], keys: ['K2', 'K3'] });
+      expect(renewed.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { certs: null, keys: [], desc: 'mine' } }]);
+      expect(renewed.now.keys).toEqual([]);
+      const gone = await overwrite(before, mine, { certs: undefined, keys: undefined });
+      expect(gone.sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+    });
+
+    it('a certificate only I changed is sent without its key, as in a save without a conflict', async () => {
+      const { sent } = await overwrite(SSL, (draft) => ({ ...draft, cert: 'MINE' }), { snis: ['b.test'] });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { cert: 'MINE', snis: ['a.test'] } }]);
+    });
+
+    it('the same certificate on both sides: theirs is there already, with its key', async () => {
+      const { sent } = await overwrite(SSL, (draft) => ({ ...noted(draft), cert: 'RENEWED' }), { cert: 'RENEWED', key: 'RENEWED KEY' });
+      expect(sent).toEqual([{ method: 'PATCH', path: 'ssls/s1', body: { desc: 'mine' } }]);
+    });
   });
 });
 
@@ -260,7 +392,7 @@ describe('when the read after a write fails, what was sent stands in: never a va
       return json(503, { error_msg: 'etcd busy' });
     };
   }
-  /** The saved item (or a failure), and the item's next save (force: the stand-in has no modifiedIndex). */
+  /** The item a save gave back; fails on any other outcome. */
   function saved(result: Awaited<ReturnType<typeof saveResource>>) {
     if (!result.ok || !('item' in result)) throw new Error('expected a saved item');
     return result.item;
@@ -278,7 +410,7 @@ describe('when the read after a write fails, what was sent stands in: never a va
       // The PUT's response echoed the secret encrypted; the stand-in has it as sent.
       expect(item.value.plugins).toEqual(logger);
       expect(item.modifiedIndex).toBeUndefined();
-      await saveResource(client, { kind, id: 'x1', isNew: false, draft: { ...stripTimestamps(item.value), desc: 'two' }, original: item, force: true });
+      await saveResource(client, { kind, id: 'x1', isNew: false, draft: { ...stripTimestamps(item.value), desc: 'two' }, original: item, agreed: await client.get(kind, 'x1') });
       expect(writes().map((w) => (w.body as Obj).plugins)).toEqual([logger, logger]);
       expect(JSON.stringify(writes())).not.toContain('$ENC$');
     },
@@ -289,7 +421,7 @@ describe('when the read after a write fails, what was sent stands in: never a va
     const { original, draft } = await load(client, 'upstreams', 'u1');
     const item = saved(await saveResource(client, { kind: 'upstreams', id: 'u1', isNew: false, draft: { ...draft, tls: { client_cert: 'CERT', client_key: PEM } }, original }));
     expect((item.value.tls as Obj).client_key).toBe(PEM);
-    await saveResource(client, { kind: 'upstreams', id: 'u1', isNew: false, draft: { ...stripTimestamps(item.value), desc: 'again' }, original: item, force: true });
+    await saveResource(client, { kind: 'upstreams', id: 'u1', isNew: false, draft: { ...stripTimestamps(item.value), desc: 'again' }, original: item, agreed: await client.get('upstreams', 'u1') });
     expect(writes().map((w) => ((w.body as Obj).tls as Obj).client_key)).toEqual([PEM, PEM]);
     // Stored encrypted once, as APISIX does with a PEM key.
     expect((admin.stored('upstreams')[0]?.tls as Obj).client_key).toBe(`AES:${btoa(encodeURIComponent(PEM))}`);
@@ -309,7 +441,7 @@ describe('when the read after a write fails, what was sent stands in: never a va
     const upstream = { ...(draft.upstream as Obj), tls: { client_cert: 'CERT', client_key: PEM } };
     const item = saved(await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: { ...draft, upstream }, original }));
     expect(((item.value.upstream as Obj).tls as Obj).client_key).toBe(PEM);
-    await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: stripTimestamps(item.value), original: item, force: true });
+    await saveResource(client, { kind: 'routes', id: 'r1', isNew: false, draft: stripTimestamps(item.value), original: item, agreed: await client.get('routes', 'r1') });
     expect(writes().map((w) => (((w.body as Obj).upstream as Obj).tls as Obj).client_key)).toEqual([PEM, PEM]);
   });
 
@@ -319,10 +451,18 @@ describe('when the read after a write fails, what was sent stands in: never a va
     const item = saved(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...draft, cert: 'NEW CERT', key: PEM }, original }));
     expect(item.value.key).toBeUndefined();
     expect(item.value.cert).toBe('NEW CERT');
-    await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...stripTimestamps(item.value), snis: ['b.test'] }, original: item, force: true });
+    await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...stripTimestamps(item.value), snis: ['b.test'] }, original: item, agreed: await client.get('ssls', 's1') });
     expect(writes().map((w) => w.method)).toEqual(['PATCH', 'PATCH']);
     expect(writes()[1]?.body).toEqual({ snis: ['b.test'] });
     expect(admin.stored('ssls')[0]?.key).toBe(`AES:${btoa(encodeURIComponent(PEM))}`);
+  });
+
+  it('an SSL overwritten after its certificate was renewed elsewhere: the certificate that stayed stands in, not the loaded one', async () => {
+    const { client, admin } = setup({ objects: { ssls: [{ id: 's1', cert: 'CERT', key: 'AES:old', snis: ['a.test'] }] }, replies: { 'ssls/s1': failReadAfterWrite() } });
+    const { original, draft } = await load(client, 'ssls', 's1');
+    admin.touch('ssls', 's1', { cert: 'RENEWED', key: 'AES:renewed', certs: ['C2'], keys: ['AES:k2'] });
+    const item = saved(await saveResource(client, { kind: 'ssls', id: 's1', isNew: false, draft: { ...draft, desc: 'mine' }, original, agreed: await client.get('ssls', 's1') }));
+    expect(item.value).toMatchObject({ cert: 'RENEWED', certs: ['C2'], desc: 'mine' });
   });
 
   it('a POST: the id APISIX generated comes from the response (nothing else does); the secret stands in as sent', async () => {
@@ -359,5 +499,13 @@ describe('mergePatch', () => {
     expect(mergePatch({ o: {} }, { o: { x: 1 } })).toEqual({ o: { x: 1 } });
     expect(mergePatch({ o: { x: 1 } }, { o: {} })).toEqual({ o: {} });
     expect(mergePatch({ o: [1] }, { o: { x: 1 } })).toEqual({ o: { x: 1 } });
+  });
+
+  it.each(['__proto__', 'constructor'])('a key named %s is added, changed and removed as any other', (key) => {
+    // Compared as JSON: toEqual takes an object's prototype for a key of that name.
+    const patch = (before: string, after: string) => JSON.stringify(mergePatch(JSON.parse(before) as Obj, JSON.parse(after) as Obj));
+    expect(patch('{"o":{"a":1}}', `{"o":{"a":1,"${key}":{"x":1}}}`)).toBe(`{"o":{"${key}":{"x":1}}}`);
+    expect(patch(`{"o":{"a":1,"${key}":{"x":1,"y":1}}}`, `{"o":{"a":1,"${key}":{"x":2,"y":1}}}`)).toBe(`{"o":{"${key}":{"x":2}}}`);
+    expect(patch(`{"o":{"a":1,"${key}":"x"}}`, '{"o":{"a":1}}')).toBe(`{"o":{"${key}":null}}`);
   });
 });

@@ -31,8 +31,9 @@ function Root({ server }: { server?: ServerConfig }) {
       onQueryAuthError: (error, connId) => {
         // Only for the connection in use: a late answer for one just left is no reason to leave this one.
         if (connId === undefined || connId !== store.getSnapshot().active?.id) return;
-        if (router.state.location.pathname === '/connect') return;
-        const state: ConnectState = { reason: error.errorMsg ?? error.message, connId };
+        const { pathname, search } = router.state.location;
+        if (pathname === '/connect') return;
+        const state: ConnectState = { reason: error.errorMsg ?? error.message, connId, to: pathname + search };
         // Replaces the failing page: Back must not lead into the same failure again.
         void router.navigate('/connect', { state, replace: true });
       },

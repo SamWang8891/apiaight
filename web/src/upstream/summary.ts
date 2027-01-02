@@ -3,6 +3,8 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import type { Subsystem } from '../resources/resolve';
+import { gapOf, type CheckBlock } from './checkParts';
 import { addrOf, rowsOf, usesDiscovery } from './nodes';
 import { balancerLabel, DEFAULT_TYPE, type SectionId } from './meta';
 
@@ -35,15 +37,23 @@ export function balancingSummary(up: Obj): string {
   return isObj(up.warm_up_conf) ? `${text}, ${t('up.sum.slowStart', { seconds: warm ?? '?' })}` : text;
 }
 
-/** `Off`, `Active: HTTP GET /health`, `Active: TCP; passive`. */
-export function healthSummary(up: Obj): string {
+/**
+ * `Off`, `Active: HTTP GET /health`, `Active: TCP; passive`; a check that lacks a part says what does not
+ * run: `Active: TCP (no node is probed)` (checkParts.ts).
+ */
+export function healthSummary(up: Obj, subsystem?: Subsystem): string {
   const checks = obj(up.checks);
-  if (!isObj(checks.active)) return isObj(checks.passive) ? t('up.sum.passive') : t('ui.off');
+  const said = (text: string, which: CheckBlock, block: Obj) => {
+    const gap = gapOf(which, block, subsystem);
+    return gap === undefined ? text : t('up.sum.gap', { text, gap });
+  };
+  const passive = isObj(checks.passive) ? said(t('up.sum.passive'), 'passive', checks.passive) : undefined;
+  if (!isObj(checks.active)) return passive ?? t('ui.off');
   const active = checks.active;
   const type = str(active.type) ?? 'http';
   const probe = type === 'tcp' ? 'TCP' : `${type.toUpperCase()} ${str(active.http_method) ?? 'GET'} ${str(active.http_path) ?? '/'}`;
-  const text = t('up.sum.active', { probe });
-  return isObj(checks.passive) ? `${text}; ${t('up.sum.passive')}` : text;
+  const text = said(t('up.sum.active', { probe }), 'active', active);
+  return passive === undefined ? text : `${text}; ${passive}`;
 }
 
 /** What is set among scheme, timeouts, retries, pass_host and the keepalive pool; else "Defaults". */
@@ -77,8 +87,8 @@ export function tlsSummary(up: Obj): string {
   return parts.length > 0 ? parts.join(', ') : t('up.sum.tlsNone');
 }
 
-/** Each section's summary, by section id. */
-export const SUMMARIES: Record<SectionId, (up: Obj) => string> = {
+/** Each section's summary, by section id. `subsystem`: what the upstream serves, where that is known (http by default). */
+export const SUMMARIES: Record<SectionId, (up: Obj, subsystem?: Subsystem) => string> = {
   nodes: nodesSummary,
   balancing: balancingSummary,
   health: healthSummary,

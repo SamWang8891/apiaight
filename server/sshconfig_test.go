@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
@@ -248,6 +249,29 @@ func TestEncryptedKeyWithItsPassphraseLoads(t *testing.T) {
 		vars["SSH_PASSWORD"] = ""
 		if cfg := mustLoad(t, sshVars(t, vars)); cfg.SSH.Signer == nil {
 			t.Errorf("%v: no Signer", vars)
+		}
+	}
+}
+
+// x/crypto reads neither form, whatever the passphrase: openssl's PKCS#8 with one, and OpenSSH's own
+// with a cipher other than ssh-keygen's default (ssh-keygen -Z aes256-gcm@openssh.com).
+func TestKeyEncryptedInAFormThatCannotBeRead(t *testing.T) {
+	pkcs8 := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("any")})
+	const pkcs8Want = "SSH_KEY_FILE: apiaight cannot read a PKCS#8 key with a passphrase; ssh-keygen -p -f <key file> saves it in OpenSSH's form"
+	openSSH, _ := newKey(t, "right")
+	block, _ := pem.Decode(openSSH)
+	block.Bytes = bytes.Replace(block.Bytes, []byte("aes256-ctr"), []byte("aes256-gcm"), 1)
+	otherCipher := pem.EncodeToMemory(block)
+	for name, tc := range map[string]struct {
+		key              []byte
+		passphrase, want string
+	}{
+		"PKCS#8":                    {pkcs8, "right", pkcs8Want},
+		"PKCS#8, no passphrase set": {pkcs8, "", pkcs8Want},
+		"another cipher":            {otherCipher, "right", "SSH_KEY_FILE: the key is encrypted with a cipher apiaight does not know; ssh-keygen -p -f <key file> saves it with the default one"},
+	} {
+		if msg := loadErr(t, sshVars(t, map[string]string{"SSH_KEY_FILE": writeKeyFile(t, tc.key), "SSH_KEY_PASSPHRASE": tc.passphrase})); msg != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, msg, tc.want)
 		}
 	}
 }

@@ -2,6 +2,7 @@
 import type { Obj } from '../api/types';
 import { deref, isObj } from '../schema/refs';
 import { ANNOTATIONS, json, num, strings, text, type Ctx } from './analyze-ctx';
+import { isFreeText } from './analyze-scalars';
 import { discriminator } from './analyze-variants';
 import { ANY_SCHEMA, isWide, type ArrayBounds, type MapNode, type Conditional, type Node, type ObjectNode, type ObjectPart, type Prop } from './node';
 
@@ -200,7 +201,7 @@ export function arrayNode(s: Obj, ctx: Ctx): Node {
   if (num(s.minItems) !== undefined) bounds.minItems = num(s.minItems);
   if (num(s.maxItems) !== undefined) bounds.maxItems = num(s.maxItems);
   if (s.uniqueItems === true) bounds.unique = true;
-  if (TAGGABLE(item)) return { kind: 'array-scalar', item, ...bounds };
+  if (TAGGABLE(item)) return { kind: 'array-scalar', item, ...bounds, ...(isFreeText(item, ctx) ? { freeText: true } : {}) };
   const listable =
     item.kind === 'object' ||
     item.kind === 'map' ||

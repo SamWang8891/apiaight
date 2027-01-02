@@ -9,10 +9,11 @@ import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
+import { waitingFor } from '../resources/ctx';
 import { ResourcePicker } from '../resources/ResourcePicker';
 import { Button, Field, Segmented, useLocked, useSessionViewState } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
-import { ChoiceSelect, PemField, StreamNote } from './fields';
+import { ChoiceSelect, IssueLine, PemField, StreamNote } from './fields';
 import { useRowIds, withoutId } from './rowIds';
 import { obj, str, type SectionProps } from './values';
 
@@ -52,6 +53,8 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
 
   return (
     <div className="ed-stack">
+      {/* A refusal that does not tell which certificate it is about (pathOfError). */}
+      <IssueLine message={issueAt(issues, 'tls')} />
       {showVerify && (
         <div className="ed-grid">
           {/* `verify` unset means the gateway's own setting, so it is a three-way choice. */}
@@ -106,7 +109,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
           <ResourcePicker
             kind="ssls"
             items={ctx.ssls}
-            loading={!ctx.loaded.ssls}
+            waiting={waitingFor(ctx, 'ssls')}
             filter={(item) => item.value.type === 'client'}
             label={t('up.tls.ssl')}
             help={locked ? undefined : t('up.tls.sslHelp')}

@@ -4,6 +4,7 @@
 import { CircleAlert, Upload } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
+import { leftOutBefore, takenValue } from '../resources/ssls/pemBox';
 import { holdsPrivateKey, keyMaterialIn, withoutPrivateKeys } from '../schema/secrets';
 import { Button, Field, Input, NumberInput, Select, Switch, TagInput, Textarea, toast, useEditingState, useLocked, usePending, type InputProps, type NumberInputProps } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
@@ -11,19 +12,20 @@ import { certLine } from './values';
 
 /**
  * A number field whose unset value means APISIX's default: the default is the placeholder while
- * editing, and locked it reads "Default (60)" rather than a dash. Help is for editing only: a
- * locked form shows values.
+ * editing, and locked it reads "Default (60)" rather than a dash. `off`: unset, the setting is off
+ * instead, and these words say so in both. Help is for editing only: a locked form shows values.
  */
-export function NumberField({ byDefault, help, ...rest }: Omit<NumberInputProps, 'placeholder' | 'help'> & { byDefault?: number | string; help?: string }) {
+export function NumberField({ byDefault, off, help, ...rest }: Omit<NumberInputProps, 'placeholder' | 'help'> & { byDefault?: number | string; off?: string; help?: string }) {
   const locked = useLocked();
-  if (locked && rest.value === undefined && byDefault !== undefined) {
+  const unset = off ?? (byDefault === undefined ? undefined : t('up.default', { value: byDefault }));
+  if (locked && rest.value === undefined && unset !== undefined) {
     return (
       <Field label={rest.label} error={rest.error}>
-        <ReadOnlyValue>{t('up.default', { value: byDefault })}</ReadOnlyValue>
+        <ReadOnlyValue>{unset}</ReadOnlyValue>
       </Field>
     );
   }
-  return <NumberInput {...rest} placeholder={typeof byDefault === 'number' ? String(byDefault) : undefined} help={locked ? undefined : help} />;
+  return <NumberInput {...rest} placeholder={off ?? (typeof byDefault === 'number' ? String(byDefault) : undefined)} help={locked ? undefined : help} />;
 }
 
 /** A text field with the same treatment of its default and help as NumberField. */
@@ -115,22 +117,23 @@ export function LinesInput({ label, help, error, value, onChange }: { label: str
 
 /**
  * A list of HTTP status codes as tags; anything but 200–599 is refused as it is typed. Unset, it
- * means `byDefault` (APISIX's list): the help says so while editing, and locked it reads as such.
+ * means `byDefault` (APISIX's list), or with `off` that none count: the help says so while editing,
+ * and locked it reads as such.
  */
-export function StatusesInput({ label, byDefault, error, value, onChange }: { label: string; byDefault: string; error?: string; value: unknown; onChange: (v: number[] | undefined) => void }) {
+export function StatusesInput({ label, byDefault, off, error, value, onChange }: { label: string; byDefault: string; off?: string; error?: string; value: unknown; onChange: (v: number[] | undefined) => void }) {
   const locked = useLocked();
   const list = Array.isArray(value) ? value.map(String) : [];
   if (locked && list.length === 0) {
     return (
       <Field label={label} error={error}>
-        <ReadOnlyValue>{t('up.default', { value: byDefault })}</ReadOnlyValue>
+        <ReadOnlyValue>{off ?? t('up.default', { value: byDefault })}</ReadOnlyValue>
       </Field>
     );
   }
   return (
     <TagInput
       label={label}
-      help={locked ? undefined : t('up.hc.statusesDefault', { value: byDefault })}
+      help={locked ? undefined : (off ?? t('up.hc.statusesDefault', { value: byDefault }))}
       error={error}
       mono
       value={list}
@@ -227,16 +230,25 @@ function keyWhy(text: string): string | undefined {
   return material === 'marker' ? t('ssl.pem.markerCert') : material === 'key' ? t('ssl.pem.hasKey') : undefined;
 }
 
+/** The end of a private-key block: a text that has one is a whole key, no longer being typed. */
+const KEY_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
+
+/** Whether the last PEM block of `text` has its end. */
+const ended = (text: string): boolean => text.lastIndexOf('-----END ') > text.lastIndexOf('-----BEGIN ');
+
 /**
- * PEM text: pasted, or read from a file. Locked, a certificate that parses reads as its subject and
+ * PEM text: pasted, or read from a file, and taken laid out as APISIX's OpenSSL reads it, as the SSL
+ * boxes take it (ssls/pemBox.ts takenValue). Locked, a certificate that parses reads as its subject and
  * expiry. A certificate field never shows private-key material: a value holding some reads "holds a
  * private key, not shown" (an empty box stands over it and keeps it), and text or a file holding some is
  * refused there; emptied, the box puts back a stored value (`stored`, the frame's) it cannot show. A
  * `secret` (a private key) is never shown once set: it reads "set, not shown" (the
  * stored key) or "a new key was entered, not shown", with Replace (APISIX hands back only its encrypted
- * form anyway). `stored` is the key as the editor last loaded it (from the frame, never what the field saw
- * when it mounted, so a tab switch changes nothing): an empty replacement keeps it, and "Keep the
- * stored key" puts it back; with no stored key neither exists, and an empty box means no key.
+ * form anyway). Its box closes over a whole key, taken from its BEGIN line, and stays open until then;
+ * text without such a line is taken as it is (APISIX's own encrypted form has none). `stored` is the
+ * key as the editor last loaded it (from the frame, never what the field saw when it mounted, so a tab
+ * switch changes nothing): an empty replacement keeps it, and "Keep the stored key" puts it back; with
+ * no stored key neither exists, and an empty box means no key.
  */
 export function PemField({
   label,
@@ -264,8 +276,17 @@ export function PemField({
   stored?: string;
 }) {
   const locked = useLocked();
-  /** Session flag: the box was opened with Replace (it ends with the editing session, and on a remount). */
+  /** Session flag: the key box is open, by Replace or as a key is being typed (it ends with the editing session, and on a remount). */
   const [replacing, setReplacing] = useEditingState(false);
+  /** The key just taken had lines before its BEGIN line, which were left out. */
+  const [leftOut, setLeftOut] = useEditingState(false);
+  // A key box that closes takes the focused control away: focus goes to Replace, which takes its place.
+  const replaceRef = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+  useLayoutEffect(() => {
+    if (closing.current && document.activeElement === document.body) replaceRef.current?.focus();
+    closing.current = false;
+  });
   // A file is read asynchronously (final wave F1, as the SSL boxes do, PemInput.tsx): what it finds
   // goes through the handler as it is when the read finishes, so it lands on the draft as it is then,
   // and a read is stale (ignored) once anything later happened to the field: it was typed in, given
@@ -296,6 +317,17 @@ export function PemField({
   const [fileWhy, setFileWhy] = useEditingState<string | undefined>(undefined);
   const heldWhy = held === undefined ? undefined : keyWhy(held);
   usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }));
+  /** The key box shows; else what stands for a key that is set. */
+  const open = secret && (!value || replacing);
+  /** A key's text: whole, or all there is of it (`file`), it closes the box; else the box stays open for the rest. */
+  const takeKey = (text: string, file = false) => {
+    const whole = KEY_END.test(text);
+    const close = whole || file;
+    if (close && open) closing.current = true;
+    setReplacing(!close);
+    setLeftOut(whole && leftOutBefore(text));
+    now.current.onChange(whole ? takenValue('key', text) : text);
+  };
   const read = (file: File) => {
     if (locked) return;
     const mine = ++gestures.current;
@@ -311,7 +343,9 @@ export function PemField({
         }
         setHeld(undefined);
         setFileWhy(undefined);
-        now.current.onChange(text.trim() === '' ? undefined : text);
+        if (text.trim() === '') now.current.onChange(undefined);
+        else if (secret) takeKey(text, true);
+        else now.current.onChange(takenValue('cert', text));
       })
       .catch(() => {
         // Told as the SSL boxes tell it (PemInput.tsx): at the field and in a toast; nothing changes.
@@ -320,10 +354,17 @@ export function PemField({
         toast.error(t('ssl.pem.readFailed'), { pageBound: true });
       });
   };
-  const type = (v: string | undefined) => {
+  const typeKey = (text: string) => {
     gestures.current++;
-    onChange(v);
+    if (text !== '') {
+      takeKey(text);
+      return;
+    }
+    // An empty box means the stored key, or none.
+    setReplacing(true);
+    onChange(stored);
   };
+  const certText = held ?? (hidden || value === undefined ? '' : value);
   const typeCert = (text: string) => {
     gestures.current++;
     setFileWhy(undefined);
@@ -335,7 +376,9 @@ export function PemField({
     // An empty box over a value it can't show keeps that value; emptied over one it took, it puts back
     // the stored value it can't show, if there is one.
     if (text === '' && hidden) return;
-    onChange(text === '' ? hiddenStored : text);
+    // Laid out when it arrives in one go (pasted, dropped), never under the typing hand.
+    const pasted = text.length > certText.length + 1 && ended(text);
+    onChange(text === '' ? hiddenStored : pasted ? takenValue('cert', text) : text);
   };
   // Keep the stored key: wherever a new key stands, or a replacement box is open over the stored one.
   const keep = secret && stored !== undefined && (value !== stored || replacing) && (
@@ -344,8 +387,10 @@ export function PemField({
       variant="ghost"
       onClick={() => {
         gestures.current++;
+        closing.current = true;
         onChange(stored);
         setReplacing(false);
+        setLeftOut(false);
       }}
     >
       {t('up.tls.keepKey')}
@@ -376,16 +421,18 @@ export function PemField({
     );
   }
 
-  if (secret && value && !replacing) {
+  if (secret && !open) {
     return (
       <Field label={label} help={help} error={error}>
         <span className="up-pem__stored">
           <span>{value === stored ? t('up.tls.keyStored') : t('up.tls.keyEntered')}</span>
           <Button
+            ref={replaceRef}
             size="sm"
             onClick={() => {
               gestures.current++;
               setReplacing(true);
+              setLeftOut(false);
               // An empty replacement means the stored key (or none): rule 3 of a secret field.
               if (value !== stored) onChange(stored);
             }}
@@ -396,6 +443,7 @@ export function PemField({
           {extra}
           {keep}
         </span>
+        {leftOut && <p className="up-help">{t('ssl.key.leftOut')}</p>}
       </Field>
     );
   }
@@ -416,7 +464,7 @@ export function PemField({
           error={problems.length > 0 ? problems.join(' ') : undefined}
           mono
           rows={4}
-          value={held ?? (hidden || value === undefined ? '' : value)}
+          value={certText}
           placeholder="-----BEGIN …-----"
           onChange={typeCert}
           // Leaving masks the key blocks of text that was not taken (the SSL boxes' marker line); it stays held.
@@ -440,9 +488,10 @@ export function PemField({
         rows={4}
         value={value === undefined || (replacing && value === stored) ? '' : value}
         placeholder="-----BEGIN …-----"
-        onChange={(text) => type(text === '' ? (replacing ? stored : undefined) : text)}
+        autoFocus={replacing}
+        onChange={typeKey}
       />
-      {secret && replacing && <p className="up-help">{stored !== undefined ? t('up.tls.emptyStored') : t('up.tls.emptyNone')}</p>}
+      {replacing && <p className="up-help">{stored !== undefined ? t('up.tls.emptyStored') : t('up.tls.emptyNone')}</p>}
       <span className="up-pem__bar">
         {upload}
         {extra}

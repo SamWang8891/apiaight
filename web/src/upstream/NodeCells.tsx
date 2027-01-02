@@ -11,10 +11,10 @@ function percent(share: number): string {
 
 export function ShareCell({ share }: { share: Share }) {
   if (share === undefined) return <span className="up-share up-share--none">{t('ui.empty')}</span>;
-  if (share === 'standby') {
+  if (share === 'standby' || share === 'repeated') {
     return (
-      <span className="up-share up-share--standby" title={t('up.nodes.standbyTitle')}>
-        {t('up.nodes.standby')}
+      <span className="up-share up-share--standby" title={t(`up.nodes.${share}Title`)}>
+        {t(`up.nodes.${share}`)}
       </span>
     );
   }

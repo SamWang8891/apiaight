@@ -69,6 +69,12 @@ describe('stream route columns', () => {
     expect(cell('upstream', TLS)).toHaveTextContent(t('cell.viaService'));
   });
 
+  it('upstream: a service that is missing, in place of an inline one of its own that APISIX never gets to', () => {
+    const dangling = itemOf('sr9', { server_port: 9100, service_id: 'gone', upstream: { nodes: { '10.0.0.1:80': 1 } } });
+    expect(cell('upstream', dangling).textContent).toBe(t('cell.missing.services', { id: 'gone' }));
+    expect(value('upstream', dangling)).toBe(t('cell.missing.services', { id: 'gone' }));
+  });
+
   it('plugins: its own, and the service\'s it inherits', () => {
     expect(value('plugins', ETCD)).toEqual(['limit-conn']);
     expect(value('plugins', TLS)).toEqual(['ip-restriction']);
@@ -93,6 +99,21 @@ describe('stream route columns', () => {
     expect(shown).toHaveTextContent('ip-restriction');
     expect(shown).not.toHaveTextContent(t('cell.plugin.notRun'));
     expect(shown.querySelectorAll('.cell-plugin--off')).toHaveLength(0);
+  });
+
+  it("plugins: until the services are in, its own and that the rest is loading…, or unknown when they failed; nothing of the kind when it takes none", () => {
+    const own = itemOf('sr9', { server_port: 9100, service_id: 'web', plugins: { 'limit-conn': {} } });
+    const unbound = itemOf('sr10', { server_port: 9100, service_id: 'web', upstream_id: 'web-pool' });
+    for (const [state, text] of [
+      [{ loaded: { services: false } }, t('picker.loading')],
+      [{ loaded: { services: false }, failed: { services: true } }, t('cell.unknown', { lists: t('kind.services.plural') })],
+    ] as const) {
+      const ctx = ctxOf({ upstreams: CTX.upstreams, ...state });
+      expect(cell('plugins', own, ctx).textContent).toBe(`limit-conn${text}`);
+      expect(cell('plugins', TLS, ctx).textContent).toBe(text);
+      // With an upstream_id of its own it merges nothing of its service (asStreamRoute).
+      expect(cell('plugins', unbound, ctx).textContent).toBe(t('ui.empty'));
+    }
   });
 
   it('the optional columns: id, description, service, labels', () => {

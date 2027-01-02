@@ -67,7 +67,9 @@ test.describe('the single file, opened from disk', () => {
     expect(new URL(page.url()).protocol).toBe('file:');
     // The other requests went to APISIX, or to the file itself (its own hash routes), only.
     expect(elsewhere.filter((u) => !u.endsWith('/config.json'))).toEqual([]);
-    // Remembered: a reload stays connected.
+    // The key is kept for this tab, not in the localStorage that all local files share; a reload stays connected.
+    const local = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    expect(local.includes(env.adminKey), 'the key is in localStorage').toBe(false);
     await page.reload();
     await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'api-v1' })).toBeVisible();
   });

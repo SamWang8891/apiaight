@@ -19,6 +19,8 @@ body {
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.45;
+  /* ==, ~~, // and :: as they are typed: JetBrains Mono joins each into one sign. */
+  font-variant-ligatures: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

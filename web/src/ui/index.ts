@@ -3,6 +3,8 @@ export { LockProvider, useBusy, useEditingState, useLocked, useReveal } from './
 export { heldField, PendingProvider, PendingScope, refuseHeld, useHeld, usePending, type Held, type PendingEntry } from './PendingContext';
 export { useSessionViewState, useViewState, ViewMemory, ViewScope } from './ViewMemory';
 export { escapeFallback } from './escape';
+export { composing, keepWhileComposing } from './composing';
+export { copyText } from './copyText';
 export { Field, type FieldProps } from './Field';
 export { Input, type InputProps } from './Input';
 export { NumberInput, type NumberInputProps } from './NumberInput';

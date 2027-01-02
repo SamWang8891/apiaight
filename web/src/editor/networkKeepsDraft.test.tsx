@@ -1,6 +1,6 @@
 // An editor that holds a draft is never unmounted or replaced by anything the network does: a
 // background refetch (window focus, invalidation) whose answer arrives late, fails, finds nothing or
-// finds the object, on a create-when-missing page and on a stored object's page. Only the user (or a
+// finds the object, on a create-when-missing page, on a copy's and on a stored object's. Only the user (or a
 // successful save) replaces it. The replies are delayed, as on a real network: an instant fake reply
 // lets React batch the in-between states away.
 import { act, screen, waitFor } from '@testing-library/react';
@@ -85,6 +85,31 @@ describe('a create-when-missing page', () => {
     open([() => json(500, { error_msg: 'etcd down' })]);
     expect(await screen.findByRole('alert')).toHaveTextContent(t('editor.loadFailed', { kind: t('kind.consumer_groups.singular'), id: 'fresh' }));
     expect(screen.queryByRole('button', { name: t('editor.create') })).not.toBeInTheDocument();
+  });
+});
+
+describe("a copy's page", () => {
+  it('keeps what was typed through refetches of the object copied: while one is out, when it finds another version, and when it finds none', async () => {
+    undo.push(overrideDef('consumer_groups', { tabs: [GENERAL_TAB], validate: () => [] }));
+    const user = userEvent.setup();
+    const named = (name: string) => () => json(200, { key: '/apisix/consumer_groups/g1', value: { id: 'g1', name, plugins: {} }, modifiedIndex: 3 });
+    const { admin } = renderWithProviders(<EditorPage kind="consumer_groups" />, {
+      path: '/consumer_groups/~new?from=g1',
+      counts: {},
+      replies: { 'consumer_groups/g1': gets([named('stored'), named('renamed'), notFound]) },
+    });
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), '!');
+    const reads = () => admin.requests.filter((r) => r.url.pathname.endsWith('/consumer_groups/g1')).length;
+    for (const expected of [2, 3]) {
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(reads()).toBe(expected));
+      expect(nameBox()).toHaveValue('stored copy!');
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+      expect(nameBox()).toHaveValue('stored copy!');
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
 import { MASK } from '../schema/secrets';
+import { schemaOf } from '../test/pluginFixture';
 import { pluginSummary } from './summary';
 
 describe('pluginSummary', () => {
@@ -60,7 +61,17 @@ describe('pluginSummary', () => {
     expect(pluginSummary('limit-count', { count: 1, redis_password: 'hunter2' })).toBe('count=1, redis_password=••••••••');
     expect(pluginSummary('my-plugin', { api_key: 'hunter2', authorization: { region: 'eu' }, hide_credentials: true })).toBe('api_key=••••••••, hide_credentials=true, authorization={…}');
     // The name of the cookie jwt-auth reads, not a cookie.
-    expect(pluginSummary('jwt-auth', { cookie: 'jwt' })).toBe('cookie=jwt');
+    expect(pluginSummary('jwt-auth', { cookie: 'jwt' }, [], schemaOf('jwt-auth'))).toBe('cookie=jwt');
+  });
+});
+
+describe('pluginSummary and names that only sound like a secret', () => {
+  it('shows a flag, and a number the schema types as one, as every other view does', () => {
+    expect(pluginSummary('jwt-auth', { key: 'id', base64_secret: true }, [], schemaOf('jwt-auth', 'consumer_schema'))).toBe('key=id, base64_secret=true');
+    const oidc = schemaOf('openid-connect', 'schema');
+    expect(pluginSummary('openid-connect', { access_token_expires_leeway: 30, client_secret: 's3' }, ['client_secret'], oidc)).toBe('access_token_expires_leeway=30, client_secret=••••••••');
+    // A number no schema types may be a PIN.
+    expect(pluginSummary('my-plugin', { password: 123456 })).toBe('password=••••••••');
   });
 });
 

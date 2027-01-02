@@ -1,13 +1,13 @@
 // The frame's extension points for kinds that need more than an ID field and a list table (Task 15):
 // ResourceDef.NewId (a kind's own id control), idProblem (an id the kind can't take), createWhenMissing
 // (a page that exists whether or not its object does) and ListComponent (a kind's own list page).
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import type { NewIdProps, TabDef } from '../resources/registry';
 import { resetApp } from '../test/app';
-import { main, openEditor, overrideDef, writesOf } from '../test/editor';
+import { jsonEditor, main, openEditor, overrideDef, writesOf } from '../test/editor';
 import { getToasts } from '../ui/toast';
 import { newPathFor } from '../router/paths';
 
@@ -74,6 +74,19 @@ describe('ResourceDef.createWhenMissing', () => {
     await waitFor(() => expect(writesOf(admin)).toEqual([{ method: 'PUT', path: 'consumer_groups/fresh', body: { plugins: {} } }]));
     expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
     expect(window.location.hash).toBe('#/consumer_groups/fresh');
+  });
+
+  it('another id in the JSON is not dropped without a word: it is named, and nothing is sent', async () => {
+    undo.push(overrideDef('consumer_groups', { createWhenMissing: true, tabs: [ID_TAB], validate: () => [] }));
+    const { user, admin } = await openEditor('#/consumer_groups/fresh?tab=json', { objects: { consumer_groups: [] } });
+    const box = await jsonEditor(t('kind.consumer_groups.singular'));
+    await user.click(box);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('{"id": "other", "plugins": {}}');
+    await user.click(main().getByRole('button', { name: t('editor.create') }));
+    const message = t('editor.id.notThisPage', { json: 'other', id: 'fresh' });
+    expect(within(await main().findByRole('region', { name: t('editor.issues') })).getByText(message)).toBeInTheDocument();
+    expect(writesOf(admin)).toEqual([]);
   });
 
   it('without it, the same page says not found', async () => {

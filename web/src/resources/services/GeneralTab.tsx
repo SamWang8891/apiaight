@@ -1,9 +1,8 @@
 // The service editor's General tab: name, description, labels, the hosts its routes inherit and
 // WebSocket, then the service at a glance (its upstream, plugins and the routes using it), each line
 // linking to its tab. Locked, this is the service's spec sheet.
-import { usePluginsIfLoaded } from '../../api/hooks';
 import { isObj } from '../../api/sanitize';
-import type { Obj, PluginInfo } from '../../api/types';
+import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt, issuesUnder } from '../../editor/issues';
 import { t } from '../../i18n';
@@ -11,8 +10,10 @@ import { Field, Input, KeyValueInput, Switch, TagInput, TextBox, useLocked } fro
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import type { Ctx } from '../ctx';
 import { Mono, Overview, Parts } from '../Overview';
+import { listNames } from '../protos/columns';
 import type { TabProps } from '../registry';
 import { hostProblem } from '../routes/validate';
+import { referenceUse } from '../resolve';
 import { targetOf } from '../upstreamSource';
 import { pluginName } from '../pluginName';
 import { servicePlugins } from './columns';
@@ -26,8 +27,8 @@ function upstream(draft: Obj, ctx: Ctx) {
   return <Parts parts={[target.label, ...(target.nodes.length > 0 ? [<Mono key="nodes" values={target.nodes} />] : [])]} />;
 }
 
-function plugins(draft: Obj, all: Record<string, PluginInfo> | undefined) {
-  const names = servicePlugins(draft, all).map(pluginName);
+function plugins(draft: Obj) {
+  const names = servicePlugins(draft).map(pluginName);
   const parts = [...(names.length > 0 ? [<Mono key="own" values={names} />] : [t('svc.overview.noPlugins')])];
   // A service's script is inherited by its routes and runs instead of their plugins (merge_service_route, apisix/init.lua).
   if (draft.script !== undefined) parts.push(t('svc.overview.script'));
@@ -36,14 +37,15 @@ function plugins(draft: Obj, all: Record<string, PluginInfo> | undefined) {
 
 /**
  * How many routes and stream routes use the service; "loading…" until both lists have loaded (with
- * stream mode off, the stream routes count as loaded: there are none, Ctx).
+ * stream mode off, the stream routes count as loaded: there are none, Ctx), or which could not be read.
  */
 function routesLine(id: string | undefined, ctx: Ctx) {
   if (id === undefined) return t('svc.overview.noRoutes');
-  const uses = (value: Obj) => idOf(value.service_id) === id;
-  const routes = ctx.loaded.routes ? ctx.routes.filter((r) => uses(r.value)).length : undefined;
-  const streams = ctx.loaded.streamRoutes ? ctx.streamRoutes.filter((r) => uses(r.value)).length : undefined;
-  if (routes === undefined || streams === undefined) return t('picker.loading');
+  const use = referenceUse('services', id, ctx);
+  if ('failed' in use) return t('cell.unchecked', { lists: listNames(use.failed) });
+  if ('loading' in use) return t('picker.loading');
+  const routes = use.refs.filter((ref) => ref.kind === 'routes').length;
+  const streams = use.refs.length - routes;
   if (routes === 0 && streams === 0) return t('svc.overview.noRoutes');
   const parts = [
     ...(routes === 0 ? [] : [routes === 1 ? t('svc.overview.routeOne') : t('svc.overview.routeCount', { count: routes })]),
@@ -54,8 +56,6 @@ function routesLine(id: string | undefined, ctx: Ctx) {
 
 export function GeneralTab({ draft, setDraft, issues, ctx, isNew, original }: TabProps) {
   const locked = useLocked();
-  // The plugin list when the editor has it (a custom global-scope plugin then reads "no effect here").
-  const all = usePluginsIfLoaded();
   // Labels with a value that isn't text can't be edited here; they are kept as they are.
   const labels = isObj(draft.labels) ? draft.labels : {};
   const textLabels = Object.fromEntries(Object.entries(labels).filter((e): e is [string, string] => typeof e[1] === 'string'));
@@ -109,7 +109,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx, isNew, original }: Ta
         title={t('svc.overview')}
         rows={[
           { tab: 'upstream', label: t('rt.tab.upstream'), value: upstream(draft, ctx) },
-          { tab: 'plugins', label: t('pl.tab'), value: plugins(draft, all) },
+          { tab: 'plugins', label: t('pl.tab'), value: plugins(draft) },
           { tab: 'routes', label: t('svc.tab.routes'), value: routes },
         ]}
       />
