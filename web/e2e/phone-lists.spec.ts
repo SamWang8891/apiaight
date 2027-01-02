@@ -483,6 +483,58 @@ test.describe('pages', () => {
     await asLeft('back in the first visit');
   });
 
+  test('a list that loads is as high as it will be only where there is a place to put back, and never in an object’s page', async ({ page }) => {
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+    const loading = page.getByRole('main').getByRole('status', { name: t('table.loading', { plural: t('kind.routes.plural') }) });
+    // The routes take their time, until they are let go.
+    let letGo = () => {};
+    const slow = async () => {
+      const held = new Promise<void>((resolve) => (letGo = resolve));
+      await page.route((url) => url.pathname.endsWith('/apisix/admin/routes'), async (route) => {
+        await held;
+        await route.continue();
+      });
+    };
+    const done = async () => {
+      letGo();
+      await expect(loading).toHaveCount(0);
+      await page.unrouteAll({ behavior: 'wait' });
+    };
+
+    await slow();
+    await goto(page, 'routes');
+    await expect(loading).toBeAttached();
+    await afterFrames(page);
+    expect(await height(), 'opened').toBeLessThan(3000);
+    await done();
+    await page.evaluate(() => window.scrollTo(0, 2500));
+
+    await slow();
+    await page.reload();
+    await expect(loading).toBeAttached();
+    await expect.poll(() => scrolled(page), 'loaded again, at its place already').toBe(2500);
+    await done();
+    expect(await scrolled(page)).toBe(2500);
+
+    await page.goto(ELSEWHERE);
+    await slow();
+    await goto(page, `services/${PREFIX}svc?tab=routes`);
+    const after = page.getByRole('main').getByRole('heading', { name: t('kind.stream_routes.plural') });
+    for (const how of ['opened', 'loaded again']) {
+      await expect(loading).toBeAttached();
+      await expect(after).toBeVisible();
+      await afterFrames(page);
+      expect(await height(), `in an object’s page, ${how}`).toBeLessThan(3000);
+      if (how === 'opened') {
+        await page.evaluate(() => window.scrollTo(0, 300));
+        await done();
+        await slow();
+        await page.reload();
+      }
+    }
+    await done();
+  });
+
   test('on a desktop the app opened anew starts there too, and so does a reload', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const inFrame = () => page.locator('.tbl-scroll').evaluate((el) => el.scrollTop);

@@ -279,6 +279,7 @@ export function DataTable(props: DataTableProps) {
         selected={selected}
         onSelect={select}
         rowActions={rowActions}
+        embedded={embedded}
       />
     );
   } else {
