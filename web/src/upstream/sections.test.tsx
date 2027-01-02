@@ -122,6 +122,54 @@ describe('health checks', () => {
     expect(h.value().checks).toEqual({ active: { healthy: { http_statuses: [200, 204] } } });
   });
 
+  // A probe's Host is the upstream host of pass_host "rewrite", else the name its node is given by, and only then
+  // checks.active.host (compute_targets, apisix/healthcheck_manager.lua 52–86). Counted live at the nodes (UPSTREAM-11).
+  describe("the probe's Host header", () => {
+    const at = (...hosts: string[]) => hosts.map((host) => ({ host, port: 80, weight: 1 }));
+    const checks = (active: Obj) => ({ checks: { active: { ...active, ...BOTH } } });
+    const field = () => screen.getByRole('textbox', { name: t('up.hc.host') });
+    const note = (reason: string) => screen.queryByText(t(`up.hc.hostUnused.${reason}`, { host: 'sent.test' }));
+    const notes = () => ['tcp', 'rewrite', 'names'].filter((reason) => note(reason));
+    const REWRITE = { pass_host: 'rewrite', upstream_host: 'sent.test' };
+
+    it.each([
+      ['a node given as an IP address', { nodes: at('10.0.0.1') }, undefined],
+      ['one given as an IPv6 address', { nodes: at('[fe80::1]') }, undefined],
+      ['one given as an address, one by name', { nodes: at('10.0.0.1', 'web.test') }, undefined],
+      ['service discovery, whose nodes may be either', { discovery_type: 'dns', service_name: 'web' }, undefined],
+      ['pass host "rewrite" still without its host', { nodes: at('10.0.0.1'), pass_host: 'rewrite' }, undefined],
+      ['an upstream host stored, pass host "node"', { nodes: at('10.0.0.1'), ...REWRITE, pass_host: 'node' }, undefined],
+      ['nodes given by name only', { nodes: { 'web.test:80': 1, 'web2.test:80': 1 } }, 'names'],
+      ['pass host "rewrite"', { nodes: at('10.0.0.1'), ...REWRITE }, 'rewrite'],
+      ['a tcp probe', { nodes: at('10.0.0.1'), ...checks({ type: 'tcp', host: 'probe.test' }) }, 'tcp'],
+    ] as [string, Obj, string | undefined][])('%s: the value is kept, and a note says when it does nothing', async (_, up, reason) => {
+      const value = { ...checks({ host: 'probe.test' }), ...up };
+      const h = renderUpstream(value, { section: 'health' });
+      expect(field()).toHaveValue('probe.test');
+      expect(notes()).toEqual(reason ? [reason] : []);
+      h.update({ locked: true });
+      expect(notes()).toEqual(reason ? [reason] : []);
+      // Closed, the section's summary says it too.
+      const probe = screen.getByRole('button', { name: t('up.hc.probe') });
+      await h.user.click(probe);
+      expect(probe.textContent).toContain(t(reason ? 'up.hc.sum.hostUnused' : 'up.hc.sum.host', { host: 'probe.test' }));
+      expect(h.changes).not.toHaveBeenCalled();
+    });
+
+    it('left empty: no note, and what is sent instead', () => {
+      const h = renderUpstream({ nodes: at('web.test'), ...checks({}) }, { section: 'health' });
+      expect(notes()).toEqual([]);
+      expect(field()).toHaveAttribute('placeholder', t('up.hc.hostDefault'));
+      expect(field()).toHaveAccessibleDescription(t('up.hc.hostHelp'));
+      h.unmount();
+      const r = renderUpstream({ nodes: at('web.test'), ...REWRITE, ...checks({}) }, { section: 'health' });
+      expect(notes()).toEqual([]);
+      expect(field()).toHaveAttribute('placeholder', 'sent.test');
+      r.update({ locked: true });
+      expect(screen.getByText(t('up.default', { value: 'sent.test' }))).toBeInTheDocument();
+    });
+  });
+
   // APISIX fills in an interval, and counts a response, only in a part that is stored: no edit takes one out.
   describe('the healthy and unhealthy parts', () => {
     const open = async (h: ReturnType<typeof renderUpstream>, block: string, part: string) => {
