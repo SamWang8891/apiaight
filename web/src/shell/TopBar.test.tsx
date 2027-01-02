@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
 import { GENERAL_TAB, overrideDef } from '../test/editor';
+import { onPhone } from '../test/phone';
 import { toast } from '../ui';
 import { followLayout } from '../ui/phone';
 
@@ -257,6 +258,64 @@ describe('turning the phone', () => {
     expect(main.getByRole('textbox', { name: 'URI' })).toBe(uri);
     expect(uri).toHaveValue('/cart/*more');
     expect(uri).toHaveFocus();
+  });
+
+  const object = { counts: {}, objects: { routes: [{ id: 'r1', name: 'shop', uri: '/cart/*' }] } };
+  const button = (name: string) => screen.findByRole('button', { name });
+  it.each<[string, string, () => Promise<HTMLElement>]>([
+    ['the search', '#/routes', () => button(t('palette.open'))],
+    ['the connection', '#/routes', () => button(t('header.connection', { name: 'dev', host: 'apisix.test:9180' }))],
+    ['the way back in the bar', '#/routes/r1', () => within(screen.getByRole('navigation', { name: t('shell.breadcrumb') })).findByRole('link', { name: 'Routes' })],
+    ['an editor’s way back', '#/routes/r1', () => screen.findByRole('link', { name: t('editor.back', { plural: 'Routes' }) })],
+    ['Edit', '#/routes/r1', () => button(t('editor.edit'))],
+    ['an editor’s menu', '#/routes/r1', () => button(t('editor.more'))],
+  ])('leaves the focus on %s, there and back', async (_what, hash, control) => {
+    const turn = onPhone();
+    await open(hash, object);
+    const first = await control();
+    act(() => first.focus());
+    turn(false);
+    const other = await control();
+    expect(other).not.toBe(first);
+    expect(other).toHaveFocus();
+    turn(true);
+    expect(await control()).toHaveFocus();
+  });
+
+  it('from what the other layout has not, the focus goes to the page: its heading, or all of it', async () => {
+    const turn = onPhone();
+    await open('#/routes', object);
+    menuButton().focus();
+    turn(false);
+    expect(screen.getByRole('heading', { level: 1, name: 'Routes' })).toHaveFocus();
+    act(() => screen.getByRole('link', { name: /^Upstreams/ }).focus());
+    turn(true);
+    expect(screen.getByRole('heading', { level: 1, name: 'Routes' })).toHaveFocus();
+    act(() => {
+      window.location.hash = '#/routes/r1';
+    });
+    await button(t('editor.edit'));
+    menuButton().focus();
+    turn(false);
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
+
+  it('from an open menu, which closes, the focus goes to its button', async () => {
+    const turn = onPhone();
+    const { user } = await open('#/routes', object);
+    await user.click(bar().getByRole('button', { name: /dev/ }));
+    await waitFor(() => expect(screen.getByRole('menu')).toContainElement(document.activeElement as HTMLElement));
+    turn(false);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(await button(t('header.connection', { name: 'dev', host: 'apisix.test:9180' }))).toHaveFocus();
+  });
+
+  it('gives the focus to nothing when nothing had it', async () => {
+    const turn = onPhone();
+    await open('#/routes', object);
+    act(() => (document.activeElement as HTMLElement).blur());
+    turn(false);
+    expect(document.body).toHaveFocus();
   });
 });
 

@@ -30,7 +30,8 @@ export function followLayout(): void {
 /** What an on-screen keyboard is told of a field for names, hosts, ids and values: no capital first letter, no correcting. */
 export const AS_TYPED = { autoCapitalize: 'none', autoCorrect: 'off' } as const;
 
-function subscribe(listener: () => void): () => void {
+/** Calls `listener` as the layout changes, before React draws the page anew; returns what ends that. */
+export function onLayoutChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -40,5 +41,5 @@ function subscribe(listener: () => void): () => void {
  * part must hold nothing the user typed, since turning the phone swaps it.
  */
 export function usePhone(): boolean {
-  return useSyncExternalStore(subscribe, () => document.documentElement.dataset.layout === 'phone');
+  return useSyncExternalStore(onLayoutChange, () => document.documentElement.dataset.layout === 'phone');
 }
