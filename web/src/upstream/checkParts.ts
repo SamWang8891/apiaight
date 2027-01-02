@@ -8,6 +8,7 @@
 // bound every number as the library does, which throws on one outside 0 to 2^31 - 1 (fill_in_settings): the
 // checker is then never created, and the error also ends the round that creates the others
 // (healthcheck_manager.lua `timer_create_checker`; counted live). Pure.
+import { isLuaObject } from '../api/lua';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { getPath, type Path } from '../editor/draft';
@@ -61,10 +62,10 @@ export function outOfRange(active: Obj): string[] {
 /** The subsystem an upstream's checks run in: stream also for an upstream object with an L4 scheme. */
 export const checksRunIn = (up: Obj, subsystem?: Subsystem): Subsystem | undefined => (servesStream(up.scheme, subsystem) ? 'stream' : subsystem);
 
-/** A check block of an upstream; undefined when it is not there. */
+/** A check block of an upstream, {} for an empty table ([]), which is on like any other; undefined when it is not there. */
 export function blockOf(up: Obj, which: CheckBlock): Obj | undefined {
   const block = isObj(up.checks) ? up.checks[which] : undefined;
-  return isObj(block) ? block : undefined;
+  return isObj(block) ? block : isLuaObject(block) ? {} : undefined;
 }
 
 /** What a block of an upstream's checks does not do, as it lacks a part or can't start, in a few words; undefined when it runs in full or is not there. */
