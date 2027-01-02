@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import type { Item, Kind } from '../api/types';
 import { useWrite, useWriteRefusal } from '../api/write';
 import { t } from '../i18n';
@@ -35,6 +35,37 @@ export function StatusBadge({ kind, item }: { kind: Kind; item: Item }) {
   );
 }
 
+/** The state the user asked for, of `on`: `saved` once APISIX accepted it. */
+interface Asked {
+  enabled: boolean;
+  saved: boolean;
+  on: Item;
+}
+
+const Writes = createContext<{ asked: ReadonlyMap<string, Asked>; ask: (id: string, asked: Asked | undefined) => void }>({ asked: new Map(), ask: () => {} });
+
+/**
+ * Around a table's rows: what their switches were asked for, by the object's id. Not in the cell, which the other
+ * layout builds anew (ui/phone.ts), and which an object in two groups has twice.
+ */
+export function StatusWrites({ children }: { children: ReactNode }) {
+  const [asked, setAsked] = useState<ReadonlyMap<string, Asked>>(new Map());
+  const writes = useMemo(
+    () => ({
+      asked,
+      ask: (id: string, one: Asked | undefined) =>
+        setAsked((all) => {
+          const next = new Map(all);
+          if (one) next.set(id, one);
+          else next.delete(id);
+          return next;
+        }),
+    }),
+    [asked],
+  );
+  return <Writes value={writes}>{children}</Writes>;
+}
+
 /**
  * The status column: a switch and the state in words. Toggling PATCHes `{status}` at once and
  * shows the new state until the reloaded list confirms it; a refused write puts it back. While that
@@ -42,15 +73,17 @@ export function StatusBadge({ kind, item }: { kind: Kind; item: Item }) {
  * saving; the state itself stays as readable as ever. With a key that turned out read-only nothing
  * is sent (api/write.ts): the switch stays where it is, focusable and unavailable (aria-disabled),
  * and says why (final wave J2), so a keyboard user whose toggle was just refused keeps their place.
+ * To be rendered within StatusWrites.
  */
 export function StatusCell({ kind, item }: { kind: Kind; item: Item }) {
   const write = useWrite();
   const refusal = useWriteRefusal();
   const whyId = useId();
-  // The state the user asked for, of `on`: `saved` once APISIX accepted it. It stands until the list has the
-  // object anew; then what is stored counts, also when someone else has switched it since.
-  const [pending, setPending] = useState<{ enabled: boolean; saved: boolean; on: Item }>();
-  if (pending?.saved && pending.on !== item) setPending(undefined);
+  const { asked, ask } = useContext(Writes);
+  const last = asked.get(item.id);
+  // It stands until the list has the object anew; then what is stored counts, also when someone else has
+  // switched it since.
+  const pending = last?.saved && last.on !== item ? undefined : last;
   const enabled = pending?.enabled ?? isEnabled(item.value);
   const busy = pending !== undefined && !pending.saved;
   const name = registry[kind].nameOf(item);
@@ -59,9 +92,9 @@ export function StatusCell({ kind, item }: { kind: Kind; item: Item }) {
 
   async function toggle(next: boolean) {
     if (busy || refusal !== undefined) return; // BusySwitch drops it too; a guard against a change from anywhere else.
-    setPending({ enabled: next, saved: false, on: item });
+    ask(item.id, { enabled: next, saved: false, on: item });
     const result = await write((client) => client.patch(kind, item.id, { status: next ? 1 : 0 }), { invalidate: [{ kind }] });
-    setPending(result.ok ? { enabled: next, saved: true, on: item } : undefined);
+    ask(item.id, result.ok ? { enabled: next, saved: true, on: item } : undefined);
   }
 
   return (

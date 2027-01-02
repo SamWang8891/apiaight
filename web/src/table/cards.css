@@ -24,13 +24,14 @@
 
 /*
  * While they load, as high as any list gets: after a reload the router puts back the place on the page (usePage.ts)
- * before its cards are there. Their outlines stay in view.
+ * before its cards are there. Their outlines stay in view. Not without such a place, nor in an object's page: one
+ * who scrolls on meanwhile would be at the end of it once they are there, and what follows them far away.
  */
-.tbl-cards--loading {
+.tbl-cards--tall {
   min-height: 200000px;
 }
 
-.tbl-cards--loading > .tbl-cards__list {
+.tbl-cards--tall > .tbl-cards__list {
   position: sticky;
   top: calc(var(--bar-h) + var(--s2));
 }

@@ -1,5 +1,6 @@
 import { Ellipsis } from 'lucide-react';
-import { useId } from 'react';
+import { useContext, useId, type ReactNode } from 'react';
+import { UNSAFE_DataRouterStateContext as RouterState } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { registry, type ColumnDef } from '../resources/registry';
@@ -18,6 +19,14 @@ type GroupRow = Extract<TableRow, { type: 'group' }>;
 export interface CardsProps extends Pick<GridProps, 'kind' | 'ctx' | 'parent' | 'rowActions' | 'groupHeader' | 'ungroupedLabel' | 'columns' | 'rows' | 'selectable' | 'selected' | 'onSelect'> {
   /** The column a card is headed by (columns.ts titleColumn), whether or not it is among the visible `columns`. */
   title: ColumnDef;
+  /** In an object's page, with more of it below. */
+  embedded: boolean;
+}
+
+/** What stands for the cards while they load: as high as any list where the router has a place on the page to put back (cards.css). */
+function Loading({ embedded, children }: Pick<CardsProps, 'embedded'> & { children: ReactNode }) {
+  const placeKept = Boolean(useContext(RouterState)?.restoreScrollPosition);
+  return <div className={placeKept && !embedded ? 'tbl-cards tbl-cards--tall' : 'tbl-cards'}>{children}</div>;
 }
 
 /**
@@ -25,7 +34,7 @@ export interface CardsProps extends Pick<GridProps, 'kind' | 'ctx' | 'parent' | 
  * that takes a tap anywhere on the card (cards.css), with the status under it; the other visible columns
  * follow in their order, as label and value.
  */
-export function Cards({ kind, ctx, parent, title, columns, rows, selectable, selected, onSelect, rowActions, groupHeader, ungroupedLabel }: CardsProps) {
+export function Cards({ kind, ctx, parent, title, columns, rows, selectable, selected, onSelect, rowActions, groupHeader, ungroupedLabel, embedded }: CardsProps) {
   const headId = useId();
   const { plural } = registry[kind];
   const status = columns.find((column) => column.id === 'status');
@@ -38,7 +47,7 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
 
   if (!rows) {
     return (
-      <div className="tbl-cards tbl-cards--loading">
+      <Loading embedded={embedded}>
         <div className="tbl-cards__list" aria-hidden="true">
           {Array.from({ length: SKELETON_CARDS }, (_, i) => (
             <div key={i} className={cls}>
@@ -64,7 +73,7 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
         <p className="ui-sr-only" role="status" aria-label={t('table.loading', { plural })}>
           {t('table.loading', { plural })}
         </p>
-      </div>
+      </Loading>
     );
   }
 

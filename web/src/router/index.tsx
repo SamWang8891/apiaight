@@ -6,7 +6,7 @@ import { Shell } from '../shell/Shell';
 import { TooltipProvider } from '../ui';
 import { NEW_SEGMENT, pathFor } from './paths';
 import { CredentialRoute, EditorRoute, ListRoute, NotFound } from './routeElements';
-import { noteEntry, numberTypedEntries } from './typedAddress';
+import { keyFirstEntry, noteEntry, numberTypedEntries } from './typedAddress';
 
 // The UI kit showcase and the schema form playground, in development builds only (the imports are
 // dropped from production bundles).
@@ -82,6 +82,7 @@ const routes: RouteObject[] = [
  * #/consumers/:username/credentials/~new|:id, and #/__kit and #/__schema in development.
  */
 export function createAppRouter() {
+  keyFirstEntry();
   numberTypedEntries();
   const router = createHashRouter(routes);
   noteEntry();

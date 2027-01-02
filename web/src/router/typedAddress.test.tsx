@@ -1,8 +1,9 @@
 // An address the router did not change itself: typed in the address bar, or a bookmark of the app. Set
 // through window.location here, as the browser does it: a new history entry, without the router's state.
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
+import App from '../App';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
@@ -109,5 +110,37 @@ describe('a typed address', () => {
     await moved(() => window.history.back());
     await question();
     expect(window.location.hash).toBe('#/routes/r1');
+  });
+});
+
+// The first entry of a loaded page: the browser brings it without a key as well.
+describe('the app opened anew', () => {
+  const key = () => (window.history.state as { key?: string } | null)?.key;
+  const services = () => screen.findByRole('heading', { level: 1, name: 'Services' });
+
+  it('has an entry with a place and a page of its own, which a reload finds again', async () => {
+    const { unmount } = await open('#/services');
+    const first = key();
+    expect(first).toEqual(expect.any(String));
+    unmount();
+    render(<App />);
+    await services();
+    expect(key()).toBe(first);
+
+    // Opened by a bookmark, in the same tab.
+    const { unmount: close } = await open('#/services');
+    expect(key()).toEqual(expect.any(String));
+    expect(key()).not.toBe(first);
+    close();
+  });
+
+  it('keeps what else the entry holds', async () => {
+    window.history.replaceState({ usr: { a: 1 }, idx: 3 }, '', '/#/services');
+    const { unmount } = await open('#/services');
+    unmount();
+    window.history.replaceState({ usr: { a: 1 }, idx: 3 }, '', '/#/services');
+    render(<App />);
+    await services();
+    expect(window.history.state).toEqual({ usr: { a: 1 }, idx: 3, key: expect.any(String) as string });
   });
 });
