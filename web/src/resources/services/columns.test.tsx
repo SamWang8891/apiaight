@@ -1,5 +1,5 @@
 // The services list: its columns (the routes count takes routes and stream routes) and quick filters.
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
@@ -78,6 +78,24 @@ describe('service columns', () => {
     expect(value('upstream', BARE)).toBeUndefined();
     expect(value('plugins', WEB)).toEqual(['cors', 'gzip']);
     expect(cell('plugins', WEB)).toHaveTextContent(t('cell.plugin.off'));
+  });
+
+  // Its HTTP routes inherit the script and then run no plugin (apisix/init.lua 1064–1070); a stream route loads no script.
+  it('plugins of a service that stores a script: "not run", and only "on HTTP" for one that a stream route may run; an instance-wide one is as it was', () => {
+    const script = 'local _M = {} return _M';
+    const plugins = { 'limit-count': {}, 'ip-restriction': {}, 'my-plugin': {}, 'node-status': {} };
+    const chips = (service: Item) => {
+      const el = cell('plugins', service);
+      return Object.keys(plugins).map((name) => within(el).getByText(name).closest('.cell-plugin'));
+    };
+    const [http, stream, custom, instance] = chips(itemOf('s', { script, plugins }));
+    expect(http?.textContent).toBe(`limit-count${t('cell.plugin.notRun')}`);
+    expect(http).toHaveAttribute('title', `limit-count: ${t('cell.plugin.notRunServiceWhy')}`);
+    expect(stream?.textContent).toBe(`ip-restriction${t('cell.plugin.notRunHttp')}`);
+    expect(stream).toHaveAttribute('title', `ip-restriction: ${t('cell.plugin.notRunHttpWhy')}`);
+    expect(custom?.textContent).toBe(`my-plugin${t('cell.plugin.notRunHttp')}`);
+    expect(instance?.textContent).toBe(`node-status${t('cell.plugin.noEffect')}`);
+    expect(chips(itemOf('s', { plugins })).map((chip) => chip?.textContent)).toEqual(['limit-count', 'ip-restriction', 'my-plugin', `node-status${t('cell.plugin.noEffect')}`]);
   });
 
   it('the optional columns: id, description, labels, WebSocket, created', () => {

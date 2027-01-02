@@ -55,11 +55,12 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
-- The last lines of a private key without its first line are recognised only in the certificate boxes
-  of the SSL editor and of the upstream form, which refuse and hide them. Every other place, the JSON
-  views and Copy included, shows them as text, so an SSL or an upstream that another client stored
-  with them shows them in its JSON. An RSA key can be worked out from them, and everyone who can read
-  the Admin API can read them: take them out of the certificate and replace the key.
+- The last lines of a private key without its first line are recognised only in the certificates of an
+  SSL's form tabs and of the upstream form, which refuse and hide them, and when you save an SSL. Every
+  other place, the JSON views and Copy included, shows them as text, so an SSL or an upstream that
+  another client stored with them shows them in its JSON. An RSA key can be worked out from them, and
+  everyone who can read the Admin API can read them: take them out of the certificate and replace the
+  key.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
@@ -230,9 +231,6 @@ Paths are relative to the repository root.
   more text is held from the moment the tab mounts, so every save is refused while that tab is open:
   `CertBox` (`web/src/resources/ssls/PemBoxes.tsx`) starts with the value as its text, and
   `heldWhy` (`pemBox.ts`) refuses it.
-- A CA holding a private key that exists only in the draft (typed in the JSON tab) shows on the
-  Client mTLS tab as held and blocks Save from there, while the same draft saves from the JSON tab
-  (`web/src/resources/ssls/ClientTab.tsx`).
 - The key/certificate comparison reduces EC points to x and parity, so an off-curve point can read
   "matches" (`web/src/resources/ssls/publicKey.ts`; OpenSSL refuses such a certificate anyway).
 - An IPv4 SNI with a trailing dot (`10.0.0.1.`) is matched as a DNS name

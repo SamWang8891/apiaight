@@ -107,6 +107,20 @@ describe('a pair typed in the JSON tab', () => {
     renderTab('ssls', CertificateTab, { ...stored, cert: RSA_PAIR.cert, key: `${ofAnother}\n` }, sslIssues, { original: itemOf('s1', stored) });
     expect(await screen.findByText(mismatch())).toBeInTheDocument();
   });
+
+  it('additional ones: the row of each pair that does not match says so, and no other', async () => {
+    const stored = { id: 's1', snis: ['a.test'], cert: SEED_CERT, certs: [EC_PAIR.cert] };
+    const typed = { ...stored, certs: [EC_PAIR.cert, RSA_PAIR.cert, RSA_PAIR.cert, EC_PAIR.cert], keys: [EC_PAIR.key, `${ofAnother}\n\n`, '$env://KEY', null] };
+    const { user } = renderTab('ssls', CertificateTab, typed, sslIssues, { original: itemOf('s1', stored) });
+    const row = (n: number) => screen.getByRole('listitem', { name: t('ssl.extra.row', { n }) });
+    expect(await within(row(2)).findByText(mismatch())).toBeInTheDocument();
+    expect(screen.getAllByText(mismatch())).toHaveLength(1);
+    // The line goes with its pair.
+    await user.click(screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
+    expect(row(1)).toHaveTextContent(mismatch());
+    await user.click(screen.getByRole('button', { name: t('ssl.extra.remove', { n: 1 }) }));
+    expect(screen.queryByText(mismatch())).toBeNull();
+  });
 });
 
 describe('the pair dialog', () => {

@@ -65,7 +65,7 @@ async function openService(service: Obj, hash = `#/services/${String(service.id)
 /** Waits for the active tab's body (lazy, and its code editors and cards) to settle. */
 async function settled() {
   const panel = await main().findByRole('tabpanel');
-  await waitFor(() => expect(panel.querySelector('.ed-lazy__loading, [aria-busy="true"], .pl-note')).toBeNull());
+  await waitFor(() => expect(panel.querySelector('.ed-lazy__loading, [aria-busy="true"], .pl-note:not(.pl-note--warn)')).toBeNull());
   return panel;
 }
 

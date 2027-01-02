@@ -5,6 +5,7 @@
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
 import { Empty } from '../../table/cells';
+import { epochOf } from '../../table/format';
 import { TapTitle } from '../../table/TapTitle';
 import { IdCell, LabelChips, TimeCell } from '../cells';
 import { ExpiryBadge } from '../expiry';
@@ -12,8 +13,6 @@ import type { ColumnDef } from '../registry';
 import { labelPairs, sslEnd, sslNotAfter } from '../resolve';
 import { NameText, SnisCell, UsageCell } from './cells';
 import { certOf, sniNames, typeOf, usageCount } from './usage';
-
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 const typeLabel = (item: Item): string => t(`ssl.type.${typeOf(item.value)}`);
 /** Whether TLS clients are verified; a client certificate verifies no one: APISIX reads `client` of the one it presents (init.lua 417–424). */
@@ -88,7 +87,7 @@ export const sslColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -161,7 +160,7 @@ export const sslColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,

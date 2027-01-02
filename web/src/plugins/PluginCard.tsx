@@ -16,7 +16,7 @@ import { catalog } from './catalog';
 import { ConfigJson } from './ConfigJson';
 import { MetaForm } from './MetaForm';
 import { onlyLookedUp, signInOf, signInRole } from './auth';
-import { configOf, formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withoutMeta } from './meta';
+import { configOf, formSchemaOf, isDisabled, META, metaOf, setDisabled, withMeta, withMetaOf, withoutMeta } from './meta';
 import { runsForInstance, schemaFor, subsystemOf, type Scope } from './scope';
 import { encryptOf } from './secrets';
 import { noEffectNote, runOptionsNote, signInBadge, signInNote } from './signInText';
@@ -315,7 +315,7 @@ function CardBody({ name, conf, stored, info, list, schema, encrypt, issues, not
             <SchemaForm
               schema={formSchema}
               value={formValue}
-              onChange={(v) => onChange(isObj(v) ? withMeta(v, metaOf(conf)) : v)}
+              onChange={(v) => onChange(isObj(v) ? withMetaOf(conf, v) : v)}
               encryptFields={encrypt}
               errors={fieldIssues}
               idPrefix={`pl-${name}`}

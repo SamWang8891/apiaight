@@ -4,6 +4,7 @@ import { isObj } from '../../api/sanitize';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Lines } from '../../table/cells';
+import { epochOf } from '../../table/format';
 import { clipTitle } from '../../ui/clipTitle';
 import { gapOf } from '../../upstream/checkParts';
 import { balancerLabel, DEFAULT_SCHEME, DEFAULT_TYPE } from '../../upstream/meta';
@@ -14,7 +15,6 @@ import type { ColumnDef } from '../registry';
 import { labelPairs, nameOfValue, referenceUse, type Reference } from '../resolve';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 /** The balancer, `roundrobin` when unset (APISIX's default). */
 export const typeOf = (up: Obj): string => str(up.type) ?? DEFAULT_TYPE;
@@ -137,7 +137,7 @@ export const upstreamColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -219,7 +219,7 @@ export const upstreamColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,

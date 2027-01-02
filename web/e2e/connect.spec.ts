@@ -195,7 +195,7 @@ test.describe('two saved connections', () => {
     await withViewerKey;
     await expect(page.getByRole('button', { name: t('header.connection', { name: 'beta', host }) })).toBeVisible();
     await expect(page.getByRole('main').getByRole('link', { name: 'web-pool', exact: true })).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('apiaight.activeConnection'))).toBe('beta');
+    expect(await page.evaluate(() => localStorage.getItem('apiaight.activeConnection'))).toContain('"id":"beta"');
   });
 });
 
@@ -217,7 +217,7 @@ test.describe('switching connections from the header with unsaved changes', () =
     await expect(leave).toBeVisible();
     await leave.getByRole('button', { name: t('ui.cancel') }).click();
     await expect(main.getByRole('textbox', { name: t('rt.general.desc') })).toHaveValue('unsaved');
-    expect(await page.evaluate(() => localStorage.getItem('apiaight.activeConnection'))).toBe('alpha');
+    expect(await page.evaluate(() => localStorage.getItem('apiaight.activeConnection'))).toContain('"id":"alpha"');
   });
 });
 

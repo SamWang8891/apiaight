@@ -404,8 +404,11 @@ describe('save', () => {
       undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
       saveConnections([DEV_CONN], DEV_CONN.id);
       const user = userEvent.setup();
-      renderApp({ hash: '#/connect', state: { reason: REASON, connId: DEV_CONN.id, to: '/routes/r1' }, counts: {}, objects: { routes: [ROUTE] } });
-      await user.type(await screen.findByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
+      const { admin } = renderApp({ hash: '#/routes', key: 'another', counts: {}, objects: { routes: [ROUTE] } });
+      await screen.findByRole('alert');
+      // Connect itself leaves no visit behind, but the address bar does: the key is right again by then.
+      admin.rotateKey(DEV_CONN.key!);
+      act(() => void (window.location.hash = '#/routes/r1'));
       await screen.findByRole('heading', { level: 1, name: 'web' });
       await unlockAndSetUri(user, '/b');
       act(() => window.history.back());
@@ -844,6 +847,41 @@ describe('a save in flight', () => {
     await answered();
     expect(window.location.hash).toBe('#/routes/r2?tab=json');
     expect(tab('JSON')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  // EXPLORE-9: "Leave now" takes the banner that would say so with it, and the changes are lost.
+  it.each([
+    ['refused', refused, `${t('editor.rejected')}. invalid configuration: property "uri" validation failed`],
+    ['not answered', () => json(502, 'no answer'), t('editor.unclear')],
+    ['refused for its key', () => json(401, { error_msg: 'failed to check token: wrong apikey' }), `${t('editor.keyRejected')}. failed to check token: wrong apikey`],
+  ])('%s after the page was left: a toast says so and why', async (_case, answer, why) => {
+    const { user, held, sidebar } = await saveHeld(answer);
+    await sidebar(/^Services/);
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/services'));
+    held.open();
+    await answered();
+    const told = getToasts().at(-1);
+    expect(told?.tone).toBe('error');
+    expect(told?.message).toContain(`web: ${why}`);
+  });
+
+  it('not sent after the page was left, as someone else had saved it: a toast says so', async () => {
+    const held = gate();
+    let saving = false;
+    // The save first reads what is stored: that read is held.
+    const { user, admin } = await openRoute({ replies: { 'routes/r1': () => (saving ? held.promise.then(() => undefined) : undefined) } });
+    await unlockAndSetUri(user, '/b');
+    saving = true;
+    await user.click(button(t('editor.save')));
+    await user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name: /^Services/ }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/services'));
+    admin.touch('routes', 'r1', { uri: '/elsewhere' });
+    held.open();
+    await answered();
+    expect(getToasts().at(-1)).toMatchObject({ tone: 'error', message: `web: ${t('editor.notSent')}. ${t('editor.conflict.title', { kind: 'Route', name: 'web' })}` });
+    expect(writesOf(admin)).toHaveLength(0);
   });
 
   it('stored while the question about leaving is open: nothing is unsaved any more, so the page goes where the user was going', async () => {

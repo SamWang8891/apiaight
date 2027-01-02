@@ -172,11 +172,22 @@ export interface PluginChip {
   offIgnored?: boolean;
   /** Whether it is an auth plugin is not known (not built in, the plugin list not loaded): "off" is only what is stored. */
   unclassified?: boolean;
-  /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
-  notRun?: 'route' | 'service';
+  /**
+   * The plugin is not run: a script runs instead of every plugin, the route's own or its service's
+   * (resolve.ts routeScript), or only the plugins of a stream route's superior do (superiorOf). 'http':
+   * a service's own script, for a plugin its stream routes may still run (services/columns.tsx serviceChips).
+   */
+  notRun?: 'route' | 'service' | 'http' | 'superior';
   /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
+
+const NOT_RUN_WHY = {
+  route: 'cell.plugin.notRunRouteWhy',
+  service: 'cell.plugin.notRunServiceWhy',
+  http: 'cell.plugin.notRunHttpWhy',
+  superior: 'cell.plugin.notRunSuperiorWhy',
+} as const;
 
 /**
  * One plugin chip. A name wider than the column ends in an ellipsis; the full name is in the chip's
@@ -187,7 +198,7 @@ const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
     ? noEffectNote(plugin.name)
     : plugin.notRun
-    ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
+    ? t(NOT_RUN_WHY[plugin.notRun])
     : plugin.notApplied
     ? t('cell.plugin.notAppliedWhy')
     : plugin.stillSignsIn
@@ -206,6 +217,8 @@ const stillLabel = (name: string): string => t(decryptsOnly(name) ? 'cell.plugin
 /** What an "off" stored for the plugin is shown as: "off", or only "marked off" while its meaning is unknown. */
 const offLabel = (plugin: PluginChip): string => t(plugin.unclassified ? 'cell.plugin.markedOff' : 'cell.plugin.off');
 
+const notRunLabel = (plugin: PluginChip): string => t(plugin.notRun === 'http' ? 'cell.plugin.notRunHttp' : 'cell.plugin.notRun');
+
 function pluginChip(plugin: PluginChip): ReactNode {
   const cls = ['cell-chip', 'cell-plugin', plugin.from && 'cell-plugin--inherited', (plugin.disabled || plugin.notApplied || plugin.notUsed || plugin.notRun) && 'cell-plugin--off'];
   const reason = why(plugin);
@@ -220,7 +233,7 @@ function pluginChip(plugin: PluginChip): ReactNode {
       {plugin.stillSignsIn && <span className="cell-plugin__danger">{stillLabel(plugin.name)}</span>}
       {plugin.notUsed && <span className="cell-plugin__off">{t('cell.plugin.notUsed')}</span>}
       {plugin.offIgnored && <span className="cell-plugin__off">{t('cell.plugin.offIgnored')}</span>}
-      {plugin.notRun && <span className="cell-plugin__off">{t('cell.plugin.notRun')}</span>}
+      {plugin.notRun && <span className="cell-plugin__off">{notRunLabel(plugin)}</span>}
       {plugin.noEffect && <span className="cell-plugin__off">{t('cell.plugin.noEffect')}</span>}
       {plugin.from && <span className="ui-sr-only"> ({plugin.from})</span>}
     </span>
@@ -254,7 +267,7 @@ function pluginLine(plugin: PluginChip): ReactNode {
     plugin.stillSignsIn && stillLabel(plugin.name),
     plugin.notUsed && t('cell.plugin.notUsed'),
     plugin.offIgnored && t('cell.plugin.offIgnored'),
-    plugin.notRun && t('cell.plugin.notRun'),
+    plugin.notRun && notRunLabel(plugin),
     plugin.noEffect && t('cell.plugin.noEffect'),
     plugin.from,
   ]

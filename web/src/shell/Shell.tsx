@@ -37,8 +37,9 @@ export function Shell() {
 }
 
 function Frame({ conn }: { conn: SavedConnection }) {
+  const { keyOf } = useConnections();
   // One client per connection; its cache (plugin schemas) and the query keys are scoped to it.
-  const client = useMemo(() => new AdminClient(conn), [conn]);
+  const client = useMemo(() => new AdminClient(conn, undefined, () => keyOf(conn)), [conn, keyOf]);
   return (
     <ClientProvider client={client}>
       <TooltipProvider>

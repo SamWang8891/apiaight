@@ -67,9 +67,11 @@ function upstream(draft: Obj, ctx: Ctx): ReactNode {
 
 /**
  * The plugins that run for the stream route (streamEffectivePlugins, as the list's column): its own,
- * then what it takes from its service. Until a service it merges with has loaded, that part says so.
+ * then what it takes from its service. Until a service it merges with has loaded, that part says so. None
+ * of a subordinate's run, only its superior's.
  */
 function plugins(draft: Obj, ctx: Ctx): ReactNode {
+  if (superiorOf(draft) !== undefined) return t('sr.overview.superiorPlugins');
   const label = pluginName;
   const all = streamEffectivePlugins(draft, ctx);
   const own = all.filter((p) => p.from === 'route').map(label);
