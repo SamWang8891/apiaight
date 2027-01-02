@@ -582,7 +582,8 @@ export const en: Record<string, string> = {
 
   // Answers apiaight's own server made (api/client.ts serverRefusal)
   'api.server.refused': 'The apiaight server refused this request',
-  'api.server.signIn': 'Sign in again: reload the page',
+  // Not "reload the page", which drops what was typed: the browser keeps one sign-in for all its tabs.
+  'api.server.signIn': 'Sign in again: open apiaight in another browser tab, then come back',
   'api.server.upstream': "APISIX can't be reached from the apiaight server",
 
   // No answer in time (api/client.ts ANSWER_WITHIN_S); "{error}. What this page shows …" may follow
