@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, type FocusEvent } from 'react';
  * row left the page's heading, else its `main` (as after a row's delete, ui/dialogFocus.ts).
  */
 const next = (table: HTMLElement): HTMLElement | null =>
-  table.querySelector<HTMLElement>('thead [role="checkbox"]:not(:disabled)') ??
+  table.querySelector<HTMLElement>(':is(thead, [data-select-all]) [role="checkbox"]:not(:disabled)') ??
   table.querySelector<HTMLElement>('.tbl-cell-actions button') ??
   document.querySelector<HTMLElement>('main h1[tabindex]') ??
   document.querySelector<HTMLElement>('main');
