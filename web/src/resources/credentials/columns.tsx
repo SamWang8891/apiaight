@@ -2,13 +2,12 @@
 // credential's plugin is listed by name only: its config is the key. The `name` column has no cell
 // of its own, so the table renders it as the link to the credential (it needs the consumer).
 import { t } from '../../i18n';
+import { epochOf } from '../../table/format';
 import { IdCell, LabelChips, TimeCell } from '../cells';
 import type { ColumnDef } from '../registry';
 import { labelPairs, nameOfValue } from '../resolve';
 import { ScopedPluginChips } from '../ScopedPluginChips';
 import { servicePlugins as ownPlugins } from '../services/columns';
-
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 export const credentialColumns: ColumnDef[] = [
   {
@@ -47,7 +46,7 @@ export const credentialColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,

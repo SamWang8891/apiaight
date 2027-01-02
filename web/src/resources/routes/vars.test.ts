@@ -73,6 +73,33 @@ describe('a row that holds input keeps its last good condition in the value', ()
   });
 });
 
+// LISTS-11. One wrong choice of operator and back left the first value of the list.
+describe('a list, when the operator is changed to one that takes a single value and back', () => {
+  const change = (...patches: Parameters<typeof edited>[1][]) => {
+    const [row] = rowsOf([['arg_a', 'in', ['1', '2', '3']]]);
+    if (!row) throw new Error('no row');
+    return valueOfRows([patches.reduce((now, patch) => edited(now, patch), row)]);
+  };
+
+  it('the first value stands for it meanwhile; back, the whole list is there again', () => {
+    expect(change({ op: '==' })).toEqual([['arg_a', '==', '1']]);
+    expect(change({ op: '==' }, { op: 'in' })).toEqual([['arg_a', 'in', ['1', '2', '3']]]);
+    // By way of others, a number and not among them, and to the other operator that takes a list.
+    expect(change({ op: '==' }, { op: '>' }, { not: true }, { op: 'ipmatch' })).toEqual([['arg_a', '!', 'ipmatch', ['1', '2', '3']]]);
+    // Emptied, the value is no other one.
+    expect(change({ op: '==' }, { text: '' }, { op: 'in' })).toEqual([['arg_a', 'in', ['1', '2', '3']]]);
+  });
+
+  it('another value typed meanwhile is the list then, and the old one is not brought back later', () => {
+    expect(change({ op: '==' }, { text: '7' }, { op: 'in' })).toEqual([['arg_a', 'in', ['7']]]);
+    expect(change({ op: '==' }, { text: '7' }, { op: 'in' }, { list: [] }, { op: '==' }, { op: 'in' })).toEqual([['arg_a', 'in', []]]);
+  });
+
+  it('a list changed after it came back is the one that counts', () => {
+    expect(change({ op: '==' }, { op: 'in' }, { list: ['1', '9'] }, { op: '==' }, { op: 'in' })).toEqual([['arg_a', 'in', ['1', '9']]]);
+  });
+});
+
 // Live on 3.20: ["arg_x ","==","1"] never matches, though APISIX takes it.
 describe('spaces around a variable', () => {
   it('typed ones are left out, those inside kept', () => {

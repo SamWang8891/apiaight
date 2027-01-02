@@ -101,6 +101,12 @@ describe('routes', () => {
     expect(routes('plugin=gzip plugin=limit-count').ids).toEqual(['r2']);
   });
 
+  it('a service that stores a script runs none of its plugins for its HTTP routes, as its chips say', () => {
+    const items = [itemOf('plain', { plugins: { 'limit-count': {} } }), itemOf('scripted', { script: 'local _M = {} return _M', plugins: { 'limit-count': {} } })];
+    expect(ids('services', items, 'plugin=limit-count')).toEqual(['plain']);
+    expect(ids('services', items, 'plugin-off=limit-count')).toEqual(['scripted']);
+  });
+
   it('a plugin that runs for the whole instance runs whatever the route’s entry says ("no effect" on its chip)', () => {
     const items = [itemOf('x', { plugins: { 'node-status': off } })];
     expect(ids('routes', items, 'plugin=node-status')).toEqual(['x']);
@@ -136,9 +142,21 @@ describe('routes', () => {
   });
 
   it('a reference to nothing is known to give nothing', () => {
-    const dangling = [itemOf('x', { service_id: 'gone', upstream_id: 'gone' })];
+    const dangling = [itemOf('x', { upstream_id: 'gone', plugin_config_id: 'gone' })];
     expect(find('routes', dangling, '-plugin=a')).toMatchObject({ ids: ['x'], undecided: { count: 0 } });
-    expect(ids('routes', dangling, 'service=gone upstream=gone node=""')).toEqual(['x']);
+    expect(ids('routes', dangling, 'plugin-config=gone upstream=gone node=""')).toEqual(['x']);
+  });
+
+  // LISTS-7. APISIX never gets to an upstream then, and the Upstream column names the missing service in its place.
+  it('a service that is missing: not found by an upstream of the route’s own', () => {
+    const items = [itemOf('inline', { service_id: 'gone', upstream: { nodes: { 'a.test:80': 1 } } }), itemOf('ref', { service_id: 'gone', upstream_id: 'u1' })];
+    for (const text of ['upstream=inline', 'node=a.test:80', 'upstream=pool', 'node=10.0.1.1:80']) expect(ids('routes', items, text, { ctx: CTX }), text).toEqual([]);
+    expect(find('routes', items, 'service=gone upstream="" node=""', { ctx: CTX })).toMatchObject({ ids: ['inline', 'ref'], undecided: { count: 0 } });
+    // A stream route with an upstream_id of its own never asks for its service.
+    expect(ids('stream_routes', items, 'upstream=pool', { ctx: CTX })).toEqual(['ref']);
+    expect(ids('stream_routes', items, 'upstream=""', { ctx: CTX })).toEqual(['inline']);
+    // While the services load it may well be there: then its own upstream is what it goes to.
+    expect(ids('routes', items, 'node=a.test:80', { ctx: ctxOf({ loaded: { services: false } }) })).toEqual(['inline']);
   });
 });
 
@@ -160,6 +178,32 @@ describe('stream routes', () => {
     ['node=x:1', ['b']],
     ['service=s', ['a', 'b']],
   ])('%s', (text, expected) => expect(ids('stream_routes', items, text, { ctx })).toEqual(expected));
+
+  // LISTS-8. By reading (stream/xrpc/sdk.lua, stream/router/ip_port.lua): xRPC takes the inline upstream first, never merges
+  // a service into such a route, and runs only the plugins of the route above it.
+  describe('one below another (xRPC)', () => {
+    const below = { protocol: { name: 'custom', superior_id: 'a' }, service_id: 's', plugins: { 'limit-conn': {} } };
+    const subordinates = [itemOf('both', { ...below, upstream: { nodes: { 'own:1': 1 } }, upstream_id: 'u' }), itemOf('neither', below)];
+    it.each([
+      ['upstream=inline', ['both']],
+      ['node=own:1', ['both']],
+      ['upstream=u', []],
+      ['node=x:1', []],
+      ['upstream="" node=""', ['neither']],
+      ['upstream=s', []],
+      ['node=etcd:2379', []],
+      ['service=s', ['both', 'neither']],
+      ['plugin=limit-conn', []],
+      ['plugin-off=limit-conn', ['both', 'neither']],
+      ['plugin=ip-restriction', []],
+      ['plugin-off=ip-restriction', []],
+    ])('%s', (text, expected) => expect(ids('stream_routes', subordinates, text, { ctx })).toEqual(expected));
+
+    it('nothing is undecided while the services load, as it takes nothing from one', () => {
+      const loading = ctxOf({ upstreams: ctx.upstreams, loaded: { services: false } });
+      for (const text of ['node=x:1', 'plugin=ip-restriction']) expect(find('stream_routes', subordinates, text, { ctx: loading }), text).toMatchObject({ ids: [], undecided: { count: 0 } });
+    });
+  });
 });
 
 describe('the other kinds', () => {
