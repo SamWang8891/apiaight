@@ -50,7 +50,7 @@ function CondBlock({ block, value, path, onChange, track }: {
 }) {
   const own = blockKey(block);
   return (
-    <section className="sf-cond" aria-label={block.caption}>
+    <section className="sf-cond" role="group" aria-label={block.caption}>
       <p className="sf-cond__caption">{block.caption}</p>
       <div className="sf-grid">
         {block.fields.map((field) => (
@@ -221,7 +221,8 @@ export function ObjectField({ node, value, name, path, onChange, prop, required,
   const key = prop?.key ?? ariaLabel ?? String(name);
   const state = summary(node, obj, open);
   return (
-    <section className={open ? 'sf-group sf-group--open' : 'sf-group'} aria-labelledby={`${id}-toggle`}>
+    // A group, not a region of the page: one in each item of a list has the same name.
+    <section className={open ? 'sf-group sf-group--open' : 'sf-group'} role="group" aria-labelledby={`${id}-toggle`}>
       <div className="sf-group__head">
         <button
           ref={toggleRef}

@@ -371,6 +371,12 @@ describe('SchemaForm: values', () => {
       expect(screen.getAllByRole('button', { name: /^Remove/ }).map((b) => b.getAttribute('aria-label'))).toEqual([t('sf.list.remove', { n: 1 })]);
     });
 
+    it('is no region of the page: each item of a list has one of the same name', () => {
+      renderSchemaForm(schemaOf('kafka-logger'), { kafka_topic: 't', brokers: [1, 2].map((port) => ({ host: 'k', port, sasl_config: { user: 'u', password: 'p' } })) });
+      expect(screen.getAllByRole('group', { name: 'sasl_config' })).toHaveLength(2);
+      expect(screen.queryAllByRole('region')).toEqual([]);
+    });
+
     it('with a required field unset is not said to have defaults', () => {
       renderSchemaForm({ type: 'object', properties: { sasl: { type: 'object', required: ['user'], properties: { user: { type: 'string' } } } } }, { sasl: {} });
       expect(toggle(/^sasl/).closest('.sf-group')).not.toHaveTextContent(t('sf.group.empty'));
@@ -605,7 +611,7 @@ describe('SchemaForm: values', () => {
   ])('a condition on %s shows the fields it brings in, right after it', (_, on, value) => {
     const schema: Obj = { type: 'object', properties: { on, other: { type: 'object', properties: {} } }, dependencies: { on: { properties: { sni: { type: 'string' } }, required: ['sni'] } } };
     const form = renderSchemaForm(schema, { on: value });
-    const block = screen.getByRole('region', { name: t('sf.whenSet', { key: 'on' }) });
+    const block = screen.getByRole('group', { name: t('sf.whenSet', { key: 'on' }) });
     expect(within(block).getByRole('textbox', { name: /^sni/ })).toBeInTheDocument();
     expect(block.previousElementSibling).toHaveTextContent(/^on/);
     form.unmount();
