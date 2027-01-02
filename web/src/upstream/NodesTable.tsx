@@ -194,6 +194,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
             const at = judged(h);
             // Text with a stray colon is named as typed (it is no address the map could hold).
             const addr = strayColon(at.host) ? h.host : addrOf(at.host, at.port);
+            if (at.host === '') return t('up.pending.noHost', { node });
             return otherOf(i) >= 0 ? t('up.pending.duplicate', { node, addr }) : t('up.pending.unsaved', { node, addr });
           })
           .join('; '),
@@ -203,17 +204,24 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
   const shares = sharesOf(rows, typeof value.type === 'string' ? value.type : undefined, schemePort);
   // APISIX stores a node without a port whatever the scheme, so where it fills none in that is said, and blocks nothing.
   const portless = (row: NodeRow, i: number): boolean => row.port === undefined && !isNew(i) && schemePort === undefined;
-  const noPort = rows.some(portless) && <p className="up-warn">{t('up.nodes.noPort')}</p>;
+  // So is a node without a host, which a map can hold (an array's is an issue): APISIX leaves it out.
+  const map = isObj(value.nodes);
+  const hostless = (row: NodeRow, i: number): boolean => map && !row.host && !isNew(i);
+  const notes = (
+    <>
+      {rows.some(hostless) && <p className="up-warn">{t('up.nodes.noHost')}</p>}
+      {rows.some(portless) && <p className="up-warn">{t('up.nodes.noPort')}</p>}
+    </>
+  );
   if (locked) {
     return (
       <>
         <LockedNodes rows={rows} shares={shares} />
-        {noPort}
+        {notes}
       </>
     );
   }
 
-  const map = isObj(value.nodes);
   const issue = (i: number, field: string) => issueAt(issues, `nodes.${i}.${field}`);
   const stored = (i: number): Address => ({ host: rows[i]?.host ?? '', port: rows[i]?.port });
   const shown = (i: number): Address => held[idOf(i)] ?? stored(i);
@@ -480,9 +488,10 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * An array node whose host holds a stray colon: APISIX takes it (the host pattern allows ':' for
    * IPv6, schema_def.lua 57 host_def_pat, 346) but looks the whole text up as a name, so it gets a
    * hint, which disables nothing; a new node's only once it is left, as its port may be next, and goes to
-   * Port then. A map row can't hold one (it is held: heldMessage).
+   * Port then. A map row can't hold one (it is held: heldMessage), but it can be without a host.
    */
-  const hostHint = (i: number): string | undefined => {
+  const hostHint = (row: NodeRow, i: number): string | undefined => {
+    if (hostless(row, i)) return t('up.nodes.needsHost');
     if (map || isNew(i)) return undefined;
     const host = hostText(i);
     const port = portInHost(host);
@@ -502,7 +511,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     if (isNew(i) && h.as === undefined && portInHost(h.host) !== undefined) return undefined;
     const at = judged(h);
     const other = otherOf(i);
-    if (other >= 0) return t('up.nodes.dupOf', { n: other + 1 });
+    if (other >= 0) return t(at.host === '' ? 'up.nodes.needsHostToo' : 'up.nodes.dupOf', { n: other + 1 });
     if (strayColon(at.host)) return t('up.nodes.colonHeld');
     if (at.port === undefined && /^\d+$/.test(at.host)) return t('up.nodes.digitsHeld');
     return notYet(i);
@@ -522,9 +531,10 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     );
   };
 
-  /** A held duplicate's button that keeps both. */
+  /** A held duplicate's button that keeps both (not of two that wait for a host). */
   const keepButton = (i: number) =>
-    otherOf(i) >= 0 && (
+    otherOf(i) >= 0 &&
+    hostText(i) !== '' && (
       <Button
         size="sm"
         className="up-keep"
@@ -547,7 +557,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
             aria-label={t('up.nodes.hostN', { n })}
             value={hostText(i)}
             error={heldMessage(i) ?? issue(i, 'host')}
-            help={hostHint(i)}
+            help={hostHint(row, i)}
             onChange={(e) => (map ? editAddress(i, { host: e.target.value, port: address.port }) : editArrayHost(i, e.target.value))}
             onKeyDown={enterCommits(i)}
             onBlur={(e) => leave(i, e)}
@@ -652,7 +662,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
         <Head priority shares={shares !== undefined} actions />
         <tbody>{[...rows.map(nodeRow), newRow]}</tbody>
       </table>
-      {noPort}
+      {notes}
       {skipped.dup.length > 0 && <IssueLine message={t('up.nodes.skipped', { list: named(skipped.dup) })} />}
       {skipped.bad.length > 0 && <IssueLine message={t('up.nodes.skippedBad', { list: named(skipped.bad) })} />}
     </>

@@ -82,12 +82,10 @@ known gaps:
 
 ### Upstreams
 
-- In the map form of the node list (`{"host:port": weight}`), a node whose host you clear is not
-  flagged as missing a host, and a second one cleared at the same port is flagged as having the same
-  address as the first. Enter every host before saving.
-- In the map form of the node list, a host made only of digits, with no port, is taken only when you
-  press Enter (or paste several addresses), and its node then moves to the top of the list: the
-  browser always puts such an address first. What you were typing in other rows stays with its node.
+- In the map form of the node list (`{"host:port": weight}`), a host made only of digits, with no
+  port, is taken only when you press Enter (or paste several addresses), and its node then moves to
+  the top of the list: the browser always puts such an address first. What you were typing in other
+  rows stays with its node.
 
 ### SSL certificates
 

@@ -388,12 +388,44 @@ describe('map-shaped nodes stay a map through edits', () => {
   it('clearing and retyping a host', async () => {
     const h = renderUpstream(MAP, { section: 'nodes' });
     await h.user.clear(host(1));
-    // An empty host stays in its row (upstreamIssues asks for one before saving).
+    // An empty host stays in its row.
     expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.2:80': 2 });
     await h.user.type(host(1), '10.0.0.9');
     expect(h.value().nodes).toEqual({ '10.0.0.9:80': 1, '10.0.0.2:80': 2 });
     expect(Object.keys(h.value().nodes as Obj)).toEqual(['10.0.0.9:80', '10.0.0.2:80']);
     expect(allMaps(h.changes)).toBe(true);
+  });
+
+  // A map takes any key, so APISIX stores such a node, and leaves it out: its share is the others' (counted live).
+  it('a node without a host: said on its row and below, editing and locked; no share, and no issue', async () => {
+    const h = renderUpstream(MAP, { section: 'nodes' });
+    const note = () => screen.queryByText(t('up.nodes.noHost'));
+    const shares = () => [...h.container.querySelectorAll('.up-share')].map((el) => el.textContent);
+    expect(note()).not.toBeInTheDocument();
+    await h.user.clear(host(1));
+    expect(host(1)).toHaveAccessibleDescription(t('up.nodes.needsHost'));
+    expect(host(1)).toBeValid();
+    expect(note()).toBeInTheDocument();
+    expect(shares()).toEqual([t('ui.empty'), '100%']);
+    expect(upstreamIssues(h.value())).toEqual([]);
+    expect(h.held()).toEqual([]);
+    h.update({ locked: true });
+    expect(note()).toBeInTheDocument();
+    expect(screen.getAllByRole('row').map((row) => row.textContent).slice(1)).toEqual([`${t('ui.empty')}801${t('ui.empty')}`, '10.0.0.2802100%']);
+  });
+
+  it('a second host cleared at the same port waits for its own: it is no second node at one address', async () => {
+    const h = renderUpstream(MAP, { section: 'nodes' });
+    await h.user.clear(host(1));
+    await h.user.clear(host(2));
+    expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.2:80': 2 });
+    expect(host(2)).toHaveValue('');
+    expect(host(2)).toHaveAccessibleDescription(t('up.nodes.needsHostToo', { n: 1 }));
+    expect(screen.queryByRole('button', { name: t('up.nodes.keepBothN', { n: 2 }) })).not.toBeInTheDocument();
+    expect(h.held()).toEqual([t('up.pending.noHost', { node: t('up.pending.node', { n: 2 }) })]);
+    await h.user.type(host(2), '10.0.0.9');
+    expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.9:80': 2 });
+    expect(h.held()).toEqual([]);
   });
 
   it('clearing and retyping a weight', async () => {

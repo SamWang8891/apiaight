@@ -208,8 +208,16 @@ describe('sharesOf', () => {
     // An empty port is the one it stands for, where there is one.
     expect(sharesOf([{ host: 'a', weight: 9 }, { ...a, weight: 1 }], 'roundrobin', 80)).toEqual(['repeated', 1]);
     expect(sharesOf([{ host: 'a', weight: 3 }, { ...a, weight: 1 }], 'roundrobin')).toEqual([0.75, 0.25]);
-    // Rows still waiting for their host are no address.
-    expect(sharesOf([{ host: '', port: 80, weight: 1 }, { port: 80, weight: 1 }], 'roundrobin')).toEqual([0.5, 0.5]);
+  });
+
+  it('a node without a host is left out: one beside it is a single node, two split the requests (counted live)', () => {
+    const none = { host: '', port: 80, weight: 9 };
+    expect(sharesOf([none], 'roundrobin')).toEqual([undefined]);
+    expect(sharesOf([none, { port: 80, weight: 1 }], 'roundrobin')).toEqual([undefined, undefined]);
+    for (const type of ['roundrobin', 'chash']) {
+      expect(sharesOf([none, { ...a, weight: 0 }], type), type).toEqual([undefined, 1]);
+      expect(sharesOf([{ ...a, weight: 1 }, none, { ...b, weight: 3 }], type), type).toEqual([0.25, undefined, 0.75]);
+    }
   });
 
   it('is undefined for algorithms that do not split by weight', () => {
