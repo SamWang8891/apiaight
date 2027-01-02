@@ -1,5 +1,5 @@
 // What another browser tab does to the saved connections, seen from a tab that is at work.
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetReadOnlyKeys } from '../api/write';
@@ -39,6 +39,85 @@ it('a link opened in a new tab from a connection that is not saved any more: onl
   expect(await screen.findByRole('heading', { level: 1, name: 'shop' })).toBeInTheDocument();
   expect(window.location.hash).toBe('#/routes/r1');
   expect([...new Set(admin.requests.filter((r) => r.key !== null).map((r) => r.url.origin))]).toEqual([DEV_CONN.baseUrl]);
+});
+
+describe('a key entered anew in another tab', () => {
+  const ANEW = [{ ...DEV_CONN, key: 'new-key' }];
+  const refused = () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' });
+  const uri = () => main().getByRole('textbox', { name: 'URI' });
+
+  async function editRoute(opts: Parameters<typeof openEditor>[1] = {}) {
+    undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
+    const app = await openEditor('#/routes/r1', { objects, ...opts });
+    await main().findByRole('heading', { level: 1, name: 'shop' });
+    await app.user.keyboard('e');
+    await app.user.type(await main().findByRole('textbox', { name: 'URI' }), 'more');
+    return app;
+  }
+
+  it('reaches an editor that was refused with the old one: what was typed stays, and is saved with it', async () => {
+    const { user, admin } = await editRoute();
+    admin.rotateKey('new-key');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    expect(await main().findByRole('alert')).toHaveTextContent(t('editor.keyRejected'));
+    await otherTabSaves(ANEW);
+    // Nothing to enter here any more.
+    expect(main().queryByRole('alert')).not.toBeInTheDocument();
+    expect(uri()).toHaveValue('/cart/*more');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await main().findByRole('button', { name: t('editor.edit') });
+    expect(admin.stored('routes')[0]?.uri).toBe('/cart/*more');
+  });
+
+  it('may write, though the one before was found read-only', async () => {
+    const viewer = (req: { method: string; key: string | null }) =>
+      req.method === 'PUT' && req.key !== 'new-key' ? json(401, { error_msg: 'failed to check token', description: 'invalid method for role viewer' }) : undefined;
+    const { user } = await editRoute({ replies: { 'routes/r1': viewer } });
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    expect(await screen.findByText(t('readOnly.banner'))).toBeInTheDocument();
+    await otherTabSaves(ANEW);
+    expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+  });
+
+  it('reaches a page that waits for answers to the old one: they are asked for again, and lead nobody to Connect', async () => {
+    let answer = () => {};
+    const out = new Promise<void>((done) => (answer = done));
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const { admin } = renderApp({ hash: '#/routes/r1', objects, replies: { 'routes/r1': (req) => (req.key === 'new-key' ? undefined : out.then(refused)) } });
+    await waitFor(() => expect(admin.requests.filter((r) => r.url.pathname.endsWith('/routes/r1'))).toHaveLength(1));
+    await otherTabSaves(ANEW);
+    answer();
+    expect(await screen.findByRole('heading', { level: 1, name: 'shop' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/routes/r1');
+  });
+
+  it('reaches one that asks for it on Connect: that goes on to its page by itself', async () => {
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    renderApp({ hash: '#/routes/r1', objects, key: 'new-key' });
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    const before = window.history.length;
+    await otherTabSaves(ANEW);
+    expect(await screen.findByRole('heading', { level: 1, name: 'shop' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/routes/r1');
+    expect(window.history.length).toBe(before);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections)!)).toEqual(ANEW);
+  });
+
+  it('a tab with a key of its own is asked for that, and can go on with the saved one instead', async () => {
+    saveConnections([{ ...DEV_CONN, key: undefined, sessionOnly: true }], DEV_CONN.id);
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: { key: 'own-key', baseUrl: DEV_CONN.baseUrl } }));
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes', objects, key: 'new-key' });
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    await otherTabSaves(ANEW);
+    expect(window.location.hash).toBe('#/connect');
+    expect(screen.getByRole('checkbox', { name: t('connect.remember') })).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: t('connect.other') }));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'dev' }) }));
+    expect(await within(await screen.findByRole('main')).findByRole('link', { name: 'shop' })).toBeInTheDocument();
+  });
 });
 
 describe('a connection removed or replaced in another tab', () => {

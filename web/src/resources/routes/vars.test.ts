@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankRow, conditionCount, conditionOf, edited, representable, rowsFor, rowsOf, valueOfRows } from './vars';
+import { blankRow, conditionCount, conditionOf, edited, representable, rowsFor, rowsOf, valueOfRows, type Row } from './vars';
 
 describe('which conditions the rows can show', () => {
   it.each([
@@ -78,7 +78,7 @@ describe('a list, when the operator is changed to one that takes a single value 
   const change = (...patches: Parameters<typeof edited>[1][]) => {
     const [row] = rowsOf([['arg_a', 'in', ['1', '2', '3']]]);
     if (!row) throw new Error('no row');
-    return valueOfRows([patches.reduce((now, patch) => edited(now, patch), row)]);
+    return valueOfRows([patches.reduce<Row>((now, patch) => edited(now, patch), row)]);
   };
 
   it('the first value stands for it meanwhile; back, the whole list is there again', () => {

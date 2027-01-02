@@ -110,6 +110,12 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const attempted = saveAttempts > 0;
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  // Another key, entered here or in another browser tab (a client of its own): what was said of the one before is over.
+  const [keyIs, setKeyIs] = useState(client);
+  if (client !== keyIs) {
+    setKeyIs(client);
+    if (failure?.badKey) setFailure(undefined);
+  }
   /** The server's item when a save found it changed; `anyway`: that save was a Save anyway, and Overwrite goes on as one. */
   // `from`: where the save came from, for focus when the dialog closes without overwriting (F2).
   // `again`: that save was Overwrite, and the version it was for had changed too.
@@ -367,7 +373,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     }
     // A key known to be read-only: refused here, before the saving state (which would remount every
     // field for a save that sends nothing); the field left for it gets its focus back.
-    if (writeRefused(client.conn.id)) {
+    if (writeRefused(client)) {
       refuseReadOnly({ left, place, pressed, anyway });
       return;
     }

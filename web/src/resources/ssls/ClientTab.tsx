@@ -8,7 +8,7 @@ import type { Obj } from '../../api/types';
 import { setPath, setPathRaw } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsPrivateKey } from '../../schema/secrets';
+import { holdsKeyPart } from '../../schema/secrets';
 import { Button, Field, NumberInput, Switch, TagInput, useEditingState, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import type { TabProps } from '../registry';
@@ -21,22 +21,22 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 /**
  * The CA: a CertBox over `client.ca` (the rule in pemBox.ts). Locked: its details. A stored CA whose
- * text also holds a private key (stored by another tool) is one the box cannot show: it is taken from
- * the object as the editor last loaded it (`stored`, never what was seen at mount) and shown as
- * details, with a warning and Replace CA; replacing it opens an empty box, which keeps it while empty
- * (and says so, with Keep the stored CA). A CA taken over it is shown in the box, after a remount too.
+ * text also holds a private key, or a part of one (stored by another tool), is one the box cannot show:
+ * it is taken from the object as the editor last loaded it (`stored`, never what was seen at mount) and
+ * shown as details, with a warning and Replace CA; replacing it opens an empty box, which keeps it while
+ * empty (and says so, with Keep the stored CA). A CA taken over it is shown in the box, after a remount too.
  */
 function CaField({ client, stored, write, error }: { client: Obj; stored: unknown; write: (ca: string | undefined) => void; error?: string }) {
   const locked = useLocked();
   // The stored CA the box cannot show (it holds a key), from the frame; editing state: being replaced.
-  const hidden = holdsPrivateKey(stored) ? str(stored) : undefined;
+  const hidden = holdsKeyPart(stored) ? str(stored) : undefined;
   const [replacing, setReplacing] = useEditingState(false);
   const shownAsDetails = locked || (hidden !== undefined && client.ca === hidden && !replacing);
   if (shownAsDetails) {
     return (
       <div className="ssl-field">
         <span className="ssl-field__label">{t('ssl.client.ca')}</span>
-        {holdsPrivateKey(client.ca) && (
+        {holdsKeyPart(client.ca) && (
           <p className="ssl-warn" role="note">
             {t('ssl.cert.holdsKey')}
           </p>
