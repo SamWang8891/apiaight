@@ -21,6 +21,7 @@ import { useKeyVerdict } from './keyMatch';
 import { KeyMatchLine } from './KeyMatchLine';
 import { ExtraPairs } from './ExtraPairs';
 import { mainKeyStale } from './pairKeys';
+import { isReference } from './pemBox';
 import { usePairLink, type PairLink } from './pairLink';
 import { CertBox, KeyBox } from './PemBoxes';
 import { ReplaceCertDialog } from './ReplaceCertDialog';
@@ -69,6 +70,7 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
   // a warning at most, never a reason to refuse Create or Save.
   const verdict = useKeyVerdict(str(draft.cert), str(draft.key));
   const stale = mainKeyStale(draft, original?.value);
+  const key = str(draft.key);
   return (
     <div className="ed-stack ssl-tab">
       <section className="ssl-main" aria-label={t('ssl.cert.region')}>
@@ -89,7 +91,9 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
             <CertDetails pem={draft.cert} />
             {issueAt(issues, 'cert') && <p className="ssl-issue">{issueAt(issues, 'cert')}</p>}
             <dl className="ssl-dl">
-              <Row term={t('ssl.key.label')}>{draft.key === undefined ? t('ssl.key.stored') : t('ssl.key.replaced')}</Row>
+              <Row term={t('ssl.key.label')}>
+                {draft.key === undefined ? t('ssl.key.stored') : key !== undefined && isReference(key) ? <span className="ssl-wrap">{t('ssl.key.replacedRef', { ref: key.trim() })}</span> : t('ssl.key.replaced')}
+              </Row>
             </dl>
             {keyError && <p className="ssl-issue">{keyError}</p>}
             {draft.key !== undefined && verdict !== undefined && <KeyMatchLine verdict={verdict} />}

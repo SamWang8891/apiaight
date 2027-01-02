@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
@@ -78,6 +78,26 @@ describe('help and error reach every kit control', () => {
       describedByResolves(control());
     });
   }
+});
+
+// UI-21: browsers fill a password saved for the site into a password box that only says "off". Saved for
+// this one is an Admin key, which would then sit masked in a plugin's secret, and be sent with it.
+describe('a secret Input', () => {
+  it('asks the browser not to fill in a saved password, shown or not, unless its caller wants another thing', () => {
+    render(
+      <>
+        <Input label="Secret" secret value="" onChange={noop} />
+        <Input label="Admin key" secret autoComplete="off" value="" onChange={noop} />
+        <Input label="Name" value="" onChange={noop} />
+      </>,
+    );
+    expect(screen.getByLabelText('Secret')).toHaveAttribute('autocomplete', 'new-password');
+    fireEvent.click(screen.getAllByRole('button', { name: t('ui.secret.show') })[0] as HTMLElement);
+    expect(screen.getByLabelText('Secret')).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Secret')).toHaveAttribute('autocomplete', 'new-password');
+    expect(screen.getByLabelText('Admin key')).toHaveAttribute('autocomplete', 'off');
+    expect(screen.getByLabelText('Name')).not.toHaveAttribute('autocomplete');
+  });
 });
 
 describe('Textarea height', () => {

@@ -12,7 +12,11 @@ import type { FieldProps } from './types';
 /** Enums longer than this get a search box. */
 const SEARCHABLE = 8;
 
-/** Text: a select for an enum, a textarea for PEM/Lua/long text and any text with line breaks, a masked input for a secret. Empty text deletes the key. */
+/**
+ * Text: a select for an enum, a textarea for PEM/Lua/long text and any text with line breaks, a masked input
+ * for a secret. Empty text deletes the key, except where it does something of its own (`mayBeEmpty`): there
+ * a box emptied, or left empty, writes it.
+ */
 export function StringField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<StringNode>) {
   const id = useFieldId(path);
   const stored = useStoredAt(path);
@@ -23,13 +27,21 @@ export function StringField({ node, value, name, path, onChange, prop, required,
   const placeholder = placeholderOf(prop);
   const text = typeof value === 'string' ? value : '';
   const emit = (next: string) => onChange(name, next === '' ? undefined : next);
+  const emptyCounts = required && node.mayBeEmpty === true;
+  const emitBox = (next: string) => (emptyCounts ? onChange(name, next) : emit(next));
   const common = { id, label, help, error, required, placeholder, 'aria-label': label ? undefined : ariaLabel };
   const storedText = typeof stored === 'string' && stored !== '' ? stored : undefined;
   const withBreaks = useManyLines(text, storedText);
   const multiline = node.multiline || withBreaks;
   /** Focus is in the plain box: a key being typed or pasted there shows until the box is left. */
   const [typing, setTyping] = useState(false);
-  const typed = { onFocus: () => setTyping(true), onBlur: () => setTyping(false) };
+  const typed = {
+    onFocus: () => setTyping(true),
+    onBlur: () => {
+      setTyping(false);
+      if (emptyCounts && value === undefined) onChange(name, '');
+    },
+  };
   // Never shown (fix round 1, R1): a never-shown name's value, or one that holds a PEM private key, stored
   // or entered, whatever the field; a key typed into a plain box from the moment the box is left.
   const neverShown = node.neverShown === true || holdsPrivateKey(storedText) || holdsPrivateKey(text);
@@ -66,7 +78,7 @@ export function StringField({ node, value, name, path, onChange, prop, required,
     );
   }
   if (multiline) {
-    return <Textarea {...common} {...typed} mono={node.mono} rows={node.mono ? 6 : 3} value={text} onChange={emit} />;
+    return <Textarea {...common} {...typed} mono={node.mono} rows={node.mono ? 6 : 3} value={text} onChange={emitBox} />;
   }
-  return <Input {...common} {...typed} mono={node.mono} secret={node.secret} value={text} onChange={(e) => emit(e.target.value)} />;
+  return <Input {...common} {...typed} mono={node.mono} secret={node.secret} value={text} onChange={(e) => emitBox(e.target.value)} />;
 }

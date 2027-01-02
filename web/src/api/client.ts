@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { withoutPrivateKeys } from '../ui/privateKeys';
 import { ApiError, isAbsent, refusalTitle } from './errors';
 import { isPageOrigin } from './origin';
+import { inOrder } from './order';
 import { isObj } from './sanitize';
 import { idSegments, isSegment } from './segments';
 import type { Connection, Item, Kind, Obj, Parent, PluginInfo } from './types';
@@ -365,7 +366,7 @@ function toItem(kind: Kind, body: unknown): Item {
   const item: Item = { id: itemId(kind, body.key), value: body.value };
   if (typeof body.createdIndex === 'number') item.createdIndex = body.createdIndex;
   if (typeof body.modifiedIndex === 'number') item.modifiedIndex = body.modifiedIndex;
-  return item;
+  return { ...item, value: inOrder(item.value) };
 }
 
 /**

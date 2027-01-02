@@ -309,6 +309,7 @@ export function ConnectForm({ target, onConnect, submitLabel = t('connect.submit
         label={t('connect.key')}
         secret
         mono
+        autoComplete="off"
         value={key}
         required={!askUrl || keyRequired}
         autoFocus={!askUrl}
