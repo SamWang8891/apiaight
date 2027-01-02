@@ -59,6 +59,8 @@ function ConnectScreen({ reason, connId, to, again }: ConnectState & { again: bo
   const navigate = useNavigate();
   /** Where to go once connected to `id` (undefined: to a new one): an object's id means nothing on another connection. */
   const next = (id?: string) => (to !== undefined && (serverManaged || connId === undefined || id === connId) ? to : HOME);
+  /** In place of this page: coming Back to it would ask for a key that the tab has by then. */
+  const goOn = (id?: string) => void navigate(next(id), { replace: true });
   // Whose key this page asks for: first the rejected connection's, or the active one's when this tab has
   // no key for it; nobody's after "Use another connection"; then that of the one chosen from the list.
   const [asking, setAsking] = useState<'first' | 'nobody' | 'chosen'>('first');
@@ -79,7 +81,7 @@ function ConnectScreen({ reason, connId, to, again }: ConnectState & { again: bo
         <div className="connect-top">
           <Brand />
           {backTo && (
-            <Button variant="ghost" size="sm" icon={<ArrowLeft size={14} />} onClick={() => void navigate(next(backTo.id))}>
+            <Button variant="ghost" size="sm" icon={<ArrowLeft size={14} />} onClick={() => goOn(backTo.id)}>
               {t('connect.back', { name: backTo.name })}
             </Button>
           )}
@@ -104,11 +106,11 @@ function ConnectScreen({ reason, connId, to, again }: ConnectState & { again: bo
           target={target}
           onConnect={(conn, remember) => {
             add(conn, remember, target);
-            void navigate(next(target?.id));
+            goOn(target?.id);
           }}
           other={target && { label: t('connect.other'), onClick: () => setAsking('nobody') }}
         />
-        {!serverManaged && !target && list.length > 0 && <SavedList next={next} onUse={() => setAsking('chosen')} />}
+        {!serverManaged && !target && list.length > 0 && <SavedList onConnect={goOn} onNeedsKey={() => setAsking('chosen')} />}
         {!serverManaged && <p className="connect-note">{t('connect.note')}</p>}
       </div>
     </div>
@@ -353,9 +355,8 @@ export function ConnectForm({ target, onConnect, submitLabel = t('connect.submit
   );
 }
 
-function SavedList({ next, onUse }: { next: (id: string) => string; onUse: () => void }) {
+function SavedList({ onConnect, onNeedsKey }: { onConnect: (id: string) => void; onNeedsKey: () => void }) {
   const { list, active, setActive, remove } = useConnections();
-  const navigate = useNavigate();
   const [removing, setRemoving] = useState<SavedConnection>();
   const headingId = useId();
 
@@ -383,9 +384,9 @@ function SavedList({ next, onUse }: { next: (id: string) => string; onUse: () =>
                 aria-label={t('connect.useNamed', { name: c.name })}
                 onClick={() => {
                   setActive(c.id);
-                  onUse();
                   // Without its key, this page asks for it next.
-                  if (!needsKey(c)) void navigate(next(c.id));
+                  if (needsKey(c)) onNeedsKey();
+                  else onConnect(c.id);
                 }}
               >
                 {t('connect.use')}

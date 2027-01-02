@@ -388,6 +388,29 @@ describe('saved connections', () => {
   });
 });
 
+// Back to it would ask for a key that the tab has by then.
+describe('the visit to Connect is gone from the history once it is left', () => {
+  const prod = { id: 'prod', name: 'prod', baseUrl: 'http://prod.test:9180', key: 'prod-key' };
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]>([
+    ['with a new connection', (user) => fillAndSubmit(user, 'http://127.0.0.1:9180', KEY)],
+    ['with a saved one', (user) => user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'prod' }) }))],
+    ['back to the one in use', (user) => user.click(screen.getByRole('button', { name: t('connect.back', { name: 'dev' }) }))],
+  ])('%s', async (_, leave) => {
+    saveConnections([DEV_CONN, prod], DEV_CONN.id);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/upstreams' });
+    await user.click(await screen.findByRole('button', { name: /^Connection: dev/ }));
+    await user.click(await screen.findByRole('menuitem', { name: t('header.addConnection') }));
+    await screen.findByRole('heading', { level: 1, name: t('connect.title') });
+    const visits = window.history.length;
+    await leave(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(window.history.length).toBe(visits);
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+  });
+});
+
 describe('a rejected key', () => {
   const staging = { id: 'stg', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true };
   /** dev's key is rejected on the first read, so the app lands here asking for dev's key. */
