@@ -1,6 +1,8 @@
 /** So soon after a tap (ms), and so near to it (px), another one is the second of a double tap. */
 export const SOON = 500;
 const NEAR = 24;
+/** How long (ms) the later ones of a quick row of presses go with the first: who presses on after that means what is there by then. */
+const LONGEST = 1000;
 
 /**
  * What goes as it is pressed, and has a list under it: the buttons around the rows, a dialog and the page beside
@@ -8,10 +10,11 @@ const NEAR = 24;
  */
 const COVERS = '.tbl button, [role="dialog"], [role="alertdialog"], .ui-overlay, .shell-scrim';
 
-/** What a press was on: the row of a list, or one of these. And where that was, of a row or a button. */
+/** What a press was on: the row of a list, or one of these. And where that was, of a row or a button, and when. */
 interface Start {
   on: Element | null;
   box: DOMRect | undefined;
+  at: number;
 }
 
 let before: PointerEvent | undefined;
@@ -23,16 +26,16 @@ let run = 0;
 let presses = 0;
 let touched = false;
 
-function startOf(target: EventTarget | null): Start {
+function startOf({ target, timeStamp }: PointerEvent): Start {
   const on = target instanceof Element ? (target.closest('[data-row]') ?? target.closest(COVERS)) : null;
-  return { on, box: on?.matches('[data-row], button') ? on.getBoundingClientRect() : undefined };
+  return { on, box: on?.matches('[data-row], button') ? on.getBoundingClientRect() : undefined, at: timeStamp };
 }
 
 /** Whether a press goes on with the ones before it: soon after the last one, where a finger was, or where what the first was on was then. */
 function goesOn(e: PointerEvent): boolean {
-  if (!last || e.timeStamp - last.timeStamp >= SOON) return false;
+  if (!last || !start || e.timeStamp - last.timeStamp >= SOON || e.timeStamp - start.at >= LONGEST) return false;
   if (e.pointerType === 'touch' && last.pointerType === 'touch' && Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) < NEAR) return true;
-  const box = start?.box;
+  const { box } = start;
   return !!box && e.clientX >= box.left && e.clientX < box.right && e.clientY >= box.top && e.clientY < box.bottom;
 }
 
@@ -41,7 +44,7 @@ export function followTaps(): void {
   const onPress = (e: PointerEvent) => {
     const on = goesOn(e);
     startBefore = start;
-    if (!on) start = startOf(e.target);
+    if (!on) start = startOf(e);
     run = on ? run + 1 : 1;
     before = last;
     last = e;
@@ -50,17 +53,23 @@ export function followTaps(): void {
   };
   // The system may allow a mouse more time for a double click than half a second.
   const onMouse = (e: MouseEvent) => {
-    if (e.detail < 2 || run > 1) return;
+    if (e.detail < 2 || run > 1 || !before || !start || !startBefore || start.at - startBefore.at >= LONGEST) return;
     start = startBefore;
     run = 2;
   };
-  // What is typed between two taps sets them apart, however quick.
-  const onInput = () => {
+  // What is typed between two taps sets them apart, however quick. So does scrolling, by the wheel (not by the few
+  // pixels of a finger that only rests on it) or by a finger, whose press the browser then takes back.
+  const setApart = () => {
     last = undefined;
+  };
+  const onWheel = (e: WheelEvent) => {
+    if (Math.abs(e.deltaY) >= NEAR) setApart();
   };
   document.addEventListener('pointerdown', onPress, true);
   document.addEventListener('mousedown', onMouse, true);
-  document.addEventListener('input', onInput, true);
+  document.addEventListener('input', setApart, true);
+  document.addEventListener('wheel', onWheel, { capture: true, passive: true });
+  document.addEventListener('pointercancel', setApart, true);
   document.addEventListener('keydown', () => (touched = false), true);
 }
 

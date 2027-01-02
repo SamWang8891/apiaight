@@ -71,15 +71,21 @@ describe('firstPressed: what the first of a quick row of presses was on', () => 
   let now = 20_000;
   const later = (ms: number) => (now += ms);
 
-  it.each(['mouse', 'touch'])('a row that has left since: of each press that follows soon, by a %s', (pointer) => {
+  it.each(['mouse', 'touch'])('a row that has left since: of each press that follows soon, for a second at most, by a %s', (pointer) => {
     const { row, at, leaves } = list('a', 'b', 'c');
     press(pointer, later(1000), 300, 20, at(0));
     expect(firstPressed(CLICK)).toBeNull();
     leaves('a');
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       press(pointer, later(400), 303, 22, at(0));
       expect(firstPressed(CLICK)).toBe(row('a'));
     }
+    // Whoever presses on and on means what is there by then. It is a first press again.
+    press(pointer, later(400), 303, 22, at(0));
+    expect(firstPressed(CLICK)).toBeNull();
+    leaves('b');
+    press(pointer, later(400), 303, 22, at(0));
+    expect(firstPressed(CLICK)).toBe(row('b'));
     press(pointer, later(600), 303, 22, at(0));
     expect(firstPressed(CLICK)).toBeNull();
   });
@@ -149,6 +155,27 @@ describe('firstPressed: what the first of a quick row of presses was on', () => 
     press('mouse', later(800), 300, 20, at(0));
     at(0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 2 }));
     expect(firstPressed({ detail: 2 })).toBe(row('a'));
+    // It goes on counting, but not the row that long.
+    press('mouse', later(800), 300, 20, at(0));
+    at(0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 3 }));
+    expect(firstPressed({ detail: 3 })).toBeNull();
+  });
+
+  it('none after the page was scrolled in between; a finger that only trembles on the wheel scrolls nothing', () => {
+    const { row, at, leaves } = list('a', 'b', 'c');
+    const again = (after: Event | undefined) => {
+      press('mouse', later(1000), 300, 20, at(0));
+      if (after) at(0).dispatchEvent(after);
+      press('mouse', later(300), 300, 20, at(0));
+      at(0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 2 }));
+      return firstPressed({ detail: 2 });
+    };
+    expect(again(new WheelEvent('wheel', { bubbles: true, deltaY: 100 }))).toBeNull();
+    expect(again(new WheelEvent('wheel', { bubbles: true, deltaY: -3 }))).toBe(row('a'));
+    // The browser takes a finger's press back as it begins to scroll by it.
+    expect(again(new Event('pointercancel', { bubbles: true }))).toBeNull();
+    leaves('a');
+    expect(again(undefined)).toBe(row('b'));
   });
 
   it('none for a key', () => {
