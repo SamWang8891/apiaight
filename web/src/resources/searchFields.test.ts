@@ -101,6 +101,12 @@ describe('routes', () => {
     expect(routes('plugin=gzip plugin=limit-count').ids).toEqual(['r2']);
   });
 
+  it('a service that stores a script runs none of its plugins for its HTTP routes, as its chips say', () => {
+    const items = [itemOf('plain', { plugins: { 'limit-count': {} } }), itemOf('scripted', { script: 'local _M = {} return _M', plugins: { 'limit-count': {} } })];
+    expect(ids('services', items, 'plugin=limit-count')).toEqual(['plain']);
+    expect(ids('services', items, 'plugin-off=limit-count')).toEqual(['scripted']);
+  });
+
   it('a plugin that runs for the whole instance runs whatever the route’s entry says ("no effect" on its chip)', () => {
     const items = [itemOf('x', { plugins: { 'node-status': off } })];
     expect(ids('routes', items, 'plugin=node-status')).toEqual(['x']);

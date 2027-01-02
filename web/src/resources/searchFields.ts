@@ -27,7 +27,7 @@ import { inheritMissing } from './routes/inherit';
 import { methodsOf } from './routes/methods';
 import { scopedPlugins, type PluginOwner } from './scopedPlugins';
 import { managerName } from './secrets/columns';
-import { servicePlugins } from './services/columns';
+import { serviceChips, servicePlugins } from './services/columns';
 import { expiryOf } from './ssls/filters';
 import { sniNames, statusApplies, typeOf as sslTypeOf, usageOf } from './ssls/usage';
 import { snisOf } from './stream_routes/columns';
@@ -163,6 +163,8 @@ const streamRoutePlugins: PluginsOf = ({ value }, ctx) => ({
 
 const ownPlugins: PluginsOf = ({ value }) => ({ chips: servicePlugins(value) });
 
+const ofService: PluginsOf = ({ value }) => ({ chips: serviceChips(value) });
+
 const scoped = (owner: PluginOwner): SearchField[] => pluginFields(({ value }, _ctx, all) => ({ chips: scopedPlugins(value, owner, all) }), 'field.plugin', true);
 
 // --- shared fields -------------------------------------------------------------------------------
@@ -221,7 +223,7 @@ export const searchFields: Record<Kind, SearchField[]> = {
     desc,
     id,
   ],
-  services: [own('host', 'field.host.own', (value) => texts(value.hosts)), ...pluginFields(ownPlugins), name, ...upstreamFields(), used('services'), label, desc, id],
+  services: [own('host', 'field.host.own', (value) => texts(value.hosts)), ...pluginFields(ofService), name, ...upstreamFields(), used('services'), label, desc, id],
   upstreams: [
     own('node', 'field.node', nodeValues),
     own('type', 'field.type.upstream', (value) => [upstreamTypeOf(value)]),

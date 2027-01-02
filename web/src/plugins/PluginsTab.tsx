@@ -262,7 +262,8 @@ function InheritedWaiting({ scope, waiting }: { scope: Scope; waiting: Waiting }
  * inherits from its service and plugin config; a stream route what it takes from a service it merges
  * with (streamInheritedPlugins); a consumer its group's (consumerInheritedPlugins). Each says so while
  * the object it inherits from is still loading. A consumer group that holds an auth plugin is told
- * that APISIX never runs it from there (plugins/auth.ts); APISIX stores it, so Save is not refused.
+ * that APISIX never runs it from there (plugins/auth.ts); APISIX stores it, so Save is not refused. A
+ * service that stores a script is told that its HTTP routes run that instead (resolve.ts routeScript).
  */
 export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, scope, original }: TabProps & { scope: Scope }) {
   const value = isObj(draft.plugins) ? (draft.plugins as Record<string, Obj>) : undefined;
@@ -270,7 +271,12 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
   const { inherited, waiting } = inheritance(scope, draft, ctx, all);
   const groupAuth = scope === 'consumer_group' ? Object.keys(value ?? {}).filter((name) => isAuthPlugin(name, all)).sort(byName) : [];
   return (
-    <>
+    <div className="ed-stack">
+      {scope === 'service' && draft.script !== undefined && (
+        <p className="pl-note pl-note--warn" role="note">
+          {t('pl.serviceScript')}
+        </p>
+      )}
       <PluginsTab
         value={value}
         // Raw: `{}` (a plugin on with its defaults, or the empty list APISIX requires) is kept as it is.
@@ -287,6 +293,6 @@ export function DraftPluginsTab({ draft, setDraft, issues, ctx, saveAttempts, sc
           {t('pl.groupAuth', { names: groupAuth.join(', ') })}
         </p>
       )}
-    </>
+    </div>
   );
 }

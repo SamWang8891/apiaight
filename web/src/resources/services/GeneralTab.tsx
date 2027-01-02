@@ -31,7 +31,7 @@ function upstream(draft: Obj, ctx: Ctx) {
 function plugins(draft: Obj) {
   const names = servicePlugins(draft).map(pluginName);
   const parts = [...(names.length > 0 ? [<Mono key="own" values={names} />] : [t('svc.overview.noPlugins')])];
-  // A service's script is inherited by its routes and runs instead of their plugins (merge_service_route, apisix/init.lua).
+  // A service's script is inherited by its HTTP routes and runs instead of their plugins (merge_service_route, apisix/init.lua).
   if (draft.script !== undefined) parts.push(t('svc.overview.script'));
   return <Parts parts={parts} />;
 }
