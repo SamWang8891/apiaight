@@ -38,7 +38,7 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
 
   if (!rows) {
     return (
-      <div className="tbl-cards">
+      <div className="tbl-cards tbl-cards--loading">
         <div className="tbl-cards__list" aria-hidden="true">
           {Array.from({ length: SKELETON_CARDS }, (_, i) => (
             <div key={i} className={cls}>
