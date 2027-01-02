@@ -80,6 +80,14 @@ describe('a typed address', () => {
     expect(key()).toBe(first);
   });
 
+  it('has the app, not the browser, put back the place it was left at', async () => {
+    await open('#/services');
+    // As WebKit has it for such an entry, whatever the one before it was told; jsdom has neither.
+    window.history.scrollRestoration = 'auto';
+    await type('#/routes');
+    expect(window.history.scrollRestoration).toBe('manual');
+  });
+
   it('Back from a page opened by one asks too, and Cancel leaves the page its address', async () => {
     const { user, answer, edit } = await open('#/services');
     await user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name: /^Routes/ }));
