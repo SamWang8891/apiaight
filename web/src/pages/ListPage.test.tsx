@@ -95,15 +95,20 @@ describe('ListPage', () => {
   it('Copy works where the browser has no navigator.clipboard (plain http), and says why where it may not copy', async () => {
     const { user } = await open('#/routes');
     const clipboard = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard);
-    const copy = vi.fn(() => true);
-    document.execCommand = copy;
+    // As a browser does: where it may copy, it asks the page for the text with a copy event.
+    let allowed = true;
+    const copied = vi.fn<(type: string, text: string) => void>();
+    document.execCommand = () => {
+      if (allowed) document.getSelection()?.anchorNode?.dispatchEvent(Object.assign(new Event('copy', { bubbles: true, cancelable: true }), { clipboardData: { setData: copied } }));
+      return allowed;
+    };
     try {
       await rowAction(user, 'alpha', t('action.viewJson'));
       const button = within(await screen.findByRole('dialog')).getByRole('button', { name: t('json.copy') });
       await user.click(button);
-      expect(copy).toHaveBeenCalledWith('copy');
+      expect(copied.mock.calls).toEqual([['text/plain', JSON.stringify(ROUTES[0], null, 2)]]);
       expect(await screen.findByText(t('json.copied'))).toBeInTheDocument();
-      copy.mockReturnValue(false);
+      allowed = false;
       await user.click(button);
       expect(await screen.findByText(t('json.copyFailed', { error: t('ui.copy.refused') }))).toBeInTheDocument();
     } finally {
