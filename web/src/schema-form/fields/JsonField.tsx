@@ -6,7 +6,7 @@ import { CodeEditor, Field, Textarea, useEditingState, useLocked, usePending, us
 import { parseLoss } from '../../ui/jsonText';
 import type { Node } from '../analyze';
 import { useEncryptPaths, useFieldError, useFieldId, useFieldName } from '../context';
-import { isEmpty } from '../model';
+import { isEmpty, savedAsText } from '../model';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../../schema/keyNotes';
 import { hideNeverShown, isNeverShownName, keyPath, redactSecrets } from '../../schema/secrets';
 import { jsonType } from '../node';
@@ -103,14 +103,23 @@ export function JsonField({
 
   const key = prop?.key ?? ariaLabel ?? path;
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
-  const fullHelp = note ? (
-    <>
-      <span className="sf-note-line">{note}</span>
-      {help}
-    </>
-  ) : (
-    help
-  );
+  // Options of any kind (ai-proxy's request_body): text that reads as a number is likely one by mistake, as
+  // 1.2.0's form wrote them all as text.
+  const asText = useMemo(() => (node.kind === 'json' && node.schema.additionalProperties === true ? savedAsText(value) : []), [node, value]);
+  const lines = [note, asText.length > 0 ? t('sf.json.asText', { keys: asText.join(', ') }) : undefined].filter((line) => line !== undefined);
+  const fullHelp =
+    lines.length > 0 ? (
+      <>
+        {lines.map((line) => (
+          <span key={line} className="sf-note-line">
+            {line}
+          </span>
+        ))}
+        {help}
+      </>
+    ) : (
+      help
+    );
 
   if (locked) {
     // The stored value, never text typed before the lock (it could hold a secret in clear).
