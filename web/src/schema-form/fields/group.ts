@@ -2,12 +2,12 @@
 // object can be the setting itself: kafka-logger's `tls: {}` turns TLS on, a health check's `healthy: {}`
 // probes at its defaults. So emptying the fields of a group that was there leaves it, and only Remove
 // takes it away; one that came by typing in it goes again with the last of what was typed.
-import { useCallback } from 'react';
+import { useCallback, useId } from 'react';
 import type { Obj } from '../../api/types';
 import { isObj, ownValue } from '../../schema/refs';
-import { useEditingState } from '../../ui';
+import { useSessionViewState } from '../../ui';
 import type { VariantOption } from '../analyze';
-import { useLatest } from '../context';
+import { useFieldId, useLatest, useStoredKnown } from '../context';
 import { isEmpty } from '../model';
 import type { FieldProps } from './types';
 
@@ -16,10 +16,15 @@ import type { FieldProps } from './types';
  * key that tells the form shown from a variant's others: written with the first field, without which the
  * value would be of no form, and not counted as one that is left.
  */
-export function useGroupEmit({ name, value, onChange, required }: Pick<FieldProps, 'name' | 'value' | 'onChange' | 'required'>, pinned?: VariantOption['discriminant']): (next: Obj) => void {
+export function useGroupEmit({ name, path, value, onChange, required }: Pick<FieldProps, 'name' | 'path' | 'value' | 'onChange' | 'required'>, pinned?: VariantOption['discriminant']): (next: Obj) => void {
   const fields = isObj(value) ? Object.keys(value).length : undefined;
-  /** The group came by typing in it, in this editing session: once saved, it was there. */
-  const [typed, setTyped] = useEditingState(false);
+  /**
+   * The group came by typing in it, in this editing session: once saved, it was there. Known after a tab
+   * switch too, except in the rows of a list or a map, whose places are not one item's for good.
+   */
+  const at = useFieldId(path);
+  const here = useId();
+  const [typed, setTyped] = useSessionViewState(`sf.typed.${useStoredKnown() ? at : here}`, false);
   if (typed && fields === undefined) setTyped(false);
   const latestRef = useLatest({ name, onChange, fields, pinned, goes: !required && (typed || fields === undefined) });
   return useCallback(

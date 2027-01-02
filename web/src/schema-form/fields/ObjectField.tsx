@@ -209,7 +209,7 @@ export function ObjectField({ node, value, name, path, onChange, prop, required,
     setSawError(errorBelow);
     if (errorBelow && !open) setOpen(true);
   }
-  const emit = useGroupEmit({ name, value, onChange, required });
+  const emit = useGroupEmit({ name, path, value, onChange, required });
   const remove = () => {
     // The button goes with the group, so focus moves on first; collapsed, no field goes on showing what it held.
     toggleRef.current?.focus();

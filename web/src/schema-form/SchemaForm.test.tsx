@@ -1,11 +1,14 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
-import type { UserEvent } from '@testing-library/user-event';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { useEffect, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { fieldErrors } from '../schema/ajv';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { editableControls, renderSchemaForm } from '../test/schemaForm';
+import { LockProvider, ViewMemory } from '../ui';
+import { SchemaForm } from './SchemaForm';
 
 /** Fires one change on the first control that takes it (expanding a group when nothing is open). */
 function changeOneField(container: HTMLElement, emitted: () => number): boolean {
@@ -251,6 +254,42 @@ describe('SchemaForm: values', () => {
       await there.user.type(field('host'), 'h');
       await there.user.clear(field('host'));
       expect(there.value()).toEqual({ redis: {}, must: { port: '1' } });
+    });
+
+    it('that only typing brought in goes again also after a tab switch, which mounts the form anew', async () => {
+      const row = { type: 'object', properties: { rows: { type: 'array', items: schema } } };
+      const control: { mount?: (n: number) => void } = {};
+      let value: unknown;
+      function Page({ of, initial }: { of: Obj; initial: Obj }) {
+        const [now, setNow] = useState<unknown>(initial);
+        const [mount, setMount] = useState(0);
+        useEffect(() => {
+          control.mount = setMount;
+        }, []);
+        value = now;
+        return (
+          <ViewMemory>
+            <LockProvider locked={false} session={1}>
+              <SchemaForm key={mount} schema={of} value={now} onChange={setNow} idPrefix="t" />
+            </LockProvider>
+          </ViewMemory>
+        );
+      }
+      const user = userEvent.setup();
+      const page = render(<Page of={schema} initial={{ must: { port: '1' } }} />);
+      await user.click(toggle(/^redis/));
+      await user.type(field('host'), 'h');
+      act(() => control.mount?.(1));
+      await user.clear(field('host'));
+      expect(value).toEqual({ must: { port: '1' } });
+      page.unmount();
+      // In a list a place is not one item for good: what is there after a switch was there.
+      render(<Page of={row} initial={{ rows: [{ must: { port: '1' } }] }} />);
+      await user.click(toggle(/^redis/));
+      await user.type(field('host'), 'h');
+      act(() => control.mount?.(1));
+      await user.clear(field('host'));
+      expect(value).toEqual({ rows: [{ must: { port: '1' }, redis: {} }] });
     });
 
     it('once saved, was there', async () => {
