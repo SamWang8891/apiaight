@@ -345,8 +345,6 @@ Paths are relative to the repository root.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.
 - `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case.
-- SSL: no test for "held edit of a stored CA, Discard and switch, the stored value is sent
-  unchanged".
 - PEM box property tests: `web/src/resources/ssls/pemBoxes.page.property.test.tsx` asserts the
   counts of the certificate box's actions only, so not that `keep` and `remove` ran, and judges
   holds only at saves; in `pemBoxes.property.test.tsx` the dialog's `save` does not press the primary
