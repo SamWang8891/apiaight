@@ -59,8 +59,9 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
       const [px, py] = [x + dx, y + dy];
       if (px < 0 || px >= width || py < 0 || py >= window.innerHeight) return true;
       const hit = document.elementFromPoint(px, py);
-      // What an open menu, list or tooltip covers is not judged: it is free again once that closes.
-      const over = hit?.closest('[data-radix-popper-content-wrapper]');
+      // What an open menu, list or tooltip covers, or the layer under it that takes the tap closing it
+      // (ui/TapShield.tsx), is not judged: it is free again once that closes.
+      const over = hit?.closest('[data-radix-popper-content-wrapper], .ui-shield');
       if (over && !over.contains(el)) return true;
       return hit !== null && (el.contains(hit) || hit.closest('label')?.control === el || hit.closest('label')?.contains(el) === true);
     };
