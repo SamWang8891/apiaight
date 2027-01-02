@@ -324,7 +324,6 @@ Paths are relative to the repository root.
 **Tests**
 - `web/src/ui/Menu.tsx` has no focused behaviour test of its own (keyboard activation, focus
   return, dismissal); other tests only use it.
-- No table-driven test that feeds mismatched value types into every schema-form node kind.
 - `web/src/test/reactProps.ts` reads React DOM's internal `__reactProps$*` key.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.

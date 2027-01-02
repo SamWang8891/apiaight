@@ -38,6 +38,20 @@ function changeOneField(container: HTMLElement, emitted: () => number): boolean 
   return false;
 }
 
+/** One stored configuration of ten plugins, of every kind of field. */
+const SAMPLES: [string, string, Obj][] = [
+  ['limit-count', 'schema', { count: 2, time_window: 60, rejected_code: 429, policy: 'redis', redis_host: '127.0.0.1', show_limit_quota_header: false }],
+  ['proxy-rewrite', 'schema', { uri: '/v2/get', headers: { set: { 'X-Api-Version': 'v1' }, remove: ['X-Unused'] }, method: 'GET' }],
+  ['cors', 'schema', { allow_origins: 'https://a.example', allow_methods: 'GET,POST', max_age: 3600, allow_credential: true }],
+  ['ip-restriction', 'schema', { whitelist: ['127.0.0.1', '10.0.0.0/8'], message: 'Blocked' }],
+  ['openid-connect', 'schema', { client_id: 'c', client_secret: 's', discovery: 'https://idp/.well-known', bearer_only: true, session: { secret: 'x'.repeat(16) } }],
+  ['kafka-logger', 'schema', { brokers: [{ host: '127.0.0.1', port: 9092 }], kafka_topic: 'logs', batch_max_size: 1, log_format: { host: '$host' } }],
+  ['response-rewrite', 'schema', { status_code: 200, body: '{"ok":true}', headers: { set: { 'X-A': '1' } }, vars: [['status', '==', 500]] }],
+  ['traffic-split', 'schema', { rules: [{ match: [{ vars: [['arg_name', '==', 'jack']] }], weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: { '127.0.0.1:1980': 1 } }, weight: 3 }, { weight: 1 }] }] }],
+  ['key-auth', 'consumer_schema', { key: 'secret-key' }],
+  ['prometheus', 'metadata_schema', { disabled_labels: { http_status: ['route', 'node'] } }],
+];
+
 describe('SchemaForm: every plugin schema in the fixture', () => {
   const all = everySchema().map((s) => [s.label, s.schema] as const);
 
@@ -773,8 +787,24 @@ describe('SchemaForm: secrets and stored entries (review fix round 1)', () => {
   });
 });
 
-// An edit that takes the focused control off the page, or disables it, hands the keyboard on: otherwise
-// the next Tab starts at the top of the page.
+describe('SchemaForm: a character typed in a box and taken back', () => {
+  it.each(SAMPLES)('%s (%s): leaves the value as it was, whatever the box', (plugin, kind, value) => {
+    const form = renderSchemaForm(schemaOf(plugin, kind as 'schema'), value, { idPrefix: 't' });
+    const boxes = [...form.container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="checkbox"]), textarea')].filter((el) => !el.closest('.cm-editor'));
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const box of boxes) {
+      const text = box.value;
+      fireEvent.focus(box);
+      fireEvent.change(box, { target: { value: `${text}Z` } });
+      expect(box.isConnected, box.id).toBe(true);
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.blur(box);
+      expect(JSON.stringify(form.value()), box.id).toBe(JSON.stringify(value));
+    }
+    expect(form.held()).toEqual([]);
+  });
+});
+
 describe('SchemaForm: a map key named like something every object has', () => {
   // `toEqual` takes a function or a lost key for an entry left out: compared as what is sent.
   const sent = (form: { value: () => unknown }) => JSON.stringify(form.value());
@@ -803,6 +833,8 @@ describe('SchemaForm: a map key named like something every object has', () => {
   });
 });
 
+// An edit that takes the focused control off the page, or disables it, hands the keyboard on: otherwise
+// the next Tab starts at the top of the page.
 describe('SchemaForm: focus after an edit', () => {
   const filters = [{ regex: 'a', replace: 'b' }, { regex: 'c', replace: 'd' }, { regex: 'e', replace: 'f' }];
   const button = (name: string) => screen.getByRole('button', { name });
@@ -951,20 +983,7 @@ describe('SchemaForm: errors', () => {
 });
 
 describe('SchemaForm: locked', () => {
-  const samples: [string, string, Obj][] = [
-    ['limit-count', 'schema', { count: 2, time_window: 60, rejected_code: 429, policy: 'redis', redis_host: '127.0.0.1', show_limit_quota_header: false }],
-    ['proxy-rewrite', 'schema', { uri: '/v2/get', headers: { set: { 'X-Api-Version': 'v1' }, remove: ['X-Unused'] }, method: 'GET' }],
-    ['cors', 'schema', { allow_origins: 'https://a.example', allow_methods: 'GET,POST', max_age: 3600, allow_credential: true }],
-    ['ip-restriction', 'schema', { whitelist: ['127.0.0.1', '10.0.0.0/8'], message: 'Blocked' }],
-    ['openid-connect', 'schema', { client_id: 'c', client_secret: 's', discovery: 'https://idp/.well-known', bearer_only: true, session: { secret: 'x'.repeat(16) } }],
-    ['kafka-logger', 'schema', { brokers: [{ host: '127.0.0.1', port: 9092 }], kafka_topic: 'logs', batch_max_size: 1, log_format: { host: '$host' } }],
-    ['response-rewrite', 'schema', { status_code: 200, body: '{"ok":true}', headers: { set: { 'X-A': '1' } }, vars: [['status', '==', 500]] }],
-    ['traffic-split', 'schema', { rules: [{ match: [{ vars: [['arg_name', '==', 'jack']] }], weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: { '127.0.0.1:1980': 1 } }, weight: 3 }, { weight: 1 }] }] }],
-    ['key-auth', 'consumer_schema', { key: 'secret-key' }],
-    ['prometheus', 'metadata_schema', { disabled_labels: { http_status: ['route', 'node'] } }],
-  ];
-
-  it.each(samples)('%s (%s) renders no control a value could be typed into', (plugin, kind, value) => {
+  it.each(SAMPLES)('%s (%s) renders no control a value could be typed into', (plugin, kind, value) => {
     const form = renderSchemaForm(schemaOf(plugin, kind as 'schema'), value, { locked: true });
     expect(editableControls(form.container)).toEqual([]);
     expect(form.container.textContent).not.toBe('');
