@@ -316,7 +316,7 @@ export function PemField({
   const [held, setHeld] = useEditingState<string | undefined>(undefined);
   const [fileWhy, setFileWhy] = useEditingState<string | undefined>(undefined);
   const heldWhy = held === undefined ? undefined : keyWhy(held);
-  usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }));
+  usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }), error);
   /** The key box shows; else what stands for a key that is set. */
   const open = secret && (!value || replacing);
   /** A key's text: whole, or all there is of it (`file`), it closes the box; else the box stays open for the rest. */

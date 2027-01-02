@@ -99,7 +99,7 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
     current = state.held !== undefined || says(state.text, value) ? { ...state, synced: value } : { text: pretty(value), synced: value, invalid: undefined, held: undefined };
     setState(current);
   }
-  usePending(locked ? undefined : current.held);
+  usePending(locked ? undefined : current.held, error);
 
   function edit(text: string) {
     if (text.trim() === '') {
