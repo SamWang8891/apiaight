@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { EC_IPV6, FAR, NO_SAN, RSA_CA, RSA_LEAF, SEED_TRUSTED, STRINGS, UUID_OID, V1 } from '../../test/certs';
-import { Malformed, oid } from './der';
+import { children, Malformed, oid, root, type Node } from './der';
 import { fingerprintOf, knownFingerprint } from './fingerprint';
 import { fingerprintSha256, parseCert } from './parseCert';
 
@@ -25,6 +25,18 @@ function derOf(pem: string): Uint8Array {
 function pemOf(der: Uint8Array): string {
   const body = btoa(String.fromCharCode(...der)).replace(/.{64}/g, '$&\n');
   return `-----BEGIN CERTIFICATE-----\n${body}\n-----END CERTIFICATE-----\n`;
+}
+
+/** SEED with another serial number: the contents of its INTEGER. */
+function withSerial(...bytes: number[]): string {
+  const der = derOf(SEED);
+  const [tbs] = children(der, root(der)) as [Node];
+  const [version, serial] = children(der, tbs) as [Node, Node];
+  const sequence = (...parts: Uint8Array[]) => {
+    const body = parts.flatMap((part) => [...part]);
+    return Uint8Array.of(0x30, 0x82, body.length >> 8, body.length & 0xff, ...body);
+  };
+  return pemOf(sequence(sequence(der.subarray(tbs.start, version.end), Uint8Array.of(0x02, bytes.length, ...bytes), der.subarray(serial.end, tbs.end)), der.subarray(tbs.end)));
 }
 
 describe('parseCert', () => {
@@ -117,6 +129,29 @@ describe('parseCert', () => {
     const number = (bytes: number) => new Uint8Array(bytes).fill(0xff).with(-1, 0x7f);
     expect(oid(number(586))).toMatch(/^2\.\d{1200,}$/);
     expect(() => oid(number(587))).toThrow(Malformed);
+  });
+
+  // What `openssl x509 -serial` prints for each: DER writes a negative number as its two's complement.
+  it.each<[number[], string]>([
+    [[0x01], '01'],
+    [[0x00], '00'],
+    [[0x7f], '7F'],
+    [[0x00, 0x80], '80'],
+    [[0x01, 0x00], '0100'],
+    [[0xff], '-01'],
+    [[0xfe], '-02'],
+    [[0x80], '-80'],
+    [[0xff, 0x7f], '-81'],
+    [[0xff, 0x01], '-FF'],
+    [[0xff, 0x00], '-0100'],
+    [[0x80, 0x00], '-8000'],
+    [[0x8f, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08], '-70FEFDFCFBFAF9F8F8'],
+  ])('writes the serial number %j as openssl does: %s', (bytes, printed) => {
+    expect(parseCert(withSerial(...bytes))?.serial).toBe(printed);
+  });
+
+  it('gives undefined for a certificate whose serial number is empty', () => {
+    expect(parseCert(withSerial())).toBeUndefined();
   });
 
   it.each([

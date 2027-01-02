@@ -18,7 +18,7 @@ export interface CertInfo {
   /** Milliseconds since the epoch. */
   notBefore: number;
   notAfter: number;
-  /** Uppercase hex, without DER's sign byte (as `openssl x509 -serial` prints it). */
+  /** As `openssl x509 -serial` prints it: uppercase hex, with a minus sign before a negative one. */
   serial: string;
   /** Its public key as publicKey.ts writes one (keyMatch compares it); undefined for a kind not compared (DSA, RSA-PSS…). */
   publicKey: string | undefined;
@@ -151,6 +151,14 @@ function subjectAltNames(der: Uint8Array, extensions: Node | undefined): { sans:
   return none;
 }
 
+/** An INTEGER's contents, a two's complement, as `openssl x509 -serial` prints them: the number in whole bytes of hex, its sign before it. */
+function serialOf(bytes: Uint8Array): string {
+  if (bytes.length === 0) fail();
+  const value = BigInt.asIntN(8 * bytes.length, BigInt(`0x${hex(bytes)}`));
+  const digits = (value < 0n ? -value : value).toString(16).toUpperCase();
+  return `${value < 0n ? '-' : ''}${digits.length % 2 === 0 ? '' : '0'}${digits}`;
+}
+
 /** The certificate's public key; a key it can't read leaves the rest of the certificate readable. */
 function publicKeyOf(der: Uint8Array, spki: Node): string | undefined {
   try {
@@ -175,11 +183,6 @@ function parseDer(der: Uint8Array): CertInfo {
   const comparable = publicKeyOf(der, spki);
   const [notBefore, notAfter] = children(der, ofTag(validityNode, SEQUENCE));
 
-  let serial = bytesOf(der, ofTag(serialNode, INTEGER));
-  if (serial.length === 0) fail();
-  // A positive integer whose top bit is set carries a leading 00 sign byte.
-  if (serial.length > 1 && serial[0] === 0 && (serial[1] ?? 0) & 0x80) serial = serial.subarray(1);
-
   const { sans, dns, ips } = subjectAltNames(der, optional.find((node) => node.tag === EXTENSIONS));
   const issuer = name(der, issuerNode ?? fail());
   const issuerPart = (type: string) => issuer.find((part) => part.type === type)?.value;
@@ -194,7 +197,7 @@ function parseDer(der: Uint8Array): CertInfo {
     ips,
     notBefore: time(der, notBefore ?? fail()),
     notAfter: time(der, notAfter ?? fail()),
-    serial: hex(serial),
+    serial: serialOf(bytesOf(der, ofTag(serialNode, INTEGER))),
   };
 }
 
