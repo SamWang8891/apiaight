@@ -138,7 +138,7 @@ function bringBack(place: Place, body: Element, phone: boolean): void {
 }
 
 /** How far everything is scrolled that a change of the layout scrolls. */
-const offsets = (body: Element, phone: boolean): string => [scrollerOf(body, phone), ...body.querySelectorAll('.cm-scroller')].map((el) => Math.round(el.scrollTop)).join();
+const offsets = (body: Element, phone: boolean): string => [scrollerOf(body, phone), ...body.querySelectorAll(`.cm-scroller, ${LIST}`)].map((el) => Math.round(el.scrollTop)).join();
 
 /**
  * Keeps an editor's place when the layout changes (ui/phone.ts), as when a tablet is turned: the window scrolls
@@ -175,7 +175,7 @@ export function usePlaceInEditor(ref: RefObject<HTMLElement | null>, phone: bool
   useEffect(() => {
     let frame = 0;
     let scrolled: Element | undefined;
-    let width = window.innerWidth;
+    let width = document.documentElement.clientWidth;
     const note = () => {
       frame = 0;
       const body = ref.current;
@@ -197,10 +197,12 @@ export function usePlaceInEditor(ref: RefObject<HTMLElement | null>, phone: bool
       soon();
     };
     // A phone that is turned keeps the layout, and a browser what came first. What is in use may be too far down by then.
+    // By the page's width: in WebKit the window's innerWidth changes with a zoom by two fingers as well.
     const onResize = () => {
       const kept = place.current;
-      if (window.innerWidth === width) return;
-      width = window.innerWidth;
+      const now = document.documentElement.clientWidth;
+      if (now === width) return;
+      width = now;
       if (was.current && kept) requestAnimationFrame(() => was.current && ref.current && bringBack(kept, ref.current, true));
     };
     noteSoon.current = soon;
