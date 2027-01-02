@@ -337,7 +337,10 @@ export function objectView(node: ObjectNode, value: unknown): ObjectView {
             ...(after !== undefined && node.props.some((p) => p.key === after) ? { after } : {}),
           });
         }
-        if (result !== undefined) branch.props.forEach((p) => p.required && required.add(p.key));
+        if (result !== undefined) {
+          branch.props.forEach((p) => p.required && required.add(p.key));
+          branch.requires?.forEach((k) => required.add(k));
+        }
         apply(branch, false);
       }
     }
