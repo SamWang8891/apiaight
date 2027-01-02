@@ -17,6 +17,7 @@ import { redactObject } from '../plugins/secrets';
 import { narrow, type FilterDef, type SearchEnv, type SearchValue, type Undecided } from './filter';
 import { Pager, SelectionBar } from './Footer';
 import { Grid } from './Grid';
+import { PressGuard } from './PressGuard';
 import { complete, parseQuery } from './query';
 import { SearchBox } from './SearchBox';
 import { buildPage } from './rows';
@@ -25,7 +26,6 @@ import { nextSort, sortItems } from './sort';
 import { SortMenu } from './SortMenu';
 import { EmptyState, ErrorState, NoMatchState, SearchingState } from './states';
 import { StatusWrites } from './StatusCell';
-import { dropStrayPress } from './strayPress';
 import { useTableState } from './tableState';
 import { DensityButton, NewLink, RefreshButton, Toolbar } from './Toolbar';
 import { useFocusKept } from './useFocusKept';
@@ -333,9 +333,9 @@ export function DataTable(props: DataTableProps) {
         </p>
       )}
       {!props.loading && !props.error && <UndecidedNote undecided={undecided} pluginsFailed={pluginsFailed !== undefined} />}
-      <div className="tbl-scroll" ref={list} tabIndex={phone ? -1 : undefined} onClickCapture={dropStrayPress}>
+      <PressGuard list={list} rows={props.loading || props.error ? undefined : model} tabIndex={phone ? -1 : undefined}>
         <StatusWrites>{body}</StatusWrites>
-      </div>
+      </PressGuard>
       {showFooter && (
         <div className="tbl-foot">
           {selected.size > 0 && (
