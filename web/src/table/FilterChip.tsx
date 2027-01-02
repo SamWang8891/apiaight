@@ -28,7 +28,7 @@ export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChi
   const [open, setOpen] = useState(false);
   const phone = usePhone();
   const chip = useRef<HTMLButtonElement>(null);
-  useRoomBelow(chip, open);
+  const firstTap = useRoomBelow(chip, open);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
@@ -58,6 +58,7 @@ export function FilterChip({ filter, items, ctx, selected, onChange }: FilterChi
           onKeyDown={escapeFallback(() => setOpen(false))}
           // On a phone the field in it would bring up the keyboard, over the values there are to choose from.
           onOpenAutoFocus={phone ? focusItself : undefined}
+          {...firstTap}
         >
           {/* Mounted only while open: the options are computed from the data then. */}
           <Options filter={filter} items={items} ctx={ctx} selected={selected} onChange={onChange} />

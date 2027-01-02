@@ -1,13 +1,14 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Item, Kind } from '../api/types';
 import { t } from '../i18n';
 import { registry, type ColumnDef } from '../resources/registry';
 import { pathFor } from '../router/paths';
 import { ctxOf, itemOf } from '../test/ctx';
 import { renderWithProviders } from '../test/providers';
+import { followTaps } from '../ui/doubleTap';
 import { followLayout } from '../ui/phone';
 import { titleColumn } from './columns';
 import { DataTable, type DataTableProps } from './DataTable';
@@ -18,6 +19,7 @@ import { tableStorageKey } from './tableState';
 // screen and a finger is proven in a browser (e2e/phone-lists.spec.ts).
 
 const root = document.documentElement;
+beforeAll(followTaps);
 beforeEach(() => void (root.dataset.layout = 'phone'));
 afterEach(() => {
   delete root.dataset.layout;
@@ -207,6 +209,39 @@ describe('above the cards', () => {
     const dialog = screen.getByRole('dialog', { name: 'Host' });
     expect(within(dialog).getByRole('searchbox', { name: t('table.filter.search') })).not.toHaveFocus();
     expect(dialog).toHaveFocus();
+  });
+});
+
+// With little room below, the page scrolls as one of them opens (useRoomBelow.ts), and it comes up under the finger.
+describe('a double tap', () => {
+  const tap = (user: ReturnType<typeof userEvent.setup>, target: Element, clientX = 700) => user.pointer({ keys: '[TouchA]', target, coords: { clientX, clientY: 190 } });
+
+  it('on Sort only opens it: the second tap of it, on what came up there, chooses nothing; the next one does', async () => {
+    const { user } = renderList();
+    await tap(user, button(t('table.sort')));
+    await tap(user, screen.getByRole('menuitemradio', { name: 'Hosts' }), 704);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(names()).toEqual(['web', 'api', 'old']);
+    await tap(user, screen.getByRole('menuitemradio', { name: 'Name' }), 704);
+    expect(names()).toEqual(['api', 'old', 'web']);
+  });
+
+  it('on Columns or a filter only opens it; quick taps on what is in it all count', async () => {
+    const { user } = renderList({ filters: [HOST] });
+    await tap(user, button(t('table.columns')));
+    await tap(user, screen.getByText('Priority', { selector: 'label *' }));
+    expect(labels(card('web'))).toEqual(['ID', 'Hosts', 'Priority']);
+    const down = button(t('table.columns.down', { column: 'ID' }));
+    await tap(user, down);
+    await tap(user, down);
+    expect(labels(card('web'))).toEqual(['Hosts', 'Priority', 'ID']);
+    await user.keyboard('{Escape}');
+
+    await tap(user, button(t('table.filter.label', { label: 'Host' })), 300);
+    await tap(user, screen.getByText('h0'), 300);
+    expect(screen.getByRole('checkbox', { name: 'h0' })).not.toBeChecked();
+    await tap(user, screen.getByText('h0'), 300);
+    expect(screen.getByRole('checkbox', { name: 'h0' })).toBeChecked();
   });
 });
 

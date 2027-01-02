@@ -53,7 +53,7 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
   );
   const options = suggestions?.options ?? [];
   const current = active < options.length ? active : -1;
-  useRoomBelow(input, suggestions !== undefined);
+  const firstTap = useRoomBelow(input, suggestions !== undefined);
   // The box itself, with the caret and its buttons, and the list are still there to be tapped.
   useTapSpent((on) => suggestions !== undefined && !input.current?.parentElement?.contains(on) && !on.closest('.tbl-suggest'));
 
@@ -231,6 +231,7 @@ export function SearchBox({ value, onChange, label, shortcut, fields, items, env
             // Escape is the input's (onKeyDown).
             onEscapeKeyDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
+            {...firstTap}
           >
             <div
               id={listId}

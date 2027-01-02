@@ -23,7 +23,7 @@ export function CardColumnsMenu({ title, columns, order, visible, onChange, onRe
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  useRoomBelow(trigger, open);
+  const firstTap = useRoomBelow(trigger, open);
   const byId = new Map(columns.map((c) => [c.id, c]));
   const shown = new Set(visible);
   const moving = order.filter((id) => shown.has(id) && id !== title.id && id !== 'status');
@@ -80,7 +80,7 @@ export function CardColumnsMenu({ title, columns, order, visible, onChange, onRe
       </Popover.Trigger>
       {open && <TapShield onTap={() => setOpen(false)} />}
       <Popover.Portal>
-        <Popover.Content className="ui-popover tbl-menu tbl-menu--columns" align="end" sideOffset={4} collisionPadding={8} aria-labelledby={titleId} onKeyDown={escapeFallback(() => setOpen(false))}>
+        <Popover.Content className="ui-popover tbl-menu tbl-menu--columns" align="end" sideOffset={4} collisionPadding={8} aria-labelledby={titleId} onKeyDown={escapeFallback(() => setOpen(false))} {...firstTap}>
           <h2 className="tbl-menu__title" id={titleId}>
             {t('table.columns.title')}
           </h2>

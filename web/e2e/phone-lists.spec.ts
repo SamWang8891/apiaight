@@ -368,6 +368,21 @@ test('a double tap on Delete only asks: its second tap, which lands on the quest
   expect(await admin.raw(`routes/${id}`)).toBeUndefined();
 });
 
+test('on its side, a double tap on what opens over its own button only opens it', async ({ page }) => {
+  await page.setViewportSize(ON_ITS_SIDE);
+  const kept = () => page.evaluate(() => [window.location.hash, localStorage.getItem('apiaight.table.routes'), document.querySelector<HTMLInputElement>('input[type="search"]')?.value]);
+  for (const name of [t('table.sort'), t('table.columns'), t('table.filter.label', { label: t('table.status') }), t('table.suggest.help')]) {
+    const main = await openCards(page, 'routes');
+    const before = await kept();
+    const at = (await button(main, name).boundingBox())!;
+    await doubleTap(page, button(main, name));
+    await expect(page.locator('[data-radix-popper-content-wrapper]'), name).toHaveCount(1);
+    const covered = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-radix-popper-content-wrapper]') !== null, [at.x + at.width / 2, at.y + at.height / 2] as const);
+    expect(covered, `${name}: what opened is where the button was`).toBe(true);
+    expect(await kept(), name).toEqual(before);
+  }
+});
+
 test('what a card’s menu opens fits, and the focus is back on the menu after it', async ({ page }) => {
   await page.setViewportSize(NARROWEST);
   const main = await openCards(page, 'upstreams');
