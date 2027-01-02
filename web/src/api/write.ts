@@ -8,7 +8,7 @@ import { queryKeys, scopedKey, useClient, useInvalidate } from './hooks';
 import type { Kind, Parent } from './types';
 
 // Connections whose key turned out read-only (mayNotWrite, api/errors.ts), by connection id. Kept in
-// memory only: a reload, or a new key (which gets a new connection id), starts over.
+// memory only: a reload, or a new key (a new connection id, or forgetReadOnly), starts over.
 const readOnly = new Set<string>();
 const listeners = new Set<() => void>();
 
@@ -20,6 +20,12 @@ function subscribe(listener: () => void): () => void {
 function markReadOnly(connId: string): void {
   if (readOnly.has(connId)) return;
   readOnly.add(connId);
+  for (const listener of listeners) listener();
+}
+
+/** The connection has another key now: whether that one may write is open again. */
+export function forgetReadOnly(connId: string): void {
+  if (!readOnly.delete(connId)) return;
   for (const listener of listeners) listener();
 }
 

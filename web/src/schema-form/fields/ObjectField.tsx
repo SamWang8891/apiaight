@@ -71,6 +71,7 @@ function arrange(fields: Shown[], blocks: Block[]): (Shown | Block)[] {
   const out: (Shown | Block)[] = [];
   const due: Block[] = [];
   const loose = blocks.filter((b) => b.after === undefined);
+  const about = (field: Shown) => blocks.filter((b) => b.after === field.prop.key);
   let column = 0;
   const flush = () => {
     out.push(...due.splice(0));
@@ -84,11 +85,11 @@ function arrange(fields: Shown[], blocks: Block[]): (Shown | Block)[] {
     }
     if (wide) {
       flush();
-      out.push(field);
+      out.push(field, ...about(field));
     } else {
       out.push(field);
       column = (column + 1) % 2;
-      due.push(...blocks.filter((b) => b.after === field.prop.key));
+      due.push(...about(field));
       if (column === 0) flush();
     }
   }

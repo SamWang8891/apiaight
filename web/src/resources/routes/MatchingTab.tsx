@@ -8,11 +8,12 @@ import { setPath } from '../../editor/draft';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
 import { Badge, Button, Checkbox, CodeEditor, Field, TagInput, useLocked } from '../../ui';
+import { Noted } from '../Noted';
 import type { TabProps } from '../registry';
 import { nameOfValue, resolveRef, routeHosts } from '../resolve';
 import { Section } from '../Section';
 import { readPair, writePair } from './pairs';
-import { addrProblem, hostProblem, METHODS, uriProblem } from './validate';
+import { addrProblem, hostNotes, hostProblem, METHODS, uriNotes, uriProblem } from './validate';
 import { VarsBuilder } from './VarsBuilder';
 import './routes.css';
 
@@ -62,6 +63,15 @@ function PairField(p: { draft: Obj; setDraft: (d: Obj) => void; issues: Issue[];
       validate={p.problem}
       onChange={(next) => p.setDraft(writePair(p.draft, p.single, p.plural, next))}
     />
+  );
+}
+
+/** A pair's field, and under it what `notes` says about its values. */
+function NotedPair({ notes, ...pair }: Parameters<typeof PairField>[0] & { notes: (values: string[]) => string[] }) {
+  return (
+    <Noted notes={notes(readPair(pair.draft, pair.single, pair.plural))}>
+      <PairField {...pair} />
+    </Noted>
   );
 }
 
@@ -143,7 +153,8 @@ export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
   return (
     <div className="ed-stack">
       <div className="ed-grid">
-        <PairField
+        <NotedPair
+          notes={hostNotes}
           draft={draft}
           setDraft={setDraft}
           issues={issues}
@@ -155,7 +166,8 @@ export function MatchingTab({ draft, setDraft, issues, ctx }: TabProps) {
           problem={hostProblem}
           note={{ values: inherited.hosts, text: t('rt.match.fromService', { name: serviceName }) }}
         />
-        <PairField
+        <NotedPair
+          notes={uriNotes}
           draft={draft}
           setDraft={setDraft}
           issues={issues}

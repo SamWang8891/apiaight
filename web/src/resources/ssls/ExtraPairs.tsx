@@ -13,6 +13,7 @@ import { ExpiryBadge } from '../expiry';
 import { Section } from '../Section';
 import { keyStates, withKeyEntered, withPairAdded, withPairRemoved, type KeyState } from './pairKeys';
 import { parseCert } from './parseCert';
+import { isReference } from './pemBox';
 import { ReplaceCertDialog } from './ReplaceCertDialog';
 import { isSecretRef, referenceText } from './validate';
 
@@ -75,11 +76,12 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
           <ol className="ssl-pairs__list">
             {certs.map((cert, i) => {
               const state = states[i] ?? 'needed';
+              const key: unknown = Array.isArray(draft.keys) ? draft.keys[i] : undefined;
               const problem = issueAt(issues, `keys.${i}`) ?? issueAt(issues, `certs.${i}`);
               return (
                 <li key={ids[i]} className="ssl-pair" aria-label={t('ssl.extra.row', { n: i + 1 })}>
                   <CertLine pem={cert} />
-                  <span className={TONE[state]}>{t(`ssl.extra.${state}`)}</span>
+                  <span className={TONE[state]}>{typeof key === 'string' && isReference(key) ? t('ssl.extra.enteredRef', { ref: key.trim() }) : t(`ssl.extra.${state}`)}</span>
                   {holdsPrivateKey(cert) && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
                   {problem && problem !== whole && <span className="ssl-issue">{problem}</span>}
                   {!locked && (

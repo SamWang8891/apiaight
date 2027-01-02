@@ -360,6 +360,18 @@ describe('host:port typed by hand', () => {
     expect(h.changes.mock.calls.length).toBe(writes);
   });
 
+  it('Enter that belongs to an input method (it accepts the text as typed) commits nothing', async () => {
+    const map = renderUpstream({ type: 'roundrobin', nodes: { 'a:80': 2 } }, { section: 'nodes' });
+    await map.user.type(newHost(), '10:9090');
+    fireEvent.keyDown(newHost(), { key: 'Enter', isComposing: true });
+    expect(newHost()).toHaveValue('10:9090');
+    expect(map.value().nodes).toEqual({ 'a:80': 2 });
+    map.unmount();
+    const list = renderUpstream({ nodes: [{ host: '10.0.0.5:8080', port: 80, weight: 1 }] }, { section: 'nodes' });
+    fireEvent.keyDown(host(1), { key: 'Enter', isComposing: true });
+    expect(list.changes).not.toHaveBeenCalled();
+  });
+
   // Final wave F7 (this test's expectation changed): one pasted address goes in as typed, then Enter commits it.
   it('a paste of host:port into a host cell goes in as typed text, flagged as holding a port; Enter moves it to Port', async () => {
     const h = renderUpstream({ nodes: [{ host: 'a', port: 80, weight: 1 }] }, { section: 'nodes' });
@@ -586,7 +598,8 @@ describe('pasted lines that hold more than an address', () => {
 });
 
 describe('service discovery', () => {
-  it('switching to discovery removes the nodes, and switching back removes the discovery fields', async () => {
+  // UPSTREAM-12 (the last expectation changed): what a switch removed comes back with it.
+  it('switching to discovery removes the nodes, and switching back removes the discovery fields and puts the nodes back', async () => {
     const h = renderUpstream({ type: 'roundrobin', nodes: [{ host: 'a', port: 1, weight: 1 }], x_future: 1 }, { section: 'nodes' });
     await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
     expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1 });
@@ -597,7 +610,18 @@ describe('service discovery', () => {
     expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, discovery_type: 'consul', service_name: 'web' });
 
     await h.user.click(screen.getByRole('radio', { name: t('up.target.nodes') }));
-    expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, nodes: [] });
+    expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, nodes: [{ host: 'a', port: 1, weight: 1 }] });
+    await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
+    expect(h.value()).toEqual({ type: 'roundrobin', x_future: 1, discovery_type: 'consul', service_name: 'web' });
+  });
+
+  it('what was removed by hand before a switch does not come back with it; an upstream that had no nodes gets an empty list', async () => {
+    const h = renderUpstream({ discovery_type: 'dns', service_name: 'web', discovery_args: { a: 'b' } }, { section: 'nodes' });
+    await h.user.clear(screen.getByRole('textbox', { name: t('up.discovery.service') }));
+    await h.user.click(screen.getByRole('radio', { name: t('up.target.nodes') }));
+    expect(h.value()).toEqual({ nodes: [] });
+    await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
+    expect(h.value()).toEqual({ discovery_type: 'dns', discovery_args: { a: 'b' } });
   });
 
   it('shows the nacos arguments for nacos and keeps other arguments as key-value pairs', async () => {

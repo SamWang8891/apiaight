@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { schemaErrors } from '../schema/ajv';
 import { upstreamSchema } from '../test/upstreamSchema';
-import { gapOf, hasPart, newBlock, withParts } from './checkParts';
+import { gapOf, hasPart, withParts } from './checkParts';
 
 describe('the parts of a health check block', () => {
   it('a new block has both, as {}, and APISIX takes it', () => {
-    expect(newBlock()).toEqual({ healthy: {}, unhealthy: {} });
-    expect(schemaErrors(upstreamSchema(), { nodes: [], checks: { active: newBlock(), passive: newBlock() } })).toEqual([]);
+    expect(withParts({})).toEqual({ healthy: {}, unhealthy: {} });
+    expect(schemaErrors(upstreamSchema(), { nodes: [], checks: { active: withParts({}), passive: withParts({}) } })).toEqual([]);
   });
 
   // Live (APISIX 3.20): a part stored as [] is filled in and probed like {}; some clients write empty objects so.
@@ -29,7 +29,7 @@ describe('the parts of a health check block', () => {
     expect(gapOf('passive', {})).toBe('responses are not counted');
     expect(gapOf('passive', { unhealthy: {} })).toBe('good responses are not counted');
     expect(gapOf('passive', { healthy: {} })).toBe('error responses are not counted');
-    for (const which of ['active', 'passive'] as const) expect(gapOf(which, newBlock())).toBeUndefined();
+    for (const which of ['active', 'passive'] as const) expect(gapOf(which, withParts({}))).toBeUndefined();
   });
 
   // apisix/init.lua 1496–1503: a stream route's passive check counts failed connections only, whatever is stored in it.

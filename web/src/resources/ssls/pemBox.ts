@@ -44,6 +44,8 @@ export type BoxKind = 'cert' | 'key';
  * checks, ssl.lua 192–199).
  */
 const LIKE_REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)/;
+/** What a reference starts with, and nothing else yet. */
+const REF_START = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)$/;
 /** One whole reference: nothing after it, no white space inside. */
 const REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)\S+$/;
 
@@ -139,6 +141,7 @@ export function heldWhy(kind: BoxKind, text: string): string | undefined {
   if (trimmed === '') return undefined;
   if (keyMaterialIn(text) === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
   if (kind === 'cert' && KEY_LINE.test(text)) return t('ssl.pem.hasKey');
+  if (REF_START.test(trimmed)) return t('ssl.pem.refUnfinished');
   if (LIKE_REF.test(trimmed)) return REF.test(trimmed) ? undefined : t('ssl.pem.refNotAlone');
   return kind === 'cert' ? certProblem(text) : keyWhy(text);
 }
@@ -231,6 +234,7 @@ const BARE: [string, string][] = [
   ['ssl.pem.notOneKey', 'ssl.pem.bare.notOneKey'],
   ['ssl.pem.incomplete', 'ssl.pem.bare.incomplete'],
   ['ssl.pem.refNotAlone', 'ssl.pem.bare.refNotAlone'],
+  ['ssl.pem.refUnfinished', 'ssl.pem.bare.refUnfinished'],
   ['ssl.pem.markerCert', 'ssl.pem.bare.marker'],
   ['ssl.pem.markerKey', 'ssl.pem.bare.marker'],
   ['ssl.pem.hasKey', 'ssl.pem.bare.hasKey'],
@@ -248,14 +252,16 @@ export function fileRefusal(kind: BoxKind, text: string): FileReason | undefined
  * What the box says the field keeps (rules 3, 4, 8), or nothing: while held, the value kept; for an
  * empty box, what an empty box means here. A key box names what stays: the key that stood (`stood`),
  * or a value taken in the box since, which can only be a reference, as a whole key closes the box
- * (final wave, fix round 1, F1).
+ * (final wave, fix round 1, F1). A reference is shown, as it only points at the key.
  */
 export function kept(kind: BoxKind, text: string, a: { value: string | undefined; hidden: string | undefined; stood?: string }): string | undefined {
   const held = heldWhy(kind, text) !== undefined;
   const empty = text.trim() === '';
   if (kind === 'key') {
     if (!held && !empty) return undefined;
-    return t(a.value === undefined ? 'ssl.key.none' : a.value === a.stood ? 'ssl.key.stays' : 'ssl.key.refStays');
+    if (a.value === undefined) return t('ssl.key.none');
+    if (!isReference(a.value)) return t('ssl.key.stays');
+    return t(a.stood === undefined || a.stood === a.value ? 'ssl.key.refStays' : 'ssl.key.refStaysOver', { ref: a.value.trim() });
   }
   if (a.hidden !== undefined && a.value === a.hidden && (held || empty)) return t('ssl.box.hiddenStays');
   if (!held) return undefined;

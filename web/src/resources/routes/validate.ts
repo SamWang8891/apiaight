@@ -65,6 +65,36 @@ export function addrProblem(addr: string): string | undefined {
   return soundAddress(addr) ? undefined : t('rt.issue.addr', { addr });
 }
 
+// Notes on values APISIX takes that do not do what they look like, shown beside the field (Noted): never a problem.
+
+/** What APISIX compares with a URI: the path alone, decoded (nginx's $uri). A % that encodes nothing stays. */
+function comparedPath(uri: string): string {
+  const [path = ''] = uri.split('?');
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+/** Of a URI that matches every path beside others, and of each that a request for it does not match: one with a query, or encoded. */
+export function uriNotes(uris: string[]): string[] {
+  const all = uris.length > 1 ? uris.find((uri) => uri === '/*' || uri === '*') : undefined;
+  const missed = uris.flatMap((uri) => {
+    const path = comparedPath(uri);
+    return path === uri ? [] : [t(uri.includes('?') ? 'rt.match.note.query' : 'rt.match.note.encoded', { uri, path })];
+  });
+  return [...(all === undefined ? [] : [t('rt.match.note.all', { uri: all })]), ...missed];
+}
+
+/** Of each host with a port: APISIX compares nginx's $host, which has none. An IPv6 address is in brackets, its port after them. */
+export function hostNotes(hosts: string[]): string[] {
+  return hosts.flatMap((host) => {
+    const bare = /^([^:]+|\*?\[.*\]):\d+$/.exec(host)?.[1];
+    return bare === undefined ? [] : [t('rt.match.note.port', { host, bare })];
+  });
+}
+
 type Add = (path: string, message: string) => void;
 
 type Problem = (v: string) => string | undefined;

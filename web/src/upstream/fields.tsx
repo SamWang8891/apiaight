@@ -495,7 +495,7 @@ export function PemField({
       <span className="up-pem__bar">
         {upload}
         {extra}
-        {replacing && keep}
+        {keep}
       </span>
     </div>
   );
