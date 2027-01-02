@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavigationType, useBlocker, useLocation, type BlockerFunction, type Location } from 'react-router';
 import type { ConnectState } from '../connection/ConnectPage';
+import { placeOf, returnFocus } from './focusBack';
 
 export interface LeaveGuard {
   /**
@@ -88,8 +89,12 @@ export function useLeaveGuard(dirty: boolean, { editing = false, settle, holdsTa
     if (!editing) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (free.current) return;
+      const field = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+      const place = field && placeOf(field);
       latest.current.settle?.();
       if (latest.current.dirty) e.preventDefault();
+      // The page may stay, by the user's answer or as the address only started a download: they type on where they were.
+      if (field !== document.activeElement) returnFocus(field, place, undefined);
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);

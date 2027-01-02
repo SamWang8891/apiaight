@@ -168,7 +168,8 @@ export function sslIssues(draft: Obj, env: ValidateEnv): Issue[] {
 
   if (draft.type !== undefined && draft.type !== 'server' && draft.type !== 'client') add('type', t('ssl.issue.type'));
   if (draft.status !== undefined && draft.status !== 0 && draft.status !== 1) add('status', t('ssl.issue.status'));
-  if (draft.desc !== undefined && !isSecretRef(draft.desc) && !(typeof draft.desc === 'string' && draft.desc.length <= 256)) add('desc', t('ssl.issue.desc'));
+  // desc_def (124–127): a character is a code point, not one of JavaScript's units.
+  if (draft.desc !== undefined && !isSecretRef(draft.desc) && !(typeof draft.desc === 'string' && [...draft.desc].length <= 256)) add('desc', t('ssl.issue.desc'));
   if (labelsRefused(draft.labels)) add('labels', t('rt.issue.labels'));
   const protocols = draft.ssl_protocols;
   if (
