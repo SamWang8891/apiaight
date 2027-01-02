@@ -639,6 +639,12 @@
   --covered-top: 0px;
 }
 
+/* A refused Save goes to the field in question and says so in a toast, which comes up at the bottom: the
+   field stops above it, as high as three lines of text make it on the narrowest screen. */
+:root[data-layout='phone'] .ed :is(a, button, input, select, textarea, [tabindex], [contenteditable='true']) {
+  scroll-margin-bottom: 104px;
+}
+
 :root[data-layout='phone'] .ed-back {
   width: 44px;
   height: 44px;

@@ -14,6 +14,7 @@ import {
   goto,
   jsonEditor,
   nextWrite,
+  openCard,
   openEditor,
   openNew,
   openTab,
@@ -22,6 +23,7 @@ import {
   settled,
   storedRoute,
   t,
+  tabNamed,
   test,
   toast,
   uid,
@@ -284,6 +286,33 @@ test.describe('a save that is refused fits', () => {
     await expectFitsBoth(page, 'refused by APISIX');
     expect(await admin.value(`routes/${route}`)).toEqual(stored);
   });
+});
+
+test('the field on another tab that a refused Save goes to is clear of the bar above it and of the toast below', async ({ page, admin }) => {
+  await page.setViewportSize(NARROWEST);
+  const { id: route } = await storedRoute(admin, PREFIX, { plugins: { 'limit-count': { count: 1, time_window: 60 } } });
+  const main = await openEditor(page, `routes/${route}?tab=plugins`);
+  await unlock(page);
+  const field = (await openCard(page, 'limit-count')).getByRole('textbox', { name: /^time_window\b/ });
+  await field.fill('');
+  const [top, bottom] = await field.evaluate((el) => [el.getBoundingClientRect().top + window.scrollY, el.getBoundingClientRect().bottom + window.scrollY]);
+  // Where the page is scrolled to as the tab comes: the field would be at its lower edge, and behind the bar.
+  for (const [place, y] of [['at the lower edge', bottom! - NARROWEST.height + 4], ['behind the bar', top! - 20]] as const) {
+    await openTab(page, t('rt.tab.general'));
+    await main.evaluate((el) => (el.style.minHeight = '3000px'));
+    await page.evaluate((to) => window.scrollTo(0, to), y);
+    await button(page, t('editor.save')).tap();
+    const said = toast(page, t('editor.fixOne')).last();
+    await expect(said).toBeVisible();
+    await expect(field).toBeFocused();
+    await still(page);
+    expect(await page.evaluate(() => window.scrollY), `${place}: the page moved to the field`).not.toBe(y);
+    const [head, inUse, below] = [(await bar(page).boundingBox())!, (await field.boundingBox())!, (await said.boundingBox())!];
+    expect.soft(inUse.y, `${place}: below the bar`).toBeGreaterThanOrEqual(head.y + head.height);
+    expect.soft(inUse.y + inUse.height, `${place}: above the toast`).toBeLessThanOrEqual(below.y);
+  }
+  await expect(tabNamed(page, t('pl.tab'))).toHaveAttribute('aria-selected', 'true');
+  await expect(main.getByRole('heading', { level: 1 })).toBeInViewport();
 });
 
 test.describe('by touch', () => {
