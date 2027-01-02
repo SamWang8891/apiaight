@@ -742,6 +742,40 @@ describe('service discovery', () => {
     });
   });
 
+  // Like UPSTREAM-13: with another type these fields are there for their values alone, and nothing else brings one back.
+  it('an own field there for its value, not for the type, stays while it is emptied to be filled again, until editing ends', async () => {
+    const h = renderUpstream(
+      { discovery_type: 'custom', service_name: 'web', discovery_args: { namespace_id: 'dev', cluster_ids: ['c1'] } },
+      { section: 'nodes' },
+    );
+    const box = (label: string) => screen.queryByRole('textbox', { name: t(label) }) as HTMLElement;
+    await h.user.clear(box('up.discovery.namespace'));
+    expect(box('up.discovery.namespace')).toHaveFocus();
+    await h.user.click(box('up.discovery.clusters'));
+    await h.user.keyboard('{Backspace}');
+    expect(box('up.discovery.clusters')).toHaveFocus();
+    expect(h.value()).toEqual({ discovery_type: 'custom', service_name: 'web' });
+    await h.user.keyboard('c2{Enter}');
+    await h.user.type(box('up.discovery.namespace'), 'qa');
+    expect(h.value().discovery_args).toEqual({ namespace_id: 'qa', cluster_ids: ['c2'] });
+
+    await h.user.clear(box('up.discovery.namespace'));
+    h.update({ locked: true });
+    expect(screen.queryByText(t('up.discovery.namespace'))).not.toBeInTheDocument();
+    expect(screen.getByText(t('up.discovery.clusters'))).toBeInTheDocument();
+    h.update({ locked: false });
+    expect(box('up.discovery.namespace')).not.toBeInTheDocument();
+  });
+
+  it('the fields of a type go with it when they are empty, also after one was filled and emptied', async () => {
+    const h = renderUpstream({ discovery_type: 'nacos', service_name: 'web' }, { section: 'nodes' });
+    const namespace = () => screen.queryByRole('textbox', { name: t('up.discovery.namespace') }) as HTMLElement;
+    await h.user.type(namespace(), 'dev');
+    await h.user.clear(namespace());
+    await h.user.type(screen.getByRole('combobox', { name: t('up.discovery.type') }), '2');
+    expect(namespace()).not.toBeInTheDocument();
+  });
+
   it('an argument with a value its own field cannot show is named, locked and editing', () => {
     for (const args of [{ cluster_ids: 'c1' }, { cluster_ids: ['c1', 2] }, { namespace_id: 5 }, { group_name: { a: 1 } }]) {
       const h = renderUpstream({ discovery_type: 'kubernetes', service_name: 'web', discovery_args: { ...args, zone: 'a' } }, { section: 'nodes', locked: true });
