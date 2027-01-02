@@ -120,6 +120,34 @@ describe('while the services load', () => {
   });
 });
 
+// LISTS-8, and the same in the editor. By reading: xRPC merges no service into such a route, and runs only the plugins of the
+// route it matched, the superior (stream/router/ip_port.lua 102–106, stream/xrpc/sdk.lua 165–177).
+describe('a route below another (protocol.superior_id)', () => {
+  const below = { service_id: 's-id', plugins: OWN, protocol: { name: 'custom', superior_id: 'sup' } };
+
+  it('the General overview names no plugin of its own or its service as running, but says whose run', () => {
+    for (const draft of [below, { ...below, plugins: undefined }]) {
+      tab(GeneralTab, draft);
+      const line = within(screen.getByRole('region', { name: t('sr.overview') })).getByRole('link', { name: t('pl.tab') }).closest('div') as HTMLElement;
+      expect(line).toHaveTextContent(`${t('pl.tab')}${t('sr.overview.superiorPlugins')}`);
+      cleanup();
+    }
+  });
+
+  it.each([['locked', true], ['editing', false]] as const)('the Plugins tab says that its plugins never run, and lists none of its service, %s', async (_, locked) => {
+    for (const ctx of [CTX, ctxOf({ ...CTX, services: [], loaded: { services: false } })]) {
+      const view = renderTab('stream_routes', StreamPlugins, below, streamRouteIssues, { ctx, locked });
+      expect(screen.getByText(t('sr.pl.subordinate'))).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(t('pl.loading'))).not.toBeInTheDocument());
+      expect(screen.queryByText(t('pl.inherited.title'))).not.toBeInTheDocument();
+      expect(screen.queryByText(t('pl.inherited.loading'))).not.toBeInTheDocument();
+      view.unmount();
+    }
+    renderTab('stream_routes', StreamPlugins, { ...below, protocol: { name: 'custom' } }, streamRouteIssues, { ctx: CTX, locked });
+    expect(screen.queryByText(t('sr.pl.subordinate'))).not.toBeInTheDocument();
+  });
+});
+
 describe('an http route with its own upstream_id still runs its service\'s plugins (http always merges)', () => {
   it('effectivePlugins, unchanged', async () => {
     const { effectivePlugins } = await import('../resolve');

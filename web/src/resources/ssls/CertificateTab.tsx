@@ -6,8 +6,8 @@
 // SSL takes the pair here, inline (a combined PEM given to either box offers to split it: PemBoxes).
 // A private key is never shown once taken: not here (KeyBox), not
 // in the JSON tab (a note stands for it), and after a save the draft holds none again (the item is
-// read back with GET). A stored certificate whose text also holds a key says so. Additional pairs:
-// ExtraPairs.
+// read back with GET). A stored certificate whose text also holds a key says so; one typed in the JSON
+// tab is refused (validate.ts). Additional pairs: ExtraPairs.
 import { useLayoutEffect, useRef } from 'react';
 import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
@@ -63,6 +63,7 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
   const [opened, setOpened] = useEditingState<'replace' | 'key' | undefined>(undefined);
   const certs = Array.isArray(draft.certs) ? draft.certs : [];
   const client = typeOf(draft) === 'client';
+  const certError = issueAt(issues, 'cert');
   const keyError = issueAt(issues, 'key');
   const write = useNewPair(draft, setDraft);
   const pair = usePairLink({ cert: draft.cert !== undefined, key: draft.key !== undefined });
@@ -77,19 +78,19 @@ export function CertificateTab({ draft, setDraft, isNew, issues, original }: Tab
         {isNew ? (
           <>
             {draft.cert !== undefined && draft.key === undefined && !pair.offered && <p className="ed-note">{t('ssl.key.needed')}</p>}
-            <CertField draft={draft} write={write('cert')} error={issueAt(issues, 'cert')} pair={pair} />
+            <CertField draft={draft} write={write('cert')} error={certError} pair={pair} />
             <KeyBox label={t('ssl.pem.key')} help={t('ssl.pem.keyHelp')} error={keyError} value={str(draft.key)} onValue={write('key')} pair={pair} />
             <KeyMatchLine verdict={verdict} />
           </>
         ) : (
           <>
-            {holdsPrivateKey(draft.cert) && (
+            {holdsPrivateKey(draft.cert) && certError !== t('ssl.cert.holdsKey') && (
               <p className="ssl-warn" role="note">
                 {t('ssl.cert.holdsKey')}
               </p>
             )}
             <CertDetails pem={draft.cert} />
-            {issueAt(issues, 'cert') && <p className="ssl-issue">{issueAt(issues, 'cert')}</p>}
+            {certError && <p className="ssl-issue">{certError}</p>}
             <dl className="ssl-dl">
               <Row term={t('ssl.key.label')}>
                 {draft.key === undefined ? t('ssl.key.stored') : key !== undefined && isReference(key) ? <span className="ssl-wrap">{t('ssl.key.replacedRef', { ref: key.trim() })}</span> : t('ssl.key.replaced')}

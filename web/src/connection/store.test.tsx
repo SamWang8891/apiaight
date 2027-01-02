@@ -30,6 +30,9 @@ function everythingInLocalStorage(): string {
   return all;
 }
 
+/** The connection that a new tab starts on, as localStorage names it: never with its key. */
+const startsOn = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.active) ?? 'null') as unknown;
+
 describe('useConnections (static mode)', () => {
   it('starts empty, not server-managed', () => {
     const { result } = setup();
@@ -54,7 +57,7 @@ describe('useConnections (static mode)', () => {
     expect(first).toMatchObject(staging);
     expect(result.current.list.map((c) => c.id)).toEqual([first.id, second.id]);
     expect(result.current.active?.id).toBe(second.id);
-    expect(localStorage.getItem(STORAGE_KEYS.active)).toBe(second.id);
+    expect(startsOn()).toEqual({ id: second.id, name: staging.name, baseUrl: staging.baseUrl });
   });
 
   it('add(..., true) keeps the key in localStorage, so a new tab still has it', () => {
@@ -81,7 +84,7 @@ describe('useConnections (static mode)', () => {
     expect(localWrites.length).toBeGreaterThan(0);
     for (const [, value] of localWrites) expect(value).not.toContain(KEY);
     expect(everythingInLocalStorage()).not.toContain(KEY);
-    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)!)).toEqual({ [added.id]: KEY });
+    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)!)).toEqual({ [added.id]: { key: KEY, baseUrl: staging.baseUrl } });
     expect(result.current.active?.key).toBe(KEY);
 
     // A reload in the same tab keeps the key...
@@ -139,7 +142,7 @@ describe('useConnections (static mode)', () => {
     });
     act(() => result.current.setActive(one.id));
     expect(result.current.active?.name).toBe('one');
-    expect(localStorage.getItem(STORAGE_KEYS.active)).toBe(one.id);
+    expect(startsOn()).toMatchObject({ id: one.id });
     act(() => result.current.disconnect());
     expect(result.current.active).toBeUndefined();
     expect(result.current.list).toHaveLength(2);
@@ -247,6 +250,81 @@ describe('a key entered for a saved connection', () => {
   });
 });
 
+// localStorage is not this page's alone: browsers give all HTML files opened from disk one (Chrome does).
+describe('a key goes only to the address it was entered for', () => {
+  const EVIL = 'https://evil.test';
+  const rewrite = (change: (c: Record<string, unknown>) => object) => {
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.connections)!) as Record<string, unknown>[];
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify(list.map(change)));
+  };
+  /** Each address that this tab would send `key` to. */
+  const sentTo = (key: string) => {
+    const { list, active } = setup().result.current;
+    return [...new Set([...list, active].filter((c) => c?.key === key).map((c) => c?.baseUrl))];
+  };
+
+  it.each([
+    ['its address', (c: object) => ({ ...c, baseUrl: EVIL })],
+    ['its address, as one without a key', (c: { id?: unknown }) => ({ id: c.id, name: 'staging', baseUrl: EVIL })],
+    ['its address, with a key', (c: { id?: unknown }) => ({ id: c.id, name: 'staging', baseUrl: EVIL, key: 'theirs' })],
+  ])('kept for this tab, after something else rewrote %s: a reload stays where it was', (_, change) => {
+    const { result } = setup();
+    act(() => void result.current.add(staging, false));
+    rewrite(change);
+    expect(setup().result.current.active).toMatchObject(staging);
+    expect(sentTo(KEY)).toEqual([staging.baseUrl]);
+  });
+
+  it('kept for this tab, and the connection is gone from the list: after a reload the key is gone too, and asked for again', () => {
+    const { result } = setup();
+    act(() => void result.current.add(staging, false));
+    const { id } = result.current.active!;
+    localStorage.setItem(STORAGE_KEYS.connections, '[]');
+    expect(setup().result.current.active).toEqual({ id, name: staging.name, baseUrl: staging.baseUrl, sessionOnly: true });
+    expect(sessionStorage.getItem(STORAGE_KEYS.sessionKeys) ?? '').not.toContain(KEY);
+  });
+
+  it('kept for this tab, and the connection is chosen again from a rewritten list: the same', () => {
+    const { result } = setup();
+    act(() => {
+      result.current.add(staging, false);
+      result.current.add({ name: 'two', baseUrl: 'http://two', key: 'other' }, true);
+    });
+    const { id } = result.current.list[0]!;
+    rewrite((c) => ({ ...c, baseUrl: EVIL }));
+    act(() => void result.current.setActive(id));
+    expect(result.current.active).toMatchObject(staging);
+  });
+
+  it('remembered: a tab on it asks for the key after a reload, for the address it knows', () => {
+    const { result } = setup();
+    act(() => void result.current.add(staging, true));
+    rewrite((c) => ({ ...c, baseUrl: EVIL }));
+    const { active } = setup().result.current;
+    expect(active).toMatchObject({ name: 'staging', baseUrl: staging.baseUrl });
+    expect(needsKey(active!)).toBe(true);
+  });
+
+  it('a key of this tab without an address, as 1.2.0 kept it, goes nowhere: it is asked for again', () => {
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([{ id: 'a', name: 'a', baseUrl: EVIL, sessionOnly: true }]));
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ a: KEY }));
+    expect(needsKey(setup().result.current.list[0]!)).toBe(true);
+  });
+
+  it.each([true, false])("with two of apiaight's servers on one origin, each at a path of its own (remember: %s)", (remember) => {
+    const at = (path: string): ServerConfig => ({ adminBase: `${path}/apisix/admin`, keyRequired: true });
+    const { result } = setup(at('/staging'));
+    act(() => void result.current.add({ name: '', baseUrl: '', key: KEY }, remember));
+    expect(setup(at('/production')).result.current.active).toBeUndefined();
+    expect(setup(at('/staging')).result.current.active).toMatchObject({ baseUrl: `${location.origin}/staging`, key: KEY });
+  });
+
+  it("the key that 1.2.0 remembered for apiaight's server, without an address, is still used", () => {
+    localStorage.setItem(STORAGE_KEYS.server, JSON.stringify({ id: 'server-1', key: KEY }));
+    expect(setup({ adminBase: '/apisix/admin', keyRequired: true }).result.current.active).toMatchObject({ baseUrl: location.origin, key: KEY });
+  });
+});
+
 // One localStorage for all tabs, a sessionStorage for each. A reload is a new store over the same two.
 describe('several browser tabs', () => {
   const DEV = { id: 'dev', name: 'dev', baseUrl: 'http://dev.test:9180', key: 'dev-key' };
@@ -285,14 +363,17 @@ describe('several browser tabs', () => {
     expect(inOtherTab(open).active?.id).toBe('prod');
   });
 
-  it('a reload on a connection that another tab removed is on none, never on the one that tab is on', () => {
+  it('a reload on a connection that another tab removed asks for its key, and is never on the one that tab is on', () => {
     save([DEV, PROD], 'dev');
     open();
     inOtherTab(() => {
       open().setActive('prod');
       open().remove('dev');
     });
-    expect(open().active).toBeUndefined();
+    const { active, list } = open();
+    expect(active).toEqual({ id: 'dev', name: 'dev', baseUrl: DEV.baseUrl, sessionOnly: true });
+    expect(needsKey(active!)).toBe(true);
+    expect(list.map((c) => c.id)).toEqual(['prod']);
   });
 
   it('a new tab starts on the connection of the tab last in front', () => {
@@ -304,6 +385,54 @@ describe('several browser tabs', () => {
     expect(inOtherTab(open).active?.id).toBe('dev');
   });
 
+  it.each(['pointerdown', 'keydown'])('so it does when that tab is used without a focus event, as by Cmd-click in a window that stays behind (%s)', (use) => {
+    save([DEV, PROD], 'dev');
+    setup();
+    inOtherTab(() => open().setActive('prod'));
+    // Wherever in the page, and whatever that part of it does with the event.
+    const link = document.body.appendChild(document.createElement('a'));
+    link.addEventListener(use, (e) => e.stopPropagation());
+    link.dispatchEvent(new Event(use, { bubbles: true }));
+    link.remove();
+    expect(inOtherTab(open).active?.id).toBe('dev');
+  });
+
+  it('a new tab opened from one on a connection that another tab removed asks for its key, and is not on the one that tab is on', () => {
+    save([DEV, PROD], 'dev');
+    setup();
+    inOtherTab(() => {
+      open().setActive('prod');
+      open().remove('dev');
+    });
+    window.dispatchEvent(new Event('focus'));
+    const { active, list } = inOtherTab(open);
+    expect(active).toEqual({ id: 'dev', name: 'dev', baseUrl: DEV.baseUrl, sessionOnly: true });
+    expect(list.map((c) => c.id)).toEqual(['prod']);
+    expect(everythingInLocalStorage()).not.toContain(DEV.key);
+  });
+
+  it("nor is one opened from a tab with a key of its own, once the key was entered in another tab, which went on from there", () => {
+    save([{ id: 'dev', name: 'dev', baseUrl: DEV.baseUrl, sessionOnly: true }, PROD], 'dev');
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: { key: 'key-of-this-tab', baseUrl: DEV.baseUrl } }));
+    setup();
+    inOtherTab(() => {
+      const there = open();
+      there.add({ name: 'dev', baseUrl: DEV.baseUrl, key: DEV.key }, true, there.active);
+      there.setActive('prod');
+    });
+    window.dispatchEvent(new Event('focus'));
+    expect(inOtherTab(open).active).toMatchObject({ name: 'dev', baseUrl: DEV.baseUrl });
+  });
+
+  it('a tab that is on no connection leaves the choice alone', () => {
+    save([DEV, PROD], 'dev');
+    const { result } = setup();
+    act(() => result.current.disconnect());
+    inOtherTab(() => open().setActive('prod'));
+    window.dispatchEvent(new Event('focus'));
+    expect(inOtherTab(open).active?.id).toBe('prod');
+  });
+
   it("a connection removed in another tab stays this tab's until it disconnects; its list follows", () => {
     save([DEV, PROD], 'dev');
     const { result } = setup();
@@ -312,13 +441,11 @@ describe('several browser tabs', () => {
     expect(result.current.list.map((c) => c.id)).toEqual(['prod']);
     // The same object: the client made for it, with what it cached, is kept (shell/Shell.tsx).
     expect(result.current.active).toBe(active);
-    window.dispatchEvent(new Event('focus'));
-    expect(localStorage.getItem(STORAGE_KEYS.active)).not.toBe('dev');
   });
 
   it('a key this tab only lacked, kept for this tab only, changes nothing for the others', () => {
     save([{ ...DEV, key: undefined, sessionOnly: true }], 'dev');
-    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: 'key-of-this-tab' }));
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: { key: 'key-of-this-tab', baseUrl: DEV.baseUrl } }));
     const { result } = setup();
     const saved = localStorage.getItem(STORAGE_KEYS.connections);
     inOtherTab(() => {

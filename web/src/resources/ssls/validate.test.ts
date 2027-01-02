@@ -77,6 +77,35 @@ describe('sslIssues: field formats', () => {
   });
 });
 
+describe('sslIssues: a private key inside a certificate’s text, which APISIX stores in clear and returns (checked live)', () => {
+  const key = { key: KEY, snis: ['a.test'] };
+  const holdsKey = (path: string) => [{ path, message: t('ssl.cert.holdsKey') }];
+  const KEY_END = KEY.trim().split('\n').slice(-2).join('\n');
+  const TEXTS: [string, string][] = [
+    ['a whole key', CERT + KEY],
+    ['the last lines of one', `${CERT}${KEY_END}\n`],
+    ['a key after a reference', `$env://CERT\n${KEY}`],
+  ];
+
+  it.each(TEXTS)('%s: refused in the certificate, in an additional one and in the CA, on a new SSL and in a stored one', (_, text) => {
+    expect(issues({ ...key, cert: text }, { isNew: true })).toEqual(holdsKey('cert'));
+    expect(issues({ ...key, cert: CERT, certs: [CERT, text], keys: [KEY, KEY] }, { isNew: true })).toEqual(holdsKey('certs.1'));
+    expect(issues({ ...key, cert: CERT, client: { ca: text } }, { isNew: true })).toEqual(holdsKey('client.ca'));
+    const original = { snis: ['a.test'], cert: CERT, certs: [CERT], client: { ca: CERT } };
+    expect(issues({ ...original, cert: text }, { original })).toEqual(holdsKey('cert'));
+    expect(issues({ ...original, certs: [text] }, { original })).toEqual(holdsKey('certs.0'));
+    expect(issues({ ...original, client: { ca: text } }, { original })).toEqual(holdsKey('client.ca'));
+  });
+
+  it.each(TEXTS)('%s, loaded with the object (another tool stored it): every other change still saves, a new text holding one does not', (_, text) => {
+    const original = { snis: ['a.test'], cert: text, certs: [text, CERT], client: { ca: text } };
+    expect(issues({ ...original, desc: 'x' }, { original })).toEqual([]);
+    // Moved, its text is no newer to APISIX than it was.
+    expect(issues({ ...original, certs: [CERT, text] }, { original })).toEqual([]);
+    expect(issues({ ...original, cert: RSA_LEAF + KEY }, { original })).toEqual(holdsKey('cert'));
+  });
+});
+
 describe('sslIssues: client mTLS (schema_def.lua 942–965)', () => {
   const base = { cert: CERT, snis: ['a.test'] };
   it('needs a CA; depth is a whole number ≥ 0; the skip list is non-empty and unique', () => {

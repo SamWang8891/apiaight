@@ -95,6 +95,16 @@ describe('VarsBuilder rows', () => {
     expect(h.value()).toEqual([['arg_id', 'in', ['a', 'b']]]);
   });
 
+  it('a list is back with its operator after another one was chosen by mistake (LISTS-11)', async () => {
+    const h = renderVars([['arg_id', 'in', ['a', 'b', 'c']]]);
+    await chooseOp(h.user, 1, '==');
+    expect(valueBox(1)).toHaveValue('a');
+    expect(h.value()).toEqual([['arg_id', '==', 'a']]);
+    await chooseOp(h.user, 1, 'in');
+    for (const tag of ['a', 'b', 'c']) expect(screen.getByRole('button', { name: t('ui.tags.remove', { tag }) })).toBeInTheDocument();
+    expect(h.value()).toEqual([['arg_id', 'in', ['a', 'b', 'c']]]);
+  });
+
   it('a numeric comparison emits a number; text that is not one is held, the last number staying in the value', async () => {
     const h = renderVars(undefined);
     await addRow(h.user);

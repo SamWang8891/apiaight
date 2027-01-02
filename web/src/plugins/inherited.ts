@@ -3,7 +3,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import type { Ctx, Waiting } from '../resources/ctx';
-import { asStreamRoute, effectivePlugins, resolveRef } from '../resources/resolve';
+import { asStreamRoute, certainPlugins, resolveRef } from '../resources/resolve';
 import { authPluginOrUnknown } from './auth';
 import { entryEffect } from './entryEffect';
 import { isDisabled } from './meta';
@@ -14,10 +14,11 @@ import type { InheritedPlugin } from './PluginsTab';
 
 /**
  * The plugins a route also runs from its service and its plugin config (APISIX lays the plugin
- * config's over the service's, so a name in both comes from the plugin config), sorted by name.
+ * config's over the service's, so a name in both comes from the plugin config), sorted by name; only
+ * those that are certain while either is not known.
  */
 export function inheritedPlugins(route: Obj, ctx: Ctx): InheritedPlugin[] {
-  return effectivePlugins({ ...route, plugins: undefined }, ctx).flatMap(({ name, from, disabled, noEffect }) =>
+  return certainPlugins({ ...route, plugins: undefined }, ctx).flatMap(({ name, from, disabled, noEffect }) =>
     from === 'service' || from === 'plugin_config' ? [noEffect ? { name, from, disabled, noEffect } : { name, from, disabled }] : [],
   );
 }

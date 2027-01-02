@@ -183,6 +183,26 @@ describe('a stream route (allowService, kind stream_routes)', () => {
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent('10.0.0.9:80');
   });
 
+  // LISTS-8. APISIX merges no service into such a route: "Service's upstream" was shown, beside "Nothing: no upstream".
+  it('a subordinate with only a service has no upstream: that is said, and its service is no choice', async () => {
+    const draft = { protocol: { name: 'redis', superior_id: 'sup' }, service_id: 's1' };
+    const h = renderTab('stream_routes', StreamSource, draft, inlineIssues, { ctx: CTX });
+    expect(screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true')).toEqual([]);
+    expect(radio('service')).toHaveAttribute('aria-disabled', 'true');
+    expect(radio('service')).toHaveAccessibleDescription(t('sr.up.subordinateService'));
+    await h.user.click(radio('service'));
+    expect(h.changes).not.toHaveBeenCalled();
+    expect(screen.getByText(t('sr.up.subordinateNote'))).toBeInTheDocument();
+    for (const claim of ['sr.up.noneNote', 'rt.up.serviceHelp', 'rt.up.sourceHelpNoService'] as const) expect(screen.queryByText(t(claim)), claim).not.toBeInTheDocument();
+    h.lock(true);
+    expect(screen.getByText(t('rt.up.source'), { selector: 'label' }).closest('.ui-field')).toHaveTextContent(t('rt.up.source.none'));
+    expect(screen.getByText(t('sr.up.subordinateService'))).toBeInTheDocument();
+    // A new one starts on Inline, as without a service.
+    cleanup();
+    renderTab('stream_routes', StreamSource, draft, inlineIssues, { ctx: CTX, isNew: true });
+    expect(radio('inline')).toBeChecked();
+  });
+
   it('with a service, starts on its upstream and resolves through it', () => {
     renderTab('stream_routes', StreamSource, { server_port: 9100, service_id: 's1' }, inlineIssues, { ctx: CTX, locked: true });
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent(`web-pool${t('rt.up.viaService', { name: 'web' })}`);

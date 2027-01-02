@@ -1,7 +1,7 @@
-// The Certificate tab's additional pairs (`certs` / `keys`): each certificate's details in short and
-// where its key stands (extraPairs.ts), Remove, "Enter key" where one is needed, and "Add certificate
-// pair" through the same dialog as Replace. Rows carry no text inputs; they are keyed by row ids that
-// follow them through add and remove all the same.
+// The Certificate tab's additional pairs (`certs` / `keys`): each certificate's details in short, where
+// its key stands (pairKeys.ts) and whether an entered one does not belong to it (keyMatch.ts), Remove,
+// "Enter key" where one is needed, and "Add certificate pair" through the same dialog as Replace. Rows
+// carry no text inputs; they are keyed by row ids that follow them through add and remove all the same.
 import { Trash2 } from 'lucide-react';
 import type { Item, Obj } from '../../api/types';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
@@ -11,6 +11,7 @@ import { Button, useEditingState, useLocked } from '../../ui';
 import { freshIds, useRowIds, withoutId } from '../../upstream/rowIds';
 import { ExpiryBadge } from '../expiry';
 import { Section } from '../Section';
+import { useKeyVerdict } from './keyMatch';
 import { keyStates, withKeyEntered, withPairAdded, withPairRemoved, type KeyState } from './pairKeys';
 import { parseCert } from './parseCert';
 import { isReference } from './pemBox';
@@ -33,6 +34,45 @@ function CertLine({ pem }: { pem: unknown }) {
 }
 
 const TONE: Record<KeyState, string> = { stored: 'ssl-pair__key', entered: 'ssl-pair__key', needed: 'ssl-pair__key ssl-pair__key--needed', stale: 'ssl-pair__key ssl-pair__key--needed' };
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+interface PairRowProps {
+  /** The pair's place, from 1. */
+  n: number;
+  cert: unknown;
+  /** Its key in the draft, if any. */
+  entered: string | undefined;
+  state: KeyState;
+  problem: string | undefined;
+  onEnterKey: () => void;
+  onRemove: () => void;
+}
+
+function PairRow({ n, cert, entered, state, problem, onEnterKey, onRemove }: PairRowProps) {
+  const locked = useLocked();
+  // A pair typed in the JSON tab passes no key box that could say it: a warning at most, as for the main pair.
+  const verdict = useKeyVerdict(str(cert), entered);
+  return (
+    <li className="ssl-pair" aria-label={t('ssl.extra.row', { n })}>
+      <CertLine pem={cert} />
+      <span className={TONE[state]}>{entered !== undefined && isReference(entered) ? t('ssl.extra.enteredRef', { ref: entered.trim() }) : t(`ssl.extra.${state}`)}</span>
+      {holdsPrivateKey(cert) && problem !== t('ssl.cert.holdsKey') && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
+      {verdict === 'mismatch' && <span className="ssl-warn">{t('ssl.pair.mismatch')}</span>}
+      {problem && <span className="ssl-issue">{problem}</span>}
+      {!locked && (
+        <span className="ssl-pair__tools">
+          {(state === 'needed' || state === 'stale') && (
+            <Button size="sm" aria-label={t('ssl.extra.enterKeyFor', { n })} onClick={onEnterKey}>
+              {t('ssl.extra.enterKey')}
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} aria-label={t('ssl.extra.remove', { n })} onClick={onRemove} />
+        </span>
+      )}
+    </li>
+  );
+}
 
 export interface ExtraPairsProps {
   draft: Obj;
@@ -75,35 +115,21 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
         {certs.length > 0 && (
           <ol className="ssl-pairs__list">
             {certs.map((cert, i) => {
-              const state = states[i] ?? 'needed';
-              const key: unknown = Array.isArray(draft.keys) ? draft.keys[i] : undefined;
               const problem = issueAt(issues, `keys.${i}`) ?? issueAt(issues, `certs.${i}`);
               return (
-                <li key={ids[i]} className="ssl-pair" aria-label={t('ssl.extra.row', { n: i + 1 })}>
-                  <CertLine pem={cert} />
-                  <span className={TONE[state]}>{typeof key === 'string' && isReference(key) ? t('ssl.extra.enteredRef', { ref: key.trim() }) : t(`ssl.extra.${state}`)}</span>
-                  {holdsPrivateKey(cert) && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
-                  {problem && problem !== whole && <span className="ssl-issue">{problem}</span>}
-                  {!locked && (
-                    <span className="ssl-pair__tools">
-                      {(state === 'needed' || state === 'stale') && (
-                        <Button size="sm" aria-label={t('ssl.extra.enterKeyFor', { n: i + 1 })} onClick={() => setOpened({ mode: 'key', index: i })}>
-                          {t('ssl.extra.enterKey')}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<Trash2 size={13} />}
-                        aria-label={t('ssl.extra.remove', { n: i + 1 })}
-                        onClick={() => {
-                          setIds(withoutId(ids, i));
-                          setDraft(withPairRemoved(draft, i, isNew, original?.value));
-                        }}
-                      />
-                    </span>
-                  )}
-                </li>
+                <PairRow
+                  key={ids[i]}
+                  n={i + 1}
+                  cert={cert}
+                  entered={Array.isArray(draft.keys) ? str(draft.keys[i]) : undefined}
+                  state={states[i] ?? 'needed'}
+                  problem={problem === whole ? undefined : problem}
+                  onEnterKey={() => setOpened({ mode: 'key', index: i })}
+                  onRemove={() => {
+                    setIds(withoutId(ids, i));
+                    setDraft(withPairRemoved(draft, i, isNew, original?.value));
+                  }}
+                />
               );
             })}
           </ol>

@@ -13,7 +13,7 @@ import type { TabProps } from '../registry';
 import { routeScript } from '../resolve';
 import { listNames } from '../protos/columns';
 import { ResourcePicker } from '../ResourcePicker';
-import { inheritLoading } from './inherit';
+import { inheritLoading, missingPluginConfig } from './inherit';
 import './routes.css';
 
 const idOf = (v: unknown): string | undefined => (typeof v === 'number' ? String(v) : typeof v === 'string' && v !== '' ? v : undefined);
@@ -22,10 +22,13 @@ export function RoutePluginsTab({ draft, setDraft, issues, ctx, saveAttempts, or
   const locked = useLocked();
   const configId = idOf(draft.plugin_config_id);
   const waiting = inheritLoading(draft, ctx);
+  // Without its plugin config no plugin runs, and no script either.
+  const missing = missingPluginConfig(draft, ctx) !== undefined;
   // A script runs instead of every plugin: the route's own, or its service's, which it inherits.
-  const script = routeScript(draft, ctx);
+  const script = missing ? undefined : routeScript(draft, ctx);
   return (
     <div className="ed-stack">
+      {missing && <p className="rt-note rt-note--warn">{t('rt.pl.configMissingNote')}</p>}
       {script === 'route' && <p className="rt-note rt-note--warn">{t('rt.pl.scriptNote')}</p>}
       {script === 'service' && <p className="rt-note rt-note--warn">{t('rt.pl.serviceScriptNote')}</p>}
       {script === 'loading' && <p className="rt-note">{t('rt.pl.serviceScriptLoading')}</p>}
@@ -51,7 +54,7 @@ export function RoutePluginsTab({ draft, setDraft, issues, ctx, saveAttempts, or
         scope="route"
         issues={issuesUnder(issues, 'plugins')}
         saveAttempts={saveAttempts}
-        inherited={inheritedPlugins(draft, ctx)}
+        inherited={missing ? undefined : inheritedPlugins(draft, ctx)}
         scripted={script === 'route' || script === 'service'}
         stored={isObj(original?.value.plugins) ? original.value.plugins : undefined}
       />

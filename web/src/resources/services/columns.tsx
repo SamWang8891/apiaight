@@ -3,14 +3,13 @@
 import { isObj } from '../../api/sanitize';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
+import { epochOf } from '../../table/format';
 import { HostsCell, IdCell, LabelChips, NameDescCell, PluginChips, TimeCell, UpstreamCell, UseCell, type PluginChip } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { entryEffect } from '../../plugins/entryEffect';
 import { runsOnStream } from '../../plugins/stream';
 import { labelPairs, nameOfValue, referenceUse, upstreamSortText, upstreamSummary } from '../resolve';
-
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
@@ -109,7 +108,7 @@ export const serviceColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -158,7 +157,7 @@ export const serviceColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,

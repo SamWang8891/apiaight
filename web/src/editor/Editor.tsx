@@ -412,6 +412,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // The page's query has it too, so an edit discarded now ends on it (endEdit).
       queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, result.conflict.id, parent)), result.conflict);
       setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway }, again: agreed !== undefined });
+      if (!mounted.current) tellAfterLeaving({ title: t('editor.notSent'), message: t('editor.conflict.title', { kind: def.singular, name }) });
     } else if ('exists' in result || 'unchecked' in result) {
       saveAnyway.refused(false);
       refocusNext.current = { left, place, pressed, anyway };
@@ -448,10 +449,16 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const path = result.path ?? pathOfError(error.errorMsg, kind, draft);
       const refusal = saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined });
       setFailure(refusal);
+      if (!mounted.current) tellAfterLeaving(refusal);
       // What the page and the lists hold may be out of date now.
       if (!result.read && maybeStored(error)) void invalidate(kind, parent);
       goToField(refusal.path);
     }
+  }
+
+  /** The page was left while the save was out (the leave guard's "Leave now"), and the banner went with it: a toast says that it failed. */
+  function tellAfterLeaving({ title = t('editor.rejected'), message }: Failure) {
+    toast.error(t('editor.leave.saving.failed', { name, title, message }));
   }
 
   /** Shows the tab of the field a failed save is about. Not once the page was left: the tab is in the address, by then another page's. */
@@ -472,8 +479,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   function refuseKey(error: ApiError) {
     const reason = error.errorMsg ?? error.message;
     const state: ConnectState = { reason, connId: client.conn.id, to: location.pathname + location.search };
-    if (unsaved) setFailure(keyFailure(reason));
-    else if (mounted.current) void navigate('/connect', { replace: true, state });
+    if (!mounted.current) tellAfterLeaving(keyFailure(reason));
+    else if (unsaved) setFailure(keyFailure(reason));
+    else void navigate('/connect', { replace: true, state });
   }
 
   function discard() {
