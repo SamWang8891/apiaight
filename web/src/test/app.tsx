@@ -15,12 +15,15 @@ export function saveConnections(list: (Connection & { sessionOnly?: boolean })[]
   if (activeId) localStorage.setItem(STORAGE_KEYS.active, activeId);
 }
 
-/** Renders the whole app at `hash`, with fetch answered by a fake Admin API. */
-export function renderApp(opts: FakeAdminOptions & { hash?: string } = {}) {
+/**
+ * Renders the whole app at `hash`, with fetch answered by a fake Admin API. `state`: the router state of that
+ * history entry, which a reload of the page finds as it was left.
+ */
+export function renderApp(opts: FakeAdminOptions & { hash?: string; state?: object } = {}) {
   const admin = fakeAdmin(opts);
   vi.stubGlobal('fetch', admin.fetch);
   // replaceState, not location.hash: no hashchange/popstate event arrives after the router has started.
-  window.history.replaceState(null, '', `/${opts.hash ?? ''}`);
+  window.history.replaceState(opts.state ? { usr: opts.state, key: 'kept', idx: 0 } : null, '', `/${opts.hash ?? ''}`);
   return { ...render(<App />), admin };
 }
 

@@ -16,7 +16,8 @@ import type { Obj } from '../api/types';
 import { getPath } from '../editor/draft';
 import type { Issue } from '../editor/issues';
 import { t } from '../i18n';
-import { isIPv6 } from '../resources/ip';
+import { HOST, isIPv6 } from '../resources/ip';
+import { labelsRefused } from '../resources/labels';
 import { parseAddr } from './nodes';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -100,11 +101,12 @@ function checkTarget(up: Obj, add: Add, conf: boolean): void {
   if (hasType && hasName) add('nodes', t('up.issue.both'));
   const nodes = up.nodes;
   if (Array.isArray(nodes)) {
-    // nodes_schema's array (341–369): objects with host (host_def) and weight, port 1–65535, whole numbers.
+    // nodes_schema's array (341–369): objects with host (host_def, 57–61) and weight, port 1–65535, whole numbers.
     nodes.forEach((node, i) => {
       const n = obj(node);
       const host = str(n.host);
       if (host === undefined) add(`nodes.${i}.host`, t('up.issue.host'));
+      else if (!HOST.test(host)) add(`nodes.${i}.host`, t('up.issue.hostText', { host }));
       // check_schema (upstream.lua 535–539): an IPv6 host goes in brackets.
       else if (conf && !host.startsWith('[') && isIPv6(host)) add(`nodes.${i}.host`, t('up.issue.ipv6Brackets', { host }));
       if (n.port !== undefined && !(isWhole(n.port) && n.port >= 1 && n.port <= 65535)) add(`nodes.${i}.port`, t('up.issue.port'));
@@ -218,9 +220,6 @@ export function upstreamIssues(up: Obj, pathPrefix?: string, { checkConf = true 
     if (list !== undefined && !(Array.isArray(list) && list.length > 0 && list.every((s) => isWhole(s) && s >= 200 && s <= 599))) add(path, t('up.issue.statuses'));
   }
   checkWarmUp(up, add, checkConf);
-  // labels_def (schema_def.lua 108–115, 466); an empty table is an object to APISIX.
-  if (up.labels !== undefined && !(isLuaObject(up.labels) && Object.values(up.labels as object).every((v) => typeof v === 'string' && /^\S+$/.test(v) && v.length <= 256))) {
-    add('labels', t('up.issue.labels'));
-  }
+  if (labelsRefused(up.labels)) add('labels', t('up.issue.labels'));
   return issues;
 }

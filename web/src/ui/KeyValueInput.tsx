@@ -1,13 +1,14 @@
 import { Plus, X } from 'lucide-react';
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { t } from '../i18n';
 import { Button } from './Button';
 import { Field, type FieldProps } from './Field';
 import { errorId, helpId, nameOfField } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
 import { usePending } from './PendingContext';
+import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from './entryRows';
+import { Input } from './Input';
 import { AS_TYPED, usePhone } from './phone';
-import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from './entryRows';
 import { ReadOnlyValue } from './ReadOnly';
 import './collection.css';
 
@@ -31,6 +32,8 @@ export type KeyValueInputProps = FieldProps & {
    * form's map, when a private key typed here needs its rows).
    */
   onRows?: (rows: readonly EntryRow<string>[]) => void;
+  /** Whether an entry holds a secret (a credential's header): its value is then masked behind a reveal, in the locked state too. */
+  secret?: (key: string, value: string) => boolean;
 };
 
 type Row = EntryRow<string>;
@@ -85,7 +88,7 @@ function heldRows(rows: Row[], field: string): string | undefined {
  * Editable rows of key/value pairs (labels, headers, vars). Locked: a two-column list. A row the map
  * leaves out though it holds something (a value without a key, a repeated key) holds Save (usePending).
  */
-export function KeyValueInput({ label, help, error, required, value, onChange, keyPlaceholder, valuePlaceholder, mono, disabled, fieldName, onRows }: KeyValueInputProps) {
+export function KeyValueInput({ label, help, error, required, value, onChange, keyPlaceholder, valuePlaceholder, mono, disabled, fieldName, onRows, secret }: KeyValueInputProps) {
   const locked = useLocked();
   const phone = usePhone();
   // Rows being typed belong to the editing session: Save and Discard start them over from the value.
@@ -106,6 +109,8 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   });
   const [focus, setFocus] = useState<{ row: number } | { removedAt: number }>();
   const groupRef = useRef<HTMLDivElement>(null);
+  /** The row whose value box has focus, and whether it masks: as it was when entered, so the box is not swapped under the cursor as its text changes. */
+  const [entered, setEntered] = useState<{ row: number; masks: boolean }>();
   /** What the field's help and error are named after, so every input can be described by them. */
   const fieldId = useId();
   usePending(locked ? undefined : heldRows(rows, nameOfField(fieldName, label, undefined)));
@@ -113,10 +118,9 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
   useEffect(() => {
     if (!focus || !groupRef.current) return;
     const group = groupRef.current;
-    const target =
-      'row' in focus
-        ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`)
-        : (group.querySelectorAll<HTMLElement>('.ui-kv__remove')[focus.removedAt] ?? group.querySelector<HTMLElement>('.ui-kv__add'));
+    // After a removal: the Remove button in its place, or the last one (there is always a row).
+    const removes = [...group.querySelectorAll<HTMLElement>('.ui-kv__remove')];
+    const target = 'row' in focus ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`) : (removes[focus.removedAt] ?? removes.at(-1));
     target?.focus();
   }, [focus]);
 
@@ -131,7 +135,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
             {entries.map(([k, v]) => (
               <Fragment key={k}>
                 <dt>{k}</dt>
-                <dd>{v === '' ? t('ui.empty') : v}</dd>
+                <dd>{v === '' ? t('ui.empty') : secret?.(k, v) ? <Input secret mono={mono} value={v} /> : v}</dd>
               </Fragment>
             ))}
           </dl>
@@ -171,6 +175,25 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
     error ?? (carried.some(Boolean) ? t('ui.kv.kept') : duplicate.some(Boolean) ? t('ui.kv.duplicate') : noKey.some(Boolean) ? t('ui.kv.noKey') : undefined);
   const inputClass = mono ? 'ui-input mono' : 'ui-input';
   const describedBy = shownError ? errorId(fieldId) : help ? helpId(fieldId) : undefined;
+  const masks = (row: Row): boolean => (entered?.row === row.id ? entered.masks : (secret?.(row.key, row.value) ?? false));
+  const valueBox = (row: Row, n: number) => {
+    const box = {
+      ...(phone ? AS_TYPED : undefined),
+      id: idOf(row, 'value'),
+      'aria-label': t('ui.kv.valueN', { n }),
+      'aria-describedby': describedBy,
+      placeholder: phone ? undefined : valueName,
+      value: row.value,
+      disabled,
+      onChange: (e: ChangeEvent<HTMLInputElement>) => edit(row.id, { value: e.target.value }),
+      onFocus: secret && (() => setEntered({ row: row.id, masks: masks(row) })),
+      onBlur: () => {
+        if (secret) setEntered(undefined);
+        commit(row.id);
+      },
+    };
+    return masks(row) ? <Input {...box} secret mono={mono} /> : <input {...box} className={`${inputClass} ui-kv__value`} spellCheck={false} autoComplete="off" />;
+  };
 
   const add = !disabled && (
     <Button
@@ -195,7 +218,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
       icon={<X size={15} />}
       aria-label={t('ui.kv.remove', { n: i + 1 })}
       onClick={() => {
-        const rest = current().filter((r) => r.id !== row.id);
+        const rest = removeRow(current(), row.id, RULES, (entry) => newRow(entry.key, entry.value, true));
         if (rest.length > 0) {
           update(rest);
           setFocus({ removedAt: i });
@@ -242,20 +265,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
               onBlur={() => commit(row.id)}
             />
             {phone && name(row, 'value')}
-            <input
-              {...(phone ? AS_TYPED : undefined)}
-              id={idOf(row, 'value')}
-              className={`${inputClass} ui-kv__value`}
-              aria-label={t('ui.kv.valueN', { n: i + 1 })}
-              aria-describedby={describedBy}
-              placeholder={phone ? undefined : valueName}
-              value={row.value}
-              disabled={disabled}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(e) => edit(row.id, { value: e.target.value })}
-              onBlur={() => commit(row.id)}
-            />
+            {valueBox(row, i + 1)}
             {!phone && !disabled && remove(row, i)}
           </div>
         ))}

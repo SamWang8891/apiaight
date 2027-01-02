@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { ECHO, afterFrames, expect, openList, recordWrites, sentWrites, t, test, toast, uid, type Admin, type Json } from './fixtures';
+import { ECHO, afterFrames, expect, openEditor, openList, openTab, recordWrites, sentWrites, t, test, toast, uid, unlock, type Admin, type Json } from './fixtures';
 
 const PREFIX = 'e2e-list-';
 
@@ -372,5 +372,72 @@ test.describe('pages', () => {
     // The page size is kept.
     await page.reload();
     await expect(main.getByRole('combobox', { name: t('table.page.size') })).toHaveText('25');
+  });
+});
+
+test('the search box shows its "/" only where the placeholder leaves room for it', async ({ page }) => {
+  const main = await openList(page, 'routes');
+  const hint = main.locator('.tbl-search__key');
+  await expect(hint).toBeVisible();
+  for (const width of [1280, 1200, 1152, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    await afterFrames(page);
+    const gap = await main.getByRole('searchbox').evaluate((input: HTMLInputElement) => {
+      const style = getComputedStyle(input);
+      const text = document.createElement('canvas').getContext('2d')!;
+      text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const key = input.parentElement!.querySelector('.tbl-search__key')!.getBoundingClientRect();
+      // Hidden, it has no box.
+      return key.width === 0 ? undefined : key.left - input.getBoundingClientRect().left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - text.measureText(input.placeholder).width;
+    });
+    if (gap !== undefined) expect(gap, `at ${width}px`).toBeGreaterThanOrEqual(2);
+  }
+});
+
+// EXPLORE-5: text for screen readers in the rows below the fold made the document as high as the whole
+// list, so the wheel took the page's header, title and filters away.
+test.describe('a page taller than the window', () => {
+  /** How far the document itself can scroll, and where the app's header is. */
+  const frame = (page: Page) =>
+    page.evaluate(() => {
+      const { scrollHeight, clientHeight, scrollTop } = document.scrollingElement!;
+      return { beyond: scrollHeight - clientHeight, scrolled: scrollTop, header: document.querySelector('.shell-header')!.getBoundingClientRect().top };
+    });
+  const still = { beyond: 0, scrolled: 0, header: 0 };
+
+  test('a long list scrolls in its frame: the header, the title and the selection bar stay', async ({ page, admin }) => {
+    for (let i = 0; i < 40; i++) {
+      await admin.put(`routes/${PREFIX}tall-${i}`, { name: `tall ${i}`, uri: `/tall/${i}`, service_id: 'web', plugins: { 'key-auth': { _meta: { disable: true } } } });
+    }
+    const main = await openList(page, 'routes');
+    expect(await frame(page)).toEqual(still);
+    const scroller = main.locator('.tbl-scroll');
+    await scroller.hover();
+    for (let i = 0; i < 15; i++) await page.mouse.wheel(0, 400);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - Math.round(el.scrollTop))).toBeLessThanOrEqual(1);
+    await page.locator('.shell-nav').hover();
+    await page.mouse.wheel(0, 2000);
+    await afterFrames(page);
+    expect(await frame(page)).toEqual(still);
+    // The column headers stick to the frame's top.
+    const [head, box] = [await header(main, t('column.name')).boundingBox(), await scroller.boundingBox()];
+    expect(Math.round(head!.y - box!.y)).toBeLessThanOrEqual(1);
+    await main.getByRole('checkbox', { name: new RegExp(`^${SELECT_ALL}`) }).click();
+    await main.getByRole('button', { name: t('action.delete'), exact: true }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    expect(await frame(page)).toEqual(still);
+    await page.keyboard.press('Escape');
+  });
+
+  test('an editor tab taller than the window scrolls under the header', async ({ page, admin }) => {
+    await admin.put(`routes/${PREFIX}tab`, { uri: '/tab', upstream: { type: 'roundrobin', nodes: { '127.0.0.1:1': 1 } } });
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await openEditor(page, `routes/${PREFIX}tab`);
+    await unlock(page);
+    await openTab(page, t('rt.tab.upstream'));
+    await page.getByRole('main').hover();
+    await page.mouse.wheel(0, 3000);
+    await afterFrames(page);
+    expect(await frame(page)).toEqual(still);
   });
 });

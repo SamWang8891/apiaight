@@ -83,15 +83,24 @@ const fieldOptions = (fields: readonly SearchField[], before: string): Suggestio
  * user asked for them, so with nothing to complete there, every field is offered after what is typed.
  */
 export function suggest(text: string, caret: number, fields: readonly SearchField[], valuesOf: (field: SearchField) => ValueCounts, asked = false): Suggestions | undefined {
-  const condition = parseQuery(text, fields).conditions.find((c) => c.from <= caret && caret <= c.to);
+  const query = parseQuery(text, fields);
+  const atCaret = (part: { from: number; to: number }) => part.from <= caret && caret <= part.to;
+  const condition = query.conditions.find(atCaret);
+  const phrase = query.phrases.find(atCaret);
+  const part = condition ?? phrase;
+  const open = (condition?.values ?? (phrase ? [phrase] : [])).find((v) => v.open);
   let end: number;
-  if (condition) {
-    end = condition.to;
-    if (caret >= condition.valuesFrom) {
-      const at = condition.values.find((v) => v.from <= caret && caret <= v.to);
-      const [from, to] = at ? [at.from, at.to] : [caret, caret];
+  // No field starts inside a phrase.
+  if (part) {
+    // A quote still open takes in all the text after it, other conditions too: only the word at the caret is meant.
+    end = open && open.from <= caret ? caret + (/^[^\s,]*/.exec(text.slice(caret))?.[0].length ?? 0) : part.to;
+    if (condition && caret >= condition.valuesFrom) {
+      const at = condition.values.find(atCaret);
+      const from = at ? at.from : caret;
+      // After a space in an open quote, the caret is before the next word, not in it.
+      const to = !at || (at.open && /\s$/.test(text.slice(0, caret))) ? caret : Math.min(at.to, end);
       const listed = new Set(condition.values.filter((v) => v !== at).map((v) => v.text.toLowerCase()));
-      const options = valueOptions(valuesOf(condition.field), typedValue(text.slice(from, caret)), listed, to === text.length ? ' ' : '');
+      const options = valueOptions(valuesOf(condition.field), typedValue(text.slice(from, caret)), listed, /^[\s,]/.test(text.slice(to)) ? '' : ' ');
       if (options.length > 0) return { field: condition.field, from, to, options };
     }
   } else {
@@ -107,5 +116,8 @@ export function suggest(text: string, caret: number, fields: readonly SearchFiel
       if (options.length > 0) return { from, to: started(whole).length > 0 ? end : caret, options };
     }
   }
-  return asked && fields.length > 0 ? { from: end, to: end, options: fieldOptions(fields, end > 0 ? ' ' : '') } : undefined;
+  if (!asked || fields.length === 0) return undefined;
+  // After a quote still open a field would be part of its value: it is closed first.
+  if (open) return { from: open.from, to: end, options: fieldOptions(fields, `${writeValue(typedValue(text.slice(open.from, end)))} `) };
+  return { from: end, to: end, options: fieldOptions(fields, end > 0 ? ' ' : '') };
 }

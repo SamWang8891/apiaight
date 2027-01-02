@@ -9,14 +9,15 @@ import { TapTitle } from '../../table/TapTitle';
 import { IdCell, LabelChips, TimeCell } from '../cells';
 import { ExpiryBadge } from '../expiry';
 import type { ColumnDef } from '../registry';
-import { labelPairs, sslNotAfter } from '../resolve';
+import { labelPairs, sslEnd, sslNotAfter } from '../resolve';
 import { NameText, SnisCell, UsageCell } from './cells';
-import { certOf, shortName, sniNames, typeOf, usageCount } from './usage';
+import { certOf, sniNames, typeOf, usageCount } from './usage';
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 const typeLabel = (item: Item): string => t(`ssl.type.${typeOf(item.value)}`);
-const hasMtls = (item: Item): boolean => item.value.client !== undefined;
+/** Whether TLS clients are verified; a client certificate verifies no one: APISIX reads `client` of the one it presents (init.lua 417–424). */
+const mtlsLabel = ({ value }: Item): string | undefined => (typeOf(value) === 'client' ? undefined : t(value.client === undefined ? 'ui.no' : 'ui.yes'));
 
 // Headers are getters, so they follow the language table at use (never spread a column). The
 // default columns' widths add up, with the status (126), checkbox (34) and actions (40) columns, to
@@ -38,7 +39,10 @@ export const sslColumns: ColumnDef[] = [
       return t('column.expires');
     },
     accessor: (item) => sslNotAfter(item.value),
-    cell: (item) => <ExpiryBadge notAfter={sslNotAfter(item.value)} />,
+    cell: (item) => {
+      const end = sslEnd(item.value);
+      return <ExpiryBadge notAfter={end?.notAfter} extra={end?.extra} />;
+    },
     defaultVisible: true,
     width: 150,
   },
@@ -47,13 +51,13 @@ export const sslColumns: ColumnDef[] = [
     get header() {
       return t('column.issuer');
     },
-    accessor: (item) => shortName(certOf(item.value)?.issuer),
+    accessor: (item) => certOf(item.value)?.issuerName,
     cell: (item) => {
-      const issuer = certOf(item.value)?.issuer;
-      if (issuer === undefined) return <Empty />;
+      const cert = certOf(item.value);
+      if (!cert) return <Empty />;
       return (
-        <TapTitle title={issuer}>
-          <span className="tbl-line">{shortName(issuer)}</span>
+        <TapTitle title={cert.issuer}>
+          <span className="tbl-line">{cert.issuerName}</span>
         </TapTitle>
       );
     },
@@ -118,7 +122,7 @@ export const sslColumns: ColumnDef[] = [
     accessor: (item) => certOf(item.value)?.notBefore,
     cell: (item) => {
       const from = certOf(item.value)?.notBefore;
-      return from === undefined ? <Empty /> : <TimeCell epoch={from / 1000} />;
+      return from === undefined ? <Empty /> : <TimeCell epoch={from / 1000} ahead />;
     },
     defaultVisible: false,
     width: 100,
@@ -148,7 +152,7 @@ export const sslColumns: ColumnDef[] = [
     get header() {
       return t('column.mtls');
     },
-    accessor: (item) => (hasMtls(item) ? t('ui.yes') : t('ui.no')),
+    accessor: mtlsLabel,
     defaultVisible: false,
     width: 80,
   },

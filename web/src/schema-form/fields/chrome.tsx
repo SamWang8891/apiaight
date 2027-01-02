@@ -1,12 +1,9 @@
 // The chrome around fields: the label (the key in monospace, as APISIX users know it from the docs,
 // then the schema's title), the required mark, and error and help lines for groups and lists.
 import { CircleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../i18n';
-import { Tooltip, useLocked } from '../../ui';
-
-/** Descriptions longer than this are clamped to two lines, with the full text in a tooltip. */
-const LONG_HELP = 140;
+import { useLocked } from '../../ui';
 
 export function FieldLabel({ name, title }: { name: string; title?: string }) {
   return (
@@ -22,10 +19,35 @@ export function FieldLabel({ name, title }: { name: string; title?: string }) {
   );
 }
 
-/** A description as help: clamped to two lines, the whole of a long one in a tooltip (and to screen readers). */
+/**
+ * A description as help: cut to two lines, with a button for the rest while there is more (screen readers
+ * get all of it in any case). Where nothing hovers, on a phone, it is never cut (schema-form.css).
+ */
 export function HelpText({ text }: { text: string }) {
-  const clamped = <span className="sf-desc">{text}</span>;
-  return text.length > LONG_HELP ? <Tooltip content={<span className="sf-tip">{text}</span>}>{clamped}</Tooltip> : clamped;
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [all, setAll] = useState(false);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = textRef.current;
+    if (!el || all) return;
+    const measure = () => setCut(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text, all]);
+  return (
+    <span className="sf-help-text">
+      <span ref={textRef} className={all ? 'sf-desc sf-desc--all' : 'sf-desc'}>
+        {text}
+      </span>
+      {cut && (
+        <button type="button" className="sf-link sf-desc__more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {t(all ? 'sf.help.less' : 'sf.help.all')}
+        </button>
+      )}
+    </span>
+  );
 }
 
 /** The required mark, as the kit's Field draws it: hidden while locked (it is an editing instruction). */
@@ -43,7 +65,7 @@ export function RequiredMark() {
   );
 }
 
-/** An error line for chrome that is not a kit Field (groups, lists, the form as a whole). */
+/** An error line for chrome that is not a kit Field (groups, lists, the form as a whole). What it is about refers to it by `id` (ui/fieldIds.ts). */
 export function ErrorLine({ message, id }: { message: string; id?: string }) {
   return (
     <p className="sf-error" id={id}>
@@ -53,8 +75,8 @@ export function ErrorLine({ message, id }: { message: string; id?: string }) {
   );
 }
 
-/** The help of chrome that is not a kit Field (groups, lists). */
-export function GroupHelp({ id, children }: { id?: string; children: ReactNode }) {
+/** The help of chrome that is not a kit Field (lists, maps), which refers to it by `id`. */
+export function GroupHelp({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p className="sf-help" id={id}>
       {children}

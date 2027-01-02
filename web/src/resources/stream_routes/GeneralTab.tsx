@@ -2,18 +2,18 @@
 // (what it matches, where its connections go, its plugins and the rest), each line linking to its
 // tab. Locked, this is the stream route's spec sheet.
 import type { ReactNode } from 'react';
-import { usePluginsIfLoaded } from '../../api/hooks';
 import { isObj } from '../../api/sanitize';
-import type { Obj, PluginInfo } from '../../api/types';
+import type { Obj } from '../../api/types';
 import { setPath } from '../../editor/draft';
 import { issueAt } from '../../editor/issues';
 import { t } from '../../i18n';
-import { Input, KeyValueInput, useLocked } from '../../ui';
+import { Input, KeyValueInput, TextBox, useLocked } from '../../ui';
 import type { Ctx } from '../ctx';
 import { Mono, Overview, Parts } from '../Overview';
 import type { TabProps } from '../registry';
-import { asStreamRoute, streamEffectivePlugins } from '../resolve';
+import { asStreamRoute, streamEffectivePlugins, superiorOf } from '../resolve';
 import { listNames } from '../protos/columns';
+import { refName } from '../routes/columns';
 import { inheritLoading } from '../routes/inherit';
 import { targetOf } from '../upstreamSource';
 import { pluginName } from '../pluginName';
@@ -44,7 +44,10 @@ function serverOf(draft: Obj): ReactNode {
   ) : undefined;
 }
 
-function matching(draft: Obj): ReactNode {
+/** What the route matches; a subordinate's own fields match nothing (superiorOf). */
+function matching(draft: Obj, ctx: Ctx): ReactNode {
+  const superior = refName('stream_routes', superiorOf(draft), ctx);
+  if (superior !== undefined) return t('sr.overview.subordinate', { name: superior });
   const server = serverOf(draft);
   const client = typeof draft.remote_addr === 'string' && draft.remote_addr !== '' ? draft.remote_addr : undefined;
   const snis = snisOf(draft);
@@ -66,9 +69,9 @@ function upstream(draft: Obj, ctx: Ctx): ReactNode {
  * The plugins that run for the stream route (streamEffectivePlugins, as the list's column): its own,
  * then what it takes from its service. Until a service it merges with has loaded, that part says so.
  */
-function plugins(draft: Obj, ctx: Ctx, list: Record<string, PluginInfo> | undefined): ReactNode {
+function plugins(draft: Obj, ctx: Ctx): ReactNode {
   const label = pluginName;
-  const all = streamEffectivePlugins(draft, ctx, list);
+  const all = streamEffectivePlugins(draft, ctx);
   const own = all.filter((p) => p.from === 'route').map(label);
   const ownPart = own.length > 0 ? [<Mono key="own" values={own} />] : [];
   const waiting = inheritLoading(asStreamRoute(draft), ctx);
@@ -92,8 +95,6 @@ function advanced(draft: Obj): ReactNode {
 }
 
 export function GeneralTab({ draft, setDraft, issues, ctx }: TabProps) {
-  // The stream plugin list when the editor has it (a custom global-scope plugin then reads "no effect here").
-  const list = usePluginsIfLoaded('stream');
   const locked = useLocked();
   // Labels with a value that isn't text can't be edited here; they are kept as they are.
   const labels = isObj(draft.labels) ? draft.labels : {};
@@ -103,7 +104,7 @@ export function GeneralTab({ draft, setDraft, issues, ctx }: TabProps) {
     <div className="ed-stack">
       <div className="ed-grid">
         <Input label={t('sr.general.name')} value={text(draft.name)} error={issueAt(issues, 'name')} onChange={(e) => setDraft(setPath(draft, ['name'], e.target.value))} />
-        <Input label={t('sr.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(e) => setDraft(setPath(draft, ['desc'], e.target.value))} />
+        <TextBox label={t('sr.general.desc')} value={text(draft.desc)} error={issueAt(issues, 'desc')} onChange={(v) => setDraft(setPath(draft, ['desc'], v))} />
         <div className="ed-wide">
           <KeyValueInput
             label={t('sr.general.labels')}
@@ -118,9 +119,9 @@ export function GeneralTab({ draft, setDraft, issues, ctx }: TabProps) {
       <Overview
         title={t('sr.overview')}
         rows={[
-          { tab: 'matching', label: t('sr.tab.matching'), value: matching(draft) },
+          { tab: 'matching', label: t('sr.tab.matching'), value: matching(draft, ctx) },
           { tab: 'upstream', label: t('rt.tab.upstream'), value: upstream(draft, ctx) },
-          { tab: 'plugins', label: t('pl.tab'), value: plugins(draft, ctx, list) },
+          { tab: 'plugins', label: t('pl.tab'), value: plugins(draft, ctx) },
           { tab: 'advanced', label: t('sr.tab.advanced'), value: advanced(draft) },
         ]}
       />

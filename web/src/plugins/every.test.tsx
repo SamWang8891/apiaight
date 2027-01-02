@@ -31,7 +31,7 @@ describe.each(SCOPES)('every plugin available in a %s', (scope) => {
       const meta = card.querySelector<HTMLButtonElement>('.pl-metabox__toggle');
       if (!meta) throw new Error(`no _meta section for ${name}`);
       fireEvent.click(meta);
-      expect(card.querySelector('[id$="-meta-priority"]'), name).not.toBeNull();
+      expect(card.querySelector('.pl-metabox .pl-meta'), name).not.toBeNull();
       fireEvent.click(toggle);
     }
   }, 60_000);

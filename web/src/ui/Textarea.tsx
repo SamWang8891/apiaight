@@ -9,6 +9,12 @@ import './input.css';
 /** Taller text scrolls, locked or not; a locked value that scrolls is made keyboard-focusable. */
 const MAX_LINES = 12;
 
+/**
+ * A text area holds \n alone, whatever it was given: text whose line ends are all Windows ones gets them
+ * back on a change, so an edit does not rewrite every line of it.
+ */
+const windowsEnds = (text: string): boolean => text.includes('\r\n') && !/(^|[^\r])\n/.test(text);
+
 /** Height of `rows` lines of text in a textarea or its locked value (18px lines, 14px padding + border). */
 const minHeight = (rows: number) => ({ minHeight: rows * 18 + 14 });
 
@@ -44,9 +50,9 @@ export function Textarea({ label, help, error, required, htmlFor, mono, id, valu
         id={ids.id}
         rows={rows}
         style={{ ...minHeight(rows), ...native.style }}
-        value={value}
+        value={value.replace(/\r\n?/g, '\n')}
         required={required}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(windowsEnds(value) ? e.target.value.replace(/\n/g, '\r\n') : e.target.value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={ids.describedBy}
         spellCheck={mono ? false : native.spellCheck}

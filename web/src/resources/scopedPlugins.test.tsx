@@ -12,15 +12,13 @@ const off = { _meta: { disable: true } };
 const myAuth = { schema: {}, type: 'auth', consumer_schema: { type: 'object' } };
 
 describe('scopedPlugins', () => {
-  // Fix round 2, item 2: entryEffect gets the plugin's info where the list is in hand, so a custom plugin
-  // this APISIX reports as `scope: "global"` reads "no effect here", never "off".
-  it('a custom plugin the list reports as scope global has no effect here, stored off or not; without the list the built-in names decide', () => {
+  it('a built-in plugin run for the whole instance has no effect here, stored off or not; a custom one reported as scope global is an ordinary one, and off', () => {
     const all = { ...pluginFixture().http, 'my-global': { schema: {}, scope: 'global' } };
-    const value = { plugins: { 'my-global': { ...off }, cors: { ...off } } };
-    expect(scopedPlugins(value, 'consumer', all)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', noEffect: true }]);
-    expect(scopedPlugins(value, 'consumer_group', all)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', noEffect: true }]);
-    expect(servicePlugins(value, all)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', noEffect: true }]);
-    expect(servicePlugins(value)).toEqual([{ name: 'cors', disabled: true }, { name: 'my-global', disabled: true }]);
+    const value = { plugins: { 'my-global': { ...off }, inspect: { ...off } } };
+    const expected = [{ name: 'inspect', noEffect: true }, { name: 'my-global', disabled: true }];
+    expect(scopedPlugins(value, 'consumer', all)).toEqual(expected);
+    expect(scopedPlugins(value, 'consumer_group', all)).toEqual(expected);
+    expect(servicePlugins(value)).toEqual(expected);
   });
 
   it("a credential's built-in auth plugin needs no lookup; a custom one is an auth plugin APISIX may not know: nothing definite before the list loads, \"not used\" if it doesn't know it (consumer.lua 166–167)", () => {
@@ -31,8 +29,18 @@ describe('scopedPlugins', () => {
     expect(scopedPlugins(value, 'credential', { ...pluginFixture().http, 'my-auth': myAuth })).toEqual([{ name: 'my-auth', offIgnored: true }]);
   });
 
+  it('multi-auth on a consumer or credential has no effect, on or off, and the chip says why', () => {
+    for (const conf of [{}, off]) {
+      for (const owner of ['consumer', 'credential'] as const) expect(scopedPlugins({ plugins: { 'multi-auth': conf } }, owner)).toEqual([{ name: 'multi-auth', noEffect: true }]);
+    }
+    const { container } = render(<PluginChips plugins={[{ name: 'multi-auth', noEffect: true }]} />);
+    const chip = container.querySelector('.cell-plugin');
+    expect(chip).toHaveTextContent(t('cell.plugin.noEffect'));
+    expect(chip).toHaveAttribute('title', `multi-auth: ${t('pl.card.signIn.multiAuthNote', { name: 'multi-auth' })}`);
+  });
+
   it('jwe-decrypt stored off with its key and secret is still used; without the secret it decrypts nothing ("off")', () => {
-    expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', secret: 's', ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', stillSignsIn: true }]);
+    expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', secret: 's'.repeat(32), ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', stillSignsIn: true }]);
     expect(scopedPlugins({ plugins: { 'jwe-decrypt': { key: 'k', ...off } } }, 'credential')).toEqual([{ name: 'jwe-decrypt', disabled: true }]);
     const { container } = render(<PluginChips plugins={[{ name: 'jwe-decrypt', stillSignsIn: true }, { name: 'gone-auth', notUsed: true }]} />);
     const chips = [...container.querySelectorAll('.cell-plugin')];
@@ -44,8 +52,9 @@ describe('scopedPlugins', () => {
   it('stored off without the field it matches by, it signs nobody in: plainly off, never "still signs in"', () => {
     expect(scopedPlugins({ plugins: { 'key-auth': off } }, 'credential')).toEqual([{ name: 'key-auth', disabled: true }]);
     expect(scopedPlugins({ plugins: { 'basic-auth': { password: 'p', ...off } } }, 'consumer')).toEqual([{ name: 'basic-auth', disabled: true }]);
-    // Found by its username, but without a password no request passes.
+    // Found by its username, but without a password, or with an empty one, no request passes.
     expect(scopedPlugins({ plugins: { 'basic-auth': { username: 'u', ...off } } }, 'consumer')).toEqual([{ name: 'basic-auth', disabled: true }]);
+    expect(scopedPlugins({ plugins: { 'basic-auth': { username: 'u', password: '', ...off } } }, 'consumer')).toEqual([{ name: 'basic-auth', disabled: true }]);
   });
 
   it("a consumer's plugin that is not built in, before the plugin list has loaded: unclassified, neither off nor still signing in", () => {
@@ -70,11 +79,11 @@ describe('scopedPlugins', () => {
   });
 
   it('the chips: an unclassified plugin stored off reads "marked off" and says why no more is shown; off ignored says so', () => {
-    const { container } = render(<PluginChips plugins={[{ name: 'my-auth', disabled: true, unclassified: true }, { name: 'multi-auth', offIgnored: true }]} />);
+    const { container } = render(<PluginChips plugins={[{ name: 'my-auth', disabled: true, unclassified: true }, { name: 'your-auth', offIgnored: true }]} />);
     const chips = [...container.querySelectorAll('.cell-plugin')];
-    expect(chips.map((c) => c.textContent)).toEqual([`my-auth${t('cell.plugin.markedOff')}`, `multi-auth${t('cell.plugin.offIgnored')}`]);
+    expect(chips.map((c) => c.textContent)).toEqual([`my-auth${t('cell.plugin.markedOff')}`, `your-auth${t('cell.plugin.offIgnored')}`]);
     expect(chips[0]).toHaveAttribute('title', `my-auth: ${t('cell.plugin.unclassifiedWhy')}`);
-    expect(chips[1]).toHaveAttribute('title', `multi-auth: ${t('cell.plugin.offIgnoredWhy')}`);
+    expect(chips[1]).toHaveAttribute('title', `your-auth: ${t('cell.plugin.offIgnoredWhy')}`);
     expect(container.textContent).not.toContain(t('cell.plugin.stillSignsIn'));
   });
 });

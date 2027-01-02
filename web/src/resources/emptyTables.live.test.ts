@@ -23,7 +23,7 @@ const env = import.meta.env as Record<string, string | undefined>;
 const baseUrl = env.APISIX_ADMIN_URL ?? 'http://127.0.0.1:19180';
 const key = env.APISIX_ADMIN_KEY ?? 'apiaight-dev-admin-key';
 const api = new AdminClient({ id: 'live', name: 'live', baseUrl, key });
-const tag = `apiaight-live-${Date.now().toString(36)}`;
+const tag = `apiaight-live-empty-${Date.now().toString(36)}`;
 const check: ValidateEnv = { isNew: true, ctx: ctxOf({ loaded: { services: false, upstreams: false, streamRoutes: false } }) };
 const NODES = { nodes: [{ host: '127.0.0.1', port: 1980, weight: 1 }] };
 
@@ -53,8 +53,8 @@ const CASES: [kind: Kind, body: Obj, issues: (d: Obj) => Issue[]][] = [
   ['services', { hosts: {} }, (d) => serviceIssues(d, check)],
   ['upstreams', { ...NODES, labels: [], checks: { active: [] } }, (d) => upstreamIssues(d)],
   ['upstreams', { ...NODES, checks: { active: ['x'] } }, (d) => upstreamIssues(d)],
-  ['stream_routes', { server_port: 9199, labels: [] }, (d) => streamRouteIssues(d, check)],
-  ['stream_routes', { server_port: 9199, labels: ['a'] }, (d) => streamRouteIssues(d, check)],
+  ['stream_routes', { server_port: 9199, upstream: NODES, labels: [] }, (d) => streamRouteIssues(d, check)],
+  ['stream_routes', { server_port: 9199, upstream: NODES, labels: ['a'] }, (d) => streamRouteIssues(d, check)],
 ];
 
 // Task 16b item 64: plugin configs with an empty table of the other type, checked as the editor checks
@@ -109,7 +109,7 @@ describe.skipIf(env.APISIX_LIVE !== '1')('empty tables: the checks agree with a 
   });
 
   it.each(PROTOCOLS)('stream route protocol %j (the schema)', async (protocol) => {
-    const body = { server_port: 9199, protocol };
+    const body = { server_port: 9199, upstream: NODES, protocol };
     expect(await schemaTakes(body)).toBe(streamRouteIssues(body, check).length === 0);
   });
 });

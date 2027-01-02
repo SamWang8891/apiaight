@@ -60,6 +60,7 @@
 }
 
 .ui-dialog__body {
+  position: relative;
   padding: var(--s4);
   overflow-y: auto;
   font-size: var(--fs-m);

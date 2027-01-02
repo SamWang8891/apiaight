@@ -300,6 +300,22 @@ describe('moving through the results', () => {
     expect(active()).toHaveTextContent(/^web-a/);
   });
 
+  it.each([
+    ['while it composes', { isComposing: true }],
+    ['in Safari, just after it (key code 229)', { keyCode: 229 }],
+  ])("an input method's keys neither open nor move the highlighted result: %s", async (_, its) => {
+    const { user } = await open();
+    await openPalette(user);
+    await user.type(box(), 'web');
+    await screen.findByRole('option', { name: /^web-a/ });
+    const before = active().id;
+    fireEvent.keyDown(box(), { key: 'ArrowDown', ...its });
+    expect(active().id).toBe(before);
+    fireEvent.keyDown(box(), { key: 'Enter', ...its });
+    expect(dialog()).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/routes');
+  });
+
   it('Ctrl-Enter opens the object in a new browser tab, by its hash URL', async () => {
     const opened = vi.fn<(url?: string | URL, target?: string, features?: string) => Window | null>(() => null);
     vi.stubGlobal('open', opened);

@@ -1,4 +1,5 @@
 import type { Kind, Obj } from '../api/types';
+import type { ServerConfig } from '../connection/bootstrap';
 import { atEncryptPath } from '../schema/secrets';
 import { pluginFixture } from './pluginFixture';
 
@@ -26,8 +27,8 @@ export const SEED_COUNTS: Partial<Record<Kind, number>> = {
 type Reply = (req: FakeRequest) => Response | Promise<Response | undefined> | 'network' | undefined;
 
 export interface FakeAdminOptions {
-  /** The body of ./config.json; it answers 404 when this is undefined. */
-  config?: unknown;
+  /** The body of ./config.json, or a custom answer to it; it answers 404 when this is undefined. */
+  config?: ServerConfig | (() => Response | 'network');
   /** The only key the Admin API accepts (401 otherwise, like APISIX). Undefined: no key check. */
   key?: string;
   /** Number of objects per kind; kinds left out are empty. Default SEED_COUNTS. */
@@ -73,6 +74,30 @@ export function html502(): Response {
   });
 }
 
+/**
+ * An HTML error page: a proxy's own answer, or what APISIX's nginx sends an address that allow_admin does
+ * not list (403, cli/ngx_tpl.lua: `allow …; deny all;`). Never an answer of the Admin API, whose errors are JSON.
+ */
+export function errorPage(status: number): Response {
+  return new Response(`<html><body><center><h1>${status}</h1></center><hr><center>openresty</center></body></html>`, {
+    status,
+    headers: { 'Content-Type': 'text/html' },
+  });
+}
+
+/** `unsupported_methods` of each resource in apisix/admin/*.lua, with the name its 405 gives the kind (admin/resource.lua). */
+const UNSUPPORTED: Record<string, { kind: string; methods: string[] }> = {
+  consumer_groups: { kind: 'consumer group', methods: ['POST'] },
+  consumers: { kind: 'consumer', methods: ['POST', 'PATCH'] },
+  credentials: { kind: 'credential', methods: ['POST', 'PATCH'] },
+  global_rules: { kind: 'global rule', methods: ['POST'] },
+  plugin_configs: { kind: 'plugin config', methods: ['POST'] },
+  plugin_metadata: { kind: 'plugin_metadata', methods: ['POST', 'PATCH'] },
+  protos: { kind: 'proto', methods: ['PATCH'] },
+  secrets: { kind: 'secret', methods: ['POST'] },
+  stream_routes: { kind: 'stream route', methods: ['PATCH'] },
+};
+
 const KINDS = new Set<string>([
   'routes', 'services', 'upstreams', 'consumers', 'consumer_groups', 'ssls', 'global_rules',
   'plugin_configs', 'plugin_metadata', 'protos', 'secrets', 'stream_routes',
@@ -87,6 +112,7 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
   // etcd's revision: one counter for every write.
   const revision = { n: 100 };
   const counts = opts.counts ?? SEED_COUNTS;
+  let accepted = opts.key;
   const objects = new Map<string, Stored[]>(
     Object.entries(opts.objects ?? {}).map(([kind, list]) => [kind, list.map((value) => ({ value: { ...value }, index: ++revision.n }))]),
   );
@@ -102,9 +128,9 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
     requests.push(req);
 
     if (url.pathname.endsWith('/config.json')) {
-      return Promise.resolve(
-        opts.config === undefined ? new Response('Not Found', { status: 404 }) : new Response(JSON.stringify(opts.config)),
-      );
+      const answer = typeof opts.config === 'function' ? opts.config() : undefined;
+      if (answer === 'network') return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(answer ?? (opts.config === undefined ? new Response('Not Found', { status: 404 }) : new Response(JSON.stringify(opts.config))));
     }
 
     const path = url.pathname.replace(/^.*?\/apisix\/admin\//, '');
@@ -117,7 +143,7 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
 
   /** The answer without a custom reply: the key check, the stored objects, the counted lists. */
   function byDefault(path: string, headers: Headers, req: FakeRequest): Response {
-    if (opts.key !== undefined && headers.get('X-API-KEY') !== opts.key) {
+    if (accepted !== undefined && headers.get('X-API-KEY') !== accepted) {
       const description = headers.has('X-API-KEY') ? 'wrong apikey' : 'missing apikey';
       return json(401, { description, error_msg: 'failed to check token' });
     }
@@ -174,7 +200,12 @@ export function fakeAdmin(opts: FakeAdminOptions = {}) {
     entry.index = ++revision.n;
   }
 
-  return { fetch: fetchImpl, requests, stored, touch };
+  /** The admin key is changed in APISIX: from now on it accepts no other one. */
+  const rotateKey = (key: string): void => {
+    accepted = key;
+  };
+
+  return { fetch: fetchImpl, requests, stored, touch, rotateKey };
 }
 
 interface Stored {
@@ -306,6 +337,8 @@ function shown(kind: string, value: Obj): Obj {
  * collection's etcd key (a consumer's credentials live under the consumer).
  */
 function answer(kind: string, stored: Stored[], id: string | undefined, req: FakeRequest, revision: { n: number }, prefix = `/apisix/${kind}`): Response {
+  const unsupported = UNSUPPORTED[kind];
+  if (unsupported?.methods.includes(req.method)) return json(405, { error_msg: 'not supported `' + req.method + '` method for ' + unsupported.kind });
   const entry = (value: Obj) => ({ key: `${prefix}/${idOf(kind, value)}`, value });
   // A write's response, as APISIX sends it: secrets as ciphertext (echoed), and no modifiedIndex.
   const written = (value: Obj) => entry(echoed(kind, value));

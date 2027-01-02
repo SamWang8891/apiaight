@@ -9,6 +9,7 @@ import { resetReadOnlyKeys } from '../../api/write';
 import { t } from '../../i18n';
 import { resetApp } from '../../test/app';
 import { main, openEditor, writesOf } from '../../test/editor';
+import { json } from '../../test/fakeAdmin';
 import { pluginReplies } from '../../test/plugins';
 import { editableControls } from '../../test/schemaForm';
 import { getToasts } from '../../ui/toast';
@@ -188,6 +189,24 @@ describe('a service with an inline upstream: unknown keys at every level survive
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     const plugins = { 'limit-req': { ...((BILLING_X.plugins as Obj)['limit-req'] as Obj), _meta: { disable: true } } };
     expect(writesOf(admin)[0]?.body).toEqual(loadedWith(BILLING_X, { plugins }));
+  });
+});
+
+describe("a refusal about the inline upstream's certificates", () => {
+  it('leads to the Upstream tab, and says why at the key', async () => {
+    const error_msg = 'failed to parse key: PEM_read_bio_PrivateKey() failed';
+    const service: Obj = { ...BILLING, upstream: { ...(BILLING.upstream as Obj), tls: { client_cert: 'CERT', client_key: 'KEY' } } };
+    const { user } = await openEditor('#/services/billing', {
+      objects: objects([service]),
+      replies: { ...pluginReplies(), 'services/billing': (req) => (req.method === 'PUT' ? json(400, { error_msg }) : undefined) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'billing' });
+    await user.keyboard('e');
+    await user.type(await main().findByRole('textbox', { name: t('svc.general.desc') }), 'Invoices');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(tab(t('rt.tab.upstream'))).toHaveAttribute('aria-selected', 'true'));
+    const why = await within(await main().findByRole('tabpanel')).findByText(error_msg);
+    expect(why.closest('.ui-field')).toHaveTextContent(t('up.tls.key'));
   });
 });
 

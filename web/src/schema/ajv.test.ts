@@ -184,6 +184,17 @@ describe('withDefaults', () => {
     expect(value).toEqual({ redis: {}, rules: [{}, { n: 5 }], given: 'mine' });
   });
 
+  // jsonschema.lua 685-727: an object asks for each property it requires before it puts the default in;
+  // its allOf parts are checked after that, in their order.
+  it('not that of a property the same object requires: APISIX refuses it missing, default or not', () => {
+    const a = { properties: { a: { default: 1 } } };
+    expect(withDefaults({ ...a, required: ['a'] }, {})).toEqual({});
+    expect(withDefaults({ ...a, allOf: [{ required: ['a'] }] }, {})).toEqual({ a: 1 });
+    expect(withDefaults({ required: ['a'], allOf: [a] }, {})).toEqual({});
+    expect(withDefaults({ allOf: [a, { required: ['a'] }] }, {})).toEqual({ a: 1 });
+    expect(withDefaults({ allOf: [{ required: ['a'] }, a] }, {})).toEqual({});
+  });
+
   it('leaves non-objects alone', () => {
     expect(withDefaults({ properties: { a: { default: 1 } } }, 'text')).toBe('text');
   });
@@ -204,6 +215,15 @@ describe('schemaErrors', () => {
 });
 
 describe('fieldErrors', () => {
+  it.each<[string, Obj, string[]]>([
+    ['jwe-decrypt', {}, ['forward_header', 'header']],
+    ['google-cloud-logging', { auth_config: { client_email: 'a', private_key: 'k', project_id: 'p' } }, ['auth_config.token_uri']],
+    ['ai-cache', { layers: ['semantic'], semantic: { embedding: { openai: { model: 'm', api_key: 'k' } }, vector_search: {} }, policy: 'redis', redis_host: 'r' }, ['semantic.vector_search.redis']],
+  ])('%s: a required field left out is required, though the schema has a default for it', (plugin, value, paths) => {
+    const missing = (fieldErrors(schemaOf(plugin), value, { luaTables: true }) ?? []).filter((e) => e.message === t('schema.required'));
+    expect(missing.map((e) => e.path).sort()).toEqual(paths);
+  });
+
   const limitCount = schemaOf('limit-count');
 
   it('gives [] for a valid value and null for a schema that does not compile', () => {
@@ -324,6 +344,22 @@ describe('fieldErrors with luaTables (as APISIX validates: an empty table is a l
 });
 
 describe('specificErrors', () => {
+  it.each<[string, string, Obj, string, RegExp]>([
+    [
+      'traffic-split: the bad host in a list of nodes, which may also be a map',
+      'traffic-split',
+      { rules: [{ weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: [{ host: 'bad host', port: 80, weight: 1 }] } }] }] },
+      'rules.0.weighted_upstreams.0.upstream.nodes.0.host',
+      /^must match pattern/,
+    ],
+    ['ai-proxy-multi: the bad member of a list, which may also be one word', 'ai-proxy-multi', { instances: [], fallback_strategy: ['x', 'y'] }, 'fallback_strategy.0', /^must be one of/],
+    ['proxy-rewrite: the bad item of a header’s values, which may also be one text', 'proxy-rewrite', { headers: { set: { 'X-A': [true] } } }, 'headers.set.X-A.0', /^must be string/],
+  ])('%s is named, not the other form the value does not have', (_, plugin, value, path, message) => {
+    const errors = fieldErrors(schemaOf(plugin), value, { luaTables: true }) ?? [];
+    expect(errors.filter((e) => path.startsWith(`${e.path}.`))).toEqual([]);
+    expect(errors.find((e) => e.path === path)?.message).toMatch(message);
+  });
+
   it('leaves errors outside any combinator alone', () => {
     const schema: Obj = { type: 'object', properties: { a: { type: 'string' } } };
     const errors = schemaErrors(schema, { a: 1 }) ?? [];

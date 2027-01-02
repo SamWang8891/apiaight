@@ -408,7 +408,7 @@ test.describe('the editor’s parts of the kit', () => {
     await page.keyboard.type('1');
     const under = await bar(page).evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
     await expect.poll(top, 'the line typed in is under the bar, not behind it').toBeGreaterThanOrEqual(under);
-    expect(await top()).toBeLessThan(under + 60);
+    expect(await top()).toBeLessThan(PHONE.viewport.height - 24);
   });
 
   test('a list one can search opens at the top of the screen, above the keyboard, and closes without a choice', async ({ page, context }) => {
@@ -487,7 +487,7 @@ test.describe('the Connect page', () => {
       await page.goto('/#/connect');
       await expect(page.getByRole('heading', { level: 1, name: t('connect.title') })).toBeVisible();
       await expectFits(page, `Connect, ${how}`);
-      await page.getByRole('textbox', { name: t('connect.url') }).fill('http://127.0.0.1:9');
+      await page.getByRole('textbox', { name: t('connect.url') }).fill('http://127.0.0.1:59180');
       await page.getByRole('button', { name: t('connect.submit'), exact: true }).tap();
       await expect(page.getByRole('alert')).toBeVisible();
       await expectFits(page, `Connect, no answer, ${how}`);

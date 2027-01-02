@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Rows3, Rows4 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useInvalidate } from '../api/hooks';
+import { useRefresh } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
 import type { Kind, Parent } from '../api/types';
 import { t } from '../i18n';
@@ -9,9 +9,9 @@ import { newPathFor } from '../router/paths';
 import { Button } from '../ui';
 import { usePhone } from '../ui/phone';
 
-/** Reloads the kind's lists; spins until they are back. */
+/** Reloads the kind's list and those its rows read from; spins until they are back. */
 export function RefreshButton({ kind, parent }: { kind: Kind; parent?: Parent }) {
-  const invalidate = useInvalidate();
+  const refresh = useRefresh();
   const [busy, setBusy] = useState(false);
   const variant = usePhone() ? 'ghost' : 'secondary';
   return (
@@ -23,7 +23,7 @@ export function RefreshButton({ kind, parent }: { kind: Kind; parent?: Parent })
       loading={busy}
       onClick={() => {
         setBusy(true);
-        void invalidate(kind, parent).finally(() => setBusy(false));
+        void refresh(kind, parent).finally(() => setBusy(false));
       }}
     />
   );

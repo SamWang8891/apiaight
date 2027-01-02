@@ -154,7 +154,7 @@
   font-size: var(--fs-s);
 }
 
-.res-picker__loading {
+.res-picker__unchecked {
   color: var(--text-2);
   font-size: var(--fs-s);
 }
@@ -299,6 +299,24 @@
   align-items: flex-start;
   gap: 6px;
   padding-top: 21px;
+}
+
+/* --- Notes under a field (Noted) --------------------------------------------------------------- */
+
+.res-noted {
+  min-width: 0;
+}
+
+.res-note {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 /* --- A list of other objects in a tab (the service editor's Routes tab) ---------------------- */

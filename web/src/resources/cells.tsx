@@ -8,15 +8,18 @@ import { Link } from 'react-router';
 import type { Item, Kind, Parent } from '../api/types';
 import { t } from '../i18n';
 import { decryptsOnly } from '../plugins/auth';
+import { noEffectNote } from '../plugins/signInText';
 import { pathFor } from '../router/paths';
 import { Empty, Lines, NameCell } from '../table/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
+import { epochOf, formatAbsolute, formatRelative, formatWhen } from '../table/format';
 import { TapTitle } from '../table/TapTitle';
-import { Badge, toast, Tooltip } from '../ui';
+import { useNow } from '../table/useNow';
+import { Badge, copyText, toast, Tooltip } from '../ui';
 import { LabelTip } from '../ui/Tooltip';
 import { clipTitle } from '../ui/clipTitle';
 import { usePhone } from '../ui/phone';
-import { nameOfValue, type CtxKind, type Reference, type RefTarget, type UpstreamSummary } from './resolve';
+import type { Waiting } from './ctx';
+import { nameOfValue, type CtxKind, type Reference, type ReferenceUse, type RefTarget, type UpstreamSummary } from './resolve';
 import './cells.css';
 
 /** Chips shown before `+N`. */
@@ -171,7 +174,7 @@ export interface PluginChip {
   unclassified?: boolean;
   /** Whose script runs instead of every plugin (a route's own, or its service's: resolve.ts routeScript): the plugin is not run. */
   notRun?: 'route' | 'service';
-  /** A plugin APISIX runs for the whole instance (plugins/entryEffect.ts): this entry does nothing here, on or off. */
+  /** This entry does nothing here, on or off: a plugin APISIX runs for the whole instance (plugins/entryEffect.ts), or a consumer's or credential's multi-auth (plugins/auth.ts). */
   noEffect?: boolean;
 }
 
@@ -182,7 +185,7 @@ export interface PluginChip {
  */
 const why = (plugin: PluginChip): string | undefined =>
   plugin.noEffect
-    ? t('pl.card.instanceNote', { name: plugin.name })
+    ? noEffectNote(plugin.name)
     : plugin.notRun
     ? t(plugin.notRun === 'route' ? 'cell.plugin.notRunRouteWhy' : 'cell.plugin.notRunServiceWhy')
     : plugin.notApplied
@@ -288,24 +291,43 @@ export function LabelChips({ pairs }: { pairs: [string, string][] }) {
   return <ChipList chips={pairs.map(chip)} all={pairs.map(([key, value]) => <span key={key}>{`${key}:${value}`}</span>)} />;
 }
 
+/** In place of a value that can't be told, as the `kind` list it comes from is not there: "loading…", then "unknown", naming the list, once it could not be read. */
+export function NotKnown({ waiting, kind }: { waiting: Waiting; kind: CtxKind }) {
+  return <span className="cell-muted">{waiting === 'loading' ? t('picker.loading') : t('cell.unknown', { lists: t(`kind.${kind}.plural`) })}</span>;
+}
+
 /** A dangling reference: the id the field holds, as a danger badge. */
 export function MissingRef({ kind, id }: { kind: CtxKind; id: string }) {
   return <Badge tone="danger">{t(`cell.missing.${kind}`, { id })}</Badge>;
 }
 
 /**
- * A link to the referenced object by its name (else id), a danger badge when it is gone, — when unset.
- * While the list it is looked up in is `loading`, an id it doesn't hold yet shows as it is.
+ * A reference that can't be looked up, as its list is not there: the id as it is, which is all that is
+ * known while the list loads; once its read failed, also that the id could not be checked.
  */
-export function RefCell({ kind, target, loading }: { kind: CtxKind; target: RefTarget | undefined; loading?: boolean }) {
-  if (!target) return <Empty />;
-  if (!target.item && loading) {
-    return (
-      <span className="tbl-line mono" {...clipTitle(target.id)}>
-        {target.id}
+function UncheckedRef({ kind, id, waiting }: { kind: CtxKind; id: string; waiting: Waiting }) {
+  const why = t('cell.unchecked', { lists: t(`kind.${kind}.plural`) });
+  return (
+    <>
+      <span className="tbl-line mono" {...clipTitle(id)}>
+        {id}
       </span>
-    );
-  }
+      {waiting === 'failed' && (
+        <span className="cell-sub" {...clipTitle(why)}>
+          {why}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A link to the referenced object by its name (else id), a danger badge when it is gone, — when unset;
+ * the id alone while that can't be told (UncheckedRef).
+ */
+export function RefCell({ kind, target }: { kind: CtxKind; target: RefTarget | undefined }) {
+  if (!target) return <Empty />;
+  if (target.waiting) return <UncheckedRef kind={kind} id={target.id} waiting={target.waiting} />;
   if (!target.item) return <MissingRef kind={kind} id={target.id} />;
   const name = nameOfValue(target.item.value) ?? target.id;
   return (
@@ -323,14 +345,20 @@ function labelIsNodes({ label, nodes }: UpstreamSummary): boolean {
 
 /**
  * Where an object proxies to: a link to the upstream, or to the service it inherits from (tagged
- * "via service"), inline nodes one per line, a danger badge for an upstream id that points nowhere.
+ * "via service"), inline nodes one per line, a danger badge for an upstream or service id that points nowhere.
  * A name's nodes are in a tooltip; on a phone, where a tap on the link follows it, behind a count beside it.
+ * While it can't be told: the upstream's id (UncheckedRef), or for one that would come from a service,
+ * "loading…", then "unknown" when the services could not be read.
  */
 export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
   const { source, refId, nodes } = summary;
   const phone = usePhone();
   if (source === 'none') return <Empty />;
   if (source === 'missing') return <MissingRef kind="upstreams" id={refId ?? ''} />;
+  if (source === 'missing_service') return <MissingRef kind="services" id={refId ?? ''} />;
+  if (source === 'loading' || source === 'failed') {
+    return refId !== undefined ? <UncheckedRef kind="upstreams" id={refId} waiting={source} /> : <NotKnown waiting={source} kind="services" />;
+  }
   const addresses = labelIsNodes(summary);
   if (source === 'inline') {
     return nodes.length > 0 ? <Lines lines={nodes} mono /> : <span className="tbl-line">{summary.label}</span>;
@@ -347,8 +375,8 @@ export function UpstreamCell({ summary }: { summary: UpstreamSummary }) {
         tap={phone}
         content={
           <span className="cell-tip-list">
-            {nodes.map((node) => (
-              <span key={node} className="mono">
+            {nodes.map((node, i) => (
+              <span key={i} className="mono">
                 {node}
               </span>
             ))}
@@ -406,13 +434,21 @@ export function UsedByCell({ refs }: { refs: Reference[] }) {
   );
 }
 
-/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip. */
-export function TimeCell({ epoch }: { epoch: unknown }) {
-  if (typeof epoch !== 'number' || !Number.isFinite(epoch)) return <Empty />;
+/** What uses an object (referenceUse): how many; "loading…" while that can't be told yet, "unknown" when a list that would tell could not be read. */
+export function UseCell({ use }: { use: ReferenceUse }) {
+  if ('refs' in use) return <UsedByCell refs={use.refs} />;
+  return <span className="cell-muted">{'failed' in use ? t('cell.usedBy.unknown') : t('picker.loading')}</span>;
+}
+
+/** An APISIX timestamp (epoch seconds) as how long ago, the date and time in a tooltip; `ahead`: or as how far ahead, when it may be. */
+export function TimeCell({ epoch, ahead = false }: { epoch: unknown; ahead?: boolean }) {
+  const at = epochOf(epoch);
+  const age = useNow((now) => (ahead ? formatWhen : formatRelative)(at, now));
+  if (at === undefined) return <Empty />;
   return (
-    <Tooltip tap content={formatAbsolute(epoch)}>
-      <time className="cell-time" dateTime={new Date(epoch * 1000).toISOString()}>
-        {formatRelative(epoch)}
+    <Tooltip tap content={formatAbsolute(at)}>
+      <time className="cell-time" dateTime={new Date(at * 1000).toISOString()}>
+        {age}
       </time>
     </Tooltip>
   );
@@ -420,8 +456,7 @@ export function TimeCell({ epoch }: { epoch: unknown }) {
 
 async function copy(text: string) {
   try {
-    if (!navigator.clipboard) throw new Error('clipboard unavailable');
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     toast.success(t('cell.copied', { text }));
   } catch (err) {
     toast.error(t('cell.copyFailed', { error: err instanceof Error ? err.message : String(err) }));

@@ -3,6 +3,7 @@
 // its fields. Each section writes only its own keys; everything else in the upstream is kept.
 import type { ReactNode } from 'react';
 import type { Obj } from '../api/types';
+import type { Subsystem } from '../resources/resolve';
 import { BalancingSection } from './BalancingSection';
 import { ConnectionSection } from './ConnectionSection';
 import type { SectionProps } from './values';
@@ -18,7 +19,7 @@ export interface UpstreamSection {
   /** Top-level upstream keys the section owns. */
   fields: string[];
   /** One line about its values, shown while collapsed and in the locked overview, e.g. `2 nodes: a:80, b:80`. */
-  summary(value: Obj): string;
+  summary(value: Obj, subsystem?: Subsystem): string;
   render(p: SectionProps): ReactNode;
 }
 

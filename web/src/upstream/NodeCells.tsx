@@ -12,10 +12,10 @@ function percent(share: number): string {
 
 export function ShareCell({ share }: { share: Share }) {
   if (share === undefined) return <span className="up-share up-share--none">{t('ui.empty')}</span>;
-  if (share === 'standby') {
+  if (share === 'standby' || share === 'repeated') {
     return (
-      <TapTitle title={t('up.nodes.standbyTitle')}>
-        <span className="up-share up-share--standby">{t('up.nodes.standby')}</span>
+      <TapTitle title={t(`up.nodes.${share}Title`)}>
+        <span className="up-share up-share--standby">{t(`up.nodes.${share}`)}</span>
       </TapTitle>
     );
   }
@@ -76,7 +76,7 @@ export function LockedNodes({ rows, shares }: { rows: NodeRow[]; shares: Share[]
         {rows.map((row, i) => (
           <tr key={i}>
             <td className="up-table__host mono" data-label={t('up.nodes.host')}>
-              {row.host ?? t('ui.empty')}
+              {row.host || t('ui.empty')}
             </td>
             <td className="up-table__num mono" data-label={t('up.nodes.port')}>
               {row.port ?? t('ui.empty')}

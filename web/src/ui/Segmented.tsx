@@ -45,6 +45,8 @@ export function Segmented({ label, help, error, required, value, onChange, optio
 
   const enabled = options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
   function onKey(e: KeyboardEvent, index: number) {
+    // With a modifier an arrow is the browser's (Alt+Left: Back).
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (step === 0 || enabled.length === 0) return;
     e.preventDefault();

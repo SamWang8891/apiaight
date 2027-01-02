@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +45,13 @@ describe('Segmented', () => {
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('status')).toHaveTextContent('discovery');
     expect(screen.getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  // UI-18: Alt+Left is the browser's Back; it also chose the option before, which in an upstream drops the nodes.
+  it.each([{ altKey: true }, { metaKey: true }, { ctrlKey: true }])('an arrow key with %o is not its own: it goes to the browser and chooses nothing', (mod) => {
+    render(<Harness />);
+    expect(fireEvent.keyDown(screen.getByRole('radio', { name: 'Nodes' }), { key: 'ArrowLeft', ...mod })).toBe(true);
+    expect(screen.getByRole('status')).toHaveTextContent('nodes');
   });
 
   it('a disabled option stays readable, chooses nothing on a click, and says why in a tooltip (known item 17)', async () => {
