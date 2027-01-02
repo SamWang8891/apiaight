@@ -423,6 +423,27 @@ describe('_meta', () => {
     expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'No' } } });
   });
 
+  // APISIX's validator sees an empty table either way (api/lua.ts): it stores both, and answers a request the plugin rejects with the body [].
+  it('takes {} as a run condition and [] as an error response, and shows a stored [] in the JSON box', async () => {
+    const { user, value, el, unmount } = await openMeta('route', { 'key-auth': {} });
+    await replaceCode(user, await within(el).findByRole('textbox', { name: t('pl.meta.filterLabel') }), '{}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { filter: {} } } });
+    expect(within(el).queryByText(t('pl.meta.filterNotArray'))).not.toBeInTheDocument();
+    unmount();
+
+    const stored = await openMeta('route', { 'key-auth': { _meta: { error_response: [] } } });
+    const box = await within(stored.el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    expect(box).toHaveTextContent('[]');
+    await replaceCode(stored.user, box, '{"code": 1}');
+    await replaceCode(stored.user, box, '["a"]');
+    expect(within(stored.el).getByText(t('pl.meta.errorNotObject'))).toBeInTheDocument();
+    await replaceCode(stored.user, box, '[]');
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: [] } } });
+    await stored.user.click(within(stored.el).getByRole('combobox', { name: t('pl.meta.errorKind') }));
+    await stored.user.click(screen.getByRole('option', { name: t('pl.meta.errorText') }));
+    expect(stored.value()).toEqual({ 'key-auth': { _meta: { error_response: '[]' } } });
+  });
+
   // The form has no field for it, so it is not the form's to drop: APISIX stores an empty one, and on a consumer any value.
   it.each([
     ['route', 'cors', '{"_meta":{},"max_age":5}', '{"_meta":{},"max_age":59}'],
