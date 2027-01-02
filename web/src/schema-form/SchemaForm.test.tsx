@@ -89,7 +89,7 @@ describe('SchemaForm: real plugins', () => {
     expect(form.value()).toEqual({ count: '$http_quota' });
   });
 
-  // Task 16b item 26: "1." is on the way to "1.5"; the box keeps what was typed while it reads as the value.
+  // Task 16b item 26: "1." is on the way to "1.5"; the box keeps what was typed.
   it('a number-or-text field takes a decimal typed character by character; locked, it shows the value', async () => {
     const schema: Obj = { type: 'object', properties: { rate: { type: ['number', 'string'] } } };
     const form = renderSchemaForm(schema, {});
@@ -100,7 +100,7 @@ describe('SchemaForm: real plugins', () => {
     await form.user.clear(rate);
     await form.user.type(rate, '2.0');
     expect(rate).toHaveValue('2.0');
-    expect(form.value()).toEqual({ rate: 2 });
+    expect(form.value()).toEqual({ rate: '2.0' });
     await form.user.type(rate, '5');
     expect(form.value()).toEqual({ rate: 2.05 });
     form.update({ locked: true });

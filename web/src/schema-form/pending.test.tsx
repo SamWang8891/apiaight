@@ -394,7 +394,8 @@ describe('map rows equal their value after an outside change too (fix round 3)',
 describe('numbers a double would round are held, never sent rounded', () => {
   const BIG = '9007199254740993';
 
-  it('limit-count.count (a number or text, 3.20): the digits stay, held and flagged, and the rounded number is never emitted', async () => {
+  // As text it would pass APISIX's schema, and then limit-count answers every request with a 500.
+  it('limit-count.count (a whole number or text, 3.20): the digits stay, held and flagged, and neither the rounded number nor the text is ever emitted', async () => {
     const form = renderSchemaForm(schemaOf('limit-count'), { count: 5, time_window: 60 }, { name: 'limit-count' });
     const count = screen.getByRole('textbox', { name: /^count/ });
     await form.user.clear(count);
@@ -403,14 +404,14 @@ describe('numbers a double would round are held, never sent rounded', () => {
     expect(count).toHaveValue(BIG);
     expect(count).toHaveAttribute('aria-invalid', 'true');
     expect(form.held()).toEqual([t('ui.pending.inexact', { field: 'limit-count.count', text: BIG })]);
-    expect(form.changes.mock.calls.some(([v]) => (v as Obj).count === 9007199254740992)).toBe(false);
-    // Fixed, what shows is what is emitted.
+    expect(form.changes.mock.calls.some(([v]) => [9007199254740992, BIG].includes((v as Obj).count as number | string))).toBe(false);
+    // Fixed, what shows is what is emitted: as text, which keeps the digits APISIX drops from a number.
     await form.user.type(count, '{Backspace}1');
     expect(form.held()).toEqual([]);
-    expect(form.value()).toEqual({ count: 9007199254740991, time_window: 60 });
+    expect(form.value()).toEqual({ count: '9007199254740991', time_window: 60 });
   });
 
-  it('a numeric tag (integer items, and number-or-text items) is refused with the reason, and nothing rounded is added', async () => {
+  it('a numeric tag (integer items, and integer-or-text items) is refused with the reason, and nothing rounded is added', async () => {
     const schema: Obj = {
       type: 'object',
       properties: {

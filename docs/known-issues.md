@@ -18,7 +18,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - APISIX keeps 14 significant digits of a number: it stores 123456789012345 as 1.2345678901234e+14,
   in any field. The dashboard refuses only a number it can't send exactly itself (from 16 or 17
   digits on), so a shorter one is saved as you wrote it and comes back rounded. Keep numbers to 14
-  digits.
+  digits. A plugin's field that takes text too (a header's value, a limit) is not affected when you
+  type in its form: a longer number is sent there as text, which APISIX keeps.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.

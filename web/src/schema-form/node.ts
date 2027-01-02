@@ -63,7 +63,7 @@ export interface NumberNode {
   max?: number;
   exclusiveMin?: boolean;
   exclusiveMax?: boolean;
-  /** Also takes a string (`["string","integer"]`, or `oneOf` integer | string): numeric text is emitted as a number. */
+  /** Also takes a string (`["string","integer"]`, or `oneOf` integer | string): text that reads back as it was typed is emitted as a number (model.ts typedNumber). */
   orText?: boolean;
   /** One that takes a string too and is the ID of an object: what is typed stays text, as APISIX's own IDs are (it finds no proto by a number). */
   id?: boolean;
