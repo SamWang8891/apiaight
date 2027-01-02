@@ -627,9 +627,9 @@ const TABLET_ON_ITS_SIDE = { width: 1133, height: 744 } as const;
 
 test.describe('a small tablet, turned', () => {
   test.beforeEach(({ page }) => page.setViewportSize(SMALL_TABLET));
-  const turned = async (page: Page, main: Locator, upright: boolean) => {
+  const turned = async (page: Page, main: Locator, upright: boolean, lists = 1) => {
     await page.setViewportSize(upright ? SMALL_TABLET : TABLET_ON_ITS_SIDE);
-    await expect(main.getByRole('table')).toHaveCount(upright ? 0 : 1);
+    await expect(main.getByRole('table')).toHaveCount(upright ? 0 : lists);
     await afterFrames(page);
   };
 
@@ -708,6 +708,119 @@ test.describe('a small tablet, turned', () => {
       expect(now).not.toBe(ROUTES[6]);
       await turned(page, main, true);
       await expect.poll(() => first(main)).toBe(now);
+    });
+  });
+
+  test.describe('a service’s page, with its routes and then its stream routes', () => {
+    const TWO = 'e2e-phone-two-';
+    const names = (kind: string, length: number) => Array.from({ length }, (_, i) => `${TWO}${kind}${String(i).padStart(2, '0')}`);
+    const [ROUTES, STREAMS] = [names('r', 8), names('s', 30)];
+    const PAGE = `services/${TWO}svc?tab=routes`;
+    test.beforeAll(async () => {
+      const admin = new Admin();
+      for (const id of [`${TWO}svc`, `${TWO}none`]) await admin.put(`services/${id}`, { name: id });
+      for (const id of ROUTES) await admin.put(`routes/${id}`, { ...echoRoute(id, 'two.phone.e2e.test'), service_id: `${TWO}svc` });
+      for (const [i, id] of STREAMS.entries()) await admin.put(`stream_routes/${id}`, { name: id, remote_addr: `192.0.2.${i + 1}`, service_id: i < 20 ? `${TWO}svc` : `${TWO}none` });
+    });
+    test.afterAll(() => new Admin().removePrefixed(TWO));
+
+    /** The rows in view, those at least half so: under the editor's bar, and in a table under its head. */
+    const inView = (main: Locator) =>
+      main.evaluate((el) => {
+        const bar = el.querySelector('header')!.getBoundingClientRect().bottom;
+        return [...el.querySelectorAll('.tbl-scroll')].flatMap((list) => {
+          const top = Math.max(bar, list.querySelector('thead th')?.getBoundingClientRect().bottom ?? 0);
+          const bottom = Math.min(window.innerHeight, list.getBoundingClientRect().bottom);
+          const shown = [...list.querySelectorAll('[data-row]')].filter((row) => {
+            const r = row.getBoundingClientRect();
+            return r.top + r.height / 2 > top && r.top + r.height / 2 < bottom;
+          });
+          return shown.map((row) => row.querySelector('a')!.textContent);
+        });
+      });
+    const underBar = (what: Locator) => what.evaluate((el) => el.getBoundingClientRect().top - el.closest('main')!.querySelector('header')!.getBoundingClientRect().bottom);
+    /** Scrolls the page so that it is `to` px under the editor's bar; twice, as at the page's beginning the bar is further down. */
+    const scrollTo = async (what: Locator, to: number) => {
+      for (let i = 0; i < 2; i++) {
+        const by = (await underBar(what)) - to;
+        await what.evaluate((el, top) => (document.documentElement.dataset.layout === 'phone' ? window : el.closest('main')!).scrollBy(0, top), by);
+        await afterFrames(what.page());
+      }
+      expect(Math.abs((await underBar(what)) - to)).toBeLessThan(2);
+    };
+    const frameOf = (main: Locator, n: number) => main.locator('.tbl-scroll').nth(n);
+    const open = async (page: Page, path: string, upright: boolean) => {
+      const main = await openCards(page, path);
+      if (!upright) await turned(page, main, false, 2);
+      return main;
+    };
+
+    for (const upright of [true, false]) {
+      const begun = upright ? 'upright' : 'on its side';
+
+      test(`stays at a row of the first list, with rows of the second in view, begun ${begun}`, async ({ page }) => {
+        const main = await open(page, PAGE, upright);
+        await scrollTo(main.locator('[data-row]').nth(5), 8);
+        const before = await inView(main);
+        expect(before[0]).toBe(ROUTES[5]);
+        expect(before).toContain(STREAMS[0]);
+        for (const way of [!upright, upright, !upright, upright]) {
+          await turned(page, main, way, 2);
+          expect((await inView(main))[0], way ? 'upright' : 'on its side').toBe(ROUTES[5]);
+        }
+      });
+
+      test(`stays at a row of the second list, begun ${begun}`, async ({ page }) => {
+        const main = await open(page, PAGE, upright);
+        if (upright) await scrollTo(main.locator('[data-row]').nth(ROUTES.length + 6), 8);
+        else {
+          await main.evaluate((el) => (el.scrollTop = el.scrollHeight));
+          await frameOf(main, 1).evaluate((el) => (el.scrollTop = 6 * el.querySelector('[data-row]')!.getBoundingClientRect().height));
+          await afterFrames(page);
+        }
+        expect((await inView(main))[0]).toBe(STREAMS[6]);
+        for (const way of [!upright, upright, !upright, upright]) {
+          await turned(page, main, way, 2);
+          expect((await inView(main))[0], way ? 'upright' : 'on its side').toBe(STREAMS[6]);
+        }
+      });
+
+      test(`stays at what is between the two lists, and each table where it was, begun ${begun}`, async ({ page }) => {
+        const main = await open(page, PAGE, upright);
+        const heading = main.getByRole('heading', { name: t('kind.stream_routes.plural') });
+        if (!upright) await frameOf(main, 1).evaluate((el) => (el.scrollTop = 200));
+        await scrollTo(heading, 10);
+        for (const way of [!upright, upright, !upright, upright]) {
+          await turned(page, main, way, 2);
+          expect(Math.abs((await underBar(heading)) - 10), way ? 'upright' : 'on its side').toBeLessThan(2);
+          // The row that was cut off is whole again.
+          if (!upright && !way) expect(Math.abs((await frameOf(main, 1).evaluate((el) => el.scrollTop)) - 200)).toBeLessThan(42);
+        }
+      });
+    }
+
+    test('stays at the last row of the first list, cut off by more than half', async ({ page }) => {
+      const main = await open(page, PAGE, true);
+      const last = main.locator('[data-row]').nth(ROUTES.length - 1);
+      const height = await last.evaluate((el) => el.getBoundingClientRect().height);
+      await scrollTo(last, 20 - height);
+      expect((await inView(main))[0]).toBe(STREAMS[0]);
+      await turned(page, main, false, 2);
+      expect(await inView(main)).toContain(ROUTES.at(-1));
+      await turned(page, main, true, 2);
+      expect(await inView(main)).toContain(ROUTES.at(-1));
+    });
+
+    test('stays at a first list that is empty', async ({ page }) => {
+      const main = await open(page, `services/${TWO}none?tab=routes`, true);
+      const none = frameOf(main, 0);
+      await scrollTo(none, -10);
+      expect((await inView(main))[0]).toBe(STREAMS[20]);
+      for (const way of [false, true]) {
+        await turned(page, main, way, 1);
+        expect(Math.abs(await underBar(none)), way ? 'upright' : 'on its side').toBeLessThan(way ? 20 : 400);
+        await expect(none).toBeInViewport();
+      }
     });
   });
 });
