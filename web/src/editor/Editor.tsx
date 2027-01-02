@@ -597,6 +597,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         draft={draft}
         plugins={streamKind ? streamSet : plugins}
         guard={guard}
+        saving={saving}
         tabState={tabState}
         pending={pending}
         dialog={dialog}
