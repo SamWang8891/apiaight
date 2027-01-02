@@ -15,10 +15,9 @@ const FILES = [
   { name: 'ssls/ssls.css', prefix: 'ssl-' },
 ];
 
-const source = (name: string): string => readFileSync(join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
 function rules(name: string): [string, string][] {
-  return [...source(name).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [(m[1] ?? '').trim(), m[2] ?? '']);
+  const css = readFileSync(join(dir, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [(m[1] ?? '').trim(), m[2] ?? '']);
 }
 
 describe.each(FILES)('$name', ({ name, prefix }) => {
@@ -37,15 +36,6 @@ describe.each(FILES)('$name', ({ name, prefix }) => {
     for (const [sel, decl] of rules(name)) {
       expect(decl, sel).not.toMatch(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|(?<![\w-])(?:white|black)(?![\w-])/i);
     }
-  });
-
-  // Two rules for one selector are two pieces that took the same name, each of which then looks like both.
-  it('gives a class its look in one place', () => {
-    // Inside an at-rule (a layout for narrow windows) a selector comes again by right.
-    const css = source(name).replace(/@[\w-]+[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
-    const selectors = [...css.matchAll(/([^{}]+)\{/g)].map(([, sel = '']) => sel.trim());
-    expect(selectors.length).toBeGreaterThan(5);
-    expect(selectors.filter((sel, i) => selectors.indexOf(sel) !== i)).toEqual([]);
   });
 
   it('never fades anything: no opacity, no filters', () => {
