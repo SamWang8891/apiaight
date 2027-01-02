@@ -375,6 +375,11 @@ test.describe('the editor’s parts of the kit', () => {
     expect(await page.evaluate(() => window.scrollX)).toBe(0);
     // As far as the last tab's body lets it: a shorter page ends higher.
     expect(await scrolled(page)).toBeLessThanOrEqual(place);
+    // Turned on its side all of them fit; upright again, the chosen one is still there to be seen.
+    await page.setViewportSize(ON_ITS_SIDE);
+    await expect.poll(more, 'all of it is seen').toEqual([false, false]);
+    await page.setViewportSize(NARROWEST);
+    await expect.poll(more, 'its end again').toEqual([true, false]);
     // An address that names a tab opens with that one in view.
     await goto(page, 'routes/api-v1?tab=advanced');
     await expect.poll(() => tabNamed(page, t('rt.tab.advanced')).evaluate((tab) => tab.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
