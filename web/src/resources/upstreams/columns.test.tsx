@@ -123,6 +123,7 @@ describe('upstream columns', () => {
       [{ active: { http_path: '/h' } }, 'no node is probed'],
       [{ active: { healthy: {} } }, 'nodes that are down are not probed'],
       [{ active: WHOLE, passive: {} }, 'responses are not counted'],
+      [{ active: { ...WHOLE, timeout: -1 } }, t('up.hc.gap.active.range')],
       [{ active: { unhealthy: {} }, passive: { unhealthy: {} } }, 'healthy nodes are not probed; good responses are not counted'],
     ] as const) {
       expect(value('health', with_(checks)), text).toBe(t('up.health.incomplete'));

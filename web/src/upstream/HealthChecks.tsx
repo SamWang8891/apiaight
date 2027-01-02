@@ -16,7 +16,7 @@ import { t } from '../i18n';
 import { Section } from '../resources/Section';
 import { Switch } from '../ui';
 import { ActionWarning } from './ActionWarning';
-import { hasPart, lackOf, withParts, type CheckBlock, type CheckPart } from './checkParts';
+import { hasPart, lackOf, MAX_NUMBER, outOfRange, withParts, type CheckBlock, type CheckPart } from './checkParts';
 import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
 import { hostUnused, rewrittenHost } from './probeHost';
@@ -158,6 +158,7 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
   const http = activeType !== 'tcp';
   const rewritten = rewrittenHost(value);
   const unused = hostUnused(value);
+  const unstartable = active === undefined ? [] : outOfRange(active);
 
   return (
     <div className="ed-stack up-hc">
@@ -169,6 +170,7 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
         onToggle={(on) => (on ? turnOn('active') : onChange(remove(value, 'active', [['checks', 'active'], ['checks', 'passive']])))}
       >
         <IssueLine message={issueAt(issues, 'checks') ?? issueAt(issues, 'checks.active')} />
+        {unstartable.length > 0 && <p className="up-warn">{t('up.hc.warn.active.range', { fields: unstartable.join(', ') })}</p>}
         {active !== undefined && a.lacking}
         {active !== undefined && (
           <div className="up-sections">
@@ -200,8 +202,8 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
                 onChange={(e) => a.set(['host'], e.target.value)}
               />
               {number(a, ['port'], t('up.hc.port'), { min: 1, max: 65535, byDefault: t('up.hc.portDefault') })}
-              {number(a, ['timeout'], t('up.hc.timeout'), { integer: false, min: 0, byDefault: 1, help: t('up.conn.seconds') })}
-              {number(a, ['concurrency'], t('up.hc.concurrency'), { byDefault: 10, help: t('up.hc.concurrencyHelp') })}
+              {number(a, ['timeout'], t('up.hc.timeout'), { integer: false, min: 0, max: MAX_NUMBER, byDefault: 1, help: t('up.conn.seconds') })}
+              {number(a, ['concurrency'], t('up.hc.concurrency'), { min: 0, max: MAX_NUMBER, byDefault: 10, help: t('up.hc.concurrencyHelp') })}
               {activeType === 'https' && (
                 <Switch
                   label={t('up.hc.verifyCert')}
@@ -229,12 +231,12 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
               )}
             </Part>
             <Part title={t('up.hc.healthy')} summary={healthySummary(active)} issues={countUnder(issues, 'active', (k) => k === 'healthy')}>
-              {number(a, ['healthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, off: a.off('healthy', t('up.hc.off.interval')), help: t('up.hc.intervalHealthy') })}
+              {number(a, ['healthy', 'interval'], t('up.hc.interval'), { min: 1, max: MAX_NUMBER, byDefault: 1, off: a.off('healthy', t('up.hc.off.interval')), help: t('up.hc.intervalHealthy') })}
               {number(a, ['healthy', 'successes'], t('up.hc.successes'), { min: 1, max: 254, byDefault: 2 })}
               {http && statuses(a, 'healthy', '200, 302')}
             </Part>
             <Part title={t('up.hc.unhealthy')} summary={unhealthySummary(active)} issues={countUnder(issues, 'active', (k) => k === 'unhealthy')}>
-              {number(a, ['unhealthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, off: a.off('unhealthy', t('up.hc.off.interval')), help: t('up.hc.intervalUnhealthy') })}
+              {number(a, ['unhealthy', 'interval'], t('up.hc.interval'), { min: 1, max: MAX_NUMBER, byDefault: 1, off: a.off('unhealthy', t('up.hc.off.interval')), help: t('up.hc.intervalUnhealthy') })}
               {http && number(a, ['unhealthy', 'http_failures'], t('up.hc.httpFailures'), { min: 1, max: 254, byDefault: 5 })}
               {number(a, ['unhealthy', 'tcp_failures'], t('up.hc.tcpFailures'), { min: 1, max: 254, byDefault: 2 })}
               {number(a, ['unhealthy', 'timeouts'], t('up.hc.timeouts'), { min: 1, max: 254, byDefault: 3 })}
