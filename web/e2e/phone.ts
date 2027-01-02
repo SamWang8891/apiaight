@@ -21,16 +21,20 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && (el as HTMLElement).checkVisibility({ visibilityProperty: true, opacityProperty: true }) && !el.closest('[inert], [hidden]');
   };
-  // Inside something that scrolls sideways on purpose (the tabs, the filters, a code editor, a comparison).
+  // What scrolls sideways on purpose: the tabs, the filters, code, a comparison, an error's details. Any other box
+  // that does (a dialog, a menu: made to scroll up and down) holds something that is too wide for it.
+  const onPurpose = '[role="tablist"], .tbl-toolbar__filters, .cm-scroller, .ui-code__fallback, .ed-diff, .shell-error__message';
+  const overflows = (el: Element) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1;
   const scrollsSideways = (el: Element) => {
-    for (let at: Element | null = el; at; at = at.parentElement) if (['auto', 'scroll'].includes(getComputedStyle(at).overflowX) && at !== document.scrollingElement && at.scrollWidth > at.clientWidth) return true;
-    return false;
+    const at = el.closest(onPurpose);
+    return at !== null && overflows(at);
   };
 
   const wide: string[] = [];
   if (document.documentElement.scrollWidth > width) wide.push(`the page: ${document.documentElement.scrollWidth}px on a ${width}px screen`);
   const cut: string[] = [];
   for (const el of document.body.querySelectorAll('*')) {
+    if (overflows(el) && !scrollsSideways(el) && drawn(el)) wide.push(`${name(el)} holds ${el.scrollWidth}px in ${el.clientWidth}px`);
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
     if (!(ownText || el.matches('button, a, input, select, textarea, img, svg')) || !drawn(el) || scrollsSideways(el)) continue;
     const r = el.getBoundingClientRect();
@@ -43,12 +47,12 @@ function measure(): { wide: string[]; cut: string[]; small: string[] } {
   const controls = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="switch"], [role="checkbox"], [role="tab"], [role="menuitem"], [role="option"], [role="combobox"]';
   for (const el of document.body.querySelectorAll<HTMLElement>(controls)) {
     // Behind an open dialog (which hides the page from a screen reader too) nothing is a target until it closes.
-    if (!drawn(el) || scrollsSideways(el) || el.matches(':disabled') || el.closest('[aria-hidden="true"]')) continue;
+    if (!drawn(el) || el.matches(':disabled') || el.closest('[aria-hidden="true"]')) continue;
     // In running text and among a card's values a link or a small button keeps to its line.
     const least = el.closest('p, dd, li li, .ui-tooltip') ? 24 : 44;
     const r = el.getBoundingClientRect();
     if (r.width >= least && r.height >= least) continue;
-    el.scrollIntoView({ block: 'center' });
+    el.scrollIntoView({ block: 'center', inline: 'center' });
     const at = el.getBoundingClientRect();
     const [x, y, reach] = [at.left + at.width / 2, at.top + at.height / 2, least / 2 - 1];
     const lands = (dx: number, dy: number) => {
