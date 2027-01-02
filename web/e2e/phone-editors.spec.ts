@@ -385,6 +385,16 @@ test.describe('by touch', () => {
       const port = main(page).getByLabel(t('up.nodes.portN', { n: 3 }), { exact: true });
       await port.locator('xpath=ancestor::td').tap({ position: { x: 4, y: 6 } });
       await expect(port).toBeFocused();
+      // All of a field is the field's: the line under it, which a tap explains, begins where it ends.
+      for (const name of ['up.nodes.portN', 'up.nodes.weightN', 'up.nodes.priorityN'] as const) {
+        const field = main(page).getByLabel(t(name, { n: 1 }), { exact: true });
+        const whole = await field.evaluate((el) => {
+          el.scrollIntoView({ block: 'center' });
+          const r = el.getBoundingClientRect();
+          return [2, r.height / 2, r.height - 2].every((y) => [8, r.width / 2, r.width - 8].every((x) => document.elementFromPoint(r.left + x, r.top + y) === el));
+        });
+        expect(whole, name).toBe(true);
+      }
       await page.keyboard.type('8080');
       await button(page, t('up.nodes.removeN', { n: 2 })).tap();
     });
