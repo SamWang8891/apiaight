@@ -1202,6 +1202,7 @@ export const en: Record<string, string> = {
   'up.conn.timeouts': 'Timeouts',
   'up.conn.sendWs': 'Not read for ws and wss.',
   'up.conn.timeoutsHelp': 'Seconds. APISIX needs all three: filling one fills the others with 60.',
+  'up.conn.timeoutsHelpBoth': 'Seconds. APISIX needs all three: filling one fills the others with 60. Stream routes use this upstream too: there, a connection without traffic is closed after the longer of send and read, or after 600 seconds when none is set.',
   'up.conn.timeoutsHelpStream': 'Seconds. APISIX needs all three: filling one fills the others with their defaults. On a stream route, send and read are one limit, the longer of the two: a connection without traffic for that long is closed.',
   'up.conn.connect': 'Connect timeout',
   'up.conn.send': 'Send timeout',
