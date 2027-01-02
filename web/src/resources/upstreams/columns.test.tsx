@@ -21,10 +21,10 @@ const POOL = itemOf('u1', {
   type: 'roundrobin',
   nodes: [{ host: '10.0.0.11', port: 8080, weight: 1 }, { host: '10.0.0.12', port: 8080, weight: 1 }],
   retries: 1,
-  checks: { active: {}, passive: {} },
+  checks: { active: { healthy: {}, unhealthy: {} }, passive: { healthy: {}, unhealthy: {} } },
   labels: { team: 'web' },
 });
-const API = itemOf('u2', { type: 'chash', hash_on: 'header', key: 'x-user-id', scheme: 'https', nodes: { 'backend.internal:443': 10 }, pass_host: 'node', checks: { active: {} } });
+const API = itemOf('u2', { type: 'chash', hash_on: 'header', key: 'x-user-id', scheme: 'https', nodes: { 'backend.internal:443': 10 }, pass_host: 'node', checks: { active: { healthy: {}, unhealthy: {} } } });
 const DISCO = itemOf('u3', { discovery_type: 'consul', service_name: 'billing' });
 const CTX = ctxOf({
   upstreams: [POOL, API, DISCO],
@@ -60,7 +60,8 @@ describe('upstream columns', () => {
   it('nodes: the addresses, or the discovery service', () => {
     expect(value('nodes', POOL)).toEqual(['10.0.0.11:8080', '10.0.0.12:8080']);
     expect(value('nodes', API)).toEqual(['backend.internal:443']);
-    expect(value('nodes', DISCO)).toEqual(['consul: billing']);
+    // As the search takes it (node=consul:billing) and the other lists write it.
+    expect(value('nodes', DISCO)).toEqual(['consul:billing']);
     expect(cell('nodes', POOL)).toHaveTextContent('10.0.0.11:808010.0.0.12:8080');
   });
 
@@ -111,6 +112,41 @@ describe('upstream columns', () => {
     expect(value('health', POOL)).toBe(t('up.health.both'));
     expect(value('health', API)).toBe(t('up.health.active'));
     expect(value('health', DISCO)).toBe(t('ui.off'));
+    expect(cell('health', POOL)).toHaveTextContent(new RegExp(`^${t('up.health.both').replace('+', '\\+')}$`));
+  });
+
+  // APISIX probes, and counts, only in a part that is stored (upstream/checkParts.ts): such a check is not "Active".
+  it('health: checks that lack a part are incomplete, and the cell says what does not run', () => {
+    const with_ = (checks: unknown) => itemOf('u9', { nodes: [], checks });
+    const WHOLE = { healthy: {}, unhealthy: {} };
+    for (const [checks, text] of [
+      [{ active: { http_path: '/h' } }, 'no node is probed'],
+      [{ active: { healthy: {} } }, 'nodes that are down are not probed'],
+      [{ active: WHOLE, passive: {} }, 'responses are not counted'],
+      // An empty table is an object to APISIX: on, and lacking both parts.
+      [{ active: [] }, 'no node is probed'],
+      [{ active: WHOLE, passive: [] }, 'responses are not counted'],
+      [{ active: { ...WHOLE, timeout: -1 } }, t('up.hc.gap.active.range')],
+      [{ active: { unhealthy: {} }, passive: { unhealthy: {} } }, 'healthy nodes are not probed; good responses are not counted'],
+    ] as const) {
+      expect(value('health', with_(checks)), text).toBe(t('up.health.incomplete'));
+      expect(cell('health', with_(checks))).toHaveTextContent(`${t('up.health.incomplete')}${text}`);
+      cleanup();
+    }
+  });
+
+  // init.lua `if not is_http`, counted live: with one dead node of two, 200 of 200 connections were fine.
+  it('health: the passive checks of a tcp, tls or udp upstream count whatever is stored in them, so they lack nothing', () => {
+    const checks = { active: { healthy: {}, unhealthy: {} }, passive: {} };
+    for (const scheme of ['tcp', 'tls', 'udp']) expect(value('health', itemOf('u9', { nodes: [], scheme, checks })), scheme).toBe(t('up.health.both'));
+    expect(value('health', itemOf('u9', { nodes: [], scheme: 'https', checks }))).toBe(t('up.health.incomplete'));
+  });
+
+  it('health: the checks of a Kafka upstream never run, so it is not "Active"', () => {
+    const kafka = itemOf('u9', { nodes: [], scheme: 'kafka', checks: { active: { healthy: {}, unhealthy: {} } } });
+    expect(value('health', kafka)).toBe(t('up.health.incomplete'));
+    expect(cell('health', kafka)).toHaveTextContent(t('up.hc.gap.active.kafka'));
+    expect(value('health', itemOf('u9', { nodes: [], scheme: 'kafka' }))).toBe(t('ui.off'));
   });
 
   it('the optional columns read their fields', () => {

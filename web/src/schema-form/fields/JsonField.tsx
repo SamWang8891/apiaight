@@ -3,9 +3,10 @@ import { useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { CodeEditor, Field, Textarea, useEditingState, useLocked, usePending, useReveal } from '../../ui';
-import { inexactNumberIn } from '../../ui/decimal';
+import { parseLoss } from '../../ui/jsonText';
 import type { Node } from '../analyze';
 import { useEncryptPaths, useFieldError, useFieldId, useFieldName } from '../context';
+import { isEmpty, savedAsText } from '../model';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../../schema/keyNotes';
 import { hideNeverShown, isNeverShownName, keyPath, redactSecrets } from '../../schema/secrets';
 import { jsonType } from '../node';
@@ -21,9 +22,10 @@ function veiledText(value: unknown, notes: KeyNotes, under: string | undefined):
   return { text: toText(veiled.value), notes: veiled.notes };
 }
 
-/** Whether `text` is `value` written as JSON, its notes read back (so a new value from outside need not replace it). */
+/** Whether `text` is `value` written as JSON, its notes read back (so a new value from outside need not replace it). `under` is none where the JSON is the whole form. */
 function says(text: string, value: unknown, notes: KeyNotes, under: string | undefined): boolean {
-  if (text.trim() === '') return value === undefined;
+  // No text takes the value away; the whole form is an empty object then (SchemaForm).
+  if (text.trim() === '') return value === undefined || (under === undefined && isEmpty(value));
   try {
     const back = unveilValue(JSON.parse(text), notes, { under, before: value });
     return back.ok && JSON.stringify(back.value) === JSON.stringify(value);
@@ -32,13 +34,14 @@ function says(text: string, value: unknown, notes: KeyNotes, under: string | und
   }
 }
 
-/** The JSON types the field's value must have, where the schema says (a map is an object); undefined: any. */
+const JSON_TYPES: readonly unknown[] = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'];
+
+/** The JSON types the field's value must have, where the schema says (a map is an object); undefined: any, also where it names another (Lua's `table`), which APISIX judges. */
 function typesOf(node: Node): string[] | undefined {
   if (node.kind === 'map') return ['object'];
   if (node.kind !== 'json') return undefined;
-  const type: unknown = node.schema.type;
-  if (typeof type === 'string') return [type];
-  return Array.isArray(type) && type.every((x): x is string => typeof x === 'string') ? type : undefined;
+  const types: unknown[] = Array.isArray(node.schema.type) ? node.schema.type : [node.schema.type];
+  return types.every((x): x is string => JSON_TYPES.includes(x)) ? types : undefined;
 }
 
 const hasType = (types: string[], v: unknown): boolean => {
@@ -82,7 +85,7 @@ export function JsonField({
   const [historyEpoch, setHistoryEpoch] = useState(0);
   /** Why the text typed is not emitted: shown on the field, and held for Save. */
   const [invalid, setInvalid] = useEditingState<{ error: string; held: string } | undefined>(undefined);
-  usePending(locked ? undefined : invalid?.held);
+  usePending(locked ? undefined : invalid?.held, placed);
   const [synced, setSynced] = useEditingState(value);
   const [revealed, setRevealed] = useReveal();
   const encrypt = useEncryptPaths();
@@ -90,9 +93,9 @@ export function JsonField({
   const hidden = useMemo(() => {
     if (!locked) return undefined;
     const never = hideNeverShown(value, keyPath(path).some(isNeverShownName));
-    const masked = redactSecrets(never.value, path, encrypt);
+    const masked = redactSecrets(never.value, path, encrypt, schema);
     return { value: masked.value, revealed: never.value, redacted: masked.redacted || never.hidden, revealable: masked.redacted };
-  }, [locked, value, path, encrypt]);
+  }, [locked, value, path, encrypt, schema]);
   // A new value from outside replaces the text, unless the text holds Save: what was typed stays.
   if (!Object.is(value, synced)) {
     setSynced(value);
@@ -101,14 +104,23 @@ export function JsonField({
 
   const key = prop?.key ?? ariaLabel ?? path;
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
-  const fullHelp = note ? (
-    <>
-      <span className="sf-note-line">{note}</span>
-      {help}
-    </>
-  ) : (
-    help
-  );
+  // Options of any kind (ai-proxy's request_body): text that reads as a number is likely one by mistake, as
+  // 1.2.0's form wrote them all as text.
+  const asText = useMemo(() => (node.kind === 'json' && node.schema.additionalProperties === true ? savedAsText(value) : []), [node, value]);
+  const lines = [note, asText.length > 0 ? t('sf.json.asText', { keys: asText.join(', ') }) : undefined].filter((line) => line !== undefined);
+  const fullHelp =
+    lines.length > 0 ? (
+      <>
+        {lines.map((line) => (
+          <span key={line} className="sf-note-line">
+            {line}
+          </span>
+        ))}
+        {help}
+      </>
+    ) : (
+      help
+    );
 
   if (locked) {
     // The stored value, never text typed before the lock (it could hold a secret in clear).
@@ -133,7 +145,7 @@ export function JsonField({
 
   /** `next` from the editor (`withNotes`: the notes it was written with, new ones on leaving). */
   function edit(next: string, withNotes: KeyNotes = notes) {
-    if (!sawKey.current && holdsKeyMaterial(next)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(next) || veilTypedText(next, withNotes, { under }).veiled)) sawKey.current = true;
     setShownText({ text: next, notes: withNotes });
     if (next.trim() === '') {
       setInvalid(undefined);
@@ -147,10 +159,10 @@ export function JsonField({
       setInvalid({ error: t('sf.json.invalid', { error: e instanceof Error ? e.message : String(e) }), held: t('ui.pending.json', { field: fieldName }) });
       return;
     }
-    // A number JSON.parse would round is not taken: what the text shows is what would be sent.
-    const inexact = inexactNumberIn(next);
-    if (inexact !== undefined) {
-      setInvalid({ error: t('json.inexact', { number: inexact }), held: t('ui.pending.inexact', { field: fieldName, text: inexact }) });
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(next, fieldName);
+    if (loss) {
+      setInvalid(loss);
       return;
     }
     const types = typesOf(node);

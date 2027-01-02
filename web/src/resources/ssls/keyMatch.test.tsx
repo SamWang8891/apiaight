@@ -3,6 +3,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EC_PAIR, EC_PARAMS_KEY, EC_SEC1_KEY, RSA_OTHER_KEY, RSA_PAIR, RSA_PKCS1_KEY } from '../../test/pairs';
+import { RENEWED } from '../../test/renewed';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
 import { learnKey, listenerCount, publicOfKey, useKeyVerdict, verdictOf } from './keyMatch';
 import { parseCert } from './parseCert';
@@ -52,6 +53,11 @@ describe('the verdict on a pair', () => {
     expect(verdictOf(RSA_PAIR.cert, EC_SEC1_KEY)).toBe('mismatch');
   });
 
+  it.each(Object.entries(RENEWED))('could not compare: a certificate for a %s key', async (_kind, { before }) => {
+    await learnKey(RSA_PAIR.key);
+    expect(verdictOf(before, RSA_PAIR.key)).toBe('unknown');
+  });
+
   it('could not compare: a key form it cannot read, or a certificate it cannot read', async () => {
     await learnKey(DSA_KEY);
     await learnKey(SEED_KEY);
@@ -89,6 +95,12 @@ describe('useKeyVerdict', () => {
     expect(screen.getByText('nothing')).toBeInTheDocument();
     await act(() => learnKey(key));
     expect(screen.getByText('match')).toBeInTheDocument();
+  });
+
+  it('asks for a key no key box took (the JSON tab’s): the verdict comes without one', async () => {
+    const key = EC_PAIR.key.replace('-----END', '\n\n-----END');
+    render(<Verdict cert={EC_PAIR.cert} keyText={key} />);
+    expect(await screen.findByText('match')).toBeInTheDocument();
   });
 
   it('a result arriving after the page that asked is gone reaches no component: unmounting ends the subscription', async () => {

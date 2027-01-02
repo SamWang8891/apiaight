@@ -3,12 +3,15 @@ import { use, useCallback, useEffect, useRef, useState, type FocusEvent, type Re
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
+import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
-import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, type EntryRow, type EntryRules } from '../../ui/entryRows';
+import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
+import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
-import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
-import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, type Key, type MapMode } from '../model';
-import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { KeepsValue, RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
+import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, takesAnyValue, type Key, type MapMode } from '../model';
+import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
+import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import { JsonField } from './JsonField';
 import { NodeField } from './NodeField';
@@ -48,7 +51,9 @@ function rulesOf(node: MapNode): EntryRules<unknown> {
 }
 
 let lastRow = 0;
-const toRows = (map: Obj): Row[] => Object.entries(map).map(([key, value]) => ({ id: ++lastRow, key, value, last: { key, value } }));
+/** The row of an entry of the map. */
+const rowOf = (entry: { key: string; value: unknown }): Row => ({ id: ++lastRow, ...entry, last: entry });
+const toRows = (map: Obj): Row[] => Object.entries(map).map(([key, value]) => rowOf({ key, value }));
 
 /** The map the rows stand for: each row's entry, or while it holds input, its last committed one. */
 const toMap = (node: MapNode, rows: Row[]): Obj => entriesOf(rows, rulesOf(node));
@@ -57,7 +62,7 @@ const toMap = (node: MapNode, rows: Row[]): Obj => entriesOf(rows, rulesOf(node)
 const rowsFor = (node: MapNode, map: Obj, rows: Row[]): Row[] => keepHeldRows(toRows(map), rows, rulesOf(node));
 
 /** An entry's text from the key/value editor as the map holds it, when it does (a number stays a number); else the text. */
-const typedAt = (map: Obj, key: string, text: string): unknown => (map[key] !== undefined && textOf(map[key]) === text ? map[key] : text);
+const typedAt = (map: Obj, key: string, text: string): unknown => (Object.hasOwn(map, key) && textOf(map[key]) === text ? map[key] : text);
 
 /**
  * The key/value editor's rows as rows of this renderer, each as it was (its key, its value, the entry it
@@ -83,7 +88,7 @@ function heldRows(rows: Row[], refused: (string | undefined)[], rules: EntryRule
     if (refusal === CARRIED) return [t('ui.pending.kept', { field, n: i + 1 })];
     if (refusal === '') return [t('ui.pending.noKey', { field, n: i + 1 })];
     if (refusal === NO_VALUE) return [t('ui.pending.noValue', { field, key: row.key })];
-    // Not the row's own line ("only the first is kept"): while it holds, Save is refused and nothing is kept.
+    // Not the row's own line, which tells what to do about it: here it says which field holds Save.
     if (refusal === rules.duplicate(row.key)) return [t('ui.pending.duplicateKey', { field, key: row.key })];
     return [t('ui.pending.problem', { field, problem: refusal ?? '' })];
   });
@@ -96,6 +101,41 @@ function sameMap(a: Obj, b: Obj): boolean {
   return ak.length === bk.length && ak.every((k, i) => k === bk[i] && Object.is(a[k], b[k]));
 }
 
+/** Whether an entry holds a secret by its key (an Authorization header), as the JSON views judge it. */
+const isSecret = (key: string, value: unknown): boolean => isSecretEntry(key, value, false);
+
+/**
+ * A row's value: the map's field, as a secret one under a key that says so. The two are different fields,
+ * so neither is swapped for the other while focus is in it (the text typed there can decide), nor while it
+ * holds input, which would be lost, and no longer hold Save, as the key beside it is renamed. One that
+ * keeps the value that stood there, unseen, as another is to be typed (Replace) stays a secret field.
+ */
+function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row: Row }) {
+  const wanted = isSecret(row.key, row.value);
+  const [shown, setShown] = useState(wanted);
+  const [typing, setTyping] = useState(false);
+  const [holds, setHolds] = useState(false);
+  const [keeps, setKeeps] = useEditingState(false);
+  const keepsValue = useCallback(() => setKeeps(true), [setKeeps]);
+  const secret = typing || holds ? shown : wanted || (keeps && shown);
+  if (secret !== shown) setShown(secret);
+  return (
+    <div
+      className="sf-map__value"
+      onFocus={() => setTyping(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setTyping(false);
+      }}
+    >
+      <PendingScope onChange={(entries) => setHolds(entries.length > 0)}>
+        <KeepsValue value={keepsValue}>
+          <NodeField {...field} node={secret ? secretForm(field.node) : field.node} name={row.id} value={row.value} />
+        </KeepsValue>
+      </PendingScope>
+    </div>
+  );
+}
+
 /**
  * Rows of key + field, for values a key/value editor cannot hold (numbers, lists, secrets, objects).
  * The rows are local, so a row being typed into (no key yet, a value cleared, a repeated key) stays
@@ -103,7 +143,8 @@ function sameMap(a: Obj, b: Obj): boolean {
  * outside replaces them. Taking over from the key/value editor (`from`: its rows), they start as that
  * editor's rows.
  */
-function MapRows({ node, value, path, emit, label, labelId, help, error, from, onTaken }: {
+function MapRows({ id, node, value, path, emit, label, labelId, help, error, from, onTaken }: {
+  id: string;
   node: MapNode;
   value: Obj;
   path: string;
@@ -117,6 +158,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   onTaken: () => void;
 }) {
   const locked = useLocked();
+  const { describedBy } = useFieldIds(id, { help, error });
   // Rows being typed belong to the editing session (the locked view shows them): Save and Discard
   // start them over from the value.
   const [rows, setRows] = useEditingState(() => (from ? rowsFromEditor(value, from) : toRows(value)));
@@ -131,6 +173,8 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
     if (!sameMap(toMap(node, rows), value)) setRows(rowsFor(node, value, rows));
   }
   const latestRef = useLatest({ rows, value, emit });
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const rules = rulesOf(node);
   // The one way the rows change (entryRows.ts rule 1): typing, leaving a row, adding, removing all
@@ -157,28 +201,41 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   /** Leaving a row: a good entry becomes the one the row keeps in the map while it later holds input. */
   const commit = (id: number) => update(commitEntry(latestRef.current.rows, id, rules));
 
+  const remove = (id: number, index: number) =>
+    keepFocus(
+      () => update(removeRow(latestRef.current.rows, id, rules, rowOf)),
+      () => rowsRef.current?.children[index]?.querySelector<HTMLElement>(':scope > button') ?? addRef.current,
+    );
+
   const refused = entryRefusals(rows, rules);
   const fieldName = useFieldName(path);
   const outerRow = use(RowNameContext);
   usePending(locked ? undefined : heldRows(rows, refused, rules, fieldName));
 
   return (
-    <div className="sf-map" role="group" aria-labelledby={labelId}>
+    <div className="sf-map" role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
       <div className="sf-list__head">
         {label}
         {!locked && (
           <span className="sf-list__action">
-            <Button variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
+            <Button
+              ref={addRef}
+              variant="ghost"
+              size="sm"
+              icon={<Plus size={13} />}
+              aria-describedby={error !== undefined ? errorId(id) : undefined}
+              onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
+            >
               {t('sf.map.add')}
             </Button>
           </span>
         )}
       </div>
-      {help !== undefined && <p className="sf-help">{help}</p>}
-      {error !== undefined && <ErrorLine message={error} />}
-      {locked && rows.length === 0 && <span className="sf-map__empty">{t('ui.empty')}</span>}
+      {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
+      {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
+      {locked && rows.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
-        <div className="sf-map__rows">
+        <div className="sf-map__rows" ref={rowsRef}>
           {rows.map((row, i) => {
             const n = i + 1;
             // A row the map leaves out though it holds something is flagged on its key: a refused
@@ -216,10 +273,9 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                 )}
                 {/* A row without a key is named by its place in messages, never by its internal path; a keyed one, as around it. */}
                 <RowNameContext value={row.key === '' ? { at: joinPath(path, `~${row.id}`), name: t('sf.map.rowName', { field: fieldName, n }) } : outerRow}>
-                  <NodeField
+                  <RowValue
+                    row={row}
                     node={node.value}
-                    value={row.value}
-                    name={row.id}
                     path={joinPath(path, row.key === '' ? `~${row.id}` : row.key)}
                     onChange={onValue}
                     required
@@ -231,7 +287,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                     variant="ghost"
                     icon={<X size={15} />}
                     aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
-                    onClick={() => update(latestRef.current.rows.filter((r) => r.id !== row.id))}
+                    onClick={() => remove(row.id, i)}
                   />
                 )}
               </div>
@@ -265,7 +321,9 @@ interface MapModeState {
  * Which renderer shows the map: the one its value asks for (mapMode), except that one holding input
  * stays on the page (final wave D3: a removed row could otherwise turn rows into the key/value editor
  * and unmount another row's unfinished edit). Kept that way, it stays for the editing session (it
- * still shows the value), so finishing the edit does not swap the field under the keyboard either.
+ * still shows the value), so finishing the edit does not swap the field under the keyboard either. The
+ * rows stay for the session in any case: they show all the key/value editor does, and what brought them (a
+ * line break, a list) may go by an edit in one of them.
  * While the user is in the key/value editor it stays, whatever the value asks for (a private key typed
  * or pasted there shows until it is left: fix round 1, R1), with nothing set as it renders (Codex final
  * pass, X3: that looped); leaving it switches to the rows, which start from its rows, held ones too. It
@@ -273,6 +331,7 @@ interface MapModeState {
  * session: no switch drops a row's edit or ends its hold (Codex final pass 2b, V2).
  */
 function useMapMode(node: MapNode, value: unknown): MapModeState {
+  const locked = useLocked();
   const wanted = mapMode(node, value);
   /** Whether the renderer on the page holds input (its PendingScope). */
   const [holds, setHolds] = useState(false);
@@ -298,11 +357,11 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
     if (typing && shown === 'kv') {
       // In the key/value editor: it stays until it is left (focus.onBlur switches then).
       mode = shown;
-    } else if (holds && shows(node, value, shown)) {
+    } else if ((holds || (!locked && shown === 'rows' && wanted === 'kv')) && shows(node, value, shown)) {
       setKept(shown);
       mode = shown;
     } else {
-      // The renderer going away tells nothing as it unmounts (PendingContext): it holds nothing from here.
+      // The renderer goes away, and what it held with it.
       setShown(mode);
       setHolds(false);
       if (taken !== undefined) setTaken(undefined);
@@ -334,12 +393,13 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
 
 /**
  * A map (patternProperties / additionalProperties, or a free-form object): a key/value editor while
- * every entry is text its schema takes; rows of key + field for other values; JSON for entries the
- * value field cannot show; the renderer stays while it holds input (useMapMode). Emptied, it removes
- * its key unless required.
+ * every entry is text its schema takes, on one line; rows of key + field for other values; JSON for
+ * entries the value field cannot show; the renderer stays while it holds input (useMapMode). Emptied, it
+ * removes its key unless required.
  */
 export function MapField(props: FieldProps<MapNode>) {
   const { node, value, name, path, onChange, prop, required, ariaLabel } = props;
+  const locked = useLocked();
   const { mode, track, focus, onRows, taken, onTaken } = useMapMode(node, value);
   const id = useFieldId(path);
   const error = useFieldError(path);
@@ -378,7 +438,7 @@ export function MapField(props: FieldProps<MapNode>) {
   if (mode === 'rows') {
     return (
       <PendingScope onChange={track}>
-        <MapRows node={node} value={map} path={path} emit={emit} label={label} labelId={labelId} help={help} error={error} from={taken} onTaken={onTaken} />
+        <MapRows id={id} node={node} value={map} path={path} emit={emit} label={label} labelId={labelId} help={help} error={error} from={taken} onTaken={onTaken} />
       </PendingScope>
     );
   }
@@ -387,23 +447,26 @@ export function MapField(props: FieldProps<MapNode>) {
   const refused = Object.keys(text)
     .map((k) => badKey(node, k))
     .find((m) => m !== undefined);
+  const saysText = !locked && takesAnyValue(node) && (
+    <>
+      {help}
+      <span className="sf-meta">{t('sf.map.text')}</span>
+    </>
+  );
   return (
     <div className="sf-map" role="group" aria-labelledby={labelId} {...focus}>
       <PendingScope onChange={track}>
         <KeyValueInput
           label={label}
-          help={help}
+          help={saysText || help}
           error={error ?? refused}
           required={false}
           mono
           fieldName={fieldName}
           onRows={onRows}
+          secret={isSecret}
           value={text}
-          onChange={(next) => {
-            // Entries left as they were keep their stored type (a number stays a number).
-            const typed = Object.fromEntries(Object.entries(next).map(([k, s]) => [k, map[k] !== undefined && textOf(map[k]) === s ? map[k] : s]));
-            emit(typed);
-          }}
+          onChange={(next) => emit(Object.fromEntries(Object.entries(next).map(([k, s]) => [k, typedAt(map, k, s)])))}
         />
       </PendingScope>
     </div>

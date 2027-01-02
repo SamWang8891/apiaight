@@ -36,6 +36,7 @@ import { consumerGroupTabs } from './consumer_groups/tabs';
 import { consumerGroupIssues } from './consumer_groups/validate';
 import { sslColumns } from './ssls/columns';
 import { sslFilters } from './ssls/filters';
+import { keyWarnings } from './ssls/pairKeys';
 import { sslTabs } from './ssls/tabs';
 import { sniNames, statusApplies } from './ssls/usage';
 import { sslIssues } from './ssls/validate';
@@ -133,7 +134,8 @@ export interface ValidateEnv {
   streamPlugins?: Record<string, PluginInfo>;
   /**
    * The stored object as loaded (undefined for a new one): what APISIX merges a PATCH into, for the
-   * one kind saved that way without its whole value (an SSL without a new key, editor/save.ts).
+   * one kind saved that way without its whole value (an SSL without a new key, editor/save.ts); and the
+   * certificate texts an SSL or an upstream may keep though they hold a private key.
    */
   original?: Item;
   /** The object's id, as TabProps.id has it (a new object's: the one chosen so far). */
@@ -199,6 +201,11 @@ export interface ResourceDef {
    * Pure. Set `tab` on an issue when its path's first segment is not in that tab's `fields`.
    */
   validate?(draft: Obj, env: ValidateEnv): Issue[];
+  /**
+   * What a save of this draft would break although APISIX takes it, each at its path: shown in the
+   * JSON tab (a form tab says it at its field), never a reason to refuse the save.
+   */
+  warnings?(draft: Obj, original?: Obj): Issue[];
   /** For kinds whose id is a field of the body (a consumer's `username`): the frame shows no ID input. */
   idFromDraft?(draft: Obj): string | undefined;
   /** That field's path (a consumer's `username`): where the frame says an id is taken. */
@@ -339,7 +346,7 @@ export const registry: Record<Kind, ResourceDef> = {
     tabs: upstreamTabs,
     columns: upstreamColumns,
     filters: upstreamFilters,
-    validate: (draft) => upstreamIssues(draft),
+    validate: (draft, env) => upstreamIssues(draft, undefined, { stored: env.original?.value }),
   }),
   // A consumer's id is its username: the frame shows no ID field and creates PUT consumers/<username>.
   consumers: define('consumers', {
@@ -386,6 +393,7 @@ export const registry: Record<Kind, ResourceDef> = {
     blank: () => ({ status: 1 }),
     tabs: sslTabs,
     validate: (draft, env) => sslIssues(draft, env),
+    warnings: keyWarnings,
     columns: sslColumns,
     filters: sslFilters,
     // An SSL has no name: its first SNI reads best in titles, delete dialogs and search.

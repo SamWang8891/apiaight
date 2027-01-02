@@ -1,18 +1,19 @@
 // The upstreams list columns. Accessors return plain values for sorting (strings, numbers, string
 // arrays); cells present them (../cells.tsx).
-import { isObj } from '../../api/sanitize';
 import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { Lines } from '../../table/cells';
+import { epochOf } from '../../table/format';
+import { clipTitle } from '../../ui/clipTitle';
+import { blockOf, gapsOf } from '../../upstream/checkParts';
 import { balancerLabel, DEFAULT_SCHEME, DEFAULT_TYPE } from '../../upstream/meta';
 import { addrOf, rowsOf, usesDiscovery } from '../../upstream/nodes';
 import { IdCell, LabelChips, NameDescCell, TimeCell, UsedByCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
-import { labelPairs, nameOfValue, referenceUse, type Reference } from '../resolve';
+import { labelPairs, nameOfValue, referenceUse, type Reference, type Subsystem } from '../resolve';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
 
 /** The balancer, `roundrobin` when unset (APISIX's default). */
 export const typeOf = (up: Obj): string => str(up.type) ?? DEFAULT_TYPE;
@@ -20,19 +21,19 @@ export const typeOf = (up: Obj): string => str(up.type) ?? DEFAULT_TYPE;
 /** The scheme, `http` when unset (APISIX's default). */
 export const schemeOf = (up: Obj): string => str(up.scheme) ?? DEFAULT_SCHEME;
 
-/** `host:port` per node, or `consul: billing` for a discovery upstream. */
+/** `host:port` per node, or `consul:billing` for a discovery upstream, as the search takes it. */
 function nodeLines(up: Obj): string[] {
-  if (usesDiscovery(up)) return [`${str(up.discovery_type) ?? '?'}: ${str(up.service_name) ?? '?'}`];
+  if (usesDiscovery(up)) return [`${str(up.discovery_type) ?? '?'}:${str(up.service_name) ?? '?'}`];
   return rowsOf(up.nodes).map((row) => row.addr ?? addrOf(row.host ?? '?', row.port));
 }
 
-export type HealthState = 'active' | 'both' | 'off';
+export type HealthState = 'active' | 'both' | 'incomplete' | 'off';
 
-/** Which health checks run: active, active + passive, or none. */
-export function healthOf(up: Obj): HealthState {
-  const checks = isObj(up.checks) ? up.checks : {};
-  if (!isObj(checks.active)) return 'off';
-  return isObj(checks.passive) ? 'both' : 'active';
+/** Which health checks run: active, active + passive, or none; `incomplete` when they are on but APISIX does not run them in full. */
+export function healthOf(up: Obj, subsystem?: Subsystem): HealthState {
+  if (!blockOf(up, 'active')) return 'off';
+  if (gapsOf(up, subsystem).length > 0) return 'incomplete';
+  return blockOf(up, 'passive') ? 'both' : 'active';
 }
 
 export const healthLabel = (state: HealthState): string => (state === 'off' ? t('ui.off') : t(`up.health.${state}`));
@@ -102,7 +103,7 @@ export const upstreamColumns: ColumnDef[] = [
     },
     accessor: (item) => schemeOf(item.value),
     defaultVisible: true,
-    width: 84,
+    width: 92,
     mono: true,
   },
   {
@@ -127,7 +128,7 @@ export const upstreamColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -167,6 +168,20 @@ export const upstreamColumns: ColumnDef[] = [
       return t('column.health');
     },
     accessor: (item) => healthLabel(healthOf(item.value)),
+    cell: (item) => {
+      const state = healthOf(item.value);
+      const gaps = gapsOf(item.value).join('; ');
+      return (
+        <>
+          <span className="tbl-line">{healthLabel(state)}</span>
+          {state === 'incomplete' && (
+            <span className="cell-sub" {...clipTitle(gaps)}>
+              {gaps}
+            </span>
+          )}
+        </>
+      );
+    },
     defaultVisible: false,
     width: 130,
   },
@@ -195,7 +210,7 @@ export const upstreamColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,

@@ -1,8 +1,9 @@
 import { Check, ChevronDown, LogOut, Monitor, Moon, Plus, Search, Server, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useConnections, type SavedConnection } from '../connection/store';
-import { hostOf } from '../connection/url';
+import type { ConnectState } from '../connection/ConnectPage';
+import { useConnections } from '../connection/store';
+import { connectionLabel, hostOf } from '../connection/url';
 import { t } from '../i18n';
 import { kindFromSegment, pathFor } from '../router/paths';
 import { Button, Menu, Tooltip, type MenuItem } from '../ui';
@@ -52,8 +53,11 @@ export function SearchTrigger({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** Rides on its navigation, as a switch does (switchState): Connect disconnects once it is through. */
+const DISCONNECT: ConnectState = { disconnect: true };
+
 function ConnectionSwitcher() {
-  const { list, active, disconnect, serverManaged, keyRequired } = useConnections();
+  const { list, active, serverManaged, keyRequired } = useConnections();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   if (!active) return null;
@@ -73,10 +77,7 @@ function ConnectionSwitcher() {
             size="sm"
             icon={<LogOut size={14} />}
             aria-label={t('header.disconnect')}
-            onClick={() => {
-              disconnect();
-              void navigate('/connect');
-            }}
+            onClick={() => void navigate('/connect', { state: DISCONNECT })}
           />
         )}
       </span>
@@ -87,12 +88,11 @@ function ConnectionSwitcher() {
   // The switch rides on that navigation (switchState), as the palette's does: an editor's leave guard
   // holds both, and Stay cancels both (Task 16b, item 135).
   const listPath = pathFor(kindFromSegment(pathname.split('/')[1]) ?? 'routes');
-  const label = (c: SavedConnection) => (c.name === hostOf(c.baseUrl) ? c.name : `${c.name} (${hostOf(c.baseUrl)})`);
   const items: MenuItem[] = [
     ...list.map(
       (c): MenuItem => ({
         id: c.id,
-        label: label(c),
+        label: connectionLabel(c),
         icon: c.id === active.id ? <Check size={14} /> : undefined,
         onSelect: () => {
           // A connection without its key lands on Connect through the shell's guard, once switched.
@@ -106,10 +106,7 @@ function ConnectionSwitcher() {
       id: 'disconnect',
       label: t('header.disconnect'),
       icon: <LogOut size={14} />,
-      onSelect: () => {
-        disconnect();
-        void navigate('/connect');
-      },
+      onSelect: () => void navigate('/connect', { state: DISCONNECT }),
     },
   ];
 

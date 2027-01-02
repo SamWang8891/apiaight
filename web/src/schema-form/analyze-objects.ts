@@ -1,9 +1,10 @@
 // Objects (fields, required sets, conditions, dependencies, display order) and arrays.
 import type { Obj } from '../api/types';
-import { deref, isObj } from '../schema/refs';
+import { deref, isObj, testPattern } from '../schema/refs';
 import { ANNOTATIONS, json, num, strings, text, type Ctx } from './analyze-ctx';
+import { isFreeText } from './analyze-scalars';
 import { discriminator } from './analyze-variants';
-import { ANY_SCHEMA, isWide, type ArrayBounds, type MapNode, type Conditional, type Node, type ObjectNode, type ObjectPart, type Prop } from './node';
+import { ANY_SCHEMA, isLimit, isWide, type ArrayBounds, type MapNode, type Conditional, type Node, type ObjectNode, type ObjectPart, type Prop } from './node';
 
 /**
  * Display order: required fields (in the schema's `required` order), then the one-line fields of
@@ -47,17 +48,17 @@ function requiredSet(sub: unknown, root: Obj): string[] | undefined {
   return strings(s.required);
 }
 
-function propOf(key: string, raw: unknown, required: boolean, ctx: Ctx): Prop {
+function propOf(key: string, raw: unknown, required: boolean, asked: boolean, ctx: Ctx, beside: ReadonlySet<string>): Prop {
   const target = deref(ctx.root, raw);
   const outer = isObj(raw) ? raw : {};
   const description = text(outer.description) ?? text(target?.description);
-  const node = ctx.at(raw, { ...ctx, key, description: description ?? '', path: [...ctx.path, key] });
+  const node = ctx.at(raw, { ...ctx, key, description: description ?? '', beside, path: [...ctx.path, key] });
   const prop: Prop = { key, node, required };
   const title = text(outer.title) ?? text(target?.title);
   if (title !== undefined) prop.title = title;
   if (description !== undefined) prop.description = description;
-  if ('default' in outer) prop.default = outer.default;
-  else if (target && 'default' in target) prop.default = target.default;
+  const fallback = 'default' in outer ? outer : target && 'default' in target ? target : undefined;
+  if (fallback) prop[asked ? 'usual' : 'default'] = fallback.default;
   return prop;
 }
 
@@ -70,12 +71,22 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
   const pieces = [s, ...(Array.isArray(s.allOf) ? s.allOf.map((p) => deref(ctx.root, p)).filter(isObj) : [])];
   const schemas = new Map<string, unknown>();
   const required = new Set<string>();
+  /** Required by the piece that declares it or one before it: asked for before its default is filled in (schema/ajv.ts propertiesOf). */
+  const asked = new Set<string>();
   for (const piece of pieces) {
-    if (isObj(piece.properties)) for (const [k, v] of Object.entries(piece.properties)) if (!schemas.has(k)) schemas.set(k, v);
     strings(piece.required).forEach((k) => required.add(k));
+    if (!isObj(piece.properties)) continue;
+    for (const [k, v] of Object.entries(piece.properties)) {
+      if (schemas.has(k)) continue;
+      schemas.set(k, v);
+      if (required.has(k)) asked.add(k);
+    }
   }
   const keys = new Set([...known, ...schemas.keys()]);
-  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), ctx));
+  const beside = new Set(schemas.keys());
+  const outside = [...required].filter((k) => known.has(k) && !schemas.has(k));
+  if (outside.length > 0) part.requires = outside;
+  for (const [key, raw] of schemas) part.props.push(propOf(key, raw, required.has(key), asked.has(key), ctx, beside));
 
   for (const piece of pieces) {
     for (const which of ['oneOf', 'anyOf'] as const) {
@@ -93,7 +104,8 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
     if (isObj(piece.dependencies)) {
       for (const [key, dep] of Object.entries(piece.dependencies)) {
         const set = Array.isArray(dep) ? strings(dep) : requiredSet(dep, ctx.root);
-        if (set) part.dependents[key] = [...(part.dependents[key] ?? []), ...set];
+        const before = Object.hasOwn(part.dependents, key) ? part.dependents[key] : undefined;
+        if (set) part.dependents[key] = [...(before ?? []), ...set];
         else if (!constrainsOnly(dep, keys, ctx.root)) {
           const d = deref(ctx.root, dep);
           if (d) part.conditionals.push({ when: { required: [key] }, then: objectPart(d, ctx, keys) });
@@ -137,6 +149,20 @@ function combinatorPart(which: 'oneOf' | 'anyOf', list: unknown[], part: ObjectP
   }
 }
 
+/** A map's value, whose text fields take empty text where the schema does: a header can be empty, and its key/value editor saves it so. */
+function mapValue(node: Node): Node {
+  switch (node.kind) {
+    case 'string':
+      return node.enum || node.minLength || (node.pattern !== undefined && !testPattern(node.pattern, '')) ? node : { ...node, mayBeEmpty: true };
+    case 'number':
+      return node.orText && !node.id && !isLimit(node) ? { ...node, mayBeEmpty: true } : node;
+    case 'variant':
+      return { ...node, options: node.options.map((o) => ({ ...o, node: mapValue(o.node) })) };
+    default:
+      return node;
+  }
+}
+
 const SCHEMA_VALUED = /schema/i;
 const LITERAL_NAME = /^[A-Za-z_][\w-]*$/;
 
@@ -159,14 +185,15 @@ export function objectNode(s: Obj, ctx: Ctx): Node {
     const nodes = schemas.map((v) => ctx.at(v, ctx));
     const value = nodes.length === 1 && nodes[0] ? nodes[0] : json(s, ctx);
     if (value.kind === 'json' && nodes.length > 1) return json(s, ctx);
-    const node: MapNode = { kind: 'map', value, patterns: patternProps.map(([p]) => p) };
+    const node: MapNode = { kind: 'map', value: mapValue(value), patterns: patternProps.map(([p]) => p) };
     if (num(s.minProperties) !== undefined) node.minProperties = num(s.minProperties);
     return node;
   }
   if (!hasProps) {
     // A free-form object: a map of anything (log_format's name → $variable). One that holds a JSON
-    // schema (request-validation's body_schema) is edited as JSON.
-    if (additional === false || SCHEMA_VALUED.test(ctx.key) || SCHEMA_VALUED.test(ctx.description)) return json(s, ctx);
+    // schema (request-validation's body_schema) is edited as JSON, and so is one that says it takes
+    // values of any kind (ai-proxy's request_body, sent to the LLM as it is): a key/value editor writes text.
+    if (additional !== undefined || SCHEMA_VALUED.test(ctx.key) || SCHEMA_VALUED.test(ctx.description)) return json(s, ctx);
     const node: MapNode = { kind: 'map', value: json(ANY_SCHEMA, ctx), patterns: [] };
     if (num(s.minProperties) !== undefined) node.minProperties = num(s.minProperties);
     return node;
@@ -192,7 +219,7 @@ export function arrayNode(s: Obj, ctx: Ctx): Node {
   if (num(s.minItems) !== undefined) bounds.minItems = num(s.minItems);
   if (num(s.maxItems) !== undefined) bounds.maxItems = num(s.maxItems);
   if (s.uniqueItems === true) bounds.unique = true;
-  if (TAGGABLE(item)) return { kind: 'array-scalar', item, ...bounds };
+  if (TAGGABLE(item)) return { kind: 'array-scalar', item, ...bounds, ...(isFreeText(item, ctx) ? { freeText: true } : {}) };
   const listable =
     item.kind === 'object' ||
     item.kind === 'map' ||

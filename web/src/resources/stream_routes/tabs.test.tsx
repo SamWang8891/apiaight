@@ -63,6 +63,12 @@ describe('Matching', () => {
     expect(screen.getByText(t('sr.match.help'))).toBeInTheDocument();
   });
 
+  it.each([false, true])('a subordinate route (xRPC): says that its fields match nothing (locked: %s)', (locked) => {
+    tab(MatchingTab, { protocol: { name: 'redis', superior_id: 'redis-main' } }, { locked });
+    expect(screen.getByText(t('sr.match.subordinate'))).toBeInTheDocument();
+    expect(screen.queryByText(t('sr.match.help'))).toBeNull();
+  });
+
   it('server_port is written as a number; cleared, it is removed', async () => {
     const h = tab(MatchingTab, {});
     const port = screen.getByRole('spinbutton', { name: t('sr.match.serverPort') });
@@ -112,6 +118,20 @@ describe('Matching', () => {
     await h.user.clear(snis);
     await h.user.click(screen.getByRole('button', { name: t('ui.tags.remove', { tag: 'a.example' }) }));
     expect(h.value()).toEqual({ sni: '*.b.example' });
+  });
+
+  // LISTS-10. Live on 3.20, with the SNI rvy.test:9100: the connection of a TLS client that names rvy.test is closed.
+  it('an SNI with a port is taken, with a note that TLS clients send none, locked too', async () => {
+    const note = t('sr.match.note.port', { host: 'a.test:9100', bare: 'a.test' });
+    const h = tab(MatchingTab, {});
+    await h.user.type(box('snis'), 'b.test{Enter}');
+    expect(screen.queryByText(note)).toBeNull();
+    await h.user.type(box('snis'), 'a.test:9100{Enter}');
+    expect(h.value()).toEqual({ snis: ['b.test', 'a.test:9100'] });
+    expect(h.held()).toEqual([]);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    h.lock(true);
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('locked: mono values, and what an unset field means', () => {
@@ -197,7 +217,7 @@ describe('General', () => {
   });
 
   it('the overview: what it matches, where it goes, its plugins (not the service\'s: it has its own upstream_id), the rest', () => {
-    tab(GeneralTab, FULL, { locked: true });
+    tab(GeneralTab, { ...FULL, protocol: { name: 'redis' } }, { locked: true });
     const overview = screen.getByRole('region', { name: t('sr.overview') });
     expect(overview).toHaveTextContent('127.0.0.1:9100');
     expect(overview).toHaveTextContent('10.0.0.0/8');
@@ -209,6 +229,17 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent('ip-restriction');
     expect(overview).toHaveTextContent('redis');
     expect(within(overview).getByRole('link', { name: t('sr.tab.matching') })).toHaveAttribute('href', '/?tab=matching');
+  });
+
+  // By reading: apisix/stream/router/ip_port.lua 102–106 leaves such a route out, whatever it matches on.
+  it('the overview of a subordinate route (xRPC): only what its superior hands to it, never "any connection" or its own fields', () => {
+    tab(GeneralTab, FULL, { locked: true });
+    tab(GeneralTab, { protocol: { name: 'redis', superior_id: 'gone' } }, { locked: true });
+    const [full, bare] = screen.getAllByRole('region', { name: t('sr.overview') }) as [HTMLElement, HTMLElement];
+    expect(full).toHaveTextContent(t('sr.overview.subordinate', { name: 'redis-main' }));
+    expect(full).not.toHaveTextContent('9100');
+    expect(bare).toHaveTextContent(t('sr.overview.subordinate', { name: 'gone' }));
+    expect(bare).not.toHaveTextContent(t('sr.overview.anyConnection'));
   });
 
   it('the overview lists only the service plugins that can run on a stream route, as the list does (plugin.stream_filter; Ruling 3)', () => {

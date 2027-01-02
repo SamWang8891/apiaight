@@ -470,6 +470,7 @@
 }
 
 .pl-picker__list {
+  position: relative;
   max-height: min(60vh, 520px);
   overflow-y: auto;
   margin: 0 calc(-1 * var(--s2));
@@ -614,7 +615,8 @@
   background: var(--accent-bg);
 }
 
-/* Why an inherited plugin is not applied, after its tag. */
+/* Why an inherited plugin does not simply run, after its tag: it takes the rest of the row, so the name and the tag stay whole. */
 .pl-inherited__why {
+  flex: 1 1 240px;
   color: var(--text-2);
 }

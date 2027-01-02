@@ -26,9 +26,12 @@
 /* --- Scroll area and table ------------------------------------------------------------------- */
 
 .tbl-scroll {
+  position: relative;
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
+  /* A row brought into view by the keyboard is never left under the sticky header. */
+  scroll-padding-top: 36px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--bg-raised);
@@ -38,11 +41,7 @@
   border-radius: var(--radius-lg);
 }
 
-/* A row brought into view by the keyboard is never left under the sticky header. */
-.tbl-scroll {
-  scroll-padding-top: 36px;
-}
-
+/* As the row height (compact): see .tbl-scroll. */
 .tbl--compact .tbl-scroll {
   scroll-padding-top: 32px;
 }

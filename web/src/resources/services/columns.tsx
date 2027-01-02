@@ -1,15 +1,15 @@
 // The services list columns. Accessors return plain values for sorting (strings, numbers, string
 // arrays); cells present them (../cells.tsx). A service has no status, so there is no status column.
 import { isObj } from '../../api/sanitize';
-import type { Item, Obj, PluginInfo } from '../../api/types';
+import type { Item, Obj } from '../../api/types';
 import { t } from '../../i18n';
-import { HostsCell, IdCell, LabelChips, NameDescCell, PluginChips, TimeCell, UpstreamCell, UsedByCell, type PluginChip } from '../cells';
+import { epochOf } from '../../table/format';
+import { HostsCell, IdCell, LabelChips, NameDescCell, PluginChips, TimeCell, UpstreamCell, UseCell, type PluginChip } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { entryEffect } from '../../plugins/entryEffect';
-import { labelPairs, nameOfValue, referenceUse, upstreamSummary } from '../resolve';
-
-const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+import { runsOnStream } from '../../plugins/stream';
+import { labelPairs, nameOfValue, referenceUse, upstreamSortText, upstreamSummary } from '../resolve';
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : [];
@@ -18,17 +18,26 @@ function strings(value: unknown): string[] {
 /**
  * The service's own plugins, by name, each saying whether it is off (`_meta.disable`), or that it has
  * no effect here (a plugin APISIX runs for the whole instance: entryEffect), which is never "off".
- * `all` is the plugin list where it is in hand (a custom plugin it reports as `scope: "global"`
- * counts); without it the built-in names decide.
  */
-export function servicePlugins(service: Obj, all?: Record<string, PluginInfo>): PluginChip[] {
+export function servicePlugins(service: Obj): PluginChip[] {
   if (!isObj(service.plugins)) return [];
   return Object.entries(service.plugins)
     .map(([name, conf]): PluginChip => {
-      const effect = entryEffect(name, conf, all?.[name]);
+      const effect = entryEffect(name, conf);
       return effect === 'noEffect' ? { name, noEffect: true } : { name, disabled: effect === 'off' };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The same for a service's own row. Its HTTP routes inherit a script it stores and run that instead of
+ * every plugin (resolve.ts routeScript); a stream route loads none, and still runs what the stream
+ * subsystem can. One APISIX runs for the whole instance is not stopped by a script.
+ */
+export function serviceChips(service: Obj): PluginChip[] {
+  const plugins = servicePlugins(service);
+  if (service.script === undefined) return plugins;
+  return plugins.map((p) => (p.noEffect ? p : { ...p, notRun: runsOnStream(p.name) ? 'http' : 'service' }));
 }
 
 /**
@@ -69,11 +78,7 @@ export const serviceColumns: ColumnDef[] = [
     get header() {
       return t('column.upstream');
     },
-    accessor: (item, ctx) => {
-      const summary = upstreamSummary(item.value, ctx);
-      if (summary.source === 'none') return undefined;
-      return summary.source === 'missing' ? t('cell.missing.upstreams', { id: summary.refId ?? '' }) : summary.label;
-    },
+    accessor: (item, ctx) => upstreamSortText(upstreamSummary(item.value, ctx)),
     cell: (item, ctx) => <UpstreamCell summary={upstreamSummary(item.value, ctx)} />,
     defaultVisible: true,
     width: 170,
@@ -84,7 +89,7 @@ export const serviceColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item) => servicePlugins(item.value).map((p) => p.name),
-    cell: (item) => <PluginChips plugins={servicePlugins(item.value)} />,
+    cell: (item) => <PluginChips plugins={serviceChips(item.value)} />,
     defaultVisible: true,
     width: 170,
   },
@@ -94,10 +99,7 @@ export const serviceColumns: ColumnDef[] = [
       return t('column.routes');
     },
     accessor: (item, ctx) => usersOf(item, ctx)?.length,
-    cell: (item, ctx) => {
-      const users = usersOf(item, ctx);
-      return users ? <UsedByCell refs={users} /> : <span className="cell-muted">{t('picker.loading')}</span>;
-    },
+    cell: (item, ctx) => <UseCell use={referenceUse('services', item.id, ctx)} />,
     defaultVisible: true,
     width: 80,
   },
@@ -106,7 +108,7 @@ export const serviceColumns: ColumnDef[] = [
     get header() {
       return t('column.updated');
     },
-    accessor: (item) => time(item.value.update_time),
+    accessor: (item) => epochOf(item.value.update_time),
     cell: (item) => <TimeCell epoch={item.value.update_time} />,
     defaultVisible: true,
     width: 88,
@@ -155,7 +157,7 @@ export const serviceColumns: ColumnDef[] = [
     get header() {
       return t('column.created');
     },
-    accessor: (item) => time(item.value.create_time),
+    accessor: (item) => epochOf(item.value.create_time),
     cell: (item) => <TimeCell epoch={item.value.create_time} />,
     defaultVisible: false,
     width: 88,

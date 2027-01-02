@@ -9,6 +9,8 @@ export interface FieldIds {
   describedBy: string | undefined;
 }
 
+/** The id of a control's label, for what opens from the control and is named as it is. */
+export const labelId = (id: string): string => `${id}-name`;
 export const helpId = (id: string): string => `${id}-help`;
 export const errorId = (id: string): string => `${id}-error`;
 

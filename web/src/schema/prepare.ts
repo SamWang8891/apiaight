@@ -155,8 +155,11 @@ export function normalize(schema: Obj): { schema: Obj; gaps: SchemaGaps; formats
 
 /** Marks a node the wrapping made (Ajv ignores keywords it does not know). */
 const WRAPPER = 'x-apiaight-secret-ref';
+const REFERENCE = '^(?:\\$secret://|\\$[Ee][Nn][Vv]://)';
 /** A string APISIX's is_secret_ref takes, as far as the value goes. */
-const SECRET_REF: Obj = { type: 'string', pattern: '^(?:\\$secret://|\\$[Ee][Nn][Vv]://)' };
+const SECRET_REF: Obj = { type: 'string', pattern: REFERENCE };
+/** Whether `text` is such a string: a node that takes text (of type "string", or of none) takes it unchecked. */
+export const isSecretRef = (text: string): boolean => new RegExp(REFERENCE).test(text);
 
 /** Whether APISIX skips this node for a secret reference (type absent or "string"; a `$ref` node is its target). */
 const skipsRefs = (node: Obj): boolean => typeof node.$ref !== 'string' && (node.type === undefined || node.type === 'string');

@@ -1,9 +1,11 @@
 // Fix round 3: the node table's one rule, pinned on the upstream page with the frame's Save.
-// 1. Leaving a field writes nothing. 2. Typing writes what the list can hold at once. 3. Text a map can't
-// hold is held exactly as typed, flagged, and named by a refused Save. 4. Enter is the explicit commit;
-// 5. "Move <port> to Port" does what Enter does. A commit whose result another row has writes nothing and
-// holds the text as a duplicate. A paste (final wave F7): one address goes in at the cursor and is judged as
-// typed text; several become one node each, as "Add a node" with Enter would make them.
+// 1. Leaving a field writes nothing, but for a node begun in "Add a node", which takes host:port however it is
+// committed (EXPLORE-6). 2. Typing writes what the list can hold at once. 3. Text a map can't hold is held
+// exactly as typed, flagged, and named by a refused Save. 4. Enter is the explicit commit; 5. "Move <port> to
+// Port" does what Enter does. A commit whose result another row has writes nothing and holds the text as a
+// duplicate. A paste (final wave F7): one address goes in at the cursor and is judged as typed text (host:port
+// into an empty "Add a node": as Enter there); several become one node each, as "Add a node" with Enter
+// would make them.
 import { waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { useCallback, useLayoutEffect } from 'react';
@@ -181,12 +183,29 @@ const HELD: [string, HeldCase][] = [
     },
   ],
   [
-    'an address the list has, by "Move <port> to Port" in "Add a node"',
+    // EXPLORE-6: the row stays where it is, so what the user went on to does not go from under them.
+    'an address the list has, by leaving a node begun in "Add a node"',
+    {
+      nodes: { '10.0.0.5:8080': 1, '10.0.0.6:80': 1 },
+      reach: async (u) => {
+        await typeInto(u, newHost(), '10.0.0.5:8080');
+        await u.tab();
+        expect(portN(3)).toHaveFocus();
+      },
+      field: () => hostN(3),
+      typed: '10.0.0.5:8080',
+      message: t('up.nodes.dupOf', { n: 1 }),
+      pending: t('up.pending.duplicate', { node: node(3), addr: '10.0.0.5:8080' }),
+      after: { '10.0.0.5:8080': 1, '10.0.0.6:80': 1, '10.0.0.5': 1 },
+    },
+  ],
+  [
+    'an address the list has, by leaving "Add a node" holding digits:port',
     {
       nodes: { '10:9090': 1 },
       reach: async (u) => {
         await typeInto(u, newHost(), '10:9090');
-        await u.click(main().getByRole('button', { name: t('up.nodes.movePortNew', { port: 9090 }) }));
+        await u.tab();
       },
       field: newHost,
       typed: '10:9090',
@@ -210,9 +229,8 @@ const HELD: [string, HeldCase][] = [
       after: { '10.0.0.5:8080': 1, '10.0.0.6:80': 1 },
     },
   ],
-  // Final wave F7 (these expectations changed): one pasted address goes in as typed, then is judged as typed text.
   [
-    'host:port pasted into "Add a node" (judged as typed: a stray colon)',
+    'an address the list has, host:port pasted into "Add a node" (read as an address at once, EXPLORE-6)',
     {
       nodes: { '10.0.0.5:8080': 1 },
       reach: async (u) => {
@@ -221,11 +239,12 @@ const HELD: [string, HeldCase][] = [
       },
       field: newHost,
       typed: '10.0.0.5:8080',
-      message: t('up.nodes.colonHeld'),
-      pending: t('up.pending.unsaved', { node: newNode(), addr: '10.0.0.5:8080' }),
+      message: t('up.nodes.dupOf', { n: 1 }),
+      pending: t('up.pending.duplicate', { node: newNode(), addr: '10.0.0.5:8080' }),
       after: { '10.0.0.5:8080': 1 },
     },
   ],
+  // Final wave F7 (these expectations changed): one pasted address goes in as typed, then is judged as typed text.
   [
     'host:port pasted over a row\'s host (judged as typed: a stray colon)',
     {
@@ -406,13 +425,13 @@ const HELD: [string, HeldCase][] = [
   ],
   // Fix round 1, R2.3: a write that puts an integer-like key first moves no row's hold to another row.
   [
-    'a duplicate held in a row, then "7 c.example:80" pasted into "Add a node" (the digits key goes first)',
+    'a duplicate held in a row, then "7" and "c.example:80" pasted, a line each, into "Add a node" (the digits key goes first)',
     {
       nodes: { 'a.example:80': 1, 'b.example:80': 1 },
       reach: async (u) => {
         await typeInto(u, hostN(2), 'a.example', true);
         await u.click(newHost());
-        await u.paste('7 c.example:80');
+        await u.paste('7\nc.example:80');
       },
       field: () => hostN(3),
       typed: 'a.example',
@@ -580,8 +599,8 @@ const COMMITS: [string, CommitCase][] = [
     },
   ],
   [
-    '"Move <port> to Port" in "Add a node"',
-    { nodes: { 'a.example': 1 }, reach: (u) => typeInto(u, newHost(), '10:9090'), commit: moveButton(t('up.nodes.movePortNew', { port: 9090 })), expected: { 'a.example': 1, '10:9090': 1 } },
+    'leaving "Add a node" holding digits:port (a map)',
+    { nodes: { 'a.example': 1 }, reach: (u) => typeInto(u, newHost(), '10:9090'), commit: (u) => u.tab(), expected: { 'a.example': 1, '10:9090': 1 } },
   ],
   [
     '"Move <port> to Port" in an array row',
@@ -713,5 +732,64 @@ describe('the node table: each commit is exactly one draft change', () => {
     await user.click(save());
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(writesOf(admin)[0]?.body?.nodes).toEqual(c.expected);
+  });
+});
+
+// EXPLORE-6: stored as a host named "web:8080", without a port, every request to it got 503; only Enter split it.
+describe('host:port typed into "Add a node" is split however it is committed', () => {
+  const heading = () => main().getByRole('heading', { level: 1 });
+  const WAYS: [string, (u: UserEvent) => Promise<void>][] = [
+    ['Save', (u) => u.click(save())],
+    ['Cmd/Ctrl-S at once', saveKeys],
+    [
+      'Enter, then Save',
+      async (u) => {
+        await enter(u);
+        await u.click(save());
+      },
+    ],
+    [
+      'Tab, then Cmd/Ctrl-S',
+      async (u) => {
+        await u.tab();
+        await saveKeys(u);
+      },
+    ],
+    [
+      'a click elsewhere, then Save',
+      async (u) => {
+        await u.click(heading());
+        await u.click(save());
+      },
+    ],
+    [
+      'another tab, then Save',
+      async (u) => {
+        await u.click(main().getByRole('tab', { name: new RegExp(`^${t('up.tab.general')}`) }));
+        await u.click(save());
+      },
+    ],
+  ];
+  const typed = (text: string) => (u: UserEvent) => typeInto(u, newHost(), text);
+  const pasted = async (u: UserEvent) => {
+    await u.click(newHost());
+    await u.paste('web:8080');
+  };
+  const LISTS: [string, { nodes: unknown; begin: (u: UserEvent) => Promise<void>; expected: unknown }][] = [
+    ['an array', { nodes: [{ host: 'a', port: 80, weight: 1 }], begin: typed('web:8080'), expected: [{ host: 'a', port: 80, weight: 1 }, { host: 'web', port: 8080, weight: 1 }] }],
+    ['an array, pasted', { nodes: [], begin: pasted, expected: [{ host: 'web', port: 8080, weight: 1 }] }],
+    ['a map', { nodes: { 'a:80': 1 }, begin: typed('web:8080'), expected: { 'a:80': 1, 'web:8080': 1 } }],
+    ['a map, all digits before the colon', { nodes: { 'a:80': 1 }, begin: typed('10:9090'), expected: { 'a:80': 1, '10:9090': 1 } }],
+    ['a map, pasted', { nodes: { 'a:80': 1 }, begin: pasted, expected: { 'a:80': 1, 'web:8080': 1 } }],
+  ];
+
+  describe.each(LISTS)('%s', (_, c) => {
+    it.each(WAYS)('%s', async (_way, commit) => {
+      const { user, admin } = await edit(c.nodes);
+      await c.begin(user);
+      await commit(user);
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      expect(writesOf(admin)[0]?.body?.nodes).toEqual(c.expected);
+    });
   });
 });

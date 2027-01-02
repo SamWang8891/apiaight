@@ -90,7 +90,7 @@ describe('schema-form fields hold what they do not emit', () => {
     expect(form.held()).toEqual([]);
     const key2 = group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n: 2 }) });
     await form.user.type(key2, 'a');
-    // Task 16b item 51: Save is refused and nothing is kept, so the refusal does not say "only the first is kept".
+    // Task 16b item 51: the refusal of Save names the field; the row's own line says what to do about it.
     expect(form.held()).toEqual([t('ui.pending.duplicateKey', { field: 'limits', key: 'a' })]);
     expect(form.held().join()).not.toContain(t('sf.map.duplicate', { key: 'a' }));
     expect(key2).toHaveAccessibleDescription(t('sf.map.duplicate', { key: 'a' }));
@@ -136,6 +136,14 @@ describe('schema-form fields hold what they do not emit', () => {
     expect(form.value()).toEqual({ body_schema: { type: 'object' } });
     expect(editor).not.toHaveAttribute('aria-invalid');
   });
+});
+
+it('JSON for a type that is none of JSON (a Lua "table", in a plugin of your own) is left to APISIX', async () => {
+  const form = renderSchemaForm({ type: 'object', properties: { opts: { type: 'table' } } }, {});
+  await form.user.click(await screen.findByRole('textbox', { name: t('sf.json.label', { key: 'opts' }) }));
+  await form.user.paste('{"a": 1}');
+  expect(form.held()).toEqual([]);
+  expect(form.value()).toEqual({ opts: { a: 1 } });
 });
 
 describe('a part that would hide a field holding input stays as it is', () => {
@@ -204,6 +212,38 @@ function renderWithOutside(initial: Obj, outside: (value: Obj) => Obj) {
   render(<Page />);
   return { user, held: () => pending.map((e) => e.message), value: () => current };
 }
+
+// Taken away on purpose with what it held (its Remove, its picker's clear button), a part holds nothing when it is back.
+describe('a part cleared while a field in it held input is free again', () => {
+  it('a group removed, then opened again, collapses', async () => {
+    const form = renderSchemaForm({ type: 'object', properties: { timeout: { type: 'object', properties: { connect: { type: 'integer' } } } } }, { timeout: { connect: 5 } });
+    const connect = () => screen.getByRole('spinbutton', { name: 'connect' });
+    await form.user.clear(connect());
+    await form.user.type(connect(), '-');
+    await form.user.click(screen.getByRole('button', { name: t('sf.group.remove', { key: 'timeout' }) }));
+    expect(form.held()).toEqual([]);
+    const toggle = screen.getByRole('button', { name: /^timeout/ });
+    await form.user.click(toggle);
+    expect(connect()).toHaveValue('');
+    await form.user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('a field of several forms, cleared, takes another form', async () => {
+    const form = renderSchemaForm(schemaOf('response-rewrite'), { headers: { set: { 'X-A': 'a' } } }, { idPrefix: 't' });
+    const set = group('set');
+    await form.user.click(set.getByRole('button', { name: t('ui.kv.add') }));
+    await form.user.type(set.getByRole('textbox', { name: t('ui.kv.valueN', { n: 2 }) }), 'x');
+    expect(form.held()).toHaveLength(1);
+    const picker = document.getElementById('t-headers-form')!;
+    const before = picker.textContent;
+    await form.user.click(within(picker.closest<HTMLElement>('.ui-field')!).getByRole('button', { name: t('ui.select.clear') }));
+    expect([form.value(), form.held()]).toEqual([{}, []]);
+    await form.user.click(picker);
+    await form.user.click(screen.getAllByRole('option').find((o) => o.textContent !== before)!);
+    expect(picker).not.toHaveTextContent(before);
+  });
+});
 
 describe('held input is never replaced by a value from outside', () => {
   it('JSON text that does not parse stays when the value changes from outside; fixed, it is what is emitted', async () => {
@@ -351,6 +391,22 @@ describe('map rows equal their value after an outside change too (fix round 3)',
     expect(page.value()).toEqual({ limits: { a: 20 } });
   });
 
+  it('removing a kept row gives back the entry of the new value it stood for; removing that takes it out', async () => {
+    const page = renderWithOutside({ limits: { a: 1, b: 2 } }, () => ({ limits: { a: 1, b: 9 } }));
+    const key = (n: number) => group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n }) });
+    await page.user.clear(key(1));
+    await page.user.type(key(1), 'b');
+    await page.user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(page.held()).toEqual([t('ui.pending.kept', { field: 'limits', n: 1 })]);
+    const first = () => group('limits').getAllByRole('button', { name: new RegExp(`^${t('sf.map.remove', { key: '' })}`) })[0] as HTMLElement;
+    await page.user.click(first());
+    expect(key(1)).toHaveValue('a');
+    expect(page.value()).toEqual({ limits: { a: 1, b: 9 } });
+    expect(page.held()).toEqual([]);
+    await page.user.click(first());
+    expect(page.value()).toEqual({ limits: { b: 9 } });
+  });
+
   it('a key edit and leaving the row, or two row edits, in one task all land (no stale rows)', () => {
     const form = renderSchemaForm(SCHEMA, { limits: { a: 1, b: 2 } });
     const key = (n: number) => group('limits').getByRole('textbox', { name: t('sf.map.keyOf', { n }) });
@@ -378,7 +434,8 @@ describe('map rows equal their value after an outside change too (fix round 3)',
 describe('numbers a double would round are held, never sent rounded', () => {
   const BIG = '9007199254740993';
 
-  it('limit-count.count (a number or text, 3.20): the digits stay, held and flagged, and the rounded number is never emitted', async () => {
+  // As text it would pass APISIX's schema, and then limit-count answers every request with a 500.
+  it('limit-count.count (a whole number or text, 3.20): the digits stay, held and flagged, and neither the rounded number nor the text is ever emitted', async () => {
     const form = renderSchemaForm(schemaOf('limit-count'), { count: 5, time_window: 60 }, { name: 'limit-count' });
     const count = screen.getByRole('textbox', { name: /^count/ });
     await form.user.clear(count);
@@ -387,19 +444,19 @@ describe('numbers a double would round are held, never sent rounded', () => {
     expect(count).toHaveValue(BIG);
     expect(count).toHaveAttribute('aria-invalid', 'true');
     expect(form.held()).toEqual([t('ui.pending.inexact', { field: 'limit-count.count', text: BIG })]);
-    expect(form.changes.mock.calls.some(([v]) => (v as Obj).count === 9007199254740992)).toBe(false);
-    // Fixed, what shows is what is emitted.
+    expect(form.changes.mock.calls.some(([v]) => [9007199254740992, BIG].includes((v as Obj).count as number | string))).toBe(false);
+    // Fixed, what shows is what is emitted: as text, which keeps the digits APISIX drops from a number.
     await form.user.type(count, '{Backspace}1');
     expect(form.held()).toEqual([]);
-    expect(form.value()).toEqual({ count: 9007199254740991, time_window: 60 });
+    expect(form.value()).toEqual({ count: '9007199254740991', time_window: 60 });
   });
 
-  it('a numeric tag (integer items, and number-or-text items) is refused with the reason, and nothing rounded is added', async () => {
+  it('a numeric tag (integer items, and integer-or-text items) is refused with the reason, and nothing rounded is added', async () => {
     const schema: Obj = {
       type: 'object',
       properties: {
         statuses: { type: 'array', items: { type: 'integer' } },
-        limits: { type: 'array', items: { oneOf: [{ type: 'integer' }, { type: 'string' }] } },
+        limits: { type: 'array', items: { oneOf: [{ type: 'integer', minimum: 1 }, { type: 'string' }] } },
       },
     };
     const form = renderSchemaForm(schema, {});

@@ -6,6 +6,17 @@ import type { Obj } from '../api/types';
 
 export const META = '_meta';
 
+const EMPTY: Obj = {};
+
+/**
+ * The config as an object, undefined when it is anything else. An empty list is an empty config: APISIX
+ * takes one where a table is asked for, and returns it as it was sent (`"cors": []`).
+ */
+export function configOf(conf: unknown): Obj | undefined {
+  if (isObj(conf)) return conf;
+  return Array.isArray(conf) && conf.length === 0 ? EMPTY : undefined;
+}
+
 /** The config's `_meta` object, if it has one. */
 export function metaOf(conf: unknown): Obj | undefined {
   return isObj(conf) && isObj(conf[META]) ? conf[META] : undefined;
@@ -23,6 +34,15 @@ export function withoutMeta(conf: Obj): Obj {
 export function withMeta(conf: Obj, meta: Obj | undefined): Obj {
   const rest = withoutMeta(conf);
   return meta && Object.keys(meta).length > 0 ? { [META]: meta, ...rest } : rest;
+}
+
+/**
+ * `conf` with the `_meta` of `from`, whatever that is: an edit of the plugin's own fields leaves it as it
+ * was. APISIX stores an empty one, and on a consumer (whose schema need not know `_meta`) any value.
+ */
+export function withMetaOf(from: unknown, conf: Obj): Obj {
+  const rest = withoutMeta(conf);
+  return isObj(from) && Object.hasOwn(from, META) ? { [META]: from[META], ...rest } : rest;
 }
 
 /** Whether `_meta.disable` turns the plugin off. */

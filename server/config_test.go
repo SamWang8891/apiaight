@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/pem"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -65,6 +67,21 @@ func TestConfigRejectsAdminURLsThatAreNotPlainHTTP(t *testing.T) {
 		msg := loadErr(t, map[string]string{"APISIX_ADMIN_URL": bad})
 		if !strings.Contains(msg, "APISIX_ADMIN_URL") {
 			t.Errorf("%q: error %q does not name APISIX_ADMIN_URL", bad, msg)
+		}
+	}
+}
+
+func TestConfigAdminURLPortIsInRange(t *testing.T) {
+	for _, port := range []string{"0", "65536", "91800", "99999999999999999999"} {
+		msg := loadErr(t, map[string]string{"APISIX_ADMIN_URL": "http://apisix:" + port})
+		want := "APISIX_ADMIN_URL (http://apisix:" + port + "): the port must be from 1 to 65535; use an address such as http://apisix:9180"
+		if msg != want {
+			t.Errorf("port %s:\n got %q\nwant %q", port, msg, want)
+		}
+	}
+	for _, ok := range []string{"http://apisix", "http://apisix:1", "https://[fd00::5]:65535"} {
+		if got := mustLoad(t, map[string]string{"APISIX_ADMIN_URL": ok}).AdminURL.String(); got != ok {
+			t.Errorf("AdminURL = %q, want %q", got, ok)
 		}
 	}
 }
@@ -327,4 +344,53 @@ func TestConfigFileVariableHoldingAKeyIsNotRepeated(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A folder with a private CA, mounted over /etc/ssl/certs, hides the file that the image names itself;
+// Go reads the folder, so that set-up works.
+func TestConfigLeavesTheImagesOwnCAFileUnchecked(t *testing.T) {
+	was := imageCAFile
+	defer func() { imageCAFile = was }()
+	imageCAFile = filepath.Join(t.TempDir(), "hidden") // the real one exists on most Linux machines
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": "https://apisix:9180", "SSL_CERT_FILE": imageCAFile})
+}
+
+// Go's own reader of SSL_CERT_FILE says nothing about a file it cannot use: every request would then
+// fail with "certificate signed by unknown authority", which points at APISIX.
+func TestConfigChecksTheCAFileOfAnHTTPSAdminAPI(t *testing.T) {
+	srv := httptest.NewTLSServer(nil)
+	defer srv.Close()
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
+	const httpsURL = "https://apisix:9180"
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": httpsURL})
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": httpsURL, "SSL_CERT_FILE": writeFile(t, "# APISIX's CA\n"+ca)})
+
+	dir := t.TempDir()
+	cases := map[string]struct{ file, want string }{
+		"missing":        {filepath.Join(dir, "absent"), "SSL_CERT_FILE: the file it names does not exist; it takes the path to a PEM file with the CA certificate, such as /etc/apiaight/apisix-ca.pem"},
+		"empty":          {writeFile(t, ""), "SSL_CERT_FILE: the file it names is empty"},
+		"a directory":    {dir, fmt.Sprintf("SSL_CERT_FILE: the file it names cannot be read as UID %d: is a directory", os.Getuid())},
+		"no certificate": {writeFile(t, "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"), "SSL_CERT_FILE: the file it names holds no certificate in PEM form (-----BEGIN CERTIFICATE-----)"},
+	}
+	if os.Getuid() != 0 {
+		locked := writeFile(t, ca)
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		cases["unreadable"] = struct{ file, want string }{locked, fmt.Sprintf("SSL_CERT_FILE: the file it names cannot be read as UID %d: permission denied", os.Getuid())}
+	}
+	for name, tc := range cases {
+		if msg := loadErr(t, map[string]string{"APISIX_ADMIN_URL": httpsURL, "SSL_CERT_FILE": tc.file}); msg != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", name, msg, tc.want)
+		}
+		// Plain http:// needs no CA: a variable meant for other programs does no harm.
+		mustLoad(t, map[string]string{"APISIX_ADMIN_URL": adminURL, "SSL_CERT_FILE": tc.file})
+	}
+
+	// As Go reads it: a path may be relative, which the _FILE variables above may not.
+	t.Chdir(dir)
+	if err := os.WriteFile("ca.pem", []byte(ca), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustLoad(t, map[string]string{"APISIX_ADMIN_URL": httpsURL, "SSL_CERT_FILE": "ca.pem"})
 }

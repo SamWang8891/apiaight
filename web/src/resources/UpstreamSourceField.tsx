@@ -12,10 +12,10 @@ import { setPath, setPathRaw } from '../editor/draft';
 import { issueAt, withinPath, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { UpstreamForm } from '../upstream/UpstreamForm';
-import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked } from '../ui';
+import { Button, ConfirmDialog, Field, PendingScope, Segmented, useEditingState, useLocked, useViewState, ViewScope } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
-import type { Ctx } from './ctx';
-import type { Subsystem } from './resolve';
+import { waitingFor, type Ctx } from './ctx';
+import { superiorOf, type Subsystem } from './resolve';
 import { ResourcePicker } from './ResourcePicker';
 import { isEmptyUpstream, sourceOf, targetOf, withSource, type UpstreamSource } from './upstreamSource';
 import './resources.css';
@@ -52,9 +52,10 @@ interface Texts {
  * The words that depend on whose upstream this is. A route and a stream route proxy to their own
  * upstream_id and ignore a leftover inline upstream (apisix/init.lua 724, 1894). A service with both
  * serves two readers: its routes take the upstream_id (http), its stream routes the inline one
- * (merge_service_stream_route, plugin.lua 793–799); so it has its own words.
+ * (merge_service_stream_route, plugin.lua 793–799); so it has its own words. A subordinate stream route
+ * (superiorOf) matches no connection itself, and runs no plugin that could name an upstream.
  */
-function textsOf(allowService: boolean, kind: Kind | undefined): Texts {
+function textsOf(allowService: boolean, kind: Kind | undefined, subordinate: boolean): Texts {
   if (!allowService) {
     return {
       note: t('svc.up.noneNote'),
@@ -67,7 +68,7 @@ function textsOf(allowService: boolean, kind: Kind | undefined): Texts {
     };
   }
   return {
-    note: kind === 'stream_routes' ? t('sr.up.noneNote') : t('rt.up.noneNote'),
+    note: subordinate ? t('sr.up.subordinateNote') : kind === 'stream_routes' ? t('sr.up.noneNote') : t('rt.up.noneNote'),
     resolves: t('rt.up.resolvesNone'),
     broken: true,
     discard: t('rt.up.discard.body'),
@@ -92,8 +93,9 @@ function Resolves({ draft, ctx, none, subsystem }: { draft: Obj; ctx: Ctx; none:
       {target.viaService !== undefined && <span className="res-resolves__via">{t('rt.up.viaService', { name: target.viaService })}</span>}
       {target.nodes.length > 0 && (
         <span className="res-resolves__nodes">
-          {target.nodes.map((node) => (
-            <span key={node} className="ui-chip mono">
+          {/* By place: an address can be there twice, if only while a host is being typed. */}
+          {target.nodes.map((node, i) => (
+            <span key={i} className="ui-chip mono">
               {node}
             </span>
           ))}
@@ -109,7 +111,9 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
   // A service's own `service_id` (only possible through the JSON, and refused by APISIX) is no source.
   const sourced = allowService ? draft : { ...draft, service_id: undefined };
   const derived = sourceOf(sourced);
-  const texts = textsOf(allowService, kind);
+  // APISIX merges no service into a stream route that has a superior.
+  const subordinate = superiorOf(sourced) !== undefined;
+  const texts = textsOf(allowService, kind, subordinate);
   // A stream route reads a service's upstream, and its own inline one, in the stream subsystem's way.
   const subsystem: Subsystem = kind === 'stream_routes' ? 'stream' : 'http';
   // A choice the draft can't say yet (Existing before one is picked, Inline before a node is typed)
@@ -120,18 +124,25 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
   let source: UpstreamSource;
   if (derived === 'existing' || derived === 'inline') source = derived;
   else if (pick === 'existing' || pick === 'inline') source = pick;
-  else if (serviceId !== undefined) source = 'service';
+  else if (derived === 'service') source = 'service';
   else source = isNew ? 'inline' : 'none';
 
   const [asking, setAsking] = useState<UpstreamSource>();
   // Whether a field of the inline form holds input it has not emitted: leaving it then asks too.
   const [inlineHeld, setInlineHeld] = useState(false);
+  // What the inline form remembers (the parts a choice took out, useRemoved; the modes chosen) is of one
+  // upstream: once that is discarded, the next one starts under a new name, with nothing of it.
+  const [discarded, setDiscarded] = useViewState('upstream.discarded', 0);
 
   function apply(next: UpstreamSource) {
     setChosen(next);
     setAsking(undefined);
     const d = withSource(draft, next);
     if (d.upstream_id !== draft.upstream_id || d.upstream !== draft.upstream) setDraft(d);
+  }
+  function discard(next: UpstreamSource) {
+    setDiscarded((n) => n + 1);
+    apply(next);
   }
   function choose(next: string) {
     const to = next as UpstreamSource;
@@ -146,10 +157,9 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
     else apply(to);
   }
 
+  const noService = subordinate ? t('sr.up.subordinateService') : serviceId === undefined ? t('rt.up.sourceHelpNoService') : undefined;
   const options = [
-    ...(allowService
-      ? [{ value: 'service', label: t('rt.up.source.service'), disabled: serviceId === undefined, reason: t('rt.up.sourceHelpNoService') }]
-      : []),
+    ...(allowService ? [{ value: 'service', label: t('rt.up.source.service'), disabled: noService !== undefined, reason: noService }] : []),
     { value: 'existing', label: t('rt.up.source.existing') },
     { value: 'inline', label: t('rt.up.source.inline') },
   ];
@@ -161,10 +171,10 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
           <ResourcePicker
             kind="services"
             items={ctx.services}
-            loading={!ctx.loaded.services}
+            waiting={waitingFor(ctx, 'services')}
             clearable
             label={t('rt.up.service')}
-            help={locked ? undefined : t('rt.up.serviceHelp')}
+            help={subordinate && (!locked || serviceId !== undefined) ? noService : locked ? undefined : t('rt.up.serviceHelp')}
             value={serviceId}
             error={issueAt(issues, 'service_id')}
             placeholder={t('rt.up.noService')}
@@ -184,7 +194,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
             value={source}
             onChange={choose}
             options={options}
-            help={locked || !allowService ? undefined : serviceId === undefined ? t('rt.up.sourceHelpNoService') : undefined}
+            help={locked || !allowService || subordinate ? undefined : noService}
             error={issueAt(issues, '')}
           />
         )}
@@ -197,7 +207,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
           <ResourcePicker
             kind="upstreams"
             items={ctx.upstreams}
-            loading={!ctx.loaded.upstreams}
+            waiting={waitingFor(ctx, 'upstreams')}
             clearable
             label={t('rt.up.upstream')}
             value={idOf(draft.upstream_id)}
@@ -208,7 +218,13 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
             <div className="res-leftover">
               <p className="res-source__note">{texts.alsoInline}</p>
               {!locked && (
-                <Button size="sm" onClick={() => setDraft(setPath(draft, ['upstream'], undefined))}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setDiscarded((n) => n + 1);
+                    setDraft(setPath(draft, ['upstream'], undefined));
+                  }}
+                >
                   {texts.removeInline}
                 </Button>
               )}
@@ -220,15 +236,18 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
       {source === 'inline' && (
         <div>
           <PendingScope onChange={(entries) => setInlineHeld(entries.length > 0)}>
-            <UpstreamForm
-              layout="sections"
-              value={isObj(draft.upstream) ? draft.upstream : {}}
-              onChange={(up: Obj) => setDraft(setPathRaw(draft, ['upstream'], up))}
-              issues={withinPath(issues, 'upstream')}
-              ctx={ctx}
-              subsystem={subsystem}
-              stored={isObj(original?.value.upstream) ? original.value.upstream : undefined}
-            />
+            <ViewScope name={`inline${discarded}`}>
+              <UpstreamForm
+                layout="sections"
+                value={isObj(draft.upstream) ? draft.upstream : {}}
+                onChange={(up: Obj) => setDraft(setPathRaw(draft, ['upstream'], up))}
+                issues={withinPath(issues, 'upstream')}
+                ctx={ctx}
+                subsystem={subsystem}
+                owner={kind === 'services' && original ? { kind, id: original.id } : undefined}
+                stored={isObj(original?.value.upstream) ? original.value.upstream : undefined}
+              />
+            </ViewScope>
           </PendingScope>
         </div>
       )}
@@ -240,7 +259,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
         confirmLabel={t('rt.up.discard.confirm')}
         cancelLabel={t('rt.up.discard.cancel')}
         danger
-        onConfirm={() => asking && apply(asking)}
+        onConfirm={() => asking && discard(asking)}
         onCancel={() => setAsking(undefined)}
       />
     </div>

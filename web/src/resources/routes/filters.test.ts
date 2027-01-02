@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../../api/types';
 import { t } from '../../i18n';
-import { applyFilters, type FilterSelection } from '../../table/filter';
+import { applyFilters, narrow, type FilterSelection } from '../../table/filter';
+import { parseQuery } from '../../table/query';
 import { ctxOf, itemOf } from '../../test/ctx';
+import type { Ctx } from '../ctx';
 import { ANY_HOST, NO_SERVICE, routeFilters, UNKNOWN_HOST } from './filters';
 
 const filter = (id: string) => {
@@ -84,6 +86,12 @@ describe('routeFilters', () => {
     expect(filter('host').options(items, ctx).at(-1)?.label).toBe(t('filter.anyHost'));
   });
 
+  it('host: hosts that differ only in case are one choice, as they are one host to APISIX; a link with either finds both', () => {
+    const items = [itemOf('h1', { name: 'upper', host: 'API.example' }), itemOf('h2', { name: 'lower', hosts: ['api.example', 'b.example'] })];
+    expect(filter('host').options(items, ctxOf()).map((o) => o.value)).toEqual(['api.example', 'b.example']);
+    for (const host of ['api.example', 'API.example']) expect(applyFilters(items, '', routeFilters, { host: [host] }, ctxOf()).map((i) => i.value.name), host).toEqual(['upper', 'lower']);
+  });
+
   it('host, while the services load: a route that takes its hosts from one is neither offered nor matched as Any host (fix round 1, R4.1)', () => {
     const items = [itemOf('h1', { name: 'own', host: 'a.example' }), itemOf('h2', { name: 'via', service_id: 'sh' }), itemOf('h3', { name: 'anywhere' })];
     const ctx = ctxOf({ routes: items, loaded: { services: false } });
@@ -105,6 +113,27 @@ describe('routeFilters', () => {
     expect(pick([UNKNOWN_HOST])).toEqual(['via']);
     expect(pick([ANY_HOST])).toEqual(['anywhere']);
     expect(pick(['a.example', UNKNOWN_HOST])).toEqual(['own', 'via']);
+  });
+
+  it('plugin and host, while a list they need loads or once it failed: a route that may match is counted as undecided, not left out unsaid', () => {
+    const items = [
+      itemOf('p1', { name: 'own', host: 'a.example', plugins: { 'key-auth': {} }, service_id: 's1', plugin_config_id: 'pc1' }),
+      itemOf('p2', { name: 'via', service_id: 's1' }),
+      itemOf('p3', { name: 'config', host: 'b.example', plugin_config_id: 'pc1' }),
+      itemOf('p4', { name: 'none', host: 'b.example' }),
+    ];
+    const pick = (selection: FilterSelection, ctx: Ctx) => {
+      const { items: found, undecided } = narrow(items, parseQuery('', []), routeFilters, selection, { ctx });
+      return { names: found.map((i) => i.value.name), undecided };
+    };
+    const loaded = { services: false, pluginConfigs: false };
+    const loading = ctxOf({ loaded });
+    expect(pick({ plugin: ['key-auth'] }, loading)).toEqual({ names: ['own'], undecided: { count: 2, loading: true, plugins: false, failed: [] } });
+    expect(pick({ host: ['a.example'] }, loading)).toEqual({ names: ['own'], undecided: { count: 1, loading: true, plugins: false, failed: [] } });
+    const failed = ctxOf({ loaded, failed: { services: true, pluginConfigs: true } });
+    expect(pick({ plugin: ['key-auth'] }, failed)).toEqual({ names: ['own'], undecided: { count: 2, loading: false, plugins: false, failed: ['services', 'plugin_configs'] } });
+    expect(pick({ host: ['a.example'] }, failed)).toEqual({ names: ['own'], undecided: { count: 1, loading: false, plugins: false, failed: ['services'] } });
+    expect(pick({ host: ['a.example', UNKNOWN_HOST] }, failed)).toEqual({ names: ['own', 'via'], undecided: { count: 0, loading: false, plugins: false, failed: [] } });
   });
 
   it('method: each method in use, ANY for routes that set none (acceptance: filter by method)', () => {

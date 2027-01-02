@@ -39,6 +39,7 @@
  * keeps a focused chip clear of the faded end and its button.
  */
 .tbl-toolbar__filters {
+  position: relative;
   display: flex;
   flex: 0 1 auto;
   align-items: center;
@@ -152,6 +153,21 @@
   pointer-events: none;
 }
 
+/* The box again, for the "/" to measure: one too narrow for the placeholder and the "/" shows the placeholder. */
+.tbl-search__hint {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+/* The icons, paddings and the "/" itself take 86px; the placeholder's width goes by the font. */
+@container (max-width: max(184px, 86px + 13.2ch)) {
+  .tbl-search__key {
+    display: none;
+  }
+}
+
 /* Opens the list of fields: at the end of the box, clear of its own clear button. */
 .tbl-search__help {
   position: absolute;
@@ -186,6 +202,7 @@
 }
 
 .tbl-suggest__list {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
@@ -306,6 +323,7 @@
 }
 
 .tbl-menu--columns .tbl-menu__list {
+  position: relative;
   min-height: 0;
   overflow-y: auto;
 }
@@ -333,6 +351,7 @@
 }
 
 .tbl-menu__list--scroll {
+  position: relative;
   max-height: 300px;
   overflow-y: auto;
 }

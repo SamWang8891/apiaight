@@ -110,6 +110,30 @@ describe('setPathRaw', () => {
   });
 });
 
+// Some clients write an empty object that way (Lua and PHP have one empty table for both): what was set
+// landed on a property of the list, which JSON leaves out, and the save still reported success.
+describe('an empty object stored as []', () => {
+  it('takes a named key as {} does, and is left alone by what sets nothing', () => {
+    for (const set of [setPath, setPathRaw]) {
+      const o: Obj = { upstream: { keepalive_pool: [] }, plugins: [] };
+      expect(set(o, ['upstream', 'keepalive_pool', 'size'], 5)).toEqual({ upstream: { keepalive_pool: { size: 5 } }, plugins: [] });
+      expect(set(o, ['plugins', 'limit-count', 'count'], 2)).toEqual({ upstream: { keepalive_pool: [] }, plugins: { 'limit-count': { count: 2 } } });
+      // A label can be named like an index: it is the path that says which of the two it is.
+      expect(set({ labels: [] }, ['labels', '0'], 'x')).toEqual({ labels: { 0: 'x' } });
+      expect(set(o, ['upstream', 'keepalive_pool', 'size'], undefined)).toBe(o);
+    }
+    expect(setPathRaw({ plugins: [] }, ['plugins', 'cors'], {})).toEqual({ plugins: { cors: {} } });
+    expect(setPath({ rows: [[]] }, ['rows', 0, 'host'], 'h')).toEqual({ rows: [{ host: 'h' }] });
+  });
+
+  it('a list stays one: with an index, emptied, or holding something', () => {
+    expect(setPath({ nodes: [] }, ['nodes', 0, 'host'], 'h')).toEqual({ nodes: [{ host: 'h' }] });
+    expect(setPathRaw({ hosts: ['a'] }, ['hosts'], [])).toEqual({ hosts: [] });
+    expect(setPathRaw({ rows: [['a']] }, ['rows', 0], [])).toEqual({ rows: [[]] });
+    expect(setPath({ nodes: [{ host: 'h' }] }, ['nodes', 1, 'host'], 'i')).toEqual({ nodes: [{ host: 'h' }, { host: 'i' }] });
+  });
+});
+
 describe('removeAt', () => {
   it('removes one element, keeping the order of the rest', () => {
     expect(removeAt({ l: ['a', 'b', 'c'] }, ['l'], 1)).toEqual({ l: ['a', 'c'] });
@@ -134,6 +158,27 @@ describe('removeAt', () => {
     const before = clone(o);
     removeAt(o, ['l'], 0);
     expect(o).toEqual(before);
+  });
+});
+
+// A label, say, can be called that. Compared as JSON: toEqual takes an object's prototype for its key.
+describe('a key named like something every object has (__proto__, constructor)', () => {
+  const labels = (json: string): Obj => ({ labels: JSON.parse(json) as Obj });
+  const json = (v: unknown) => JSON.stringify(v);
+
+  it.each(['__proto__', 'constructor'])('%s is set, kept, read and removed as any other', (key) => {
+    const one = setPath(labels('{"a":"1"}'), ['labels', key], 'x');
+    expect(json(one)).toBe(`{"labels":{"a":"1","${key}":"x"}}`);
+    expect(json(setPathRaw(labels('{"a":"1"}'), ['labels', key, 'deep'], ''))).toBe(`{"labels":{"a":"1","${key}":{"deep":""}}}`);
+    expect(json(setPath(one, ['labels', 'a'], '2'))).toBe(`{"labels":{"a":"2","${key}":"x"}}`);
+    expect(getPath(one, ['labels', key])).toBe('x');
+    expect(json(setPath(one, ['labels', key], ''))).toBe('{"labels":{"a":"1"}}');
+  });
+
+  it.each(['__proto__', 'constructor'])('%s is not there until it is set', (key) => {
+    const without = labels('{"a":"1"}');
+    expect(getPath(without, ['labels', key])).toBeUndefined();
+    expect(setPath(without, ['labels', key], '')).toBe(without);
   });
 });
 

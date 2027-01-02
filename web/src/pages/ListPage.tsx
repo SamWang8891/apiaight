@@ -1,6 +1,6 @@
 import { Switch } from 'radix-ui';
 import { useMemo, useState } from 'react';
-import { useList } from '../api/hooks';
+import { useList, useRefresh } from '../api/hooks';
 import type { Item, Kind, Parent } from '../api/types';
 import { registry, useCtx, type Grouping } from '../resources/registry';
 import { pageTitle, useDocumentTitle } from '../shell/documentTitle';
@@ -55,6 +55,7 @@ function GroupToggle({ grouping, on, onChange }: { grouping: Grouping; on: boole
 export function ListPage({ kind, parent }: { kind: Kind; parent?: Parent }) {
   const def = registry[kind];
   const list = useList(kind, parent);
+  const refresh = useRefresh();
   const ctx = useCtx();
   const actions = useResourceActions(kind, parent, ctx);
   const groupings = def.groupings ?? NO_GROUPINGS;
@@ -97,7 +98,8 @@ export function ListPage({ kind, parent }: { kind: Kind; parent?: Parent }) {
         loading={list.isPending}
         // Data from before a failed refetch stays on screen; the error replaces the table only without it.
         error={list.data ? undefined : (list.error ?? undefined)}
-        onRetry={() => void list.refetch()}
+        // As Refresh: the lists its rows read from have often failed with it.
+        onRetry={() => void refresh(kind, parent)}
       />
       {actions.dialogs}
     </div>

@@ -3,13 +3,13 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { t } from '../i18n';
 import { toast } from '../ui/toast';
 import type { AdminClient } from './client';
-import { ApiError } from './errors';
+import { ApiError, maybeStored, mayNotWrite } from './errors';
 import { queryKeys, scopedKey, useClient, useInvalidate } from './hooks';
 import type { Kind, Parent } from './types';
 
-// Connections whose key turned out read-only (a write came back 401/403), by connection id. Kept in
-// memory only: a reload, or a new key (which gets a new connection id), starts over.
-const readOnly = new Set<string>();
+// The keys that turned out read-only (mayNotWrite, api/errors.ts), by connection id. Kept in memory
+// only: a reload, or another key for the connection, starts over.
+const readOnly = new Map<string, string | undefined>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -17,9 +17,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function markReadOnly(connId: string): void {
-  if (readOnly.has(connId)) return;
-  readOnly.add(connId);
+function markReadOnly(client: AdminClient): void {
+  if (writeRefused(client)) return;
+  readOnly.set(client.conn.id, client.key());
   for (const listener of listeners) listener();
 }
 
@@ -31,17 +31,17 @@ export function resetReadOnlyKeys(): void {
 
 /** True once a write on the active connection was refused for the key's role. */
 export function useReadOnlyKey(): boolean {
-  const connId = useClient().conn.id;
-  return useSyncExternalStore(subscribe, () => readOnly.has(connId));
+  const client = useClient();
+  return useSyncExternalStore(subscribe, () => writeRefused(client));
 }
 
 /**
- * Whether a write on connection `connId` would be refused now, without a request (its key turned out
- * read-only): the rule useWrite enforces, asked synchronously by a caller that would otherwise enter a
- * state first (the editor's saving state, which remounts its fields).
+ * Whether a write through `client` would be refused now, without a request (its connection's key turned
+ * out read-only): the rule useWrite enforces, asked synchronously by a caller that would otherwise enter
+ * a state first (the editor's saving state, which remounts its fields).
  */
-export function writeRefused(connId: string): boolean {
-  return readOnly.has(connId);
+export function writeRefused({ conn, key }: AdminClient): boolean {
+  return readOnly.has(conn.id) && readOnly.get(conn.id) === key();
 }
 
 /**
@@ -55,12 +55,12 @@ export function useWriteRefusal(): string | undefined {
 
 /** Marks the active connection read-only; the Shell then shows its banner. */
 export function useMarkReadOnly(): () => void {
-  const connId = useClient().conn.id;
-  return useCallback(() => markReadOnly(connId), [connId]);
+  const client = useClient();
+  return useCallback(() => markReadOnly(client), [client]);
 }
 
 export interface WriteOptions {
-  /** Lists (and items) to reload after a success: a kind, or one consumer's credentials. */
+  /** Lists (and items) to reload after a success, or after a failure that may hide one (maybeStored): a kind, or one consumer's credentials. */
   invalidate?: { kind: Kind; parent?: Parent }[];
   /**
    * Objects the write deleted: their cached item is dropped (before the reloads), so a page that opens
@@ -85,8 +85,9 @@ function asApiError(err: unknown): ApiError {
 /**
  * Every write in the app goes through this (the editor's save included). It runs `action` with the
  * active client and never throws. On success it reloads the `invalidate` lists (waiting for them),
- * then toasts `success`. On failure it toasts APISIX's message (unless `silent`); an auth failure (a
- * viewer key writing) marks the connection read-only and stays on the page. The one rule of the write
+ * then toasts `success`. On failure it toasts APISIX's message (unless `silent`); a viewer key's
+ * refusal marks the connection read-only and stays on the page; a write that may have been carried out
+ * all the same has the lists reloaded too, as only they can tell. The one rule of the write
  * path: once the connection is known read-only, `action` is not run at all, so nothing is sent
  * (another GET and PUT, a second DELETE): the refusal comes back at once, an `auth` error saying so.
  */
@@ -96,18 +97,20 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
   const queryClient = useQueryClient();
   return useCallback(
     async <T>(action: (client: AdminClient) => Promise<T>, opts: WriteOptions = {}): Promise<WriteResult<T>> => {
-      if (writeRefused(client.conn.id)) {
+      if (writeRefused(client)) {
         const error = new ApiError('auth', t('readOnly.refused'));
         if (!opts.silent) toast.error(error.message);
         return { ok: false, error };
       }
+      const reload = () => Promise.all((opts.invalidate ?? []).map(({ kind, parent }) => invalidate(kind, parent)));
       let value: T;
       try {
         value = await action(client);
       } catch (err) {
         const error = asApiError(err);
-        if (error.kind === 'auth') markReadOnly(client.conn.id);
+        if (mayNotWrite(error)) markReadOnly(client);
         if (!opts.silent) toast.error(error.errorMsg ?? error.message);
+        if (maybeStored(error)) void reload();
         return { ok: false, error };
       }
       for (const { kind, id, parent } of opts.forget ?? []) {
@@ -115,7 +118,7 @@ export function useWrite(): <T>(action: (client: AdminClient) => Promise<T>, opt
         // [credentials, <username>] is the prefix of that consumer's credential items and list (queryKeys).
         if (kind === 'consumers') queryClient.removeQueries({ queryKey: scopedKey(client.conn.id, ['credentials', id]) });
       }
-      await Promise.all((opts.invalidate ?? []).map(({ kind, parent }) => invalidate(kind, parent)));
+      await reload();
       if (opts.success) toast.success(opts.success);
       return { ok: true, value };
     },

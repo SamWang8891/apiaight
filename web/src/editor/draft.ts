@@ -13,12 +13,15 @@ type Container = Obj | unknown[];
 
 const isContainer = (v: unknown): v is Container => typeof v === 'object' && v !== null;
 
+/** What `c` itself holds at `key`, never what every object has (`constructor`, `__proto__`). */
+const childOf = (c: Container, key: string | number): unknown => (Array.isArray(c) ? c[Number(key)] : Object.hasOwn(c, String(key)) ? c[String(key)] : undefined);
+
 /** The value at `path`; undefined when any step is missing or not an object/array. */
 export function getPath(obj: Obj, path: Path): unknown {
   let at: unknown = obj;
   for (const key of path) {
     if (!isContainer(at)) return undefined;
-    at = Array.isArray(at) ? at[Number(key)] : at[String(key)];
+    at = childOf(at, key);
   }
   return at;
 }
@@ -35,15 +38,17 @@ function assign(c: Container, key: string | number, value: unknown): Container {
     copy[Number(key)] = value;
     return copy;
   }
+  // Written as a computed key: assigned, `__proto__` would be the copy's prototype and no key of it.
+  if (value !== undefined) return { ...c, [String(key)]: value };
   const copy: Obj = { ...c };
-  if (value === undefined) delete copy[String(key)];
-  else copy[String(key)] = value;
+  delete copy[String(key)];
   return copy;
 }
 
 /**
  * Sets `value` at `path` in a copy of `c` (only the containers along the path are copied). Missing
- * containers are created: an array when the key after them is a number, else an object.
+ * containers are created: an array when the key after them is a number, else an object. So is one for an
+ * empty array that a named key goes in: an empty object, as clients that know one empty table store it.
  * - An object key is deleted by undefined, and with `prune` by any empty value; with `prune`, an
  *   object left empty by that is deleted from its parent object in turn.
  * - An array element is never removed and an array never shrinks (removeAt does that): an empty
@@ -60,10 +65,11 @@ function update(c: Container, path: Path, value: unknown, prune: boolean): Conta
     if (removes) return Object.hasOwn(c, String(key)) ? assign(c, key, undefined) : c;
     return assign(c, key, value);
   }
-  const child = inArray ? c[Number(key)] : c[String(key)];
-  if (!isContainer(child)) {
+  const child = childOf(c, key);
+  const named = typeof rest[0] !== 'number';
+  if (!isContainer(child) || (named && Array.isArray(child) && child.length === 0)) {
     if (removes) return c;
-    return assign(c, key, update(typeof rest[0] === 'number' ? [] : {}, rest, value, prune));
+    return assign(c, key, update(named ? {} : [], rest, value, prune));
   }
   const next = update(child, rest, value, prune);
   if (next === child) return c;

@@ -4,10 +4,11 @@ import type { ComponentType } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
+import { DraftPluginsTab } from '../../plugins/PluginsTab';
 import { ctxOf, itemOf } from '../../test/ctx';
 import { json } from '../../test/fakeAdmin';
 import { editableControls } from '../../test/schemaForm';
-import { renderTab, type TabOptions } from '../../test/tab';
+import { live, renderTab, type TabOptions } from '../../test/tab';
 import type { TabProps } from '../registry';
 import { GeneralTab, RoutesTab, UpstreamTab } from './bodies';
 import { serviceIssues } from './validate';
@@ -57,6 +58,17 @@ describe('General', () => {
     expect(hosts).toHaveAttribute('aria-invalid', 'true');
     expect(h.held()).toEqual([t('ui.pending.tag', { field: t('svc.general.hosts'), text: 'bad host', reason: t('rt.issue.host', { host: 'bad host' }) })]);
     expect(h.value().hosts).toEqual(['apiaight.test', '*.apiaight.test']);
+  });
+
+  it('a host with a port is taken, with the note the route editor gives, locked too (EXPLORE-35)', async () => {
+    const note = t('rt.match.note.port', { host: 'a.test:9080', bare: 'a.test' });
+    const h = tab(GeneralTab, { id: 'web' });
+    await h.user.type(screen.getByRole('textbox', { name: t('svc.general.hosts') }), 'a.test:9080{Enter}');
+    expect(h.value().hosts).toEqual(['a.test:9080']);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    h.unmount();
+    tab(GeneralTab, { id: 'web', hosts: ['a.test:9080'] }, { locked: true });
+    expect(screen.getByText(note)).toBeInTheDocument();
   });
 
   it('removing the last host removes hosts', async () => {
@@ -118,6 +130,13 @@ describe('General', () => {
     expect(overview).not.toHaveTextContent(t('svc.overview.noRoutes'));
   });
 
+  it('the overview names the lists it could not count, once their read failed', () => {
+    tab(GeneralTab, WEB, { locked: true, ctx: ctxOf({ ...CTX, loaded: { routes: false, streamRoutes: false }, failed: { routes: true, streamRoutes: true } }) });
+    const overview = screen.getByRole('region', { name: t('svc.overview') });
+    expect(overview).toHaveTextContent(t('cell.unchecked', { lists: `${t('kind.routes.plural')}, ${t('kind.stream_routes.plural')}` }));
+    expect(overview).not.toHaveTextContent(t('picker.loading'));
+  });
+
   it('the overview of a service without an upstream, plugins or routes', async () => {
     tab(GeneralTab, { id: 'bare', name: 'bare' }, { locked: true });
     const overview = screen.getByRole('region', { name: t('svc.overview') });
@@ -136,7 +155,39 @@ describe('Upstream', () => {
   });
 });
 
+describe('Plugins', () => {
+  const Plugins = (p: TabProps) => <DraftPluginsTab {...p} scope="service" />;
+
+  it.each([true, false])('a service that stores a script says, above the cards, that its HTTP routes run it instead of these (locked: %s)', async (locked) => {
+    const { container } = tab(Plugins, { ...WEB, script: 'local _M = {} return _M' }, { locked });
+    const note = screen.getByText(t('pl.serviceScript'));
+    expect(note.compareDocumentPosition(await screen.findByRole('group', { name: 'gzip' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll('.pl-note--warn')).toHaveLength(1);
+  });
+
+  it('one without a script says nothing of it', async () => {
+    tab(Plugins, WEB, { locked: true });
+    expect(await screen.findByRole('group', { name: 'gzip' })).toBeInTheDocument();
+    expect(screen.queryByText(t('pl.serviceScript'))).not.toBeInTheDocument();
+  });
+});
+
 describe('Routes', () => {
+  it('a list that could not be read says so, with the reason, and Retry reads it again', async () => {
+    let down = true;
+    const h = tab(live(RoutesTab), WEB, {
+      admin: { objects: { routes: [{ id: 'web-home', name: 'web-home', uri: '/*', service_id: 'web' }] }, replies: { routes: () => (down ? json(500, { error_msg: 'etcd down' }) : undefined) } },
+    });
+    const routes = await screen.findByRole('region', { name: t('kind.routes.plural') });
+    const alert = await within(routes).findByRole('alert');
+    expect(alert).toHaveTextContent(t('table.error', { plural: t('kind.routes.plural') }));
+    expect(alert).toHaveTextContent('etcd down');
+    expect(within(routes).queryByText(t('svc.routes.noRoutes'))).not.toBeInTheDocument();
+    down = false;
+    await h.user.click(within(alert).getByRole('button', { name: t('table.retry') }));
+    expect(await within(routes).findByRole('link', { name: 'web-home' })).toBeInTheDocument();
+  });
+
   it('lists only the routes and stream routes with this service_id, each with Edit only', async () => {
     const h = tab(RoutesTab, WEB);
     const routes = await screen.findByRole('region', { name: t('kind.routes.plural') });

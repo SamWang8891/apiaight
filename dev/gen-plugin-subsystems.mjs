@@ -6,6 +6,7 @@
 // run there, without the Admin API's plugin list (which needs a request and reflects config.yaml).
 // AUTH_PLUGINS are the http plugins whose module declares `type = 'auth'`: APISIX never runs one
 // that reaches a route through a consumer or its group (apisix/plugin.lua 612–614).
+// REWRITE_PLUGINS are those with a rewrite phase: set by a consumer and by its group, APISIX may run neither.
 //
 //   node dev/gen-plugin-subsystems.mjs [path/to/apisix]    default ~/apiaight-ref/apisix
 //
@@ -39,6 +40,13 @@ const source = (name) => {
   return readFileSync(existsSync(file) ? file : join(ROOT, 'apisix', 'plugins', name, 'init.lua'), 'utf8');
 };
 const auth = http.filter((name) => /^\s*type\s*=\s*["']auth["']\s*,?\s*$/m.test(source(name)));
+/** Declares `_M.rewrite`; or is built by a module that lists the phases it declares (the serverless ones). */
+const hasRewrite = (name) => {
+  const builder = /^return require\("apisix\.plugins\.([\w.-]+)"\)\(/m.exec(source(name))?.[1];
+  if (!builder) return /^function _M\.rewrite\b/m.test(source(name));
+  return /"rewrite"/.test(readFileSync(join(ROOT, 'apisix', 'plugins', `${builder.replaceAll('.', '/')}.lua`), 'utf8'));
+};
+const rewrite = http.filter(hasRewrite);
 const list = (names) => `[\n${names.map((n) => `  ${JSON.stringify(n)},`).join('\n')}\n]`;
 
 writeFileSync(
@@ -55,6 +63,9 @@ export const STREAM_PLUGINS: readonly string[] = ${list(stream)};
 
 /** The http plugins whose module declares \`type = 'auth'\`. */
 export const AUTH_PLUGINS: readonly string[] = ${list(auth)};
+
+/** The http plugins that work in the rewrite phase, among others perhaps. */
+export const REWRITE_PLUGINS: readonly string[] = ${list(rewrite)};
 `,
 );
-console.log(`wrote ${OUT}: ${http.length} http, ${stream.length} stream, ${auth.length} auth`);
+console.log(`wrote ${OUT}: ${http.length} http, ${stream.length} stream, ${auth.length} auth, ${rewrite.length} with a rewrite phase`);

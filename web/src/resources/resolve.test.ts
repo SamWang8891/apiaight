@@ -3,8 +3,9 @@ import { t } from '../i18n';
 import { EC_IPV6, FAR } from '../test/certs';
 import { ctxOf, itemOf } from '../test/ctx';
 import * as resolve from './resolve';
-import type { Kind } from '../api/types';
-import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslExpiries, sslForHost, upstreamSummary } from './resolve';
+import type { Item, Kind, Obj } from '../api/types';
+import type { Ctx } from './ctx';
+import { effectivePlugins, labelPairs, nameOfValue, referenceLists, referenceUse, referencesTo, resolveRef, routeHosts, routeScript, sniList, sslEnd, sslExpiries, sslForHost, sslNotAfter, upstreamSortText, upstreamSummary } from './resolve';
 
 describe('nameOfValue', () => {
   it('takes name, then username, then desc, skipping empty strings', () => {
@@ -13,6 +14,13 @@ describe('nameOfValue', () => {
     expect(nameOfValue({ desc: 'd' })).toBe('d');
     expect(nameOfValue({ name: 3 })).toBeUndefined();
     expect(nameOfValue({})).toBeUndefined();
+  });
+
+  // EXPLORE-28: APISIX stores a name of spaces, and a link of one can't be seen or clicked.
+  it('skips a name of nothing but spaces, and shows any other as it is', () => {
+    expect(nameOfValue({ name: '   ', desc: 'd' })).toBe('d');
+    expect(nameOfValue({ name: ' ', username: '\t', desc: '\u3000\n' })).toBeUndefined();
+    expect(nameOfValue({ name: ' n ' })).toBe(' n ');
   });
 });
 
@@ -87,6 +95,15 @@ describe('upstreamSummary', () => {
       itemOf('empty', { name: 'empty' }),
       itemOf('broken', { name: 'broken', upstream_id: 'gone' }),
     ],
+  });
+
+  it('an upstream or a service with a name of spaces is called what one without a name is', () => {
+    const blank = ctxOf({
+      upstreams: [itemOf('u', { name: '  ', nodes: { '10.0.9.1:80': 1 } })],
+      services: [itemOf('s', { name: '  ', upstream_id: 'u' })],
+    });
+    expect(upstreamSummary({ upstream_id: 'u' }, blank).label).toBe('10.0.9.1:80');
+    expect(upstreamSummary({ service_id: 's' }, blank).label).toBe('10.0.9.1:80');
   });
 
   it('gives the same nodes for the map and the array shape', () => {
@@ -219,12 +236,92 @@ describe('upstreamSummary', () => {
     });
   });
 
+  // APISIX answers 404 for such a route (apisix/init.lua 1031–1036) and ends such a stream route's connection
+  // (1907–1912) before it looks at an upstream of their own.
+  it('reports a service that is missing, not the upstream of its own that is never reached', () => {
+    const missing = { label: t('ui.empty'), nodes: [], source: 'missing_service', refId: 'gone' };
+    const inline = { service_id: 'gone', upstream: { nodes: { 'own.test:80': 1 } } };
+    expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(missing);
+    expect(upstreamSummary(inline, ctx)).toEqual(missing);
+    expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx)).toEqual(missing);
+    expect(upstreamSummary(inline, ctx, 'stream')).toEqual(missing);
+    // A stream route with an upstream_id never asks for its service (asStreamRoute).
+    expect(upstreamSummary({ service_id: 'gone', upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    // Not while the services load: then it may well be there.
+    expect(upstreamSummary(inline, ctxOf({ loaded: { services: false } }))).toMatchObject({ source: 'inline' });
+  });
+
+  // By reading: APISIX never matches such a route itself (stream/router/ip_port.lua 102–106), and a protocol
+  // that routes a request to it looks in the route alone, the inline one first (stream/xrpc/sdk.lua 165–177).
+  it("a subordinate stream route (xRPC) has its inline upstream, else its upstream_id, never its service's", () => {
+    const protocol = { name: 'redis', superior_id: 'sup' };
+    const upstream = { nodes: { 'own.test:80': 1 } };
+    expect(upstreamSummary({ protocol, upstream, upstream_id: 'web-pool' }, ctx, 'stream')).toMatchObject({ source: 'inline', nodes: ['own.test:80'] });
+    expect(upstreamSummary({ protocol, upstream_id: 'web-pool', service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'upstream', refId: 'web-pool' });
+    expect(upstreamSummary({ protocol, service_id: 'billing' }, ctx, 'stream')).toEqual({ label: t('ui.empty'), nodes: [], source: 'none' });
+    expect(upstreamSummary({ protocol, upstream, service_id: 'gone' }, ctx, 'stream')).toMatchObject({ source: 'inline' });
+    // Its superior is a stream route like any other.
+    expect(upstreamSummary({ protocol: { name: 'redis' }, service_id: 'billing' }, ctx, 'stream')).toMatchObject({ source: 'service', refId: 'billing' });
+  });
+
   it('has none when nothing gives an upstream', () => {
     const none = { label: t('ui.empty'), nodes: [], source: 'none' };
     expect(upstreamSummary({ uri: '/healthz', plugins: { mocking: {} } }, ctx)).toEqual(none);
     expect(upstreamSummary({ service_id: 'empty' }, ctx)).toEqual(none);
-    expect(upstreamSummary({ service_id: 'gone' }, ctx)).toEqual(none);
     expect(upstreamSummary({ upstream: { nodes: [] } }, ctx)).toEqual({ ...none, source: 'inline' });
+  });
+});
+
+// Until a list has loaded, an id it does not hold is not a dangling reference (ctx.ts Ctx.loaded).
+describe('a reference whose list is not there', () => {
+  const loading = (list: 'services' | 'upstreams') => ctxOf({ services: ctxServices, loaded: { [list]: false }, ...(list === 'services' ? { services: [] } : {}) });
+  const failed = (list: 'services' | 'upstreams') => ctxOf({ services: list === 'services' ? [] : ctxServices, loaded: { [list]: false }, failed: { [list]: true } });
+  const ctxServices = [itemOf('web', { name: 'web', upstream_id: 'u1' }), itemOf('7', { upstream_id: 'u1' }), itemOf('own', { upstream: { nodes: { 'own.test:80': 1 } } })];
+
+  it('resolveRef says why there is no object: loading, failed, or (neither) no object has the id', () => {
+    expect(resolveRef('services', 'web', loading('services'))).toEqual({ id: 'web', waiting: 'loading' });
+    expect(resolveRef('services', 'web', failed('services'))).toEqual({ id: 'web', waiting: 'failed' });
+    expect(resolveRef('services', 'gone', ctxOf({ services: ctxServices }))).toEqual({ id: 'gone' });
+    expect(resolveRef('services', 'web', ctxOf({ services: ctxServices }))).toEqual({ id: 'web', item: ctxServices[0] });
+    expect(resolveRef('services', undefined, loading('services'))).toBeUndefined();
+  });
+
+  it("upstreamSummary: an object's own upstream_id is not missing, but loading or failed, naming the id", () => {
+    expect(upstreamSummary({ upstream_id: 'u1' }, loading('upstreams'))).toEqual({ label: 'u1', nodes: [], source: 'loading', refId: 'u1' });
+    expect(upstreamSummary({ upstream_id: 'u1' }, failed('upstreams'))).toEqual({ label: 'u1', nodes: [], source: 'failed', refId: 'u1' });
+  });
+
+  it('upstreamSummary: with only a service, what it proxies to is not known until the services are (never none)', () => {
+    expect(upstreamSummary({ service_id: 'web' }, loading('services'))).toEqual({ label: t('ui.empty'), nodes: [], source: 'loading' });
+    expect(upstreamSummary({ service_id: 'web' }, failed('services'), 'stream')).toEqual({ label: t('ui.empty'), nodes: [], source: 'failed' });
+  });
+
+  it('upstreamSummary: a loaded service is named though its upstream can not be told yet; its inline one needs no list', () => {
+    expect(upstreamSummary({ service_id: 'web' }, loading('upstreams'))).toEqual({ label: 'web', nodes: [], source: 'service', refId: 'web' });
+    expect(upstreamSummary({ service_id: 7 }, failed('upstreams'))).toEqual({ label: 'u1', nodes: [], source: 'service', refId: '7' });
+    expect(upstreamSummary({ service_id: 'own' }, loading('upstreams'))).toMatchObject({ nodes: ['own.test:80'], source: 'service' });
+  });
+
+  it('upstreamSortText: the id of one not known, in place of "missing …"', () => {
+    const sorted = (object: Obj, ctx: Ctx) => upstreamSortText(upstreamSummary(object, ctx));
+    expect(sorted({ upstream_id: 'u1' }, loading('upstreams'))).toBe('u1');
+    expect(sorted({ upstream_id: 'u1' }, failed('upstreams'))).toBe('u1');
+    expect(sorted({ service_id: 'web' }, loading('services'))).toBeUndefined();
+    expect(sorted({ upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.upstreams', { id: 'u1' }));
+    expect(sorted({ service_id: 'web', upstream_id: 'u1' }, ctxOf())).toBe(t('cell.missing.services', { id: 'web' }));
+    expect(sorted({}, ctxOf())).toBeUndefined();
+    expect(sorted({ service_id: 'web' }, ctxOf({ services: ctxServices, upstreams: [itemOf('u1', { name: 'pool' })] }))).toBe('web');
+  });
+
+  // EXPLORE-30: table/sort.ts puts empty cells last either way, but the dash is a text that comes before every name.
+  it('upstreamSortText: nothing where the cell shows —, as for an upstream without nodes', () => {
+    const sorted = (object: Obj, upstreams: Item[] = []) => upstreamSortText(upstreamSummary(object, ctxOf({ upstreams })));
+    for (const nodes of [{}, []]) {
+      expect(sorted({ upstream: { type: 'roundrobin', nodes } })).toBeUndefined();
+      expect(sorted({ upstream_id: 'u1' }, [itemOf('u1', { type: 'roundrobin', nodes })])).toBeUndefined();
+      expect(sorted({ upstream_id: 'u1' }, [itemOf('u1', { type: 'roundrobin', nodes, name: 'pool' })])).toBe('pool');
+    }
+    expect(sorted({ upstream: { type: 'roundrobin', nodes: { '10.0.0.1:80': 1 } } })).toBe('10.0.0.1:80');
   });
 });
 
@@ -414,6 +511,31 @@ describe('sslForHost', () => {
     expect(sslForHost('*.other.test', ctx)).toBeUndefined();
   });
 
+  it('reads a list of SSLs once, however many hosts it is asked about: the SSL list and a sort of the routes by expiry ask for every route host', () => {
+    let reads = 0;
+    const ssls = Array.from({ length: 200 }, (_, i): Item => {
+      const { value } = ssl(`s${i}`, { snis: [`a${i}.test`, `*.b${i}.test`] });
+      return {
+        id: `s${i}`,
+        get value() {
+          reads += 1;
+          return value;
+        },
+      };
+    });
+    const ctx = ctxOf({ ssls });
+    expect(sslForHost('a0.test', ctx)?.item.id).toBe('s0');
+    reads = 0;
+    for (let i = 0; i < 200; i++) {
+      expect(sslForHost(`a${i}.test`, ctx)?.item.id).toBe(`s${i}`);
+      expect(sslForHost(`www.b${i}.test`, ctx)?.item.id).toBe(`s${i}`);
+    }
+    // Only the certificate each answer names, for its expiry.
+    expect(reads).toBe(400);
+    // A new list is looked up afresh.
+    expect(sslForHost('a0.test', { ...ctx, ssls: [ssl('new', { snis: ['a0.test'] })] })?.item.id).toBe('new');
+  });
+
   it('gives notAfter in milliseconds from validity_end in seconds, else undefined', () => {
     const ctx = ctxOf({
       ssls: [ssl('dated', { snis: ['a.test'], validity_end: 1_800_000_000 }), ssl('plain', { snis: ['b.test'] })],
@@ -441,6 +563,45 @@ describe('sslForHost', () => {
     });
     expect(sslForHost('a.test', ctx)?.item.id).toBe('soon');
     expect(sslExpiries(sslForHost('a.test', ctx))).toEqual([Date.UTC(2027, 10, 14, 13, 47, 19), Date.UTC(2051, 5, 30, 23, 59, 59)]);
+  });
+});
+
+// APISIX presents a server certificate's additional pairs too, whichever a client can use (an ECDSA one
+// beside an RSA one): one that has ended breaks TLS for those clients, whatever the main one says.
+describe('sslEnd: the first of an SSL\'s certificates to end', () => {
+  const SOON = Date.UTC(2027, 10, 14, 13, 47, 19);
+  const LATE = Date.UTC(2051, 5, 30, 23, 59, 59);
+
+  it.each<[string, Obj, { notAfter: number; extra?: number } | undefined]>([
+    ['the main one alone', { cert: EC_IPV6 }, { notAfter: SOON }],
+    ['the main one, ending first', { cert: EC_IPV6, certs: [FAR] }, { notAfter: SOON }],
+    ['an additional one, by its place', { cert: FAR, certs: [FAR, EC_IPV6] }, { notAfter: SOON, extra: 2 }],
+    ['both the same: the main one', { cert: EC_IPV6, certs: [EC_IPV6] }, { notAfter: SOON }],
+    ['an additional one before validity_end', { cert: FAR, validity_end: 1_900_000_000, certs: [EC_IPV6] }, { notAfter: SOON, extra: 1 }],
+    ['one that cannot be read is left out', { cert: FAR, certs: ['$secret://vault/1/cert', 7] }, { notAfter: LATE }],
+    ['only an additional one can be read', { cert: '$secret://vault/1/cert', certs: [EC_IPV6] }, { notAfter: SOON, extra: 1 }],
+    ['none can be read', { cert: 'not a PEM', certs: ['neither'] }, undefined],
+    ['a client certificate: APISIX presents no additional one of it', { type: 'client', cert: FAR, certs: [EC_IPV6] }, { notAfter: LATE }],
+  ])('%s', (_what, value, end) => {
+    expect(sslEnd({ type: 'server', ...value })).toEqual(end);
+    expect(sslNotAfter({ type: 'server', ...value })).toBe(end?.notAfter);
+  });
+
+  it('counts where the routes show it: for each certificate a host may get', () => {
+    const ctx = ctxOf({ ssls: [itemOf('pair', { snis: ['a.test'], cert: FAR, certs: [EC_IPV6] }), itemOf('far', { snis: ['a.test'], cert: FAR })] });
+    expect(sslExpiries(sslForHost('a.test', ctx))).toEqual([SOON, LATE]);
+  });
+
+  it('is worked out once per stored object: every sort and filter by expiry asks for each', () => {
+    let reads = 0;
+    const ssl: Obj = {
+      get cert() {
+        reads += 1;
+        return EC_IPV6;
+      },
+    };
+    expect([sslNotAfter(ssl), sslNotAfter(ssl), sslEnd(ssl)?.notAfter]).toEqual([SOON, SOON, SOON]);
+    expect(reads).toBe(1);
   });
 });
 
@@ -532,6 +693,19 @@ describe('referencesTo', () => {
     expect(referencesTo('upstreams', 'u9', withRule)).toEqual([{ kind: 'global_rules', id: 'g-split', name: 'g-split' }]);
   });
 
+  // APISIX does not look at stream routes before it deletes an upstream (apisix/admin/upstreams.lua 90–129), so nothing but
+  // this answer warns; without the upstream the plugin refuses the connection (apisix/plugins/traffic-split.lua 252–263).
+  it('finds a stream route whose traffic-split names an upstream, once when it also proxies to it', () => {
+    const split = (id: string) => ({ 'traffic-split': { rules: [{ weighted_upstreams: [{ upstream_id: id, weight: 1 }] }] } });
+    const streams = ctxOf({
+      streamRoutes: [itemOf('sr-split', { server_port: 9100, plugins: split('u9') }), itemOf('sr-both', { upstream_id: 'u9', plugins: split('u9') }), itemOf('sr-other', { plugins: split('u8') })],
+    });
+    expect(referencesTo('upstreams', 'u9', streams)).toEqual([
+      { kind: 'stream_routes', id: 'sr-both', name: 'sr-both' },
+      { kind: 'stream_routes', id: 'sr-split', name: 'sr-split' },
+    ]);
+  });
+
   // Final wave F5: APISIX refuses to delete a stream route another names as protocol.superior_id (apisix/admin/stream_routes.lua 150–152).
   it("finds the stream routes naming one as their protocol's superior, a numeric id compared as a string", () => {
     const xrpc = ctxOf({
@@ -554,6 +728,31 @@ describe('referencesTo', () => {
     expect(referencesTo('consumers', 'alice', ctx)).toEqual([]);
     expect(referencesTo('global_rules', 'g', ctx)).toEqual([]);
     expect(referencesTo('secrets', 'vault/1', ctx)).toEqual([]);
+  });
+});
+
+// APISIX presents the client certificate that the upstream of a traffic-split rule names (init.lua
+// 683–700), takes the delete of one in use all the same, and then answers 502 (checked live).
+describe('a client certificate named by an upstream inside a traffic-split config', () => {
+  const plugins = { 'traffic-split': { rules: [{ weighted_upstreams: [{ weight: 1 }, { weight: 1, upstream: { type: 'roundrobin', nodes: { '10.0.0.1:443': 1 }, tls: { client_cert_id: 'c1' } } }] }] } };
+  it.each([
+    ['routes', 'routes'],
+    ['services', 'services'],
+    ['streamRoutes', 'stream_routes'],
+    ['pluginConfigs', 'plugin_configs'],
+    ['consumers', 'consumers'],
+    ['consumerGroups', 'consumer_groups'],
+    ['globalRules', 'global_rules'],
+  ] as const)('is used by what holds that config: %s', (list, kind) => {
+    const ctx = ctxOf({ ssls: [itemOf('c1', { type: 'client' })], [list]: [itemOf('x', { plugins })] });
+    expect(referenceUse('ssls', 'c1', ctx)).toEqual({ refs: [{ kind, id: 'x', name: 'x' }] });
+    // Until that list has loaded, nothing says it is unused.
+    expect(referenceUse('ssls', 'c1', ctxOf({ loaded: { [list]: false } }))).toEqual({ loading: true });
+  });
+
+  it('named there and by the object\'s own upstream: listed once', () => {
+    const ctx = ctxOf({ routes: [itemOf('r', { upstream: { nodes: {}, tls: { client_cert_id: 'c1' } }, plugins })] });
+    expect(referencesTo('ssls', 'c1', ctx)).toEqual([{ kind: 'routes', id: 'r', name: 'r' }]);
   });
 });
 
@@ -681,9 +880,9 @@ describe('every exported resolver, on odd shapes', () => {
 
   it('lists every exported function once, so a new one is added here', () => {
     expect(Object.keys(resolve).filter((name) => typeof (resolve as Record<string, unknown>)[name] === 'function').sort()).toEqual([
-      'asStreamRoute', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
-      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslExpiries', 'sslForHost', 'sslNotAfter',
-      'streamEffectivePlugins', 'upstreamSummary',
+      'asStreamRoute', 'certainPlugins', 'discoveryOf', 'effectivePlugins', 'findInCtx', 'isEnabled', 'labelPairs', 'nameOfValue', 'nodesOf', 'ownUpstream', 'referenceIndex', 'referenceLists', 'referenceUse', 'referencesTo', 'resolveRef',
+      'routeHosts', 'routeHostsLoading', 'routeHostsUnknown', 'routeScript', 'servedToClients', 'sniList', 'sslEnd', 'sslExpiries', 'sslForHost', 'sslNotAfter', 'sslsForHost',
+      'streamEffectivePlugins', 'superiorOf', 'upstreamSortText', 'upstreamSummary',
     ]);
   });
 
@@ -704,14 +903,18 @@ describe('every exported resolver, on odd shapes', () => {
         resolve.ownUpstream(v, ctx, true);
         resolve.upstreamSummary(v, ctx);
         resolve.upstreamSummary(v, ctx, 'stream');
+        resolve.upstreamSortText(resolve.upstreamSummary(v, ctx));
         resolve.effectivePlugins(v, ctx);
         resolve.streamEffectivePlugins(v, ctx);
         resolve.asStreamRoute(v);
+        resolve.certainPlugins(v, ctx);
+        resolve.certainPlugins(v, servicesFailed);
         resolve.discoveryOf(v);
         resolve.nodesOf(v);
         resolve.sniList(v);
         resolve.servedToClients(v);
         resolve.sslNotAfter(v);
+        resolve.sslEnd(v);
         for (const kind of ['services', 'upstreams', 'plugin_configs', 'consumer_groups', 'consumers', 'routes', 'stream_routes', 'ssls'] as const) {
           resolve.resolveRef(kind, v.id, ctx);
           resolve.findInCtx(kind, String(v.id), ctx);

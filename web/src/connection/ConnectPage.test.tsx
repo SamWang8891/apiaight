@@ -40,6 +40,11 @@ function expectLogoBesideName() {
   expect(within(name).queryByRole('img')).toBeNull();
 }
 
+/** The page as if opened by another protocol than jsdom's http:. */
+function servedOver(protocol: 'https:' | 'file:') {
+  vi.stubGlobal('location', new Proxy(window.location, { get: (target, name) => (name === 'protocol' ? protocol : (Reflect.get(target, name) as unknown)) }));
+}
+
 describe('Connect page', () => {
   it('shows the logo beside the app name', async () => {
     await openConnect();
@@ -72,6 +77,16 @@ describe('Connect page', () => {
     expect(await screen.findByRole('navigation', { name: t('shell.nav') })).toBeInTheDocument();
   });
 
+  it('without a name given, calls it after its host and path: several Admin APIs can be behind one host', async () => {
+    const { user } = await openConnect({ key: KEY });
+    await user.type(screen.getByLabelText(t('connect.url')), 'https://gw.example.com/staging/');
+    expect(screen.getByLabelText(t('connect.name'))).toHaveAttribute('placeholder', 'gw.example.com/staging');
+    await user.type(screen.getByLabelText(t('connect.key'), { exact: false }), KEY);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain('"name":"gw.example.com/staging"');
+  });
+
   it('uses the name given', async () => {
     const { user } = await openConnect({ key: KEY });
     await user.type(screen.getByLabelText(t('connect.name')), 'staging');
@@ -98,6 +113,24 @@ describe('Connect page', () => {
     expect(alert.textContent).toContain('enable_admin_cors');
   });
 
+  it('says that no answer came, not that APISIX must allow this browser, when the connection is silent', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+      renderApp({ hash: '#/connect' });
+      await screen.findByRole('heading', { level: 1, name: t('connect.title') });
+      vi.stubGlobal('fetch', (_: unknown, init?: RequestInit) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+      await fillAndSubmit(user, 'http://10.1.2.3:9180', KEY);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(t('connect.network', { url: 'http://10.1.2.3:9180/apisix/admin' }));
+      expect(alert).toHaveTextContent(t('api.noAnswer', { seconds: 60 }));
+      expect(alert).not.toHaveTextContent('enable_admin_cors');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says when the answer is not from an APISIX Admin API, with the status', async () => {
     const { user } = await openConnect({ replies: { routes: html502 } });
     await fillAndSubmit(user, 'http://10.1.2.3:9180', KEY);
@@ -120,6 +153,35 @@ describe('Connect page', () => {
       expect(adminRequests(admin.requests)).toEqual([]);
     });
   }
+
+  it.each([
+    ['http://127.0.0.1:9180/ui/?page=1', 'connect.urlQuery'],
+    ['http://127.0.0.1:9180/#/routes', 'connect.urlQuery'],
+    ['http://admin:secret@127.0.0.1:9180', 'connect.urlCredentials'],
+  ])('refuses %j inline and says why, without calling the API', async (url, reason) => {
+    const { user, admin } = await openConnect();
+    await fillAndSubmit(user, url, KEY);
+    expect(await screen.findByText(t(reason))).toBeInTheDocument();
+    expect(screen.getByLabelText(t('connect.url'))).toHaveAttribute('aria-invalid', 'true');
+    expect(adminRequests(admin.requests)).toEqual([]);
+  });
+
+  it.each([
+    ['a zero-width space from a chat or a document', `${KEY}\u200b`, 33, 'U+200B'],
+    ['a smart quote', `\u201c${KEY}`, 1, 'U+201C'],
+    ['a soft hyphen, which the browser would send as another byte', `${KEY.slice(0, 4)}\u00ad${KEY.slice(4)}`, 5, 'U+00AD'],
+  ])('refuses a key with %s inline, naming the character, without calling the API', async (_, key, position, code) => {
+    const { user, admin } = await openConnect();
+    await user.type(screen.getByLabelText(t('connect.url')), 'http://127.0.0.1:9180');
+    const field = screen.getByLabelText(t('connect.key'), { exact: false });
+    await user.click(field);
+    await user.paste(key);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    expect(await screen.findByText(t('connect.keyCharacter', { position, code }))).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(adminRequests(admin.requests)).toEqual([]);
+  });
 
   it('asks for a URL before calling the API', async () => {
     const { user, admin } = await openConnect();
@@ -149,6 +211,65 @@ describe('Connect page', () => {
       expect(value).not.toContain(KEY);
     }
     expect(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)).toContain(KEY);
+  });
+});
+
+describe('the page served over https, an Admin API over http', () => {
+  it('says before sending that the browser will block it', async () => {
+    servedOver('https:');
+    const { user } = await openConnect();
+    await user.type(screen.getByLabelText(t('connect.url')), 'http://10.1.2.3:9180');
+    expect(screen.getByText(t('connect.mixedContent'))).toBeInTheDocument();
+  });
+
+  it('on this very machine, where browsers differ, says so only once the request failed', async () => {
+    servedOver('https:');
+    const { user } = await openConnect({ replies: { routes: () => 'network' } });
+    await fillAndSubmit(user, 'http://127.0.0.1:9180', KEY);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(t('connect.mixedContentLocal'));
+    expect(alert).toHaveTextContent(t('connect.networkHint'));
+    expect(document.body).not.toHaveTextContent(t('connect.mixedContent'));
+  });
+});
+
+// Browsers give all local HTML files one localStorage (Chrome, for one): another file could read the key.
+describe('the page opened from disk', () => {
+  const openedFromDisk = () => servedOver('file:');
+  const remember = () => screen.getByRole('checkbox', { name: t('connect.remember') });
+
+  it('"remember" starts unticked and says why: the key is kept for this tab only', async () => {
+    openedFromDisk();
+    const { user } = await openConnect({ key: KEY });
+    expect(remember()).not.toBeChecked();
+    expect(remember()).toHaveAccessibleDescription(`${t('connect.rememberHelp')} ${t('connect.rememberFromDisk')}`);
+    await fillAndSubmit(user, 'http://127.0.0.1:9180', KEY);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(JSON.stringify({ ...localStorage })).not.toContain(KEY);
+    expect(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)).toContain(KEY);
+  });
+
+  it('ticked by the user, the key is remembered', async () => {
+    openedFromDisk();
+    const { user } = await openConnect({ key: KEY });
+    await user.click(remember());
+    await fillAndSubmit(user, 'http://127.0.0.1:9180', KEY);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain(KEY);
+  });
+
+  it('asked again for a key that was remembered, it starts unticked too', async () => {
+    openedFromDisk();
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    renderApp({ hash: '#/routes', key: 'another-key' });
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    expect(remember()).not.toBeChecked();
+  });
+
+  it('from a web server it starts ticked, without that sentence', async () => {
+    await openConnect();
+    expect(remember()).toBeChecked();
+    expect(remember()).toHaveAccessibleDescription(t('connect.rememberHelp'));
   });
 });
 
@@ -234,6 +355,24 @@ describe('saved connections', () => {
     expect(adminRequests(admin.requests).every((r) => r.url.origin === 'http://apisix.test:9180')).toBe(true);
   });
 
+  it('one that another tab removed, which this page was not told of, opens nothing in its name', async () => {
+    saveConnections([DEV_CONN, other], DEV_CONN.id);
+    const { user } = await openConnect();
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([DEV_CONN]));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'prod' }) }));
+    expect(screen.queryByText('prod')).not.toBeInTheDocument();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(window.location.hash).toBe('#/connect');
+  });
+
+  it('Remove says which one, also when another has the same name', async () => {
+    const at = (path: string) => ({ id: path, name: 'prod', baseUrl: `https://gw.example.com/${path}`, key: 'k' });
+    saveConnections([at('blue'), at('green')], 'blue');
+    const { user } = await openConnect();
+    await user.click(screen.getAllByRole('button', { name: t('connect.removeNamed', { name: 'prod' }) })[1]!);
+    expect(await screen.findByRole('alertdialog', { name: t('connect.removeTitle', { name: 'prod (gw.example.com/green)' }) })).toBeInTheDocument();
+  });
+
   it('a connection whose key stayed in another tab asks only for the key', async () => {
     saveConnections([{ id: 'tab', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true }], 'tab');
     const user = userEvent.setup();
@@ -256,6 +395,154 @@ describe('saved connections', () => {
     expect(saved[0]).toMatchObject({ name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true });
     expect(localStorage.getItem(STORAGE_KEYS.connections)).not.toContain(KEY);
     expect(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)).toContain(KEY);
+  });
+});
+
+// Back to it would ask for a key that the tab has by then.
+describe('the visit to Connect is gone from the history once it is left', () => {
+  const prod = { id: 'prod', name: 'prod', baseUrl: 'http://prod.test:9180', key: 'prod-key' };
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]>([
+    ['with a new connection', (user) => fillAndSubmit(user, 'http://127.0.0.1:9180', KEY)],
+    ['with a saved one', (user) => user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'prod' }) }))],
+    ['back to the one in use', (user) => user.click(screen.getByRole('button', { name: t('connect.back', { name: 'dev' }) }))],
+  ])('%s', async (_, leave) => {
+    saveConnections([DEV_CONN, prod], DEV_CONN.id);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/upstreams' });
+    await user.click(await screen.findByRole('button', { name: /^Connection: dev/ }));
+    await user.click(await screen.findByRole('menuitem', { name: t('header.addConnection') }));
+    await screen.findByRole('heading', { level: 1, name: t('connect.title') });
+    const visits = window.history.length;
+    await leave(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    expect(window.history.length).toBe(visits);
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+  });
+});
+
+describe('a rejected key', () => {
+  const staging = { id: 'stg', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true };
+  /** dev's key is rejected on the first read, so the app lands here asking for dev's key. */
+  async function rejected() {
+    saveConnections([DEV_CONN, staging], DEV_CONN.id);
+    const user = userEvent.setup();
+    const wrong = () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' });
+    const view = renderApp({ hash: '#/routes', replies: { routes: (req) => (req.url.origin === DEV_CONN.baseUrl ? wrong() : undefined) } });
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    return { user, ...view };
+  }
+
+  it('a reload of the page tries it once more, as it may be right by now; if not, the page says so again', async () => {
+    const state = { reason: 'wrong apikey', connId: DEV_CONN.id, to: '/upstreams' };
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const { unmount } = renderApp({ hash: '#/connect', state, key: DEV_CONN.key });
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    unmount();
+    const { admin } = renderApp({ hash: '#/connect', state, key: 'another' });
+    expect(await screen.findByText(t('connect.keyFor', { name: 'dev' }))).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connect.reason.auth'));
+    expect(adminRequests(admin.requests).length).toBeGreaterThan(0);
+  });
+
+  it('a new key may write, though the one before it was found read-only', async () => {
+    const viewer = (req: { method: string; key: string | null }) =>
+      req.method === 'DELETE' && req.key !== 'new-key' ? json(401, { error_msg: 'failed to check token', description: 'invalid method for role viewer' }) : undefined;
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const user = userEvent.setup();
+    const { admin } = renderApp({ hash: '#/protos', objects: { protos: [{ id: 'p1', content: 'x' }] }, replies: { 'protos/p1': viewer } });
+    await user.click(await screen.findByRole('button', { name: t('table.actionsFor', { name: 'p1' }) }));
+    await user.click(await screen.findByRole('menuitem', { name: t('action.delete') }));
+    const dialog = within(await screen.findByRole('alertdialog'));
+    await user.click(dialog.getByRole('button', { name: t('delete.confirm', { kind: t('kind.protos.singular') }) }));
+    expect(await screen.findByText(t('readOnly.banner'))).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: t('ui.cancel') }));
+    admin.rotateKey('new-key');
+    await user.click(screen.getByRole('button', { name: t('table.refresh') }));
+    await user.type(await screen.findByLabelText(t('connect.key'), { exact: false }), 'new-key{Enter}');
+    await screen.findByRole('button', { name: t('table.actionsFor', { name: 'p1' }) });
+    expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+  });
+
+  it("says so, and asks for that connection's key", async () => {
+    await rejected();
+    expect(screen.getByRole('alert')).toHaveTextContent(t('connect.reason.auth'));
+    expect(screen.getByText(DEV_CONN.baseUrl)).toBeInTheDocument();
+  });
+
+  it('another saved connection chosen instead is asked for its own key, which goes to its own address', async () => {
+    const { user, admin } = await rejected();
+    await user.click(screen.getByRole('button', { name: t('connect.other') }));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'staging' }) }));
+    expect(screen.getByText(t('connect.keyFor', { name: 'staging' }))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await user.type(screen.getByLabelText(t('connect.key'), { exact: false }), 'key-of-staging');
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    const sentTo = new Set(admin.requests.filter((r) => r.key === 'key-of-staging').map((r) => r.url.origin));
+    expect(sentTo).toEqual(new Set(['http://staging.test:9180']));
+    // dev is left as it was.
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toContain(DEV_CONN.key);
+  });
+});
+
+// A link opened in a new tab asks for the key whenever it is kept per tab: the page it names comes after.
+describe('the page asked for', () => {
+  const objects = { routes: [{ id: 'r1', name: 'shop', uri: '/' }] };
+  const perTab = { id: 'tab', name: 'staging', baseUrl: 'http://staging.test:9180', sessionOnly: true };
+  const enterKey = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.type(await screen.findByLabelText(t('connect.key'), { exact: false }), KEY);
+    await user.click(screen.getByRole('button', { name: t('connect.submit') }));
+  };
+
+  it("opens once its connection's key is in, with its tab", async () => {
+    saveConnections([perTab], 'tab');
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1?tab=json', counts: {}, objects, key: KEY });
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1?tab=json'));
+  });
+
+  it('opens with the first connection ever made', async () => {
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1', counts: {}, objects, key: KEY });
+    await user.type(await screen.findByLabelText(t('connect.url')), 'http://127.0.0.1:9180');
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+
+  it('opens with a saved connection chosen while on none', async () => {
+    saveConnections([DEV_CONN]);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1', counts: {}, objects });
+    await user.click(await screen.findByRole('button', { name: t('connect.useNamed', { name: 'dev' }) }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+
+  it('comes back after a rejected key was entered again; not on another connection, where its id means nothing', async () => {
+    const user = userEvent.setup();
+    const open = () => renderApp({ hash: '#/routes/r1', counts: {}, objects, key: KEY });
+    saveConnections([DEV_CONN, { ...DEV_CONN, id: 'other', name: 'other', key: KEY }], DEV_CONN.id);
+    const first = open();
+    await screen.findByText(t('connect.keyFor', { name: 'dev' }));
+    await user.click(screen.getByRole('button', { name: t('connect.other') }));
+    await user.click(screen.getByRole('button', { name: t('connect.useNamed', { name: 'other' }) }));
+    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    first.unmount();
+
+    sessionStorage.clear();
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    open();
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
+  });
+
+  it('opens once the key is in with apiaight’s server too', async () => {
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes/r1', config: { adminBase: '/apisix/admin', keyRequired: true }, counts: {}, objects, key: KEY });
+    await enterKey(user);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes/r1'));
   });
 });
 

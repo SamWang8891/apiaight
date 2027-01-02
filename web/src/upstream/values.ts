@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import type { Ctx } from '../resources/ctx';
 import type { Subsystem } from '../resources/resolve';
 import { parseCert } from '../resources/ssls/parseCert';
+import type { UpstreamOwner } from './servedBy';
 
 /** What every section gets: the whole upstream, the way to replace it, its issues (paths relative to the upstream). */
 export interface SectionProps {
@@ -19,6 +20,8 @@ export interface SectionProps {
    * sections offer only what applies to L4; a setting that doesn't but is stored shows with a note.
    */
   subsystem?: Subsystem;
+  /** The stored upstream object or service the upstream belongs to, which others can use (servedBy); undefined for a new one and for a route's own. */
+  owner?: UpstreamOwner;
   /**
    * The upstream as the editor last loaded it from APISIX (undefined for a new one): what "the stored
    * key" of the TLS client key field is, never what the field saw when it mounted.

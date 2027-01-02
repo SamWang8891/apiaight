@@ -17,6 +17,9 @@ server/dist/*
 !server/dist/.keep
 *.tsbuildinfo
 
+# The secret files compose.yaml's example names
+/secrets/
+
 # Playwright output
 test-results/
 playwright-report/

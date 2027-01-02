@@ -2,7 +2,7 @@ import type { Item, Kind, PluginInfo } from '../api/types';
 import { withoutPrivateKeys } from '../schema/secrets';
 import type { Ctx } from '../resources/ctx';
 import type { Option } from '../ui';
-import { complete, evaluate, parseQuery, type FieldValues, type Query, type SearchField } from './query';
+import { complete, evaluate, parseQuery, type FieldValues, type Missing, type Query, type SearchField } from './query';
 
 /** A quick filter shown as a chip: a multi-select over values found in the data. */
 export interface FilterDef {
@@ -10,8 +10,11 @@ export interface FilterDef {
   label: string;
   /** The choices, computed from the items (e.g. every plugin in use). */
   options(items: Item[], ctx: Ctx): Option[];
-  /** Whether the item passes with these values selected; only called when `selected` is not empty. */
-  matches(item: Item, selected: string[], ctx: Ctx): boolean;
+  /**
+   * Whether the item passes with these values selected, or what is missing to tell: it is then left out,
+   * and counted as undecided. Only called when `selected` is not empty.
+   */
+  matches(item: Item, selected: string[], ctx: Ctx): boolean | Missing;
 }
 
 /** Selected values per filter id. */
@@ -22,39 +25,58 @@ export type SearchValue = (item: Item) => unknown;
 
 const stored: SearchValue = (item) => item.value;
 
+/** Text as a list shows it: a line break, and the white space around it, is a space. */
+const unbroken = (text: string): string => text.replace(/\s*[\r\n]\s*/g, ' ');
+
+/** An item as JSON text, in lower case. */
+interface SearchText {
+  /** Every text in it as a list shows it. */
+  shown: string;
+  /** As APISIX stores it, for what is copied from there: a line break is `\n`. */
+  json: string;
+}
+
 // The search text of an item, built once per stored object (lists keep item identity between fetches)
 // and per way of reading it. A private key's text is never in it, wherever it is stored (an SSL whose
 // cert also holds its key): a search must not tell whether a key starts with what was typed.
-const haystacks = new WeakMap<SearchValue, WeakMap<Item, string>>();
+const haystacks = new WeakMap<SearchValue, WeakMap<Item, SearchText>>();
 
-function haystack(item: Item, read: SearchValue): string {
+function haystack(item: Item, read: SearchValue): SearchText {
   let texts = haystacks.get(read);
   if (!texts) {
     texts = new WeakMap();
     haystacks.set(read, texts);
   }
   let text = texts.get(item);
-  if (text === undefined) {
-    text = withoutPrivateKeys(`${item.id} ${JSON.stringify(read(item))}`, ' ').toLowerCase();
+  if (!text) {
+    const value = read(item);
+    const searched = (body: string) => withoutPrivateKeys(`${item.id} ${body}`, ' ').toLowerCase();
+    const json = searched(JSON.stringify(value));
+    const broken = /\\[nr]/.test(json);
+    text = { json, shown: broken ? searched(JSON.stringify(value, (_, v: unknown) => (typeof v === 'string' ? unbroken(v) : v))) : json };
     texts.set(item, text);
   }
   return text;
 }
 
-/** Splits a search into lower-case terms. */
-export function terms(query: string): string[] {
-  return query.toLowerCase().split(/\s+/).filter(Boolean);
+/**
+ * Whether the item holds the word as a list shows it. One that JSON writes otherwise, with a backslash before a `"`
+ * or `\` (a regular expression in `vars`), may be written so, or be a piece of JSON itself.
+ */
+function holds({ shown, json }: SearchText, word: string): boolean {
+  if (shown.includes(word)) return true;
+  const written = JSON.stringify(word).slice(1, -1);
+  return written !== word && [shown, json].some((text) => text.includes(word) || text.includes(written));
 }
 
 /**
- * True when every space-separated term of `query` appears, ignoring case, somewhere in the item:
- * its id or any key or value of the stored object (as JSON text). An empty query matches all.
+ * True when every word (or phrase: parseQuery) appears, ignoring case, somewhere in the item: its id
+ * or any key or value of the stored object, or its JSON text. No words match all.
  */
-export function matchesQuery(item: Item, query: string, read: SearchValue = stored): boolean {
-  const words = terms(query);
+export function matchesQuery(item: Item, words: readonly string[], read: SearchValue = stored): boolean {
   if (words.length === 0) return true;
   const text = haystack(item, read);
-  return words.every((word) => text.includes(word));
+  return words.every((word) => holds(text, word.toLowerCase()));
 }
 
 // The object as `read` shows it, built once per stored object: masking one is the slow part of a field's value.
@@ -84,7 +106,7 @@ export interface SearchEnv {
 }
 
 /** A value as an input can hold it: a browser drops the line breaks from what is put in one. */
-const oneLine = (value: string): string => value.replace(/\s*[\r\n]\s*/g, ' ').trim();
+const oneLine = (value: string): string => unbroken(value).trim();
 
 /** What the item holds in the field, never with a private key's text in it. */
 export function fieldValues(field: SearchField, item: Item, { ctx, read = stored, plugins }: SearchEnv): FieldValues {
@@ -93,7 +115,7 @@ export function fieldValues(field: SearchField, item: Item, { ctx, read = stored
   return { ...found, values: clean(found.values), offered: found.offered && clean(found.offered) };
 }
 
-/** The items a condition could neither find nor rule out, all else about them matching. */
+/** The items a condition or filter could neither find nor rule out, all else about them matching. */
 export interface Undecided {
   count: number;
   /** A list the answer needs is still loading. */
@@ -114,12 +136,16 @@ export function narrow(items: Item[], query: Query, filters: FilterDef[], select
   const undecided: Undecided = { count: 0, loading: false, plugins: false, failed: [] };
   const active = filters.filter((f) => (selection[f.id]?.length ?? 0) > 0);
   const conditions = complete(query);
-  const words = query.words.join(' ');
-  if (words === '' && conditions.length === 0 && active.length === 0) return { items, undecided };
+  if (query.words.length === 0 && conditions.length === 0 && active.length === 0) return { items, undecided };
   const failed = new Set<Kind>();
   const found = items.filter((item) => {
-    if (!active.every((f) => f.matches(item, selection[f.id] ?? [], env.ctx)) || !matchesQuery(item, words, env.read)) return false;
     const unknown: FieldValues['missing'][] = [];
+    for (const filter of active) {
+      const answer = filter.matches(item, selection[filter.id] ?? [], env.ctx);
+      if (answer === false) return false;
+      if (answer !== true) unknown.push(answer);
+    }
+    if (!matchesQuery(item, query.words, env.read)) return false;
     for (const condition of conditions) {
       const values = fieldValues(condition.field, item, env);
       const answer = evaluate(condition, values);

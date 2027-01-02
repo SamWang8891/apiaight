@@ -13,16 +13,12 @@ function withoutTimestamps(obj: Obj): Obj {
 }
 
 /**
- * Removes the server-set `create_time` / `update_time` that PUT and POST reject: at the top level,
- * inside `upstream`, and inside each `plugins.*`. Everything else is kept as is; the input is not modified.
+ * Removes the server-set `create_time` / `update_time` that PUT and POST refuse (admin/resource.lua
+ * 55–83): at the top level and inside `upstream`. In a plugin's config, fields of that name are the
+ * plugin's own, which APISIX stores. Everything else is kept as is; the input is not modified.
  */
 export function stripTimestamps(body: Obj): Obj {
   const out = withoutTimestamps(body);
   if (isObj(out.upstream)) out.upstream = withoutTimestamps(out.upstream);
-  if (isObj(out.plugins)) {
-    out.plugins = Object.fromEntries(
-      Object.entries(out.plugins).map(([name, conf]) => [name, isObj(conf) ? withoutTimestamps(conf) : conf]),
-    );
-  }
   return out;
 }

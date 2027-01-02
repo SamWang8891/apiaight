@@ -14,7 +14,7 @@ export type Operator = (typeof OPERATORS)[number];
 export const NUMERIC: ReadonlySet<string> = new Set(['>', '>=', '<', '<=']);
 /** Operators whose value is a list: `in` (one of), `ipmatch` (addresses or CIDR ranges; one may be a string). */
 export const LISTS: ReadonlySet<string> = new Set(['in', 'ipmatch']);
-/** logic_ops: a list starting with one of these is a group, not a condition. */
+/** logic_ops: a list starting with one of these, in any case, is a group, not a condition. */
 const LOGIC = new Set(['AND', 'OR', '!AND', '!OR']);
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
@@ -52,6 +52,14 @@ export function conditionOf(raw: unknown): Condition | undefined {
   return isScalar(value) ? { variable, not: raw.length === 4, op: lower, value } : undefined;
 }
 
+/** How many conditions `vars` holds, those inside AND/OR groups included. */
+export function conditionCount(vars: unknown): number {
+  if (!Array.isArray(vars) || vars.length === 0) return 0;
+  const [head, ...rest] = vars as unknown[];
+  if (typeof head === 'string' && LOGIC.has(head.toUpperCase())) return conditionCount(rest);
+  return vars.every(Array.isArray) ? vars.reduce<number>((sum, sub) => sum + conditionCount(sub), 0) : 1;
+}
+
 /**
  * Whether the rows can show `value`: nothing, an empty object (an empty Lua table, which APISIX takes
  * as an empty list: isLuaArray), or a flat list of conditions.
@@ -75,7 +83,9 @@ export interface Row {
   text: string;
   /** The values of a list operator (strings only: a list with a number stays JSON). */
   list: string[];
-  /** The value was a number: kept a number while the text is one (only <, <=, > and >= convert with tonumber). */
+  /** The list a scalar operator took the first value of, as `text`: back with an operator that takes a list (edited). */
+  kept?: string[];
+  /** The value was a number: kept a number while the text is one, as 7 and "7" match differently (resultOf). */
   wasNumber: boolean;
   /** Edited by the user: it emits what it shows, no longer the stored condition as written. */
   touched: boolean;
@@ -103,6 +113,9 @@ export function rowsOf(value: unknown): Row[] {
 /** A row holds nothing worth keeping: no variable, no value, not negated. */
 export const isBlank = (row: Row): boolean => row.variable === '' && row.text === '' && row.list.length === 0 && !row.not;
 
+/** The variable a row stands for: without the spaces typed around it, with which it would never match. One stored that way stays. */
+export const variableOf = (row: Row): string => (row.variable === row.last?.[0] ? row.variable : row.variable.trim());
+
 /**
  * What a row shows makes: a condition, nothing (a blank row), or input it can't emit (held: shown,
  * and the value keeps the row's `last` condition meanwhile).
@@ -112,7 +125,8 @@ export type RowResult = { kind: 'blank' } | { kind: 'ok'; condition: unknown[] }
 export function resultOf(row: Row, n: number): RowResult {
   if (!row.touched && row.last) return { kind: 'ok', condition: row.last };
   if (isBlank(row)) return { kind: 'blank' };
-  if (row.variable.trim() === '') return { kind: 'held', message: t('rt.vars.held.noVariable', { n }), on: 'variable' };
+  const variable = variableOf(row);
+  if (variable.trim() === '') return { kind: 'held', message: t('rt.vars.held.noVariable', { n }), on: 'variable' };
   let value: unknown;
   if (LISTS.has(row.op)) {
     if (row.op === 'ipmatch' && row.list.length === 0) return { kind: 'held', message: t('rt.vars.held.noAddress', { n }), on: 'value' };
@@ -122,12 +136,13 @@ export function resultOf(row: Row, n: number): RowResult {
     if (!isNumeric(row.text)) return { kind: 'held', message: t('rt.vars.held.notNumber', { n, text: row.text.trim() }), on: 'value' };
     value = Number(row.text);
   } else if (row.wasNumber && isNumeric(row.text)) {
-    // ==, ~= and has compare without tonumber, so 7 and "7" differ: a number stays one.
+    // A number stays one: with a number here == and ~= convert the variable with tonumber, so 7 equals "07"
+    // and "7" doesn't, and has compares as it is, so 7 is not "7".
     value = Number(row.text);
   } else {
     value = row.text;
   }
-  return { kind: 'ok', condition: row.not ? [row.variable, '!', row.op, value] : [row.variable, row.op, value] };
+  return { kind: 'ok', condition: row.not ? [variable, '!', row.op, value] : [variable, row.op, value] };
 }
 
 /**
@@ -178,10 +193,13 @@ export function rowsFor(value: unknown, rows: Row[]): Row[] {
 /** A row changed by the user: it emits what it shows from now on; a good condition it makes becomes its `last`. */
 export function edited(row: Row, patch: Partial<Omit<Row, 'id' | 'touched' | 'last'>>): Row {
   let next: Row = { ...row, ...patch, touched: true };
-  // Switching between a list operator and a scalar one carries the value across.
+  // Switching between a list operator and a scalar one carries the value across: of a list its first one, and the
+  // list is kept, to be back with the next list operator unless another value was typed by then.
   if (patch.op !== undefined && LISTS.has(patch.op) !== LISTS.has(row.op)) {
-    if (LISTS.has(patch.op) && next.list.length === 0 && next.text.trim() !== '') next = { ...next, list: [next.text.trim()], text: '' };
-    else if (!LISTS.has(patch.op) && next.text === '' && next.list.length > 0) next = { ...next, text: next.list[0] ?? '', list: [] };
+    if (!LISTS.has(patch.op)) {
+      if (next.list.length > 0) next = { ...next, text: next.list[0] ?? '', list: [], kept: next.list };
+    } else if (next.kept && (next.text === '' || next.text === next.kept[0])) next = { ...next, text: '', list: next.kept, kept: undefined };
+    else if (next.text.trim() !== '') next = { ...next, text: '', list: [next.text.trim()], kept: undefined };
   }
   const result = resultOf(next, 0);
   if (result.kind === 'ok') return { ...next, last: result.condition };

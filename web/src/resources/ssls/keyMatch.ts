@@ -1,20 +1,20 @@
 // Whether a private key belongs to its certificate (Task 16 B20). APISIX stores a mismatched pair
 // (ssl.lua 131, "-- TODO: check if key & cert match"), and TLS then fails for its SNIs; so wherever a
 // pair is entered the editor says what it can, never blocking anything:
-// - When a key box takes a key (KeyBox, the key box's own path), `learnKey` hands its text to
-//   WebCrypto: PKCS#8 as it is, PKCS#1 and SEC1 wrapped into PKCS#8 first. What comes back is only
-//   the key's public part (publicKey.ts), filed under a one-way 53-bit digest of the text (`keyId`):
-//   the text itself is held by nothing here, only by that promise until WebCrypto answers. Taking the
-//   key never waits for it.
+// - `learnKey` hands a key's text to WebCrypto: PKCS#8 as it is, PKCS#1 and SEC1 wrapped into PKCS#8
+//   first. What comes back is only the key's public part (publicKey.ts), filed under a one-way 53-bit
+//   digest of the text (`keyId`): the text itself is held by nothing here, only by that promise until
+//   WebCrypto answers.
 // - `verdictOf(cert, key)` compares that public part with the certificate's (parseCert): 'match',
 //   'mismatch', or 'unknown' (a form WebCrypto can't read, a certificate our reader can't read). It
 //   says nothing (undefined) when there is no pair, either side is a $secret:// / $env:// reference,
 //   or the part isn't known: not derived yet, or no crypto.subtle (plain http from a LAN address).
 //   As the digest is of the exact key text and the certificate is read as it is now, a result never
 //   speaks for a pair that has since changed.
-// - `useKeyVerdict` re-renders when a part becomes known (useSyncExternalStore): a result that
+// - `useKeyVerdict` asks for the key of the pair it is given, whether a key box took it or the JSON
+//   tab wrote it, and re-renders when its part becomes known (useSyncExternalStore): a result that
 //   arrives after the page that asked is gone updates no component.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { bytesOf, children, Malformed, OCTET_STRING, OID, oid, ofTag, root, SEQUENCE } from './der';
 import { parseCert } from './parseCert';
 import { CURVES, ED25519, EC_PUBLIC_KEY, jwkPublicKey, RSA_ENCRYPTION } from './publicKey';
@@ -125,7 +125,8 @@ export async function publicOfKey(text: string): Promise<string | undefined> {
 const SIZE = 64;
 /** keyId → the key's public part, or 'unreadable'. Never the key. */
 const known = new Map<number, string>();
-const asked = new Set<number>();
+/** keyId → the work under way. */
+const asked = new Map<number, Promise<void>>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -137,20 +138,23 @@ function file(id: number, part: string): void {
 }
 
 /**
- * A key box took `text`: derive its public part, unless it is known or on its way. Returns at once
+ * Derives the public part of the key in `text`, unless it is known or on its way. Returns at once
  * with a promise of the work (tests wait on it); nothing waits on it otherwise.
  */
 export function learnKey(text: string): Promise<void> {
   const id = keyId(text);
-  if (known.has(id) || asked.has(id) || isSecretRef(text.trim())) return Promise.resolve();
-  asked.add(id);
+  const underWay = asked.get(id);
+  if (underWay) return underWay;
+  if (known.has(id) || isSecretRef(text.trim())) return Promise.resolve();
   // Anything WebCrypto throws (an Error or not) means the form could not be read.
-  return publicOfKey(text)
+  const work = publicOfKey(text)
     .then((part) => {
       if (part !== undefined) file(id, part);
     })
     .catch(() => file(id, 'unreadable'))
     .finally(() => asked.delete(id));
+  asked.set(id, work);
+  return work;
 }
 
 /** What can be said of the pair (cert, key), or undefined: nothing (see the head of this file). */
@@ -172,8 +176,11 @@ const subscribe = (listener: () => void) => {
 };
 const snapshot = () => version;
 
-/** verdictOf, again whenever a key's public part becomes known. */
+/** verdictOf, with the key's public part asked for, again whenever one becomes known. */
 export function useKeyVerdict(cert: string | undefined, key: string | undefined): Verdict | undefined {
   useSyncExternalStore(subscribe, snapshot, snapshot);
+  useEffect(() => {
+    if (key?.trim()) void learnKey(key);
+  }, [key]);
   return verdictOf(cert, key);
 }

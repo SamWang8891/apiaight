@@ -1,9 +1,12 @@
+import { useQueryClient, type Query } from '@tanstack/react-query';
 import { LockKeyhole } from 'lucide-react';
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AdminClient } from '../api/client';
+import { ApiError } from '../api/errors';
 import { ClientProvider } from '../api/hooks';
 import { useReadOnlyKey } from '../api/write';
+import type { ConnectState } from '../connection/ConnectPage';
 import { needsKey, useConnections, type SavedConnection } from '../connection/store';
 import { t } from '../i18n';
 import { kindFromSegment, NEW_SEGMENT, pathFor } from '../router/paths';
@@ -23,22 +26,31 @@ const CommandPalette = lazyPalette(() => import('./CommandPalette'));
 
 /**
  * The frame of every page that talks to APISIX: sidebar, header, and the page in a scrolling main
- * area. Without a usable connection it sends the user to Connect.
+ * area. Without a usable connection it sends the user to Connect, and from there on to this page.
  */
 export function Shell() {
   const { active } = useConnections();
-  if (!active || needsKey(active)) return <Navigate to="/connect" replace />;
-  return <Frame conn={active} />;
+  const { pathname, search } = useLocation();
+  if (active && !needsKey(active)) return <Frame conn={active} />;
+  const state: ConnectState = { connId: active?.id, to: pathname + search };
+  return <Navigate to="/connect" replace state={state} />;
 }
 
 function Frame({ conn }: { conn: SavedConnection }) {
+  const { keyOf } = useConnections();
   // One client per connection; its cache (plugin schemas) and the query keys are scoped to it.
-  const client = useMemo(() => new AdminClient(conn), [conn]);
+  const client = useMemo(() => new AdminClient(conn, undefined, () => keyOf(conn)), [conn, keyOf]);
+  // A new key for it, entered here or in another tab: what was refused with the last one is read again (what is being read already is not).
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const refused = { queryKey: [client.conn.id], type: 'active', predicate: ({ state: { error } }: Query) => error instanceof ApiError && error.kind === 'auth' } as const;
+    void queryClient.refetchQueries(refused, { cancelRefetch: false });
+  }, [queryClient, client]);
   return (
     <ClientProvider client={client}>
       <TooltipProvider>
         <Body connId={conn.id} />
-        <Toaster />
+        <Toaster link={Link} />
       </TooltipProvider>
     </ClientProvider>
   );

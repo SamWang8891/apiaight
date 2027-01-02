@@ -1,12 +1,13 @@
 // The editor's sticky header: what the object is, whether it is locked, and the actions.
 import { ArrowLeft, Braces, Copy, Ellipsis, Lock, Pencil, Trash2 } from 'lucide-react';
-import type { Ref } from 'react';
+import type { MouseEvent, Ref } from 'react';
 import { Link } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
 import { IdCell } from '../resources/cells';
-import { formatAbsolute, formatRelative } from '../table/format';
+import { epochOf, formatAbsolute, formatRelative } from '../table/format';
 import { StatusIgnored } from '../table/StatusCell';
+import { useNow } from '../table/useNow';
 import { Badge, BusySwitch, Button, Menu, Tooltip } from '../ui';
 import { clipTitle } from '../ui/clipTitle';
 
@@ -51,17 +52,16 @@ export interface EditorHeaderProps {
   onDelete: () => void;
 }
 
-const epoch = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
 /** Updated 4m ago · Created 2026-11-14 09:30:05, from the stored object. */
 function Times({ item }: { item: Item }) {
-  const updated = epoch(item.value.update_time);
-  const created = epoch(item.value.create_time);
+  const updated = epochOf(item.value.update_time);
+  const created = epochOf(item.value.create_time);
+  const age = useNow((now) => formatRelative(updated, now));
   return (
     <>
       {updated !== undefined && (
         <time className="ed-meta__item" dateTime={new Date(updated * 1000).toISOString()} title={formatAbsolute(updated)}>
-          {t('editor.updated', { time: formatRelative(updated) })}
+          {t('editor.updated', { time: age })}
         </time>
       )}
       {created !== undefined && (
@@ -72,6 +72,14 @@ function Times({ item }: { item: Item }) {
     </>
   );
 }
+
+/**
+ * A press of Edit or Save, which take each other's place: the second click of a double click lands on
+ * the one that came, and would undo the first. Only a click of its own counts (a key's has no count).
+ */
+const pressed = (act: () => void) => (e: MouseEvent) => {
+  if (e.detail <= 1) act();
+};
 
 /**
  * Left: back to the list, the name, the id (copyable), Locked / Editing, and the status. Under them,
@@ -87,7 +95,7 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
       icon={<Pencil size={14} />}
       disabled={p.readOnly}
       aria-keyshortcuts="E"
-      onClick={p.onEdit}
+      onClick={pressed(p.onEdit)}
     >
       <>
         {t('editor.edit')}
@@ -211,7 +219,7 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
               aria-disabled={p.readOnly || undefined}
               aria-describedby={p.readOnly ? 'ed-readonly-why' : undefined}
               aria-keyshortcuts="Meta+S Control+S"
-              onClick={p.onSave}
+              onClick={pressed(p.onSave)}
             >
               <>
                 {p.isNew ? t('editor.create') : t('editor.save')}

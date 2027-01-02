@@ -3,6 +3,7 @@
 // of vars conditions), error_response (a string or an object). pre_function is not offered; it and
 // any other key are kept as they are and named.
 import { useRef, useState } from 'react';
+import { isLuaArray, isLuaObject } from '../api/lua';
 import { isObj } from '../api/sanitize';
 import type { Obj, PluginInfo } from '../api/types';
 import { deepEqual } from '../editor/draft';
@@ -10,6 +11,7 @@ import { issueAt, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { FieldLabel } from '../schema-form/fields/chrome';
 import { CodeEditor, Field, NumberInput, PendingScope, Select, Switch, Textarea, useHeld, useLocked, usePending } from '../ui';
+import { parseLoss } from '../ui/jsonText';
 
 export interface MetaFormProps {
   /** The config's `_meta`. */
@@ -26,6 +28,11 @@ export interface MetaFormProps {
    * credential's sign-in plugin (`signIn`: its config there is the credential; it runs on the route).
    */
   errorResponseIgnored?: 'stream' | 'signIn';
+  /**
+   * APISIX ignores `priority` here (a stream route: stream_filter never sorts by it, plugin.lua 675–702,
+   * unlike the http filter, 617–661): then it is not offered, and a stored one says so.
+   */
+  priorityIgnored?: boolean;
   /** Issues with paths relative to `_meta` (`priority`, `filter`, …). */
   issues: Issue[];
   /** Prefix of the fields' DOM ids. */
@@ -33,10 +40,12 @@ export interface MetaFormProps {
   /** The plugin's name, which messages about held input start with ("limit-count._meta.filter"). */
   name: string;
   /**
-   * No `disable` switch: a consumer's or credential's auth plugin signs in whatever it says
-   * (plugins/auth.ts). A stored `disable` is kept as it is and named with the other keys.
+   * What `disable` does here (plugins/auth.ts): the same as the card's switch ('switch', the default);
+   * nothing ('none': a consumer's or credential's auth plugin signs in whatever it says), so it is not
+   * offered, and a stored one is kept as it is and named with the other keys; or it stops the phases
+   * other than the sign-in ('custom': a consumer's custom auth plugin).
    */
-  noDisable?: boolean;
+  disable?: 'switch' | 'none' | 'custom';
 }
 
 const KNOWN = new Set(['disable', 'priority', 'filter', 'error_response']);
@@ -53,11 +62,22 @@ function says(text: string, value: unknown): boolean {
   }
 }
 
+/** The object (or empty list) that `text` writes as JSON, when it is one and JSON.parse keeps all it says (ui/jsonText.ts). */
+function objectIn(text: string): unknown {
+  try {
+    const value: unknown = JSON.parse(text);
+    return isLuaObject(value) && parseLoss(text, '') === undefined ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 type Check = (parsed: unknown) => string | undefined;
 
 /**
- * A JSON value edited as text: empty text removes it, text that does not parse (or that `check`
- * refuses) stays here with an error, is not emitted, and holds Save (usePending, named `fieldName`).
+ * A JSON value edited as text: empty text removes it; text that does not parse, that `check` refuses
+ * or that holds a number too long to keep stays here with an error, is not emitted, and holds Save
+ * (usePending, named `fieldName`).
  */
 function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, fieldName }: {
   value: unknown;
@@ -79,7 +99,7 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
     current = state.held !== undefined || says(state.text, value) ? { ...state, synced: value } : { text: pretty(value), synced: value, invalid: undefined, held: undefined };
     setState(current);
   }
-  usePending(locked ? undefined : current.held);
+  usePending(locked ? undefined : current.held, error);
 
   function edit(text: string) {
     if (text.trim() === '') {
@@ -93,6 +113,12 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
     } catch (e) {
       const invalid = t('pl.card.jsonInvalid', { error: e instanceof Error ? e.message : String(e) });
       setState((s) => ({ ...s, text, invalid, held: t('ui.pending.json', { field: fieldName }) }));
+      return;
+    }
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(text, fieldName);
+    if (loss) {
+      setState((s) => ({ ...s, text, invalid: loss.error, held: loss.held }));
       return;
     }
     const refused = check(parsed);
@@ -111,10 +137,10 @@ function JsonValue({ value, onChange, label, ariaLabel, help, error, check, id, 
   );
 }
 
-const arrayOnly: Check = (v) => (Array.isArray(v) ? undefined : t('pl.meta.filterNotArray'));
-const objectOnly: Check = (v) => (isObj(v) ? undefined : t('pl.meta.errorNotObject'));
+const arrayOnly: Check = (v) => (isLuaArray(v) ? undefined : t('pl.meta.filterNotArray'));
+const objectOnly: Check = (v) => (isLuaObject(v) ? undefined : t('pl.meta.errorNotObject'));
 
-export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisable, errorResponseIgnored }: MetaFormProps) {
+export function MetaForm({ meta, onChange, info, issues, idPrefix, name, disable = 'switch', errorResponseIgnored, priorityIgnored }: MetaFormProps) {
   const locked = useLocked();
   const current = meta ?? {};
   const set = (key: string, v: unknown) => {
@@ -128,24 +154,28 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisab
   const offerError = errorResponseIgnored === undefined || errorResponse !== undefined;
   // What the field is for, in its scope: where APISIX ignores it, why (never what it would send).
   const errorHelp = errorResponseIgnored === undefined ? t('pl.meta.errorHelp') : t(`pl.meta.errorIgnored.${errorResponseIgnored}`);
-  // How error_response is written: follows the stored value, else the user's pick.
-  const [pick, setPick] = useState<'text' | 'json'>(isObj(errorResponse) ? 'json' : 'text');
-  const kind = isObj(errorResponse) ? 'json' : typeof errorResponse === 'string' ? 'text' : pick;
+  // How error_response is written: as the one that is set; with none, as the last one was (so a box that is emptied stays) or as picked.
+  const written = isLuaObject(errorResponse) ? 'json' : typeof errorResponse === 'string' ? 'text' : undefined;
+  const [pick, setPick] = useState<'text' | 'json'>('text');
+  if (written && written !== pick) setPick(written);
+  const kind = written ?? pick;
   const errorHeld = useHeld();
   const errorRef = useRef<HTMLDivElement>(null);
   /**
-   * A switch converts what is there: text becomes {"message": text} (as the APISIX docs write it), and
-   * back. It waits while the JSON holds text that is not emitted.
+   * A switch converts what is there, and the one back restores it: text becomes {"message": text} (as
+   * the APISIX docs write it), an object with more than that its JSON as text. It waits while the JSON
+   * holds text that is not emitted.
    */
   function switchKind(to: 'text' | 'json') {
     if (to === kind || errorHeld.refuse(errorRef.current)) return;
     setPick(to);
-    if (to === 'json' && typeof errorResponse === 'string') set('error_response', { message: errorResponse });
-    if (to === 'text' && isObj(errorResponse)) {
-      set('error_response', typeof errorResponse.message === 'string' ? errorResponse.message : JSON.stringify(errorResponse));
+    if (to === 'json' && typeof errorResponse === 'string') set('error_response', objectIn(errorResponse) ?? { message: errorResponse });
+    if (to === 'text' && written === 'json') {
+      const { message, ...rest } = isObj(errorResponse) ? errorResponse : {};
+      set('error_response', typeof message === 'string' && Object.keys(rest).length === 0 ? message : JSON.stringify(errorResponse));
     }
   }
-  const others = Object.keys(current).filter((key) => !KNOWN.has(key) || (noDisable && key === 'disable'));
+  const others = Object.keys(current).filter((key) => !KNOWN.has(key) || (disable === 'none' && key === 'disable'));
   const priority = typeof current.priority === 'number' ? current.priority : undefined;
   const id = (key: string) => `${idPrefix}-meta-${key}`;
   const fieldName = (key: string) => `${name}._meta.${key}`;
@@ -153,29 +183,31 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisab
   return (
     <div className="pl-meta">
       <div className="pl-meta__grid">
-        {!noDisable && (
+        {disable !== 'none' && (
           <Switch
             id={id('disable')}
             label={<FieldLabel name="disable" />}
             checked={current.disable === true}
-            onLabel={t('pl.meta.disableOn')}
+            onLabel={t(disable === 'custom' ? 'pl.meta.disableCustomOn' : 'pl.meta.disableOn')}
             offLabel={t('pl.meta.disableOff')}
-            help={t('pl.meta.disableHelp')}
+            help={t(disable === 'custom' ? 'pl.meta.disableCustomHelp' : 'pl.meta.disableHelp')}
             error={issueAt(issues, 'disable')}
             onChange={(on) => set('disable', on ? true : undefined)}
           />
         )}
-        <NumberInput
-          id={id('priority')}
-          label={<FieldLabel name="priority" />}
-          fieldName={fieldName('priority')}
-          integer
-          value={priority}
-          placeholder={info?.priority !== undefined ? t('pl.meta.priorityDefault', { priority: info.priority }) : undefined}
-          help={t('pl.meta.priorityHelp')}
-          error={issueAt(issues, 'priority')}
-          onChange={(v) => set('priority', v)}
-        />
+        {(!priorityIgnored || current.priority !== undefined) && (
+          <NumberInput
+            id={id('priority')}
+            label={<FieldLabel name="priority" />}
+            fieldName={fieldName('priority')}
+            integer
+            value={priority}
+            placeholder={info?.priority !== undefined ? t('pl.meta.priorityDefault', { priority: info.priority }) : undefined}
+            help={t(priorityIgnored ? 'pl.meta.priorityIgnored' : 'pl.meta.priorityHelp')}
+            error={issueAt(issues, 'priority')}
+            onChange={(v) => set('priority', v)}
+          />
+        )}
       </div>
       <JsonValue
         id={id('filter')}
@@ -207,7 +239,7 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, noDisab
               <JsonValue
                 id={id('error_response')}
                 fieldName={fieldName('error_response')}
-                value={isObj(errorResponse) ? errorResponse : undefined}
+                value={written === 'json' ? errorResponse : undefined}
                 onChange={(v) => set('error_response', v)}
                 label="error_response"
                 ariaLabel={t('pl.meta.errorJsonLabel')}

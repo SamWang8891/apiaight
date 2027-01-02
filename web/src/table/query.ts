@@ -1,7 +1,7 @@
-// The list search's language: words, found anywhere in an object (filter.ts matchesQuery), and
-// conditions on a field, `[-]<field>=<value>[,<value>…]` (exactly) or `:` (contains). Pure text and
-// values, no React: which fields a kind has and what an object holds in them is
-// resources/searchFields.ts.
+// The list search's language: words and quoted phrases, found anywhere in an object (filter.ts
+// matchesQuery), and conditions on a field, `[-]<field>=<value>[,<value>…]` (exactly) or `:`
+// (contains). Pure text and values, no React: which fields a kind has and what an object holds in
+// them is resources/searchFields.ts.
 import type { Item, Kind, PluginInfo } from '../api/types';
 import type { Ctx } from '../resources/ctx';
 
@@ -36,11 +36,14 @@ export interface SearchField {
   needsPluginList?: boolean;
 }
 
+/** A condition's value, or a phrase. */
 export interface ConditionValue {
   text: string;
   /** Where it is in the search text, quotes included. */
   from: number;
   to: number;
+  /** Its quote is still open: it takes in all the text after it. */
+  open: boolean;
 }
 
 export interface Condition {
@@ -56,7 +59,10 @@ export interface Condition {
 }
 
 export interface Query {
+  /** Each phrase's text among them. */
   words: string[];
+  /** Quoted text (`"my route"`): one word, and never a condition. A quote that text is joined to (JSON) is a character of its word. */
+  phrases: ConditionValue[];
   conditions: Condition[];
   /** What reads like a condition on a field this kind doesn't have (`hots=a` → `hots`): searched as a word. */
   unknownFields: string[];
@@ -66,36 +72,36 @@ const SPACE = /\s/;
 const CONDITION = /^(-?)([a-z][a-z-]*)([=:])/i;
 const LOOKALIKE = /^-?([a-z][\w-]*)=./i;
 
-/**
- * One value from `at` on: up to a space or a comma, or, quoted, up to the closing quote (`\"` and `\\`
- * stand for `"` and `\` in it; a quote never closed runs to the end, as while it is being typed).
- */
-function readValue(text: string, at: number): { value: ConditionValue; quoted: boolean } {
-  let i = at;
+/** The text in the quotes that open at `at` (`\"` and `\\` stand for `"` and `\` in it). Never closed, it runs to the end, as while it is being typed. */
+function readQuoted(text: string, at: number): ConditionValue {
+  let i = at + 1;
   let out = '';
-  const quoted = text[i] === '"';
-  if (quoted) {
-    i++;
-    while (i < text.length && text[i] !== '"') {
-      if (text[i] === '\\' && (text[i + 1] === '"' || text[i + 1] === '\\')) i++;
-      out += text[i];
-      i++;
-    }
-    if (i < text.length) i++;
-  }
-  while (i < text.length && text[i] !== ',' && !SPACE.test(text[i] ?? '')) {
+  while (i < text.length && text[i] !== '"') {
+    if (text[i] === '\\' && (text[i + 1] === '"' || text[i + 1] === '\\')) i++;
     out += text[i];
     i++;
   }
-  return { value: { text: out, from: at, to: i }, quoted };
+  const open = i >= text.length;
+  return { text: out, from: at, to: open ? i : i + 1, open };
+}
+
+/** One value from `at` on: up to a space or a comma, or, quoted, up to the closing quote. */
+function readValue(text: string, at: number): { value: ConditionValue; quoted: boolean } {
+  const quoted = text[at] === '"';
+  const value = quoted ? readQuoted(text, at) : { text: '', from: at, to: at, open: false };
+  while (value.to < text.length && text[value.to] !== ',' && !SPACE.test(text[value.to] ?? '')) {
+    value.text += text[value.to];
+    value.to++;
+  }
+  return { value, quoted };
 }
 
 /** What a value typed so far reads as, its quotes taken off. */
 export const typedValue = (raw: string): string => readValue(raw, 0).value.text;
 
-/** The search text's words and conditions on `fields`. Anything that isn't a condition is a word. */
+/** The search text's words, phrases and conditions on `fields`. Anything that isn't a condition or a phrase is a word. */
 export function parseQuery(text: string, fields: readonly SearchField[]): Query {
-  const query: Query = { words: [], conditions: [], unknownFields: [] };
+  const query: Query = { words: [], phrases: [], conditions: [], unknownFields: [] };
   let i = 0;
   while (i < text.length) {
     if (SPACE.test(text[i] ?? '')) {
@@ -119,6 +125,14 @@ export function parseQuery(text: string, fields: readonly SearchField[]): Query 
       }
       condition.to = i;
       query.conditions.push(condition);
+      continue;
+    }
+    const phrase = rest.startsWith('"') ? readQuoted(text, i) : undefined;
+    if (phrase && SPACE.test(text[phrase.to] ?? ' ')) {
+      query.phrases.push(phrase);
+      // With nothing in them yet, the quotes themselves are the word.
+      query.words.push(phrase.text || text.slice(i, phrase.to));
+      i = phrase.to;
       continue;
     }
     const word = /^\S+/.exec(rest)?.[0] ?? '';
@@ -150,7 +164,10 @@ export function evaluate(condition: Condition, { values, missing }: FieldValues)
   return condition.not ? 'yes' : 'no';
 }
 
+/** Text as it is written in quotes: readQuoted reads it back. */
+export const inQuotes = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&')}"`;
+
 /** A value as it is written in a condition: quoted when it has to be. */
 export function writeValue(value: string): string {
-  return value === '' || /[\s,"]/.test(value) ? `"${value.replace(/[\\"]/g, '\\$&')}"` : value;
+  return value === '' || /[\s,"]/.test(value) ? inQuotes(value) : value;
 }

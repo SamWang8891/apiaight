@@ -18,8 +18,8 @@ function withProvider(ui: ReactNode) {
   return { ...result, user, held };
 }
 
-function Num({ label = 'Port', integer }: { label?: string; integer?: boolean }) {
-  const [value, setValue] = useState<number | undefined>(80);
+function Num({ label = 'Port', integer, initial = 80 }: { label?: string; integer?: boolean; initial?: number }) {
+  const [value, setValue] = useState<number | undefined>(initial);
   return <NumberInput label={label} integer={integer} value={value} onChange={setValue} />;
 }
 
@@ -50,6 +50,24 @@ describe('NumberInput', () => {
     await user.clear(input);
     await user.type(input, '1.5');
     expect(held()).toEqual([t('ui.pending.notInteger', { field: 'Port', text: '1.5' })]);
+  });
+
+  it('a stored fraction in an integer field is marked, but held only once other text is typed', async () => {
+    const { user, held } = withProvider(<Num integer initial={502.5} />);
+    const input = screen.getByRole('spinbutton', { name: 'Port' });
+    expect(input).toHaveValue('502.5');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(t('ui.number.integer'));
+    expect(held()).toEqual([]);
+    await user.type(input, '5');
+    expect(held()).toEqual([t('ui.pending.notInteger', { field: 'Port', text: '502.55' })]);
+    // As stored again: nothing of the user's is left to hold.
+    await user.type(input, '{Backspace}');
+    expect(held()).toEqual([]);
+    // Cleared first, the same text is the user's: the value is no longer it.
+    await user.clear(input);
+    await user.type(input, '502.5');
+    expect(held()).toEqual([t('ui.pending.notInteger', { field: 'Port', text: '502.5' })]);
   });
 
   it('keeps focus and caret while the hold comes and goes', async () => {
@@ -336,6 +354,19 @@ describe('held input is never replaced by a value from outside', () => {
     expect(held()).toEqual([t('ui.pending.notNumber', { field: 'Send', text: '-' })]);
   });
 
+  it('a stored fraction nobody touched is no such input: NumberInput shows the new value', () => {
+    const onChange = vi.fn<(entries: PendingEntry[]) => void>();
+    const page = (value: number) => (
+      <PendingProvider onChange={onChange}>
+        <NumberInput label="Send" integer value={value} onChange={() => {}} />
+      </PendingProvider>
+    );
+    const { rerender } = render(page(502.5));
+    rerender(page(502));
+    expect(screen.getByRole('spinbutton', { name: 'Send' })).toHaveValue('502');
+    expect(onChange.mock.calls.at(-1)?.[0] ?? []).toEqual([]);
+  });
+
   it('KeyValueInput keeps a held row when the map changes from outside', async () => {
     function Outside() {
       const [value, setValue] = useState<Record<string, string>>({ env: 'prod' });
@@ -487,6 +518,36 @@ describe('map rows equal their value after an outside change too (fix round 3)',
     await user.type(value(1), '!');
     expect(held()).toEqual([]);
     expect(map()).toBe('{"team":"dev!"}');
+  });
+
+  it('removing a kept row gives back the entry of the new value it stood for; removing that takes it out', async () => {
+    const { user, held } = withProvider(<Outside initial={{ env: 'prod', team: 'core' }} next={{ env: 'prod', team: 'theirs' }} />);
+    await user.clear(key(1));
+    await user.type(key(1), 'team');
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    expect(held()).toEqual([t('ui.pending.kept', { field: 'Labels', n: 1 })]);
+    const remove = () => user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    await remove();
+    expect([key(1), value(1)].map((el) => (el as HTMLInputElement).value)).toEqual(['env', 'prod']);
+    expect(map()).toBe('{"env":"prod","team":"theirs"}');
+    expect(held()).toEqual([]);
+    expect(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) })).toHaveFocus();
+    await remove();
+    expect(map()).toBe('{"team":"theirs"}');
+  });
+
+  it('a kept row whose entry another row shows by now is just removed', async () => {
+    const { user, held } = withProvider(<Outside initial={{ env: 'prod', team: 'core' }} next={{ env: 'prod', team: 'theirs' }} />);
+    await user.clear(key(1));
+    await user.type(key(1), 'team');
+    await user.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    await user.clear(key(2));
+    await user.type(key(2), 'env');
+    await user.click(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    expect([key(1), value(1)].map((el) => (el as HTMLInputElement).value)).toEqual(['env', 'theirs']);
+    expect(screen.queryByRole('textbox', { name: t('ui.kv.keyN', { n: 2 }) })).not.toBeInTheDocument();
+    expect(map()).toBe('{"env":"theirs"}');
+    expect(held()).toEqual([]);
   });
 
   it('kept through a change to an unrelated map, it is added after the new entries, held, and sends nothing', async () => {

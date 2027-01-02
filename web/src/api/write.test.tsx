@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fakeAdmin, json, type FakeAdminOptions } from '../test/fakeAdmin';
+import { errorPage, fakeAdmin, html502, json, type FakeAdminOptions } from '../test/fakeAdmin';
 import { getToasts, toastsRaised } from '../ui/toast';
 import { AdminClient } from './client';
 import { ApiError } from './errors';
@@ -62,6 +62,22 @@ describe('useWrite', () => {
     expect(result.current.readOnly).toBe(false);
   });
 
+  it.each<[string, number, () => Response | 'network']>([
+    ['got no answer: it may have been carried out, so the lists are read again', 1, () => 'network'],
+    ['got the page of a proxy that gave up waiting: the same', 1, () => html502()],
+    ['was refused: what they show still holds', 0, () => json(400, { error_msg: 'in use' })],
+  ])('a write that %s', async (_, reloads, answer) => {
+    const { admin, result } = setup({ objects: { routes: [{ id: 'r1' }] }, replies: { 'routes/r1': (req) => (req.method === 'DELETE' ? answer() : undefined) } });
+    await waitFor(() => expect(result.current.routes.data).toHaveLength(1));
+    const listCalls = () => admin.requests.filter((r) => r.method === 'GET' && r.url.pathname.endsWith('/routes')).length;
+    const before = listCalls();
+    await act(async () => {
+      expect((await result.current.write((c) => c.remove('routes', 'r1'), { invalidate: [{ kind: 'routes' }] })).ok).toBe(false);
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    expect(listCalls()).toBe(before + reloads);
+  });
+
   it('wraps a thrown non-ApiError into an http ApiError', async () => {
     const { result } = setup();
     let outcome: Awaited<ReturnType<ReturnType<typeof useWrite>>> | undefined;
@@ -103,6 +119,21 @@ describe('useWrite', () => {
     // Another connection is not affected.
     const other = setup({}, { ...CONN, id: 'c2' });
     expect(other.result.current.readOnly).toBe(false);
+  });
+});
+
+describe('a refused write that says nothing about the role', () => {
+  it.each([
+    ['a proxy or WAF in front of the Admin API', () => errorPage(403)],
+    ['a key that is wrong by now (rotated)', () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' })],
+  ])('%s: the connection is not read-only, and the next write is sent', async (_, refusal) => {
+    let writes = 0;
+    const { result } = setup({ objects: { routes: [{ id: 'r1', status: 1 }] }, replies: { 'routes/r1': (req) => (req.method === 'PATCH' && writes++ === 0 ? refusal() : undefined) } });
+    const disable = () => act(async () => void (await result.current.write((c) => c.patch('routes', 'r1', { status: 0 }))));
+    await disable();
+    expect(result.current.readOnly).toBe(false);
+    await disable();
+    expect(writes).toBe(2);
   });
 });
 

@@ -11,9 +11,10 @@ const filter = (id: string) => {
   return def;
 };
 
+const BOTH = { healthy: {}, unhealthy: {} };
 const UPSTREAMS: Item[] = [
-  itemOf('u1', { name: 'one', type: 'roundrobin', checks: { active: {} } }),
-  itemOf('u2', { name: 'two', type: 'chash', scheme: 'https', checks: { active: {}, passive: {} } }),
+  itemOf('u1', { name: 'one', type: 'roundrobin', checks: { active: BOTH } }),
+  itemOf('u2', { name: 'two', type: 'chash', scheme: 'https', checks: { active: BOTH, passive: BOTH } }),
   itemOf('u3', { name: 'three', scheme: 'grpc' }),
 ];
 const CTX = ctxOf({ upstreams: UPSTREAMS, routes: [itemOf('r1', { upstream_id: 'u1' })] });
@@ -41,6 +42,15 @@ describe('upstreamFilters', () => {
     expect(names({ health: ['off'] })).toEqual(['three']);
     expect(names({ health: ['both'] })).toEqual(['two']);
     expect(names({ health: ['active', 'both'] })).toEqual(['one', 'two']);
+  });
+
+  it('health: checks APISIX does not run in full are found as incomplete, never as active', () => {
+    const items = [itemOf('h1', { name: 'saved bare', checks: { active: { http_path: '/h' } } }), itemOf('h2', { name: 'passive bare', checks: { active: BOTH, passive: {} } }), itemOf('h3', { name: 'out of range', checks: { active: { concurrency: -1, ...BOTH } } }), itemOf('h4', { name: 'empty table', checks: { active: [] } }), ...UPSTREAMS];
+    const found = (state: string) => applyFilters(items, '', upstreamFilters, { health: [state] }, CTX).map((i) => i.value.name);
+    expect(filter('health').options(items, CTX).map((o) => o.label)).toEqual([t('up.health.active'), t('up.health.both'), t('up.health.incomplete'), t('ui.off')]);
+    expect(found('incomplete')).toEqual(['saved bare', 'passive bare', 'out of range', 'empty table']);
+    expect(found('active')).toEqual(['one']);
+    expect(found('both')).toEqual(['two']);
   });
 
   // Task 16b item 69: an upstream is neither used nor unused until every list that can point at one has loaded.

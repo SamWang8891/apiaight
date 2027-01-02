@@ -2,9 +2,10 @@ import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { t } from '../i18n';
+import { composing, keepWhileComposing } from './composing';
 import { Field, type FieldProps } from './Field';
 import { escapeFallback } from './escape';
-import { useFieldIds } from './fieldIds';
+import { labelId, useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
 import { ReadOnlyValue } from './ReadOnly';
 import { LabelTip } from './Tooltip';
@@ -60,9 +61,8 @@ export function Select({
   const activeId = open && filtered[active] ? optionId(active) : undefined;
   const field = { label, help, error, required, htmlFor: locked ? undefined : ids.id };
 
-  useEffect(() => {
-    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeId]);
+  const showActive = () => void (activeId && document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' }));
+  useEffect(showActive, [activeId]);
 
   if (locked) {
     return (
@@ -92,6 +92,7 @@ export function Select({
   }
 
   function onListKey(e: KeyboardEvent) {
+    if (composing(e)) return;
     const last = filtered.length - 1;
     const moves: Record<string, () => number> = {
       ArrowDown: () => Math.min(last, active + 1),
@@ -115,6 +116,8 @@ export function Select({
 
   // An empty string that no option has is no selection: the placeholder, not an empty trigger.
   const display = selected?.label ?? (value === '' ? undefined : value);
+  /** A label that is no plain text names the list by its element. */
+  const labelledBy = label !== undefined && typeof label !== 'string' ? labelId(ids.id) : undefined;
   const classes = ['ui-select', error && 'ui-select--error', disabled && 'ui-select--disabled', className].filter(Boolean).join(' ');
 
   return (
@@ -168,9 +171,13 @@ export function Select({
             align="start"
             sideOffset={4}
             collisionPadding={8}
+            aria-label={typeof label === 'string' ? label : ariaLabel}
+            aria-labelledby={labelledBy}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               (searchRef.current ?? listRef.current)?.focus();
+              // The selected option, once Radix has placed the list: until then it is as tall as all its options.
+              requestAnimationFrame(showActive);
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
@@ -181,6 +188,7 @@ export function Select({
               if (now instanceof HTMLElement && now !== document.body && now.isConnected) return;
               triggerRef.current?.focus();
             }}
+            onEscapeKeyDown={keepWhileComposing}
             onKeyDown={escapeFallback(() => setOpen(false))}
           >
             {searchable && (
@@ -206,6 +214,7 @@ export function Select({
             )}
             <ul
               ref={listRef}
+              aria-labelledby={labelledBy}
               id={listId}
               role="listbox"
               aria-label={typeof label === 'string' ? label : ariaLabel}

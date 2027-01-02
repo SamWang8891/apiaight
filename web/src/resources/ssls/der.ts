@@ -71,25 +71,28 @@ export function hex(bytes: Uint8Array): string {
   return out.toUpperCase();
 }
 
-/** The dotted form of an OBJECT IDENTIFIER's contents. */
+/** The longest OBJECT IDENTIFIER openssl writes out (OBJ_obj2txt), in bytes: the work grows with the square of it. */
+const LONGEST_OID = 586;
+
+/** The dotted form of an OBJECT IDENTIFIER's contents. An arc can be any size: under 2.25 it is a UUID, 128 bits (X.667). */
 export function oid(bytes: Uint8Array): string {
-  const arcs: number[] = [];
-  let value = 0;
+  if (bytes.length > LONGEST_OID) fail();
+  const arcs: bigint[] = [];
+  let value = 0n;
   for (const [i, b] of bytes.entries()) {
-    value = value * 128 + (b & 0x7f);
-    if (value > Number.MAX_SAFE_INTEGER) fail();
+    value = value * 128n + BigInt(b & 0x7f);
     if (b & 0x80) {
       if (i === bytes.length - 1) fail();
       continue;
     }
     if (arcs.length === 0) {
       // The first subidentifier packs the first two arcs: 40 * first + second.
-      const first = Math.min(2, Math.floor(value / 40));
-      arcs.push(first, value - 40 * first);
+      const first = value < 80n ? value / 40n : 2n;
+      arcs.push(first, value - 40n * first);
     } else {
       arcs.push(value);
     }
-    value = 0;
+    value = 0n;
   }
   return arcs.length > 0 ? arcs.join('.') : fail();
 }

@@ -1,12 +1,12 @@
 // The one Ajv set-up for APISIX schemas: the JSON editor's lint, the schema form's conditions and
 // plugin validation all compile through validatorFor, validate through schemaErrors, and keep the
-// errors worth showing with specificErrors (fieldErrors does both and gives form-ready paths).
+// errors worth showing with specificErrors (shownErrors does both, fieldErrors with form-ready paths).
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import type { SchemaEnv } from 'ajv/dist/compile';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { normalize, originalSchemaPath, refTargets, skippingSecretRefs, type SchemaGaps } from './prepare';
-import { deref, isObj, resolveRef } from './refs';
+import { deref, isObj, ownValue, resolveRef } from './refs';
 
 export type { SchemaGap, SchemaGaps } from './prepare';
 
@@ -18,7 +18,8 @@ export type { SchemaGap, SchemaGaps } from './prepare';
 // from the schema's (prepare.ts originalSchemaPath). It also carries the value checked (`data`), and a
 // compiled validator keeps its last errors: run() drops both after every check (final wave C2), so a
 // secret typed into a form and discarded is not kept here.
-const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false, verbose: true });
+// ownProperties: a field that is not set is not there, also when every object has one of its name (`constructor`).
+const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false, verbose: true, ownProperties: true });
 
 /** A compiled check: whether the value passes, keeping nothing of it (run). */
 export type Check = (value: unknown) => boolean;
@@ -163,13 +164,20 @@ export function skippedFormats(schema: Obj): string[] {
   return compile(schema).formats;
 }
 
-/** The `properties` of `schema` with its $ref followed and its allOf parts merged in. */
-function propertiesOf(root: Obj, schema: Obj): Obj {
-  const props: Obj = {};
+/**
+ * The `properties` of `schema` with its $ref followed and its allOf parts merged in. `asked`: required by
+ * the part that declares it or one before it, so that APISIX asks for it before it fills its default in
+ * (jsonschema.lua 685-727: the object itself, then its allOf parts in order).
+ */
+function propertiesOf(root: Obj, schema: Obj): Map<string, { sub: unknown; asked: boolean }> {
+  const props = new Map<string, { sub: unknown; asked: boolean }>();
+  const required = new Set<unknown>();
   const parts: unknown[] = [schema, ...(Array.isArray(schema.allOf) ? (schema.allOf as unknown[]) : [])];
   for (const part of parts) {
     const s = deref(root, part);
-    if (s && isObj(s.properties)) for (const [k, v] of Object.entries(s.properties)) props[k] ??= v;
+    if (!s) continue;
+    if (Array.isArray(s.required)) s.required.forEach((k) => required.add(k));
+    if (isObj(s.properties)) for (const [k, sub] of Object.entries(s.properties)) if (!props.has(k)) props.set(k, { sub, asked: required.has(k) });
   }
   return props;
 }
@@ -183,11 +191,11 @@ function fill(root: Obj, schema: unknown, value: unknown, depth: number): unknow
   }
   if (!isObj(value)) return value;
   const out: Obj = { ...value };
-  for (const [key, sub] of Object.entries(propertiesOf(root, s))) {
+  for (const [key, { sub, asked }] of propertiesOf(root, s)) {
     const prop = deref(root, sub);
     if (!prop) continue;
-    if (out[key] === undefined && 'default' in prop) out[key] = structuredClone(prop.default);
-    if (out[key] !== undefined) out[key] = fill(root, prop, out[key], depth + 1);
+    if (ownValue(out, key) === undefined && !asked && 'default' in prop) out[key] = structuredClone(prop.default);
+    if (ownValue(out, key) !== undefined) out[key] = fill(root, prop, out[key], depth + 1);
   }
   return out;
 }
@@ -196,7 +204,8 @@ function fill(root: Obj, schema: unknown, value: unknown, depth: number): unknow
  * A copy of `value` with every missing property that has a `default` filled in, following
  * `properties` (and allOf parts, $refs, array items) but not oneOf/anyOf/if branches. APISIX's
  * validator injects defaults this way before it checks if/then, so `limit-count` without a
- * `policy` is "local" there, not a match for `if: {policy: {enum: ["redis"]}}`.
+ * `policy` is "local" there, not a match for `if: {policy: {enum: ["redis"]}}`. A property that is
+ * required stays missing (propertiesOf): `jwe-decrypt` without a `header` is refused, default or not.
  */
 export function withDefaults(schema: Obj, value: unknown): unknown {
   return fill(schema, schema, value, 0);
@@ -246,49 +255,72 @@ function touched(schema: Obj, branchPath: string, value: unknown): number {
  * The errors worth showing, from Ajv's `errors` for `value` against `schema`:
  * - an `if` summary ("must match then schema") goes when the failing branch has errors of its own;
  * - a failed `anyOf` / `oneOf` whose branches have errors of their own loses its summary and keeps
- *   one branch's errors: the branch the value went furthest down (most of its keys named by the
- *   branch's `required` / `properties`), then the one with the fewest errors other than missing
- *   properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
+ *   one branch's errors: one of the value's own type before one that wants another (a list of nodes with
+ *   a bad host is not told to be a map), then the branch the value went furthest down (most of its keys
+ *   named by the branch's `required` / `properties`), then the one with the fewest errors other than
+ *   missing properties, then the first. So limit-count `{}` asks for `count` and `time_window` (not also
  *   `rules`), and `{rules: …}` reports what is wrong with `rules`.
- * - A summary with no branch errors (a value matching two sides of a oneOf) stays.
+ * - A `oneOf` that two branches match keeps its summary, which says so, and loses what a third one lacks:
+ *   redirect with `uri` and `http_to_https` is not asked for `regex_uri` as well.
+ * Each item of a list is judged by itself: the next one may be of another form.
  */
 export function specificErrors(schema: Obj, value: unknown, errors: ErrorObject[]): ErrorObject[] {
-  let kept = errors.length > 1 ? errors.filter((e) => e.keyword !== 'if') : errors;
-  // Innermost combinators first, so an outer one weighs branches already cleaned up.
-  const summaries = kept
-    .filter((e) => e.keyword === 'anyOf' || e.keyword === 'oneOf')
-    .sort((a, b) => b.schemaPath.length - a.schemaPath.length);
-  for (const summary of summaries) {
+  const list = errors.length > 1 ? errors.filter((e) => e.keyword !== 'if') : errors;
+  const dropped = new Set<ErrorObject>();
+  // Ajv reports a combinator right after what its branches report, so an inner one is done before the one around it.
+  list.forEach((summary, at) => {
+    if (summary.keyword !== 'anyOf' && summary.keyword !== 'oneOf') return;
     const prefix = `${summary.schemaPath}/`;
     const branches = new Map<string, ErrorObject[]>();
-    for (const e of kept) {
-      if (!e.schemaPath.startsWith(prefix)) continue;
+    for (let i = at - 1; i >= 0; i -= 1) {
+      const e = list[i] as ErrorObject;
+      // At another place of the value: what comes before this one's own errors (reading on took a minute for thousands of items).
+      if (e.instancePath !== summary.instancePath && !e.instancePath.startsWith(`${summary.instancePath}/`)) break;
+      if (dropped.has(e) || !e.schemaPath.startsWith(prefix)) continue;
       const index = e.schemaPath.slice(prefix.length).split('/')[0] ?? '';
-      branches.set(index, [...(branches.get(index) ?? []), e]);
+      const own = branches.get(index);
+      if (own) own.push(e);
+      else branches.set(index, [e]);
     }
-    if (branches.size === 0) continue;
-    const data = valueAt(value, summary.instancePath);
-    const rank = ([index, list]: [string, ErrorObject[]]) => ({
-      index: Number(index),
-      depth: touched(schema, `${prefix}${index}`, data),
-      wrong: list.filter((e) => e.keyword !== 'required').length,
-    });
-    const best = [...branches]
-      .map(rank)
-      .sort((a, b) => b.depth - a.depth || a.wrong - b.wrong || a.index - b.index)[0];
-    const keep = `${prefix}${best?.index ?? 0}/`;
-    kept = kept.filter((e) => e !== summary && (!e.schemaPath.startsWith(prefix) || e.schemaPath.startsWith(keep)));
-  }
-  return kept;
+    if (branches.size === 0) return;
+    let best: string | undefined;
+    if (!(summary.params as Record<string, unknown>).passingSchemas) {
+      const data = valueAt(value, summary.instancePath);
+      const rank = ([index, own]: [string, ErrorObject[]]) => ({
+        index,
+        otherType: own.some((e) => e.keyword === 'type' && e.instancePath === summary.instancePath) ? 1 : 0,
+        depth: touched(schema, `${prefix}${index}`, data),
+        wrong: own.filter((e) => e.keyword !== 'required').length,
+      });
+      best = [...branches]
+        .map(rank)
+        .sort((a, b) => a.otherType - b.otherType || b.depth - a.depth || a.wrong - b.wrong || Number(a.index) - Number(b.index))[0]?.index;
+      dropped.add(summary);
+    }
+    for (const [index, own] of branches) if (index !== best) own.forEach((e) => dropped.add(e));
+  });
+  return list.filter((e) => !dropped.has(e));
 }
 
-/** Ajv's message, naming the property `additionalProperties` refuses and the values an enum allows. */
-export function errorMessage(error: ErrorObject): string {
+/** The keys each branch of the `oneOf` at `oneOfPath` that matched (`passing`) asks for, without those they all ask for (`count + time_window`); undefined when one asks for none of its own. */
+function askedBy(schema: Obj, oneOfPath: string, passing: unknown[]): string[] | undefined {
+  const sets = passing.map((i) => {
+    const required = resolveRef(schema, `${oneOfPath}/${String(i)}`)?.required;
+    return Array.isArray(required) ? required.map(String) : [];
+  });
+  const own = sets.map((keys) => keys.filter((key) => !sets.every((other) => other.includes(key))));
+  return own.every((keys) => keys.length > 0) ? own.map((keys) => keys.join(' + ')) : undefined;
+}
+
+/** Ajv's message on an error of `schema`, naming the property `additionalProperties` refuses, the values an enum allows and the forms a value has at once. */
+export function errorMessage(error: ErrorObject, schema: Obj): string {
   const params = error.params as Record<string, unknown>;
   if (error.keyword === 'additionalProperties') return `must NOT have additional property "${String(params.additionalProperty)}"`;
   if (error.keyword === 'enum' && Array.isArray(params.allowedValues)) {
     return `must be one of ${params.allowedValues.map((v) => JSON.stringify(v)).join(', ')}`;
   }
+  const forms = error.keyword === 'oneOf' && Array.isArray(params.passingSchemas) ? askedBy(schema, error.schemaPath, params.passingSchemas) : undefined;
+  if (forms) return `must have only one of: ${forms.join(', ')}`;
   return error.message ?? error.keyword;
 }
 
@@ -323,13 +355,6 @@ function replaceAt(value: unknown, keys: string[], next: unknown): unknown {
   return { ...value, [key]: replaceAt(value[key], rest, next) };
 }
 
-/** How many empty tables (`[]`, `{}`) `value` holds, itself included, at any depth. */
-function emptyTables(value: unknown): number {
-  if (!Array.isArray(value) && !isObj(value)) return 0;
-  const items: unknown[] = Array.isArray(value) ? value : Object.values(value);
-  return items.length === 0 ? 1 : items.reduce((n: number, item) => n + emptyTables(item), 0);
-}
-
 /** Keywords whose subschema applies or not depending on the value: an error inside one can go away when another place is read anew. */
 const WEIGHING = new Set(['anyOf', 'oneOf', 'not', 'if', 'then', 'else', 'contains']);
 /** Keywords whose next schemaPath segment is a name (a property's, a definition's), never a keyword. */
@@ -360,16 +385,16 @@ function weighed(schemaPath: string): boolean {
  * and contains, however many (Codex final pass, X4: the 16 rounds of one place each stopped at the
  * 17th); a place whose error lies inside one is turned only in a round with no place of the first kind,
  * and then alone, so that the schema is read again before it is judged (fix round 1, Y3; final pass
- * 2b, V4: an `if` decided anew). A place is an empty table of `value` and turning one leaves an empty
- * table, so there are no more rounds than empty tables, and one that finds none.
+ * 2b, V4: an `if` decided anew). An object read from `[]` gets its defaults, as APISIX gives it them,
+ * which can hold an empty table in their turn (datadog's constant_tags). Every round turns a place, and
+ * the value has no more of them than its tables and the schema's defaults make: the rounds come to an end.
  */
 function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
   let current = withDefaults(schema, value);
   const turned = new Set<string>();
-  const places = emptyTables(current);
-  for (let round = 0; round <= places; round += 1) {
+  for (;;) {
     const errors = (schemaErrors(schema, current, opts) ?? []).filter((e) => !turned.has(e.instancePath) && emptyTableTypeError(e, current));
-    if (errors.length === 0) break;
+    if (errors.length === 0) return current;
     const plain = errors.filter((e) => !weighed(e.schemaPath));
     for (const error of plain.length > 0 ? plain : errors.slice(0, 1)) {
       if (turned.has(error.instancePath)) continue;
@@ -379,31 +404,38 @@ function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
       const read = Array.isArray(at) ? (wanted.includes('object') ? {} : at) : wanted.includes('array') ? [] : at;
       current = replaceAt(current, pointerKeys(error.instancePath), read);
     }
+    current = withDefaults(schema, current);
   }
-  return current;
 }
 
 /**
- * What is wrong with `value`, for showing beside fields: specificErrors, each at a dotted path (array
- * indices as numbers) and a missing required property at its own path (reading "Required"),
- * duplicates once. [] when
+ * What is wrong with `value`, as Ajv says it: schemaErrors, those worth showing (specificErrors). [] when
  * valid; null when the schema does not compile (the caller then shows nothing; APISIX decides).
  * `luaTables`: an empty `[]` or `{}` is read as the list or object its position asks for (asLuaTables),
  * as APISIX's validator reads it (plugins, plugin metadata, secret managers: what APISIX stores).
  */
-export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): FieldError[] | null {
+export function shownErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): ErrorObject[] | null {
   const input = opts.luaTables ? asLuaTables(schema, value, opts) : value;
   const all = schemaErrors(schema, input, opts);
-  if (all === null) return null;
+  return all && specificErrors(schema, withDefaults(schema, input), all);
+}
+
+/**
+ * shownErrors for showing beside fields: each at a dotted path (array indices as numbers) and a missing
+ * required property at its own path (reading "Required"), duplicates once.
+ */
+export function fieldErrors(schema: Obj, value: unknown, opts: { luaTables?: boolean } & CheckOptions = {}): FieldError[] | null {
+  const errors = shownErrors(schema, value, opts);
+  if (errors === null) return null;
   const seen = new Set<string>();
   const out: FieldError[] = [];
-  for (const error of specificErrors(schema, withDefaults(schema, input), all)) {
+  for (const error of errors) {
     const keys = pointerKeys(error.instancePath);
     const missing = (error.params as Record<string, unknown>).missingProperty;
     const isMissing = error.keyword === 'required' && typeof missing === 'string';
     if (isMissing) keys.push(missing);
     // At the missing property's own path, "must have required property 'x'" would repeat its name.
-    const item = { path: keys.join('.'), message: isMissing ? t('schema.required') : errorMessage(error) };
+    const item = { path: keys.join('.'), message: isMissing ? t('schema.required') : errorMessage(error, schema) };
     const id = `${item.path}\n${item.message}`;
     if (seen.has(id)) continue;
     seen.add(id);

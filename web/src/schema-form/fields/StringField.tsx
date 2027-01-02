@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { holdsPrivateKey } from '../../schema/secrets';
-import { Input, Select, Textarea } from '../../ui';
+import { Input, Select, Textarea, useManyLines } from '../../ui';
 import type { StringNode } from '../analyze';
-import { useFieldError, useFieldId, useStoredAt, useStoredKnown } from '../context';
+import { useFallback, useFieldError, useFieldId } from '../context';
 import { FieldLabel } from './chrome';
 import { SecretText } from './SecretText';
 import { useFieldHelp } from './help';
@@ -12,22 +12,35 @@ import type { FieldProps } from './types';
 /** Enums longer than this get a search box. */
 const SEARCHABLE = 8;
 
-/** Text: a select for an enum, a textarea for PEM/Lua/long text, a masked input for a secret. Empty text deletes the key. */
+/**
+ * Text: a select for an enum, a textarea for PEM/Lua/long text and any text with line breaks, a masked input
+ * for a secret. Empty text deletes the key, except where it does something of its own (`mayBeEmpty`): there
+ * a box emptied, or left empty, writes it.
+ */
 export function StringField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<StringNode>) {
   const id = useFieldId(path);
-  const stored = useStoredAt(path);
-  const storedKnown = useStoredKnown();
+  const { stored, storedKnown, remember } = useFallback(path, value);
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
   const placeholder = placeholderOf(prop);
   const text = typeof value === 'string' ? value : '';
-  const emit = (next: string) => onChange(name, next === '' ? undefined : next);
+  const emptyCounts = required && node.mayBeEmpty === true;
+  const emitBox = (next: string) => onChange(name, next === '' && !emptyCounts ? undefined : next);
   const common = { id, label, help, error, required, placeholder, 'aria-label': label ? undefined : ariaLabel };
-  const storedText = typeof stored === 'string' && stored !== '' ? stored : undefined;
+  // Empty text stored is nothing stored, except where it is a value: there, or a member of the enum.
+  const storedText = typeof stored === 'string' && (stored !== '' || emptyCounts || node.enum?.includes('')) ? stored : undefined;
+  const withBreaks = useManyLines(text, storedText);
+  const multiline = node.multiline || withBreaks;
   /** Focus is in the plain box: a key being typed or pasted there shows until the box is left. */
   const [typing, setTyping] = useState(false);
-  const typed = { onFocus: () => setTyping(true), onBlur: () => setTyping(false) };
+  const typed = {
+    onFocus: () => setTyping(true),
+    onBlur: () => {
+      setTyping(false);
+      if (emptyCounts && value === undefined) onChange(name, '');
+    },
+  };
   // Never shown (fix round 1, R1): a never-shown name's value, or one that holds a PEM private key, stored
   // or entered, whatever the field; a key typed into a plain box from the moment the box is left.
   const neverShown = node.neverShown === true || holdsPrivateKey(storedText) || holdsPrivateKey(text);
@@ -36,7 +49,7 @@ export function StringField({ node, value, name, path, onChange, prop, required,
   // what it shows; a stored one is not put on the page until revealed or replaced (SecretText). A value
   // never shown is in words whatever renderer it would have had, an enum's select included (APISIX
   // takes `$env://…` text there without checking the enum: Codex final pass, X1).
-  if ((node.multiline && node.secret && !node.enum) || (neverShown && !typing)) {
+  if ((multiline && node.secret && !node.enum) || (neverShown && !typing)) {
     return (
       <SecretText
         common={common}
@@ -44,10 +57,12 @@ export function StringField({ node, value, name, path, onChange, prop, required,
         value={text}
         stored={storedText}
         storedKnown={storedKnown}
+        remember={remember}
+        emptyIsValue={emptyCounts}
         mono={node.mono}
         rows={node.mono ? 6 : 3}
         neverShown={neverShown}
-        onText={emit}
+        onText={(next) => (next === storedText ? onChange(name, next) : emitBox(next))}
       />
     );
   }
@@ -63,8 +78,8 @@ export function StringField({ node, value, name, path, onChange, prop, required,
       />
     );
   }
-  if (node.multiline) {
-    return <Textarea {...common} {...typed} mono={node.mono} rows={node.mono ? 6 : 3} value={text} onChange={emit} />;
+  if (multiline) {
+    return <Textarea {...common} {...typed} mono={node.mono} rows={node.mono ? 6 : 3} value={text} onChange={emitBox} />;
   }
-  return <Input {...common} {...typed} mono={node.mono} secret={node.secret} value={text} onChange={(e) => emit(e.target.value)} />;
+  return <Input {...common} {...typed} mono={node.mono} secret={node.secret} value={text} onChange={(e) => emitBox(e.target.value)} />;
 }

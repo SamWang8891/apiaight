@@ -6,8 +6,9 @@
 // fields hold (useSaveRequest):
 // - the model says held: no request, and the toast names the field;
 // - else the value is missing or shorter than the schema's minimum (certificate_scheme 128,
-//   private_key_schema 64; a reference is exempt), or in a new SSL's pair the other field is missing:
-//   no request, and the toast names no held field;
+//   private_key_schema 64; a reference is exempt), or a certificate that holds a private key and was not
+//   loaded so, or in a new SSL's pair the other field is missing: no request, and the toast names no held
+//   field;
 // - else the request carries exactly the model's value (POST of a new SSL; PATCH of a stored one,
 //   where a CA left as stored is not sent). A save that goes out ends the sequence.
 // Every sequence runs to its end or its first failure; all failures are reported together.
@@ -34,7 +35,7 @@ import { resetApp } from '../../test/app';
 import { RSA_LEAF } from '../../test/certs';
 import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
 import { EC_PAIR } from '../../test/pairs';
-import { BoxRun, Coverage, actionsFor, firstFailure, held, newModel, staleReads, takes, type Kind, type Model } from '../../test/pemBoxRun';
+import { BoxRun, Coverage, PAGE_TEXT_NAMES, actionsFor, firstFailure, held, newModel, staleReads, takes, type Kind, type Model } from '../../test/pemBoxRun';
 import { json, type FakeRequest } from '../../test/fakeAdmin';
 import { prng } from '../../test/prng';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
@@ -275,9 +276,14 @@ const staysMounted = (place: Place): boolean => place.kind === 'cert' && place.l
 /** A certificate box mounted anew shows the field's value, or nothing for none or for the value it cannot show. */
 const remountText = (m: Model): string => (m.kind === 'key' || m.value === undefined || m.value === m.hidden ? '' : m.value);
 
+/** A new SSL's certificate that holds a private key (typed in the JSON tab) is refused; the stored CA that holds one was loaded so, and stays. */
+const keyInside = (place: Place, m: Model): boolean => place.kind === 'cert' && place.lockedView !== true && holdsKey(m.value);
+
+/** The checks refuse the field's value, or the other field's: no request, and no field holds anything. */
+const refuses = (place: Place, m: Model): boolean => schemaRefuses(place.kind, m.value) || keyInside(place, m) || pairRefuses(m);
+
 /** What a save would do with the box as the model has it: go out (true), or be refused before any request. */
-const wouldSend = (place: Place, m: Model): boolean =>
-  !held(m) && !m.otherHeld && !schemaRefuses(place.kind, m.value) && !pairRefuses(m) && (m.text.trim() === '' || takes(m.kind, m.text));
+const wouldSend = (place: Place, m: Model): boolean => !held(m) && !m.otherHeld && !refuses(place, m) && (m.text.trim() === '' || takes(m.kind, m.text));
 
 describe('every PEM box follows one rule through the real editor frame (property, seeded, page level)', () => {
   // 8 seeds since fix round 1 of Task 16b: the other box's offer and the files read late share the
@@ -298,6 +304,7 @@ describe('every PEM box follows one rule through the real editor frame (property
           const { app, model } = await place.setup();
           const { user, admin } = app;
           const run = new BoxRun(model, label, () => screen.getByRole('main'), user, cov);
+          run.texts = PAGE_TEXT_NAMES;
           const m = run.m;
           const initialOther = m.other;
           m.focused = document.activeElement !== null && document.activeElement === run.box();
@@ -422,10 +429,11 @@ describe('every PEM box follows one rule through the real editor frame (property
               expect(writesOf(admin).length, `${where}: held, so no request`).toBe(writes);
               expect(told.some((item) => named.some((p) => item.message.includes(p))), `${where}: the toast names a held field`).toBe(true);
               cov.add(held(m) ? 'save: refused, held' : 'save: refused, the other box held');
-            } else if (schemaRefuses(place.kind, m.value) || pairRefuses(m)) {
-              expect(writesOf(admin).length, `${where}: the schema refuses the value, so no request`).toBe(writes);
+            } else if (refuses(place, m)) {
+              expect(writesOf(admin).length, `${where}: the checks refuse the value, so no request`).toBe(writes);
               expect(told.length > 0 && told.every((item) => !item.message.includes(heldPrefix)), `${where}: refused for an issue, not a hold`).toBe(true);
               cov.add('save: refused, an issue');
+              if (keyInside(place, m)) cov.add('save: refused, a private key inside the certificate');
             } else {
               await waitFor(() => expect(writesOf(admin).length, `${where}: a request`).toBe(writes + 1));
               place.sent(writesOf(admin).at(-1) as { method: string; body?: Obj }, m);

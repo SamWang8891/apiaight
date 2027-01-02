@@ -121,6 +121,19 @@ describe("a card's form", () => {
 });
 
 describe('_meta', () => {
+  it('filter JSON that JSON.parse would change without a word (a number rounded, a key written twice) is held too', async () => {
+    const harness = renderPluginsTab({ scope: 'route', value: LIMIT });
+    const el = await openCard(harness, 'limit-count');
+    await harness.user.click(within(el).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) }));
+    const box = await within(el).findByRole('textbox', { name: t('pl.meta.filterLabel') });
+    await replaceCode(harness.user, box, '[["arg_id", "==", 9007199254740993]]');
+    expect(harness.held()).toEqual([t('ui.pending.inexact', { field: 'limit-count._meta.filter', text: '9007199254740993' })]);
+    await replaceCode(harness.user, box, '[["arg_id", "==", {"a": 1, "a": 2}]]');
+    expect(harness.held()).toEqual([t('ui.pending.duplicateKey', { field: 'limit-count._meta.filter', key: 'a' })]);
+    expect(within(el).getByText(t('json.repeatedKey', { key: 'a', line: 1 }))).toBeInTheDocument();
+    expect(harness.value()).toEqual(LIMIT);
+  });
+
   it('filter JSON that does not parse, or is not an array, is held; _meta and the card stay open', async () => {
     const harness = renderPluginsTab({ scope: 'route', value: LIMIT });
     const el = await openCard(harness, 'limit-count');
