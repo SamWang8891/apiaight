@@ -1,6 +1,7 @@
 // Service discovery: which registry, which service, and the arguments the discovery module reads
 // (nacos: namespace_id, group_name; kubernetes: cluster_ids). Any other argument with a text value
-// is edited as a key-value pair; others are kept and named, for the JSON tab.
+// is edited as a key-value pair; others are kept and named, for the JSON tab. A key typed there that
+// is not the pairs' to write (it has a field of its own, or is one of those others) stays in its row, refused.
 import { useId } from 'react';
 import type { Obj } from '../api/types';
 import { setPath } from '../editor/draft';
@@ -11,7 +12,15 @@ import { bind, obj, str, type SectionProps } from './values';
 
 /** The discovery modules APISIX 3.20 ships (apisix/discovery/*). */
 const MODULES = ['dns', 'consul', 'consul_kv', 'nacos', 'eureka', 'kubernetes', 'tars'];
-const KNOWN_ARGS = ['namespace_id', 'group_name', 'cluster_ids'];
+/** The arguments with a field of their own, and the module whose they are. */
+const OWN_FIELDS = new Map<string, { module: 'nacos' | 'kubernetes'; label: string }>([
+  ['namespace_id', { module: 'nacos', label: 'up.discovery.namespace' }],
+  ['group_name', { module: 'nacos', label: 'up.discovery.group' }],
+  ['cluster_ids', { module: 'kubernetes', label: 'up.discovery.clusters' }],
+]);
+const isText = (v: unknown): v is string => typeof v === 'string';
+/** Whether the form can show an argument's value: the IDs as tags, any other as text. */
+const canShow = (key: string, v: unknown): boolean => (key === 'cluster_ids' ? Array.isArray(v) && v.every(isText) : isText(v));
 
 export function Discovery(p: SectionProps) {
   const { value, onChange } = p;
@@ -21,11 +30,16 @@ export function Discovery(p: SectionProps) {
   const type = str(value.discovery_type);
   const args = obj(value.discovery_args);
   const setArgs = (next: Obj) => onChange(setPath(value, ['discovery_args'], next));
-  const other = Object.fromEntries(Object.entries(args).filter((e): e is [string, string] => !KNOWN_ARGS.includes(e[0]) && typeof e[1] === 'string'));
-  const unshown = Object.keys(args).filter((key) => !KNOWN_ARGS.includes(key) && typeof args[key] !== 'string');
+  const other = Object.fromEntries(Object.entries(args).filter((e): e is [string, string] => !OWN_FIELDS.has(e[0]) && isText(e[1])));
+  const unshown = Object.keys(args).filter((key) => !canShow(key, args[key]));
   const nacos = type === 'nacos' || args.namespace_id !== undefined || args.group_name !== undefined;
   const kubernetes = type === 'kubernetes' || args.cluster_ids !== undefined;
-  const clusters = Array.isArray(args.cluster_ids) ? args.cluster_ids.filter((id): id is string => typeof id === 'string') : [];
+  const clusters = Array.isArray(args.cluster_ids) ? args.cluster_ids.filter(isText) : [];
+  const refuseKey = (key: string): string | undefined => {
+    const own = OWN_FIELDS.get(key);
+    if (!own) return unshown.includes(key) ? t('up.discovery.inJson', { key }) : undefined;
+    return { nacos, kubernetes }[own.module] ? t('up.discovery.ownField', { key, field: t(own.label) }) : t('up.discovery.ofModule', { key, module: own.module });
+  };
 
   return (
     <div className="ed-grid">
@@ -94,9 +108,10 @@ export function Discovery(p: SectionProps) {
             mono
             value={other}
             error={issue('discovery_args')}
+            refuseKey={refuseKey}
             onChange={(map) => {
-              // Rebuilt in place: the known arguments and the ones not shown here stay.
-              const kept = Object.fromEntries(Object.entries(args).filter(([key, v]) => KNOWN_ARGS.includes(key) || typeof v !== 'string'));
+              // Rebuilt in place: the arguments with a field of their own and the ones not shown here stay.
+              const kept = Object.fromEntries(Object.entries(args).filter(([key, v]) => OWN_FIELDS.has(key) || !isText(v)));
               setArgs({ ...kept, ...map });
             }}
           />

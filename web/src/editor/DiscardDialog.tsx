@@ -1,8 +1,30 @@
 import { t } from '../i18n';
 import { ConfirmDialog, type PendingEntry } from '../ui';
 
+export interface DiscardDialogProps {
+  open: boolean;
+  name: string;
+  /** A save of the changes is out: they may be stored by now, so nothing is discarded by leaving. */
+  saving?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
 /** Asks before unsaved changes are thrown away: leaving the page, or Discard. */
-export function DiscardDialog({ open, name, onConfirm, onCancel }: { open: boolean; name: string; onConfirm: () => void; onCancel: () => void }) {
+export function DiscardDialog({ open, name, saving = false, onConfirm, onCancel }: DiscardDialogProps) {
+  if (saving) {
+    return (
+      <ConfirmDialog
+        open={open}
+        title={t('editor.leave.saving.title')}
+        body={<p>{t('editor.leave.saving.body', { name })}</p>}
+        confirmLabel={t('editor.leave.saving.confirm')}
+        cancelLabel={t('editor.leave.saving.stay')}
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />
+    );
+  }
   return (
     <ConfirmDialog
       open={open}

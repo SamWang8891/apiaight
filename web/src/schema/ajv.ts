@@ -6,7 +6,7 @@ import type { SchemaEnv } from 'ajv/dist/compile';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { normalize, originalSchemaPath, refTargets, skippingSecretRefs, type SchemaGaps } from './prepare';
-import { deref, isObj, resolveRef } from './refs';
+import { deref, isObj, ownValue, resolveRef } from './refs';
 
 export type { SchemaGap, SchemaGaps } from './prepare';
 
@@ -18,7 +18,8 @@ export type { SchemaGap, SchemaGaps } from './prepare';
 // from the schema's (prepare.ts originalSchemaPath). It also carries the value checked (`data`), and a
 // compiled validator keeps its last errors: run() drops both after every check (final wave C2), so a
 // secret typed into a form and discarded is not kept here.
-const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false, verbose: true });
+// ownProperties: a field that is not set is not there, also when every object has one of its name (`constructor`).
+const ajv = new Ajv({ allErrors: true, strict: false, validateFormats: false, verbose: true, ownProperties: true });
 
 /** A compiled check: whether the value passes, keeping nothing of it (run). */
 export type Check = (value: unknown) => boolean;
@@ -193,8 +194,8 @@ function fill(root: Obj, schema: unknown, value: unknown, depth: number): unknow
   for (const [key, { sub, asked }] of propertiesOf(root, s)) {
     const prop = deref(root, sub);
     if (!prop) continue;
-    if (out[key] === undefined && !asked && 'default' in prop) out[key] = structuredClone(prop.default);
-    if (out[key] !== undefined) out[key] = fill(root, prop, out[key], depth + 1);
+    if (ownValue(out, key) === undefined && !asked && 'default' in prop) out[key] = structuredClone(prop.default);
+    if (ownValue(out, key) !== undefined) out[key] = fill(root, prop, out[key], depth + 1);
   }
   return out;
 }

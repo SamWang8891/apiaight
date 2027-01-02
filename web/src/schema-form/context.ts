@@ -1,6 +1,7 @@
 // What every field of one form shares: its id prefix and where its errors landed (errors.ts).
 import { createContext, use, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { t } from '../i18n';
+import { isObj, ownValue } from '../schema/refs';
 import { fieldId } from './model';
 
 export interface FormContextValue {
@@ -41,7 +42,7 @@ export function useStoredAt(path: string): unknown {
   let at: unknown = baseline;
   for (const key of path.split('.')) {
     if (Array.isArray(at)) at = at[Number(key)];
-    else if (at !== null && typeof at === 'object') at = (at as Record<string, unknown>)[key];
+    else if (isObj(at)) at = ownValue(at, key);
     else return undefined;
   }
   return at;
