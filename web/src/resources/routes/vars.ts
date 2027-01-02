@@ -85,7 +85,7 @@ export interface Row {
   list: string[];
   /** The list a scalar operator took the first value of, as `text`: back with an operator that takes a list (edited). */
   kept?: string[];
-  /** The value was a number: kept a number while the text is one (only <, <=, > and >= convert with tonumber). */
+  /** The value was a number: kept a number while the text is one, as 7 and "7" match differently (resultOf). */
   wasNumber: boolean;
   /** Edited by the user: it emits what it shows, no longer the stored condition as written. */
   touched: boolean;
@@ -136,7 +136,8 @@ export function resultOf(row: Row, n: number): RowResult {
     if (!isNumeric(row.text)) return { kind: 'held', message: t('rt.vars.held.notNumber', { n, text: row.text.trim() }), on: 'value' };
     value = Number(row.text);
   } else if (row.wasNumber && isNumeric(row.text)) {
-    // ==, ~= and has compare without tonumber, so 7 and "7" differ: a number stays one.
+    // A number stays one: with a number here == and ~= convert the variable with tonumber, so 7 equals "07"
+    // and "7" doesn't, and has compares as it is, so 7 is not "7".
     value = Number(row.text);
   } else {
     value = row.text;
