@@ -1309,7 +1309,7 @@ export const en: Record<string, string> = {
   // Route editor (web/src/resources/routes)
   'rt.issue.noUri': 'Add at least one URI.',
   'rt.issue.uriSlash': '"{uri}" never matches: request paths start with /.',
-  'rt.issue.uriStar': '"{uri}" matches every path, as APISIX ignores the text after the *. Enter /* if that is what you want.',
+  'rt.issue.uriStar': '"{uri}" matches every path, as APISIX takes the text after the * only as a name. Enter /* if that is what you want.',
   'rt.issue.uriLong': 'A URI of at most 4096 characters.',
   'rt.issue.host': '"{host}" is not a host APISIX takes: letters, digits and - . _ : [ ], with an optional leading * (such as *.example.org).',
   'rt.issue.addr': '"{addr}" is not an IPv4 or IPv6 address or CIDR range.',
@@ -1415,7 +1415,7 @@ export const en: Record<string, string> = {
   'rt.match.uris': 'URIs',
   'rt.match.urisHelp': '/api matches that path only; /api/* matches every path under /api/.',
   'rt.match.note.all': '"{uri}" already matches every path. Remove it if this route is only for the other URIs.',
-  'rt.match.note.star': '"{uri}" matches the same paths as "{same}": APISIX ignores the text right after a *. To match less, add a condition on uri.',
+  'rt.match.note.star': '"{uri}" matches the same paths as "{same}": APISIX takes the text right after a * only as a name. To match less, add a condition on uri.',
   'rt.match.note.encoded': 'By default, APISIX compares the decoded path, so "{uri}" does not match a request for it. Enter "{path}".',
   'rt.match.note.query': 'APISIX compares the path without its query. Instead of "{uri}", enter "{path}", and the query as a condition, such as arg_<name>.',
   'rt.match.note.port': 'By default, APISIX compares the host without its port, so "{host}" never matches. Enter "{bare}".',
@@ -1501,6 +1501,7 @@ export const en: Record<string, string> = {
 
   // The stream route editor (web/src/resources/stream_routes)
   'sr.issue.nothing': 'Choose where connections go: add a node, or pick an upstream, or a service that has one. Without one, APISIX closes every connection this stream route matches.',
+  'sr.issue.nothingBelow': 'Add a node or pick an upstream here: a stream route below a superior one does not use the upstream of its service.',
   'sr.issue.port': 'A port from 1 to 65535.',
   'sr.issue.snisEmpty': 'List at least one SNI, or remove the list.',
   'sr.issue.protocol': 'The protocol must be an object with a name.',
