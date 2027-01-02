@@ -201,7 +201,7 @@ The image serves the app and proxies `/apisix/admin` to APISIX, so the browser t
 apiaight, and only the container needs to be in `allow_admin`.
 
 Each release publishes it as `ghcr.io/samwang8891/apiaight`, for `linux/amd64` and `linux/arm64`,
-tagged with its version (`1.2.0`), its minor and major version (`1.2`, `1`), and `latest`. The
+tagged with its version (`1.3.0`), its minor and major version (`1.3`, `1`), and `latest`. The
 examples below run `latest`; pin a version to update on your own schedule. To run this checkout's
 own build instead, build it and use `apiaight:local` in place of the image's name:
 
@@ -750,7 +750,7 @@ Work happens on `dev`; to release, bump the version there and merge into `main` 
 into `main` says in its run's summary what merging it releases):
 
 ```sh
-cd web && npm version 1.2.0 --no-git-tag-version   # web/package.json and package-lock.json
+cd web && npm version 1.3.0 --no-git-tag-version   # web/package.json and package-lock.json
 ```
 
 A new package on GitHub's container registry is private, whatever the repository's visibility:
