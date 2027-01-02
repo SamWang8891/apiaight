@@ -73,16 +73,16 @@ export function useLeaveGuard(dirty: boolean, { editing = false, settle, holdsTa
   const blocker = useBlocker(shouldBlock);
   const location = useLocation();
 
+  // A held navigation that nobody is asked about. One effect, as a blocker can be answered only once.
   useEffect(() => {
-    if (blocker.state !== 'blocked' || rejected === undefined) return;
-    blocker.reset();
-    latest.current.onKeyRejected?.(rejected);
-  }, [blocker, rejected]);
-
-  // The save that was out when the user left is stored meanwhile: there is nothing to ask about any more.
-  useEffect(() => {
-    if (blocker.state === 'blocked' && !dirty && isLeaving(location, blocker.location)) blocker.proceed();
-  }, [blocker, dirty, location]);
+    if (blocker.state !== 'blocked') return;
+    // The save that was out is stored meanwhile: nothing is left to lose, whoever wanted to go.
+    if (!dirty && isLeaving(location, blocker.location)) blocker.proceed();
+    else if (rejected !== undefined) {
+      blocker.reset();
+      latest.current.onKeyRejected?.(rejected);
+    }
+  }, [blocker, dirty, location, rejected]);
 
   useEffect(() => {
     if (!editing) return;

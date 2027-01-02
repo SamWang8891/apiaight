@@ -1,7 +1,8 @@
 // What the page says and does when a save did not simply work: the object changed again or is gone, no
 // answer came, or something other than APISIX answered.
-import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Kind, Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
@@ -13,6 +14,7 @@ import { getToasts } from '../ui/toast';
 const undo: (() => void)[] = [];
 afterEach(() => {
   for (const u of undo.splice(0)) u();
+  focusManager.setFocused(undefined);
   resetApp();
   resetReadOnlyKeys();
 });
@@ -168,5 +170,39 @@ describe('Overwrite with mine', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
     expect(admin.stored('routes')[0]).toMatchObject({ uri: '/a/mine' });
+  });
+});
+
+// A read in the background and a save answered together: a new key was rolled out over APISIX's nodes, say.
+describe('a key rejected by a read just when a save ends well', () => {
+  it.each(['the read first', 'the save first'])('the save counts, and the page gives way to Connect: %s', async (order) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reads: ((answer: Response | undefined) => void)[] = [];
+    const saves: ((answer: Response | undefined) => void)[] = [];
+    let out = false;
+    const { user, admin } = await edited({
+      replies: {
+        services: () => (out ? new Promise((resolve) => reads.push(resolve)) : undefined),
+        'routes/r1': (req) => (out && req.method === 'PUT' ? new Promise((resolve) => saves.push(resolve)) : undefined),
+      },
+    });
+    out = true;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(reads).not.toEqual([]));
+    await user.click(button(t('editor.save')));
+    await waitFor(() => expect(saves).not.toEqual([]));
+    await act(async () => {
+      const answers = [() => reads.forEach((answer) => answer(json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }))), () => saves.forEach((answer) => answer(undefined))];
+      for (const answer of order === 'the read first' ? answers : answers.reverse()) answer();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(errors).not.toHaveBeenCalled();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
+    expect(screen.queryByText(t('error.title'))).toBeNull();
+    expect(window.location.hash).toBe('#/connect');
   });
 });
