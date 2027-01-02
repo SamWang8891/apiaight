@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import type { ColumnDef } from '../resources/registry';
 import { Button, escapeFallback } from '../ui';
+import { TapShield } from '../ui/TapShield';
 import { SelectBox } from './cells';
 import type { ColumnsMenuProps } from './ColumnsMenu';
 import { useRoomBelow } from './useRoomBelow';
@@ -77,6 +78,7 @@ export function CardColumnsMenu({ title, columns, order, visible, onChange, onRe
       <Popover.Trigger asChild>
         <Button ref={trigger} variant="ghost" icon={<Columns3 size={16} />} aria-label={t('table.columns')} />
       </Popover.Trigger>
+      {open && <TapShield onTap={() => setOpen(false)} />}
       <Popover.Portal>
         <Popover.Content className="ui-popover tbl-menu tbl-menu--columns" align="end" sideOffset={4} collisionPadding={8} aria-labelledby={titleId} onKeyDown={escapeFallback(() => setOpen(false))}>
           <h2 className="tbl-menu__title" id={titleId}>
