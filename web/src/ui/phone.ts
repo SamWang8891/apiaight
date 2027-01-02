@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { followKeyboard } from './keyboard';
 
 /**
  * The phone layout: a window up to 768px wide, and a phone on its side (little height, and pointed at
@@ -14,12 +15,16 @@ function setLayout(phone: boolean): void {
   for (const listener of listeners) listener();
 }
 
-/** Called once, before the first paint (main.tsx): sets the layout, and follows the window from then on. */
+/** Called once, before the first paint (main.tsx): sets the layout, and follows the window and its keyboard from then on. */
 export function followLayout(): void {
   const query = window.matchMedia(PHONE);
   setLayout(query.matches);
   query.addEventListener('change', () => setLayout(query.matches));
+  followKeyboard();
 }
+
+/** What an on-screen keyboard is told of a field for names, hosts, ids and values: no capital first letter, no correcting. */
+export const AS_TYPED = { autoCapitalize: 'none', autoCorrect: 'off' } as const;
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
