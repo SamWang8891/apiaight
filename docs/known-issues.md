@@ -174,6 +174,9 @@ Paths are relative to the repository root.
   APISIX's id pattern allows no `%`, so no stored object has such an id.
 - The client does not read `X-API-VERSION`; it recognises the v2 format from the response's shape
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
+- The client has five reads out at a time (`READS_AT_ONCE`, `web/src/api/client.ts`), but a browser
+  shares its six connections to a host among all tabs. While several tabs load long lists on a slow
+  line, a request can still wait in the browser, where its 60 seconds run.
 
 **Kit, schema form, plugin forms**
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
