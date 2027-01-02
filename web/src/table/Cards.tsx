@@ -73,7 +73,7 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
     const isSelected = selected.has(item.id);
     const actions = rowActions(item);
     return (
-      <li key={key} className={isSelected ? `${cls} tbl-card--selected` : cls}>
+      <li key={key} data-row={key} className={isSelected ? `${cls} tbl-card--selected` : cls}>
         {selectable && (
           // The label makes the whole corner the checkbox's.
           <label className="tbl-card__check">
@@ -113,7 +113,7 @@ export function Cards({ kind, ctx, parent, title, columns, rows, selectable, sel
     if (!head) return cards;
     return (
       <section key={head.key} className="tbl-cards__group" aria-labelledby={id}>
-        <h2 className="tbl-cards__head" id={id}>
+        <h2 className="tbl-cards__head" id={id} data-row={head.key}>
           {head.group !== null && groupHeader ? (
             groupHeader(head.group, head.items)
           ) : (

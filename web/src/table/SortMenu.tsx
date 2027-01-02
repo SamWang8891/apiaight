@@ -26,7 +26,7 @@ const DEFAULT_ORDER = '';
 export function SortMenu({ columns, sort, onSort }: SortMenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  useRoomBelow(button, open);
+  const firstTap = useRoomBelow(button, open);
   const tap = useTapTrigger(() => setOpen(!open));
   const [rule] = sort;
   const by = rule && columns.find((column) => column.id === rule.id);
@@ -41,7 +41,7 @@ export function SortMenu({ columns, sort, onSort }: SortMenuProps) {
       </DropdownMenu.Trigger>
       {open && <TapShield onTap={() => setOpen(false)} />}
       <DropdownMenu.Portal>
-        <DropdownMenu.Content className="ui-popover ui-menu tbl-sortmenu" align="end" sideOffset={4} collisionPadding={8} onKeyDown={escapeFallback(() => setOpen(false))}>
+        <DropdownMenu.Content className="ui-popover ui-menu tbl-sortmenu" align="end" sideOffset={4} collisionPadding={8} onKeyDown={escapeFallback(() => setOpen(false))} {...firstTap}>
           <DropdownMenu.RadioGroup value={by ? by.id : DEFAULT_ORDER} onValueChange={(id) => onSort(id === DEFAULT_ORDER ? [] : turnSort(sort, id))}>
             {columns.filter((column) => column.sortable !== false).map((column) => (
               <DropdownMenu.RadioItem key={column.id} className="ui-menu__item" value={column.id}>

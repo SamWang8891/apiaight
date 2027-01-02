@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { Admin, KINDS, type Json } from './admin';
 import { scan, still } from './axe';
-import { ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
+import { afterFrames, ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
 import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
@@ -368,6 +368,21 @@ test('a double tap on Delete only asks: its second tap, which lands on the quest
   expect(await admin.raw(`routes/${id}`)).toBeUndefined();
 });
 
+test('on its side, a double tap on what opens over its own button only opens it', async ({ page }) => {
+  await page.setViewportSize(ON_ITS_SIDE);
+  const kept = () => page.evaluate(() => [window.location.hash, localStorage.getItem('apiaight.table.routes'), document.querySelector<HTMLInputElement>('input[type="search"]')?.value]);
+  for (const name of [t('table.sort'), t('table.columns'), t('table.filter.label', { label: t('table.status') }), t('table.suggest.help')]) {
+    const main = await openCards(page, 'routes');
+    const before = await kept();
+    const at = (await button(main, name).boundingBox())!;
+    await doubleTap(page, button(main, name));
+    await expect(page.locator('[data-radix-popper-content-wrapper]'), name).toHaveCount(1);
+    const covered = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[data-radix-popper-content-wrapper]') !== null, [at.x + at.width / 2, at.y + at.height / 2] as const);
+    expect(covered, `${name}: what opened is where the button was`).toBe(true);
+    expect(await kept(), name).toEqual(before);
+  }
+});
+
 test('what a card’s menu opens fits, and the focus is back on the menu after it', async ({ page }) => {
   await page.setViewportSize(NARROWEST);
   const main = await openCards(page, 'upstreams');
@@ -498,6 +513,97 @@ test('turning it, and a wider window: what was typed, selected and focused stays
   await expect(main.getByRole('table')).toHaveCount(0);
   await expect(searchBox(main)).toHaveValue('apiaight');
   await expect(dock(main, 1)).toBeVisible();
+});
+
+// Upright it has the phone's layout, on its side the desktop's.
+const SMALL_TABLET = { width: 744, height: 1133 } as const;
+const TABLET_ON_ITS_SIDE = { width: 1133, height: 744 } as const;
+
+test.describe('a small tablet, turned', () => {
+  test.beforeEach(({ page }) => page.setViewportSize(SMALL_TABLET));
+  const turned = async (page: Page, main: Locator, upright: boolean) => {
+    await page.setViewportSize(upright ? SMALL_TABLET : TABLET_ON_ITS_SIDE);
+    await expect(main.getByRole('table')).toHaveCount(upright ? 0 : 1);
+    await afterFrames(page);
+  };
+
+  test('the focus stays on its row’s checkbox, and Space takes that row only', async ({ page }) => {
+    const main = await openCards(page, 'routes');
+    await select(main, 'api-v2').focus();
+    for (const upright of [false, true]) {
+      await turned(page, main, upright);
+      await expect(select(main, 'api-v2')).toBeFocused();
+      await page.keyboard.press('Space');
+      // Taken on its side, and given back upright. "Select all" is half ticked meanwhile, which is not ticked.
+      await expect(main.getByRole('checkbox', { checked: true })).toHaveCount(upright ? 0 : 1);
+      await expect(select(main, 'api-v2')).toBeChecked({ checked: !upright });
+    }
+  });
+
+  test.describe('in a long list', () => {
+    const LONG_LIST = 'e2e-phone-turn-';
+    const ROUTES = Array.from({ length: 20 }, (_, i) => `${LONG_LIST}${String(i).padStart(2, '0')}`);
+    test.beforeAll(async () => {
+      const admin = new Admin();
+      await admin.put(`services/${LONG_LIST}svc`, { name: `${LONG_LIST}svc` });
+      for (const id of ROUTES) await admin.put(`routes/${id}`, { ...echoRoute(id, 'turn.phone.e2e.test'), service_id: `${LONG_LIST}svc` });
+    });
+    test.afterAll(() => new Admin().removePrefixed(LONG_LIST));
+
+    /** The row right under the table's head, or whatever bar is over the rows. */
+    const first = (main: Locator) =>
+      main.evaluate(() => {
+        const covered = [...document.querySelectorAll('header, thead th')].map((top) => top.getBoundingClientRect().bottom);
+        return document.elementFromPoint(window.innerWidth / 2, Math.max(...covered) + 24)?.closest('tr, li')?.querySelector('a')?.textContent;
+      });
+    const scrollTo = async (main: Locator, name: string) => {
+      await main.getByRole('link', { name, exact: true }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await afterFrames(main.page());
+      return first(main);
+    };
+
+    for (const [what, path] of [
+      ['a list', `routes?q=${LONG_LIST}`],
+      ['a list in an object’s page', `services/${LONG_LIST}svc?tab=routes`],
+    ] as const) {
+      test(`${what} stays at the row that came first, there and back`, async ({ page }) => {
+        const main = await openCards(page, path);
+        expect(await scrollTo(main, ROUTES[6]!)).toBe(ROUTES[6]);
+        for (const upright of [false, true, false]) {
+          await turned(page, main, upright);
+          await expect.poll(() => first(main), upright ? 'upright' : 'on its side').toBe(ROUTES[6]);
+        }
+        // In an object's page its head stays over the rows, and one or two after this one come first.
+        const now = await scrollTo(main, ROUTES[3]!);
+        expect(ROUTES.slice(3, 7)).toContain(now);
+        for (const upright of [true, false]) {
+          await turned(page, main, upright);
+          await expect.poll(() => first(main), `scrolled on its side, then ${upright ? 'upright' : 'back'}`).toBe(now);
+        }
+      });
+    }
+
+    test('one at its beginning stays there, with the title in view', async ({ page }) => {
+      const main = await openCards(page, `routes?q=${LONG_LIST}`);
+      for (const upright of [false, true, false]) {
+        await turned(page, main, upright);
+        await expect(main.getByRole('heading', { level: 1 })).toBeInViewport();
+        await expect(main.getByRole('link', { name: ROUTES[0]!, exact: true })).toBeInViewport();
+      }
+    });
+
+    test('with other row heights, the row that comes first then is the one kept', async ({ page }) => {
+      const main = await openCards(page, `routes?q=${LONG_LIST}`);
+      await scrollTo(main, ROUTES[6]!);
+      await turned(page, main, false);
+      await button(main, t('table.density.compact')).click();
+      await afterFrames(page);
+      const now = await first(main);
+      expect(now).not.toBe(ROUTES[6]);
+      await turned(page, main, true);
+      await expect.poll(() => first(main)).toBe(now);
+    });
+  });
 });
 
 for (const scheme of ['light', 'dark'] as const) {

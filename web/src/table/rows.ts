@@ -5,6 +5,10 @@ export type TableRow =
   | { type: 'group'; key: string; /** null for the ungrouped items. */ group: string | null; items: Item[] }
   | { type: 'item'; key: string; item: Item };
 
+/** The row with this key among those a table or the cards show (`data-row`, its key, is on both). */
+export const rowIn = (list: HTMLElement, key: string | undefined): HTMLElement | undefined =>
+  key === undefined ? undefined : [...list.querySelectorAll<HTMLElement>('[data-row]')].find((row) => row.dataset.row === key);
+
 export interface PageModel {
   rows: TableRow[];
   /** 0-based, clamped to the pages there are. */

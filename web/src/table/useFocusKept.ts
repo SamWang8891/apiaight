@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, type FocusEvent } from 'react';
+import { usePhone } from '../ui/phone';
+import { rowIn } from './rows';
 
 /**
  * Where focus goes when what had it is gone: the rows' "Select all", else the first row's menu; with no
@@ -10,6 +12,21 @@ const next = (table: HTMLElement): HTMLElement | null =>
   document.querySelector<HTMLElement>('main h1[tabindex]') ??
   document.querySelector<HTMLElement>('main');
 
+/** A control as a screen reader calls it: its role and its name. */
+const called = (control: Element): string => `${control.getAttribute('role') ?? control.tagName} ${control.getAttribute('aria-label') ?? control.textContent}`;
+
+/**
+ * Where it goes when the other layout (ui/phone.ts) has built the rows and the bars anew: the same control, in its
+ * own row if it was in one; else that row's first one, its checkbox; else the page's heading. Not "Select all":
+ * the next Space, meant for one row, would take them all.
+ */
+function sameIn(table: HTMLElement, lost: Element): HTMLElement | null {
+  const key = lost.closest<HTMLElement>('[data-row]')?.dataset.row;
+  const row = rowIn(table, key);
+  const controls = [...(row ?? table).querySelectorAll<HTMLElement>('a, button')].filter((el) => row || (key === undefined && !el.closest('[data-row]')));
+  return controls.find((el) => called(el) === called(lost)) ?? (row && controls[0]) ?? document.querySelector<HTMLElement>('main h1[tabindex]') ?? document.querySelector<HTMLElement>('main');
+}
+
 /**
  * Keeps the focus from getting lost when what had it in a table goes: the selection's bar once nothing
  * is selected, a row the filters no longer show, "Clear filters" once there are rows again. The browser
@@ -19,12 +36,17 @@ const next = (table: HTMLElement): HTMLElement | null =>
 export function useFocusKept() {
   const root = useRef<HTMLDivElement>(null);
   const held = useRef<Element>(null);
+  const phone = usePhone();
+  const was = useRef(phone);
   // After every render. React reports no blur for what it removes itself, so an element that had the focus
   // and has left the document lost it that way; focus the user has taken elsewhere stays there.
   useLayoutEffect(() => {
-    if (!held.current || held.current.isConnected) return;
+    const turned = was.current !== phone;
+    was.current = phone;
+    const lost = held.current;
+    if (!lost || lost.isConnected) return;
     held.current = null;
-    if (root.current && document.activeElement === document.body) next(root.current)?.focus({ preventScroll: true });
+    if (root.current && document.activeElement === document.body) (turned ? sameIn(root.current, lost) : next(root.current))?.focus({ preventScroll: true });
   });
   return {
     ref: root,
