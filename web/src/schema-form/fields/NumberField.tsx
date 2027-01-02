@@ -45,7 +45,7 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
         node={node}
         value={value}
         locked={locked}
-        onChange={(v) => onChange(name, v)}
+        onChange={(v) => onChange(name, v === undefined && required && node.mayBeEmpty ? '' : v)}
       />
     );
   }

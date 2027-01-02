@@ -6,8 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { renderSchemaForm } from '../test/schemaForm';
-import { analyze, type Node } from './analyze';
-import { isLimit } from './model';
+import { analyze, isLimit, type Node } from './analyze';
 
 /** What APISIX names an object made with POST: digits, with zeros in front. */
 const POSTED = '00000000000000000045';
