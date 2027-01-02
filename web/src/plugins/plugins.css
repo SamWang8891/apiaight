@@ -131,6 +131,13 @@
   background: var(--bg-sunken);
 }
 
+/* A finger leaves no pointer behind: the look a tap brought would stay. */
+@media (hover: none) {
+  .pl-card__toggle:hover:not(:active) {
+    background: transparent;
+  }
+}
+
 .pl-card:first-child .pl-card__toggle {
   border-top-left-radius: var(--radius-lg);
 }

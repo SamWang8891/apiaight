@@ -230,6 +230,13 @@
   background: var(--bg-sunken);
 }
 
+/* A finger leaves no pointer behind: the look a tap brought would stay. */
+@media (hover: none) {
+  .sf-group__toggle:hover:not(:active) {
+    background: transparent;
+  }
+}
+
 .sf-group__toggle:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 0;

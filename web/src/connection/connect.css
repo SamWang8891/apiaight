@@ -159,6 +159,10 @@
   background: var(--bg-sunken);
 }
 
+.connect-reason + .connect-actions {
+  margin-top: var(--s4);
+}
+
 .connect-actions {
   display: flex;
   align-items: center;
@@ -273,10 +277,6 @@
 
 :root[data-layout='phone'] .connect-actions > button {
   flex: 1 1 auto;
-}
-
-:root[data-layout='phone'] .connect-reason + .connect-actions {
-  margin-top: var(--s4);
 }
 
 /* A saved connection: what it is, then its two buttons under it. */
