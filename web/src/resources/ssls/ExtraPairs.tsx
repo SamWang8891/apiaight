@@ -82,7 +82,7 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
                 <li key={ids[i]} className="ssl-pair" aria-label={t('ssl.extra.row', { n: i + 1 })}>
                   <CertLine pem={cert} />
                   <span className={TONE[state]}>{typeof key === 'string' && isReference(key) ? t('ssl.extra.enteredRef', { ref: key.trim() }) : t(`ssl.extra.${state}`)}</span>
-                  {holdsPrivateKey(cert) && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
+                  {holdsPrivateKey(cert) && problem !== t('ssl.cert.holdsKey') && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
                   {problem && problem !== whole && <span className="ssl-issue">{problem}</span>}
                   {!locked && (
                     <span className="ssl-pair__tools">
