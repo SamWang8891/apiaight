@@ -92,6 +92,17 @@ describe('NumberInput', () => {
     expect(onChange).toHaveBeenLastCalledWith(next);
   });
 
+  it.each([
+    ['ArrowUp', 503],
+    ['ArrowDown', 502],
+  ])('in a whole-number field, %s goes from a stored 502.5 to the next whole number, %d', async (key, next) => {
+    const { onChange, user, input } = setup({ initial: 502.5, integer: true });
+    await user.click(input);
+    await user.keyboard(`{${key}}`);
+    expect(onChange.mock.calls).toEqual([[next]]);
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
   it('a step that changes nothing (at its least) hides no value that comes from outside after it', async () => {
     const user = userEvent.setup();
     let reload: (value: number) => void = () => {};
