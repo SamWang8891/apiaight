@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
+import { canonical } from '../../editor/json';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
@@ -18,18 +19,40 @@ import type { FieldProps } from './types';
 
 type ListNode = Extract<ArrayNode, { kind: 'array-object' }>;
 
+const NO_ITEMS: unknown[] = [];
+
 let lastKey = 0;
 const freshKeys = (n: number) => Array.from({ length: n }, () => ++lastKey);
 
-/** Stable React keys for the rows, so a moved row keeps its own state (an open group, a draft). */
-function useRowKeys(length: number) {
-  const [keys, setKeys] = useState(() => freshKeys(length));
-  if (keys.length !== length) {
-    const next = keys.length < length ? [...keys, ...freshKeys(length - keys.length)] : keys.slice(0, length);
-    setKeys(next);
-    return { keys: next, setKeys };
+/** The keys of `next`, read from outside: each item keeps the key it had in `items` (the order of its own keys may differ), a new one gets a fresh key. */
+function keysByItem(items: unknown[], keys: number[], next: unknown[]): number[] {
+  const textOf = (item: unknown) => JSON.stringify(canonical(item)) ?? '';
+  const known = new Map<string, number[]>();
+  items.forEach((item, i) => {
+    const key = keys[i];
+    const text = textOf(item);
+    if (key !== undefined) known.set(text, [...(known.get(text) ?? []), key]);
+  });
+  return next.map((item) => known.get(textOf(item))?.shift() ?? ++lastKey);
+}
+
+/**
+ * Stable React keys for the rows, so a moved row keeps its own state (an open group, a draft). Locked, the
+ * items change from outside only, where one may have gone from among them: a key kept by its place would
+ * show the secret of an item because the one before it was asked for.
+ */
+function useRowKeys(items: unknown[], locked: boolean) {
+  const [keys, setKeys] = useState(() => freshKeys(items.length));
+  const [seen, setSeen] = useState(items);
+  let next = keys;
+  if (seen !== items) {
+    setSeen(items);
+    if (locked) next = keysByItem(seen, keys, items);
   }
-  return { keys, setKeys };
+  if (next.length < items.length) next = [...next, ...freshKeys(items.length - next.length)];
+  else if (next.length > items.length) next = next.slice(0, items.length);
+  if (next !== keys) setKeys(next);
+  return { keys: next, setKeys };
 }
 
 /** The buttons of row `index` of the list whose rows are in `items`: up, down, Remove (not those of a list inside the row). */
@@ -37,27 +60,28 @@ const rowButtons = (items: HTMLElement | null, index: number): HTMLButtonElement
   ...(items?.children[index]?.querySelectorAll<HTMLButtonElement>(':scope > .sf-row__actions > button, :scope > .sf-card__head > .sf-row__actions > button') ?? []),
 ];
 
-/** The keys an item's form marks secret (its own fields, those of its conditions and of its object forms). */
-function secretKeys(item: Node): Set<string> {
-  const keys = new Set<string>();
+/** The fields an item's form has (its own, those of its conditions and of its object forms), by key, and whether each is a secret one. */
+function itemFields(item: Node): Map<string, boolean> {
+  const fields = new Map<string, boolean>();
   const collect = (part: ObjectPart) => {
-    for (const p of part.props) if ((p.node.kind === 'string' || p.node.kind === 'number') && p.node.secret) keys.add(p.key);
+    for (const p of part.props) fields.set(p.key, fields.get(p.key) === true || ((p.node.kind === 'string' || p.node.kind === 'number') && p.node.secret === true));
     for (const c of part.conditionals) [c.then, c.else].forEach((x) => x && collect(x));
   };
   if (item.kind === 'object') collect(item);
   if (item.kind === 'variant') item.options.forEach((o) => o.node.kind === 'object' && collect(o.node));
-  return keys;
+  return fields;
 }
 
 /**
  * A short "host=127.0.0.1, port=6379" of a row's first scalar values, for its header; never a secret,
  * never what is never shown: a never-shown name's value, or text holding a PEM private key, stored or
- * typed (Codex final pass, fix round 1, Y1).
+ * typed (Codex final pass, fix round 1, Y1). A key that is no field of the form is judged as a map's is,
+ * as the JSON views judge it: it may be any header.
  */
-function rowSummary(item: unknown, node: Node, secret: Set<string>): string {
+function rowSummary(item: unknown, fields: Map<string, boolean>): string {
   if (!isObj(item)) return '';
   return Object.entries(item)
-    .filter(([k, v]) => (v === null || typeof v !== 'object') && !secret.has(k) && !isSecretEntry(k, v, node.kind !== 'map') && !isNeverShownName(k) && !holdsPrivateKey(v))
+    .filter(([k, v]) => (v === null || typeof v !== 'object') && fields.get(k) !== true && !isSecretEntry(k, v, fields.has(k)) && !isNeverShownName(k) && !holdsPrivateKey(v))
     .slice(0, 3)
     .map(([k, v]) => `${k}=${String(v)}`)
     .join(', ');
@@ -97,7 +121,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
     </span>
   );
   const label = t('sf.list.item', { n });
-  const secrets = useMemo(() => secretKeys(item), [item]);
+  const fields = useMemo(() => itemFields(item), [item]);
 
   // One-line items (a secret, a PEM) sit in a compact row; objects, maps and variants in a card.
   if (item.kind === 'string') {
@@ -123,7 +147,7 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
           <span className="sf-card__index" id={item.kind === 'object' ? `${id}-label` : undefined}>
             {label}
           </span>
-          <span className="sf-card__summary mono">{rowSummary(value, item, secrets)}</span>
+          <span className="sf-card__summary mono">{rowSummary(value, fields)}</span>
         </span>
         {actions}
       </div>
@@ -150,8 +174,8 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
   const { describedBy } = useFieldIds(id, { help, error });
-  const items: unknown[] = Array.isArray(value) ? (value as unknown[]) : [];
-  const { keys, setKeys } = useRowKeys(items.length);
+  const items: unknown[] = Array.isArray(value) ? (value as unknown[]) : NO_ITEMS;
+  const { keys, setKeys } = useRowKeys(items, locked);
   const latestRef = useLatest({ items, keys, name, onChange, required });
   const itemsRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);

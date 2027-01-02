@@ -54,22 +54,30 @@ const readsBack = (s: string, n: number): boolean =>
   String(n) === s && Math.abs(n) < 1e14 && Number(n.toPrecision(14)) === n && (n === 0 || Math.abs(n) >= 1e-4);
 
 /**
+ * Whether a field that takes a number or text is a limit (limit-count's count): a whole number the schema
+ * bounds. APISIX reads its text (a variable) as a number too, but only when a request comes, and answers
+ * each with a 500 when that is none it takes.
+ */
+export const isLimit = (node: NumberNode): boolean => node.orText === true && node.integer && !node.id && (node.min !== undefined || node.max !== undefined);
+
+/**
  * What text typed into a number's field, or as a tag of a list of numbers, stands for; '' is undefined.
  * - Where only a number goes: the number, INEXACT when a double would round it, or the text when it is none.
  * - Where text goes too: a number only when it reads back as it was typed, else the text, so that a header
- *   keeps its "1.10", "007" or "1e3". A secret and an object's ID are always text. Where the number is a
- *   whole one (a limit), digits past 2^53 - 1 are INEXACT: APISIX takes them as text, and then answers
- *   every request with a 500.
+ *   keeps its "1.10", "007" or "1e3". A secret and an object's ID are always text.
+ * - In a limit: the number however it is written, so that "00" or "1.5" is refused here; INEXACT past
+ *   2^53 - 1, which APISIX refuses; text in between where APISIX would not keep a number's digits.
  */
 export function typedNumber(node: NumberNode, text: string): number | string | undefined | typeof INEXACT {
   if (text === '') return undefined;
   if (node.secret || node.id) return text;
   const s = text.trim();
+  if (!DECIMAL_TEXT.test(s)) return text;
   const n = Number(s);
-  if (!DECIMAL_TEXT.test(s) || !Number.isFinite(n) || (node.integer && !Number.isInteger(n))) return text;
-  if (!node.orText) return exactly(s, n) ? n : INEXACT;
-  if (node.integer && !Number.isSafeInteger(n)) return INEXACT;
-  return readsBack(s, n) ? n : text;
+  if (isLimit(node)) return Math.abs(n) > Number.MAX_SAFE_INTEGER ? INEXACT : Math.abs(n) < 1e14 ? n : text;
+  if (!Number.isFinite(n) || (node.integer && !Number.isInteger(n))) return text;
+  if (node.orText) return readsBack(s, n) ? n : text;
+  return exactly(s, n) ? n : INEXACT;
 }
 
 // --- Fit -------------------------------------------------------------------------------------
@@ -197,6 +205,23 @@ export function secretForm(node: Node): Node {
 }
 
 export type MapMode = 'kv' | 'rows' | 'json';
+
+/** Whether the schema says nothing of a map's values: the key/value editor writes them as text. */
+export const takesAnyValue = (node: MapNode): boolean => node.value.kind === 'json' && node.value.schema === ANY_SCHEMA;
+
+/** The keys of `value` whose text would be a number, true, false, null, a list or an object without its quotes. */
+export function savedAsText(value: unknown): string[] {
+  if (!isObj(value)) return [];
+  return Object.keys(value).filter((key) => {
+    const v = value[key];
+    if (typeof v !== 'string') return false;
+    try {
+      return typeof JSON.parse(v) !== 'string';
+    } catch {
+      return false;
+    }
+  });
+}
 
 /** Whether a map edited as `mode` can show `value` (JSON shows anything). */
 export function mapModeFits(node: MapNode, value: unknown, mode: MapMode): boolean {

@@ -70,7 +70,7 @@ export class AdminClient {
   private readonly schemas = new Map<string, Promise<Obj>>();
   /** How many reads are out, and those that wait for one of them to end (READS_AT_ONCE). */
   private reading = 0;
-  private waiting: { go: () => void; giveUp: (error: ApiError) => void }[] = [];
+  private waiting: { go: () => void; giveUp: (error: ApiError) => void; since: number }[] = [];
   /** Signs of an answer so far, to any request: the beginning of one, or a part of it. */
   private signs = 0;
 
@@ -253,7 +253,7 @@ export class AdminClient {
   /** Settles when a read may go out: at once, or when one that is out has ended. */
   private async turn(): Promise<void> {
     if (this.reading < READS_AT_ONCE) this.reading++;
-    else await new Promise<void>((go, giveUp) => this.waiting.push({ go, giveUp }));
+    else await new Promise<void>((go, giveUp) => this.waiting.push({ go, giveUp, since: Date.now() }));
   }
 
   /** A read has ended: the next one takes its place. */
@@ -316,8 +316,13 @@ export class AdminClient {
         : `Network error: ${err instanceof Error ? err.message : 'request failed'}`;
       const error = new ApiError('network', message, { cause: err, timedOut });
       noteUnreached(this.conn.id, error);
-      // No other request was answered meanwhile either: those that wait would only take as long again, in turn.
-      if (timedOut && signs === this.signs) for (const { giveUp } of this.waiting.splice(0)) giveUp(error);
+      // No other request was answered meanwhile either: reads that wait as long as this one did would only
+      // take as long again, in turn. One that came later gets its chance.
+      if (timedOut && signs === this.signs) {
+        const long = this.waiting.filter(({ since }) => Date.now() - since > (ANSWER_WITHIN_S - 1) * 1000);
+        this.waiting = this.waiting.filter((w) => !long.includes(w));
+        for (const { giveUp } of long) giveUp(new ApiError('network', t('api.noAnswer', { seconds: ANSWER_WITHIN_S }), { cause: err, timedOut }));
+      }
       throw error;
     } finally {
       clearTimeout(timer);

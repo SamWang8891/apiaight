@@ -9,7 +9,7 @@ import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
-import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
+import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, takesAnyValue, type Key, type MapMode } from '../model';
 import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
 import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
@@ -394,6 +394,7 @@ function useMapMode(node: MapNode, value: unknown): MapModeState {
  */
 export function MapField(props: FieldProps<MapNode>) {
   const { node, value, name, path, onChange, prop, required, ariaLabel } = props;
+  const locked = useLocked();
   const { mode, track, focus, onRows, taken, onTaken } = useMapMode(node, value);
   const id = useFieldId(path);
   const error = useFieldError(path);
@@ -441,12 +442,18 @@ export function MapField(props: FieldProps<MapNode>) {
   const refused = Object.keys(text)
     .map((k) => badKey(node, k))
     .find((m) => m !== undefined);
+  const saysText = !locked && takesAnyValue(node) && (
+    <>
+      {help}
+      <span className="sf-meta">{t('sf.map.text')}</span>
+    </>
+  );
   return (
     <div className="sf-map" role="group" aria-labelledby={labelId} {...focus}>
       <PendingScope onChange={track}>
         <KeyValueInput
           label={label}
-          help={help}
+          help={saysText || help}
           error={error ?? refused}
           required={false}
           mono

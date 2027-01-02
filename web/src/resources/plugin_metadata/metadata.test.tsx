@@ -231,6 +231,15 @@ describe("a plugin's metadata page", () => {
     await waitFor(() => expect(writesOf(admin)).toEqual([{ method: 'PUT', path: 'plugin_metadata/http-logger', body: { ...LOGGER, max_pending_entries: 50 } }]));
   });
 
+  it('the last setting of a plugin whose metadata schema names none can be removed', async () => {
+    const plugins = () => json(200, { ...pluginFixture().http, 'my-free': { ...pluginFixture().http.echo, metadata_schema: { type: 'object' } } });
+    const { user, admin } = await openEditor('#/plugin_metadata/my-free', { objects: { plugin_metadata: [{ id: 'my-free', mode: 'a' }] }, replies: { plugins } });
+    await user.click(await main().findByRole('button', { name: t('editor.edit') }));
+    await user.click(await main().findByRole('button', { name: t('ui.kv.remove', { n: 1 }) }));
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toEqual([{ method: 'PUT', path: 'plugin_metadata/my-free', body: { id: 'my-free' } }]));
+  });
+
   it('a value the schema refuses blocks Save, with a badge on Settings', async () => {
     const { user, admin } = await open([LOGGER], '#/plugin_metadata/http-logger');
     await main().findByRole('heading', { level: 1, name: 'http-logger' });

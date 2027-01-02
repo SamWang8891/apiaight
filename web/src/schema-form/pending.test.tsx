@@ -448,7 +448,7 @@ describe('numbers a double would round are held, never sent rounded', () => {
       type: 'object',
       properties: {
         statuses: { type: 'array', items: { type: 'integer' } },
-        limits: { type: 'array', items: { oneOf: [{ type: 'integer' }, { type: 'string' }] } },
+        limits: { type: 'array', items: { oneOf: [{ type: 'integer', minimum: 1 }, { type: 'string' }] } },
       },
     };
     const form = renderSchemaForm(schema, {});

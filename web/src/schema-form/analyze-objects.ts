@@ -177,8 +177,9 @@ export function objectNode(s: Obj, ctx: Ctx): Node {
   }
   if (!hasProps) {
     // A free-form object: a map of anything (log_format's name → $variable). One that holds a JSON
-    // schema (request-validation's body_schema) is edited as JSON.
-    if (additional === false || SCHEMA_VALUED.test(ctx.key) || SCHEMA_VALUED.test(ctx.description)) return json(s, ctx);
+    // schema (request-validation's body_schema) is edited as JSON, and so is one that says it takes
+    // values of any kind (ai-proxy's request_body, sent to the LLM as it is): a key/value editor writes text.
+    if (additional !== undefined || SCHEMA_VALUED.test(ctx.key) || SCHEMA_VALUED.test(ctx.description)) return json(s, ctx);
     const node: MapNode = { kind: 'map', value: json(ANY_SCHEMA, ctx), patterns: [] };
     if (num(s.minProperties) !== undefined) node.minProperties = num(s.minProperties);
     return node;
