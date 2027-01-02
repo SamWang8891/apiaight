@@ -315,7 +315,8 @@ test.describe('with the keyboard up', () => {
     await standInKeyboard(context);
     await page.goto('/#/connect');
     await page.getByRole('button', { name: t('connect.removeNamed', { name: 'e2e' }), exact: true }).tap();
-    const question = page.getByRole('alertdialog', { name: t('connect.removeTitle', { name: 'e2e' }) });
+    // Its title holds the address too: "Remove e2e (host:port)?".
+    const question = page.getByRole('alertdialog', { name: /^Remove e2e \(/ });
     await expect(question).toBeVisible();
     await still(page);
     expect(await bottomOf(question)).toBe(PHONE.viewport.height);
