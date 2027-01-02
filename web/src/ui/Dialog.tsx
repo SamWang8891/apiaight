@@ -7,6 +7,7 @@ import { useReturnFocus } from './dialogFocus';
 import { escapeFallback } from './escape';
 import { useModalMark } from './modal';
 import { PendingProvider, type PendingEntry } from './PendingContext';
+import { usePhone } from './phone';
 import './overlay.css';
 
 export interface DialogProps {
@@ -30,6 +31,7 @@ export interface DialogProps {
  */
 export function Dialog({ open, onClose, title, children, footer, size = 'md' }: DialogProps) {
   const returnFocus = useReturnFocus();
+  const phone = usePhone();
   return (
     <RadixDialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <RadixDialog.Portal>
@@ -38,7 +40,13 @@ export function Dialog({ open, onClose, title, children, footer, size = 'md' }: 
             className={`ui-dialog ui-dialog--${size}`}
             aria-describedby={undefined}
             onKeyDown={escapeFallback(onClose)}
-            onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+            onOpenAutoFocus={(e) => {
+              returnFocus.onOpenAutoFocus();
+              if (!phone) return;
+              // On the dialog itself, which is read by its title. Its first control is the one that closes it.
+              e.preventDefault();
+              (e.currentTarget as HTMLElement).focus();
+            }}
             onFocusCapture={returnFocus.onFocusCapture}
             onCloseAutoFocus={returnFocus.onCloseAutoFocus}
           >

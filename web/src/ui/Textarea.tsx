@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { Field, type FieldProps } from './Field';
 import { useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
+import { AS_TYPED, usePhone } from './phone';
 import { ReadOnlyValue } from './ReadOnly';
 import './input.css';
 
@@ -20,6 +21,7 @@ export type TextareaProps = Omit<ComponentProps<'textarea'>, 'value' | 'onChange
 
 export function Textarea({ label, help, error, required, htmlFor, mono, id, value, onChange, rows = 4, className, ...native }: TextareaProps) {
   const locked = useLocked();
+  const phone = usePhone();
   const ids = useFieldIds(id ?? htmlFor, { help, error });
   const field = { label, help, error, required, htmlFor: locked ? undefined : ids.id };
 
@@ -37,6 +39,7 @@ export function Textarea({ label, help, error, required, htmlFor, mono, id, valu
   return (
     <Field {...field}>
       <textarea
+        {...(phone && mono ? AS_TYPED : undefined)}
         {...native}
         id={ids.id}
         rows={rows}

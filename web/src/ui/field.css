@@ -141,3 +141,37 @@
   padding-bottom: 0;
   border-bottom: 0;
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* A locked value stays on its control's line, now 44px high. */
+:root[data-layout='phone'] .ro-value {
+  padding: calc((var(--control-h) - var(--lh-m)) / 2) 0;
+}
+
+:root[data-layout='phone'] .ro-value--block {
+  max-height: calc(12 * var(--lh-m) + 22px);
+}
+
+:root[data-layout='phone'] .ro-value--chips {
+  padding: 8px 0;
+}
+
+:root[data-layout='phone'] .ro-value--badge {
+  padding: 0;
+}
+
+/* Long keys leave their values room, and wrap. */
+:root[data-layout='phone'] .ro-value--kv {
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  padding: 0;
+}
+
+:root[data-layout='phone'] .ro-value--kv :is(dt, dd) {
+  min-height: var(--control-h);
+  padding-block: var(--s2);
+}
+
+:root[data-layout='phone'] .ro-value--kv dt {
+  padding-right: var(--s4);
+}

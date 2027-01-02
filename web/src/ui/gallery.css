@@ -182,3 +182,40 @@
 .ui-gallery__form--single {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .ui-gallery {
+  padding: 0 var(--s3) 96px;
+}
+
+:root[data-layout='phone'] .ui-gallery__bar {
+  margin: 0 calc(-1 * var(--s3));
+  padding: 0 var(--s3);
+}
+
+/* One control under the other: its name, then each of its states with the state's name over it. */
+:root[data-layout='phone'] :is(.ui-gallery__matrix, .ui-gallery__grid2, .ui-gallery__form) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root[data-layout='phone'] .ui-gallery__colhead {
+  display: none;
+}
+
+:root[data-layout='phone'] .ui-gallery__rowhead {
+  padding: var(--s2) var(--s3);
+}
+
+:root[data-layout='phone'] :is(.ui-gallery__pagehead, .ui-gallery__title, .ui-gallery__actions) {
+  flex-wrap: wrap;
+}
+
+/* As the lists give it a finger's size (table.css .tbl-more). */
+:root[data-layout='phone'] .ui-gallery :is(.ui-gallery__more, time) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+}
