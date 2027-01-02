@@ -198,6 +198,23 @@ export function secretForm(node: Node): Node {
 
 export type MapMode = 'kv' | 'rows' | 'json';
 
+/** Whether the schema says nothing of a map's values: the key/value editor writes them as text. */
+export const takesAnyValue = (node: MapNode): boolean => node.value.kind === 'json' && node.value.schema === ANY_SCHEMA;
+
+/** The keys of `value` whose text would be a number, true, false, null, a list or an object without its quotes. */
+export function savedAsText(value: unknown): string[] {
+  if (!isObj(value)) return [];
+  return Object.keys(value).filter((key) => {
+    const v = value[key];
+    if (typeof v !== 'string') return false;
+    try {
+      return typeof JSON.parse(v) !== 'string';
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Whether a map edited as `mode` can show `value` (JSON shows anything). */
 export function mapModeFits(node: MapNode, value: unknown, mode: MapMode): boolean {
   if (mode === 'json') return true;
