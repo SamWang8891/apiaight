@@ -17,7 +17,7 @@ import { useLatest } from '../schema-form/context';
 import { ErrorLine } from '../schema-form/fields/chrome';
 import { Button, useLocked, useViewState } from '../ui';
 import { asStreamRoute, resolveRef, superiorOf } from '../resources/resolve';
-import { consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, mayRunNeither, streamInheritedPlugins } from './inherited';
+import { caveatOf, consumerGroupWaiting, consumerInheritedPlugins, inheritedPlugins, streamInheritedPlugins } from './inherited';
 import { PluginCard } from './PluginCard';
 import { PluginPicker } from './PluginPicker';
 import { emptyPlugins, infoOf, subsystemOf, type Scope } from './scope';
@@ -30,6 +30,8 @@ export interface InheritedPlugin {
   disabled: boolean;
   /** Merged in, but APISIX never runs it here (an auth plugin from a consumer group: plugins/auth.ts). */
   notApplied?: boolean;
+  /** From a consumer group, on, and whether it is an auth plugin is not known (not built in, the plugin list not loaded). */
+  unclassified?: boolean;
   /** A plugin APISIX runs for the whole instance: the entry does nothing, on or off (entryEffect); never `disabled`. */
   noEffect?: boolean;
 }
@@ -192,16 +194,35 @@ export const PluginsTab: FC<PluginsTabProps> = ({ value, onChange, scope, issues
           ))}
         </div>
       )}
-      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} scripted={scripted} />}
+      {inherited && inherited.length > 0 && <Inherited rows={inherited} local={value ?? {}} scripted={scripted} all={all} scope={scope} />}
       {picking && all && <PluginPicker open onClose={() => setPicking(false)} onPick={add} all={all} scope={scope} configured={names} />}
     </div>
   );
 };
 
-/** The plugins that run here from other objects, read-only; one configured here overrides its namesake. */
-/** `local`: the plugins set here, by name; one in both wins here, or may not run at all. */
-function Inherited({ rows, local, scripted }: { rows: InheritedPlugin[]; local: Record<string, unknown>; scripted: boolean }) {
+/**
+ * The plugins that run here from other objects, read-only, each with what keeps it from simply running
+ * (caveatOf). `local`: the plugins set here, by name; `all`: the plugin list of `scope`, when it has loaded.
+ */
+function Inherited({ rows, local, scripted, all, scope }: {
+  rows: InheritedPlugin[];
+  local: Record<string, unknown>;
+  scripted: boolean;
+  all: Record<string, PluginInfo> | undefined;
+  scope: Scope;
+}) {
   const titleId = useId();
+  const caveat = (row: InheritedPlugin) => {
+    const says = caveatOf(row, local, all);
+    if (!says) return null;
+    if (says === 'overridden') return <span className="pl-inherited__tag pl-inherited__tag--over">{t('pl.inherited.overridden')}</span>;
+    return (
+      <>
+        <span className="pl-inherited__tag">{t(`pl.inherited.${says}`)}</span>
+        <span className="pl-inherited__why">{t(says === 'notUsed' && subsystemOf(scope) === 'stream' ? 'pl.inherited.notUsedStreamWhy' : `pl.inherited.${says}Why`)}</span>
+      </>
+    );
+  };
   return (
     <section className="pl-inherited">
       <h3 id={titleId} className="pl-inherited__title">
@@ -215,19 +236,7 @@ function Inherited({ rows, local, scripted }: { rows: InheritedPlugin[]; local: 
             <span className="pl-inherited__from">{t(FROM[row.from])}</span>
             {row.disabled && <span className="pl-inherited__tag">{t('pl.inherited.off')}</span>}
             {row.noEffect && <span className="pl-inherited__tag">{t('pl.card.instance')}</span>}
-            {row.notApplied ? (
-              <>
-                <span className="pl-inherited__tag">{t('pl.inherited.notApplied')}</span>
-                <span className="pl-inherited__why">{t('pl.inherited.notAppliedWhy')}</span>
-              </>
-            ) : !Object.hasOwn(local, row.name) ? null : mayRunNeither(row, local[row.name]) ? (
-              <>
-                <span className="pl-inherited__tag">{t('pl.inherited.mayNotRun')}</span>
-                <span className="pl-inherited__why">{t('pl.inherited.mayNotRunWhy')}</span>
-              </>
-            ) : (
-              <span className="pl-inherited__tag pl-inherited__tag--over">{t('pl.inherited.overridden')}</span>
-            )}
+            {caveat(row)}
           </li>
         ))}
       </ul>

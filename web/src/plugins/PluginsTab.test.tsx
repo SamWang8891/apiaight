@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { json } from '../test/fakeAdmin';
+import { pluginFixture } from '../test/pluginFixture';
 import { renderPluginsTab } from '../test/plugins';
 import { editableControls } from '../test/schemaForm';
 
@@ -648,5 +649,33 @@ describe('inherited plugins', () => {
     expect(rows[1]).toHaveTextContent(t('pl.inherited.off'));
     expect(within(list).queryByRole('button')).not.toBeInTheDocument();
     expect(within(list).queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  // APISIX goes through the plugins it has loaded and takes each one's settings (plugin.filter, stream_filter): one it has not loaded never comes up.
+  it.each([
+    ['route', 'pl.inherited.notUsedWhy'],
+    ['stream_route', 'pl.inherited.notUsedStreamWhy'],
+  ] as const)('%s: one this APISIX has not loaded is not used, even when set here too; nothing is said of it before the list is there', async (scope, why) => {
+    let answer: (res: Response) => void = () => {};
+    const { http, stream } = pluginFixture();
+    renderPluginsTab({
+      scope,
+      value: { 'gone-too': {} },
+      inherited: [
+        { name: 'gone', from: 'service', disabled: false },
+        { name: 'gone-too', from: 'service', disabled: false },
+        { name: 'ip-restriction', from: 'service', disabled: false },
+        // It runs for the whole instance, or not at all: its entry does nothing either way.
+        { name: 'node-status', from: 'service', disabled: false, noEffect: true },
+      ],
+      admin: { replies: { plugins: () => new Promise<Response>((resolve) => (answer = resolve)) } },
+    });
+    const rows = () => within(screen.getByRole('list', { name: t('pl.inherited.title') })).getAllByRole('listitem').map((li) => li.textContent);
+    const from = t('pl.inherited.fromService');
+    const plain = [`ip-restriction${from}`, `node-status${from}${t('pl.card.instance')}`];
+    expect(rows()).toEqual([`gone${from}`, `gone-too${from}${t('pl.inherited.overridden')}`, ...plain]);
+    answer(json(200, scope === 'route' ? { 'ip-restriction': http['ip-restriction'] } : { 'ip-restriction': stream['ip-restriction'] }));
+    const not = `${t('pl.inherited.notUsed')}${t(why)}`;
+    await waitFor(() => expect(rows()).toEqual([`gone${from}${not}`, `gone-too${from}${not}`, ...plain]));
   });
 });
