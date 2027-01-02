@@ -19,6 +19,8 @@ export interface Failure {
   link?: { to: string; label: string };
   /** The id a create found taken: the ID field says so while it still holds that id. */
   taken?: string;
+  /** APISIX takes the connection's key no more: the banner says what to do about it. */
+  badKey?: true;
   /**
    * What holds the id, when it belongs on this very page (a plugin's metadata page whose entry was
    * configured meanwhile): the banner offers to show it instead of linking to the page it is on.
@@ -80,4 +82,9 @@ export function saveFailure(error: ApiError, { path, read = false, noId = false 
 /** A create refused because whether the id is free could not be checked. */
 export function uncheckedFailure(id: string, error: ApiError): Failure {
   return { title: t('editor.taken.title'), message: t('editor.taken.unchecked', { id, error: error.errorMsg ?? error.message }) };
+}
+
+/** The key turned out wrong or missing, in a save or in a read in the background. `reason`: APISIX's own words. */
+export function keyFailure(reason: string): Failure {
+  return { title: t('editor.keyRejected'), message: reason, badKey: true };
 }

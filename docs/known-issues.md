@@ -15,6 +15,10 @@ masked), or by reloading the page, which reads everything from APISIX again.
   tab and use Save anyway, which lets APISIX decide. A route's host is no such place: APISIX stores
   a reference there but never looks it up, so the route matches nothing. A plugin's form
   takes references in its text fields and lists.
+- APISIX keeps 14 significant digits of a number: it stores 123456789012345 as 1.2345678901234e+14,
+  in any field. The dashboard refuses only a number it can't send exactly itself (from 16 or 17
+  digits on), so a shorter one is saved as you wrote it and comes back rounded. Keep numbers to 14
+  digits.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
@@ -67,9 +71,9 @@ known gaps:
 
 ### Plugins
 
-- When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
-  `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
-  plugins' `_meta.filter`.
+- APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
+  and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
+  can't tell which one it is: check each.
 - Secrets are masked by field: those APISIX encrypts, and text whose name says it is one, also as a
   header (`Authorization`, `Cookie`, `X-Api-Key`, a password, a token). One that is only part of a
   longer text is shown like the rest of it: a header written as one line (`Authorization: Basic …`
@@ -81,14 +85,10 @@ known gaps:
 
 ### Upstreams
 
-- In the map form of the node list (`{"host:port": weight}`), a node whose host you clear is not
-  flagged as missing a host, and a second one cleared at the same port is flagged as having the same
-  address as the first. Enter every host before saving.
-- In the map form of the node list, a host made only of digits, with no port, is taken only when you
-  press Enter (or paste several addresses), and its node then moves to the top of the list: the
-  browser always puts such an address first. What you were typing in other rows stays with its node.
-- If another client removes a stream upstream's keepalive pool while you have it open, the pool's
-  group stays on screen with default values after the refresh.
+- In the map form of the node list (`{"host:port": weight}`), a host made only of digits, with no
+  port, is taken only when you press Enter (or paste several addresses), and its node then moves to
+  the top of the list: the browser always puts such an address first. What you were typing in other
+  rows stays with its node.
 
 ### SSL certificates
 
@@ -97,14 +97,6 @@ known gaps:
 - When two certificates at the same wildcard level match a host and only one passes APISIX's check
   after matching, the dashboard names that one; APISIX checks only the one it loaded first, so it
   may serve that certificate or none.
-- While a `$secret://` or `$env://` reference is being typed, the bare prefix is described as "no
-  spaces, nothing after it" rather than as not complete yet.
-- On a new certificate, a private key given as a `$secret://` or `$env://` reference is called a
-  private key after a tab switch ("Private key entered, not shown"; after Replace key, "The private
-  key entered before stays, not shown, …"), and it is not shown again; enter it again to be sure
-  which reference is used. While a reference you just entered stands, the line "The reference
-  entered before stays until a whole key is entered here" leaves out that emptying the box goes back
-  to the key entered before it.
 
 ### Consumers and credentials
 
@@ -116,12 +108,6 @@ known gaps:
     even one this APISIX has turned off in its configuration.
 - An ldap-auth-advanced entry does not mention that a route with `consumer_required: false` signs
   LDAP users in without any consumer entry.
-
-### Other resources
-
-- Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
-  progress. Changing a secret's manager then can create it with one manager's ID and another's
-  settings. Wait for the save to finish.
 
 ### Keyboard and screen readers
 
@@ -217,7 +203,7 @@ Paths are relative to the repository root.
   there.
 
 **Editor frame**
-- `web/src/editor/Editor.tsx` is 576 lines, past 400; the next seam is the save function's result
+- `web/src/editor/Editor.tsx` is over 600 lines, past 400; the next seam is the save function's result
   handling. `RemovedNotice` copies `MissingEditor`'s notice markup (both in
   `web/src/editor/EditorFrame.tsx`).
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
@@ -247,9 +233,6 @@ Paths are relative to the repository root.
   (`web/src/resources/ssls/sniCover.ts`).
 - `ipValue` (`web/src/resources/ssls/sniCover.ts`) accepts a dotted-quad tail outside the last group
   and reads `010.0.0.1` as decimal; it cannot make a real SAN cover a wrong SNI.
-- The key box's words (`kept`, `web/src/resources/ssls/pemBox.ts`) choose `ssl.key.stays` ("the
-  private key entered before") whenever the value is the key that stood, also when that is a
-  reference; `ssl.key.refStays` does not say that emptying the box goes back to the key that stood.
 
 **Private keys**
 - Where the gaps listed under "Private keys" above sit: the fields that show text as typed
@@ -263,9 +246,7 @@ Paths are relative to the repository root.
   the end of the text, so a half key in a form field is masked and saved as typed
   (`web/src/schema-form/fields/StringField.tsx`, `SecretText.tsx`) and quoted prose is masked from
   its BEGIN line on; `web/src/ui/TagInput.tsx` splits a paste at white space and commas (a list of
-  free text: at its line ends) before anything looks for a key; the SSL boxes' `keyBlocks`
-  (`web/src/resources/ssls/pemBox.ts`) ends a block without its own END line at the next
-  `-----BEGIN` line, which leaves the tail of a key after a pasted certificate.
+  free text: at its line ends) before anything looks for a key.
 - Text typed and kept as it is, refused or not, is never masked on leaving in
   `web/src/ui/KeyValueInput.tsx` (`ui.pending.duplicateKey` quotes a repeated key),
   `web/src/upstream/NodesTable.tsx` (`up.pending.duplicate` quotes the address as typed),
@@ -338,8 +319,6 @@ Paths are relative to the repository root.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.
 - `web/src/editor/save.test.ts` swaps `AdminClient`'s private `fetchImpl` for one case.
-- SSL: no test for "held edit of a stored CA, Discard and switch, the stored value is sent
-  unchanged".
 - PEM box property tests: `web/src/resources/ssls/pemBoxes.page.property.test.tsx` asserts the
   counts of the certificate box's actions only, so not that `keep` and `remove` ran, and judges
   holds only at saves; in `pemBoxes.property.test.tsx` the dialog's `save` does not press the primary

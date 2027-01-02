@@ -17,13 +17,10 @@ const PARTS: CheckPart[] = ['healthy', 'unhealthy'];
 /** Whether the part is stored, empty or not ([] too: to APISIX an empty table like {}). */
 export const hasPart = (block: Obj, part: CheckPart): boolean => typeof block[part] === 'object' && block[part] !== null;
 
-/** `block` with the parts it lacks, at APISIX's defaults. */
+/** `block` with the parts it lacks, at APISIX's defaults: what a check switched on is stored with. */
 export function withParts(block: Obj): Obj {
   return PARTS.reduce((at, part) => (hasPart(at, part) ? at : { ...at, [part]: {} }), block);
 }
-
-/** A check just switched on: both parts, at APISIX's defaults. */
-export const newBlock = (): Obj => withParts({});
 
 /**
  * Which parts a block lacks: one of them, `both`, or undefined when it is whole. A stream route's passive

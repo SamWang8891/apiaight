@@ -3,9 +3,9 @@
 // place (keys the form doesn't show, such as `metadata`, stay), a map entry is renamed or reweighed
 // where it stands. A map stays a map through every edit but two: a priority other than 0, which
 // only the array holds, and keeping two entries at one address when the user asks to (keepBoth).
-// In between, a map entry may have an empty host (key ":80" or "") or no weight (null), which
-// upstreamIssues flags on its row; an address another entry has is refused, never merged. A list
-// that has no shape yet is an array.
+// In between, a map entry may have no weight (null), which upstreamIssues flags on its row, or an
+// empty host (key ":80" or ""), which APISIX stores and leaves out: the table says so. An address
+// another entry has is refused, never merged. A list that has no shape yet is an array.
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
@@ -303,8 +303,8 @@ function readNodeLine(line: string): PastedNode[] | undefined {
 export type Share = number | 'standby' | 'repeated' | undefined;
 
 /**
- * Each node's expected share of requests, as apisix/balancer.lua splits them. A single node gets every one,
- * whatever its weight (289). Else the nodes of the highest priority split them by weight (the priority
+ * Each node's expected share of requests, as apisix/balancer.lua splits them. A node without a host is left
+ * out (counted live). Of the others, a single one gets every request, whatever its weight (289). Else the nodes of the highest priority split them by weight (the priority
  * balancer only falls back to a lower one when all higher nodes are down), an address counting once per
  * priority, with the weight of its last entry (transform_node, 54–66; `port`: what an empty one stands for).
  * With every weight 0, round robin takes the nodes in turn; a consistent hash finds none, and goes on to the
@@ -312,18 +312,18 @@ export type Share = number | 'standby' | 'repeated' | undefined;
  */
 export function sharesOf(rows: NodeRow[], type: string | undefined, port?: number): Share[] | undefined {
   if (type !== undefined && type !== 'roundrobin' && type !== 'chash') return undefined;
-  if (rows.length === 1) return [rows[0]?.weight === undefined ? undefined : 1];
+  if (rows.filter((row) => row.host).length <= 1) return rows.map((row) => (row.host && row.weight !== undefined ? 1 : undefined));
   const tier = (row: NodeRow) => row.priority ?? 0;
   const weightOf = (row: NodeRow) => (row.weight !== undefined && row.weight > 0 ? row.weight : 0);
-  // A row still waiting for its host has no address, and repeats none.
-  const addresses = rows.map((row) => (row.host ? `${tier(row)} ${addrOf(row.host, row.port ?? port)}` : undefined));
+  const addresses = rows.map((row) => `${tier(row)} ${addrOf(row.host ?? '', row.port ?? port)}`);
   const last = new Map(addresses.map((address, i) => [address, i]));
-  const repeated = (i: number) => addresses[i] !== undefined && last.get(addresses[i]) !== i;
-  const taken = rows.filter((row, i) => !repeated(i) && !(type === 'chash' && row.weight === 0));
+  const repeated = (i: number) => last.get(addresses[i] ?? '') !== i;
+  const taken = rows.filter((row, i) => row.host && !repeated(i) && !(type === 'chash' && row.weight === 0));
   const top = Math.max(...taken.map(tier));
   const peers = taken.filter((row) => tier(row) === top && row.weight !== undefined);
   const total = peers.reduce((sum, row) => sum + weightOf(row), 0);
   return rows.map((row, i) => {
+    if (!row.host) return undefined;
     if (repeated(i)) return 'repeated';
     if (tier(row) < top) return 'standby';
     if (row.weight === undefined) return undefined;

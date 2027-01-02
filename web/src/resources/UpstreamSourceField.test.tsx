@@ -69,6 +69,17 @@ describe('allowService={false} (a service)', () => {
     expect(h.changes).not.toHaveBeenCalled();
   });
 
+  // UPSTREAM-17: while it reads 10.0.0.1, both nodes are at one address.
+  it('"Resolves to" follows a host retyped past another node\'s address, leaving nothing of it behind', async () => {
+    const at = (host: string) => ({ host, port: 80, weight: 1 });
+    const h = service({ name: 'svc', upstream: { nodes: [at('10.0.0.5'), at('10.0.0.1')] } });
+    const host = await screen.findByRole('textbox', { name: t('up.nodes.hostN', { n: 1 }) });
+    await h.user.clear(host);
+    await h.user.type(host, '10.0.0.12');
+    const chips = within(screen.getByRole('group', { name: t('rt.up.resolves') })).getAllByText(/^10\.|^:80/);
+    expect(chips.map((chip) => chip.textContent)).toEqual(['10.0.0.12:80', '10.0.0.1:80']);
+  });
+
   it('a stored service without an upstream: no choice, a note, and "Resolves to" says its routes set their own (not a problem)', () => {
     service({ name: 'svc' });
     expect(radio('existing')).not.toBeChecked();

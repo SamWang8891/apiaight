@@ -150,6 +150,33 @@ describe('Matching: hosts and URIs (one value → host/uri, several → hosts/ur
   });
 });
 
+describe('Matching: notes on values that do not do what they look like (EXPLORE-33, 35)', () => {
+  const all = () => screen.queryByText(t('rt.match.note.all', { uri: '/*' }));
+  const port = () => screen.queryByText(t('rt.match.note.port', { host: 'a.test:9080', bare: 'a.test' }));
+
+  it('the /* a new route starts with stays beside a URI added to it, and a note says what it does', async () => {
+    const h = renderRouteTab(MatchingTab, { uri: '/*', upstream_id: 'u1' }, { ctx: CTX });
+    expect(all()).toBeNull();
+    await h.user.type(screen.getByRole('textbox', { name: `${t('rt.match.uris')} (${t('ui.required')})` }), '/shop{Enter}');
+    expect(h.value().uris).toEqual(['/*', '/shop']);
+    expect(all()).toBeInTheDocument();
+    await h.user.click(screen.getByRole('button', { name: t('ui.tags.remove', { tag: '/*' }) }));
+    expect(all()).toBeNull();
+  });
+
+  it('a host with a port is taken, with a note; both notes show locked too', async () => {
+    const h = renderRouteTab(MatchingTab, { uri: '/x', upstream_id: 'u1' }, { ctx: CTX });
+    await h.user.type(screen.getByRole('textbox', { name: t('rt.match.hosts') }), 'a.test:9080{Enter}');
+    expect(h.value().host).toBe('a.test:9080');
+    expect(h.held()).toEqual([]);
+    expect(port()).toBeInTheDocument();
+    h.unmount();
+    renderRouteTab(MatchingTab, { uris: ['/*', '/x'], host: 'a.test:9080', upstream_id: 'u1' }, { locked: true, ctx: CTX });
+    expect(port()).toBeInTheDocument();
+    expect(all()).toBeInTheDocument();
+  });
+});
+
 describe('Matching: what APISIX accepts shows as it is; stricter checks apply to what is typed', () => {
   it.each([
     ['URIs', { uri: 'wiki' }, `${'URIs'} (${t('ui.required')})`, 'wiki', () => t('rt.issue.uriSlash', { uri: 'wiki' })],

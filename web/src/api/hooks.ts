@@ -41,12 +41,13 @@ export function useList(kind: Kind, parent?: Parent, opts: { enabled?: boolean; 
   });
 }
 
-/** Idle (no request) while `id` is undefined. */
-export function useItem(kind: Kind, id: string | undefined, parent?: Parent): UseQueryResult<Item, ApiError> {
+/** Idle (no request) while `id` is undefined. `refetchOnMount: 'always'` asks also when the cache has a recent answer. */
+export function useItem(kind: Kind, id: string | undefined, parent?: Parent, opts: { refetchOnMount?: 'always' } = {}): UseQueryResult<Item, ApiError> {
   const client = useClient();
   return useQuery<Item, ApiError>({
     queryKey: scopedKey(client.conn.id, queryKeys.item(kind, id ?? '', parent)),
     queryFn: id === undefined ? skipToken : () => client.get(kind, id, parent),
+    ...opts,
   });
 }
 

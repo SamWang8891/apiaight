@@ -1,7 +1,8 @@
 // The editor's overlays (moved out of Editor.tsx unchanged): leaving with unsaved work, a tab change
-// that would drop held input, Discard, a save conflict, Save anyway's question, View JSON and Delete. Editor.tsx owns the
-// state; these only show it and hand the choice back.
+// that would drop held input, Discard, a save conflict, Save anyway's question, a new key, View JSON and Delete. Editor.tsx
+// owns the state; these only show it and hand the choice back.
 import type { Item, Kind, Obj, Parent, PluginInfo } from '../api/types';
+import { NewKeyDialog } from '../connection/NewKeyDialog';
 import { t } from '../i18n';
 import { DeleteResourceDialog, ViewJsonDialog } from '../pages/RowActions';
 import { registry, type Ctx } from '../resources/registry';
@@ -31,9 +32,11 @@ export interface EditorDialogsProps {
   /** A chosen tab change waiting while the tab holds input (`pending`). */
   tabState: Pick<ActiveTab, 'asking' | 'confirmSwitch' | 'cancelSwitch'>;
   pending: PendingEntry[];
-  /** The ⋯ menu's and Discard's dialog, if one is open. */
-  dialog?: 'json' | 'delete' | 'discard';
+  /** The ⋯ menu's, Discard's and the failure banner's dialog, if one is open. */
+  dialog?: 'json' | 'delete' | 'discard' | 'key';
   closeDialog: () => void;
+  /** The connection has a key that APISIX takes. */
+  onKeyChanged: () => void;
   /** Discard confirmed. */
   onDiscard: () => void;
   /** The server's item when a save found it changed; Overwrite, Reload or Cancel. */
@@ -83,6 +86,7 @@ export function EditorDialogs(p: EditorDialogsProps) {
         <ViewJsonDialog open onClose={p.closeDialog} title={t('json.title', { kind: singular, name: p.name })} kind={p.kind} id={p.original.id} value={p.original.value} />
       )}
       <SaveAnywayDialog anyway={p.anyway} />
+      {p.dialog === 'key' && <NewKeyDialog onClose={p.closeDialog} onChanged={p.onKeyChanged} />}
       {p.original && p.dialog === 'delete' && (
         <DeleteResourceDialog open kind={p.kind} item={p.original} parent={p.parent} ctx={p.ctx} onClose={p.closeDialog} onDeleted={p.onDeleted} />
       )}

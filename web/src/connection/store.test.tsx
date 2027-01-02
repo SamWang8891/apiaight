@@ -196,6 +196,50 @@ describe('a key entered for a saved connection', () => {
     expect(result.current.active?.id).not.toBe(one.id);
   });
 
+  it("changeKey() gives this tab's connection another key and changes nothing else: what is open on it stays", () => {
+    const { result } = setup();
+    act(() => {
+      result.current.add({ name: 'one', baseUrl: 'http://one', key: 'old' }, true);
+      result.current.add({ name: 'two', baseUrl: 'http://two', key: 'other' }, true);
+    });
+    const [one, two] = result.current.list;
+    act(() => result.current.setActive(one!.id));
+    act(() => result.current.changeKey('new', true));
+    expect(result.current.list).toEqual([{ ...one, key: 'new' }, two]);
+    expect(result.current.active).toEqual({ ...one, key: 'new' });
+    expect(setup().result.current.active?.key).toBe('new');
+    // For this tab only, from now on: the key that was remembered goes.
+    act(() => result.current.changeKey(KEY, false));
+    expect(everythingInLocalStorage()).not.toContain('"new"');
+    expect(everythingInLocalStorage()).not.toContain(KEY);
+    expect(setup().result.current.active).toEqual({ ...one, key: KEY, sessionOnly: true });
+  });
+
+  it('changeKey() brings back no connection that another tab removed', () => {
+    const { result } = setup();
+    act(() => void result.current.add({ name: 'one', baseUrl: 'http://one', key: 'old' }, true));
+    localStorage.setItem(STORAGE_KEYS.connections, '[]');
+    act(() => result.current.changeKey('new', true));
+    expect(result.current.active?.key).toBe('new');
+    expect(result.current.list).toEqual([]);
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toBe('[]');
+  });
+
+  it('changeKey() in server-managed mode: the key that was entered; one that the server holds is not the browser’s to change', () => {
+    const asked: ServerConfig = { adminBase: '/apisix/admin', keyRequired: true };
+    const { result } = setup(asked);
+    act(() => void result.current.add({ name: location.host, baseUrl: location.origin, key: 'old' }, true));
+    const before = result.current.active;
+    act(() => result.current.changeKey('new', true));
+    expect(result.current.active).toEqual({ ...before, key: 'new' });
+    expect(setup(asked).result.current.active).toEqual({ ...before, key: 'new' });
+
+    const held = setup({ adminBase: '/apisix/admin', keyRequired: false }).result;
+    const implicit = held.current.active;
+    act(() => held.current.changeKey('new', true));
+    expect(held.current.active).toBe(implicit);
+  });
+
   it('an id such as "constructor" finds no key of its own in an empty session', () => {
     localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([{ id: 'constructor', name: 'x', baseUrl: 'http://x', sessionOnly: true }]));
     sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ other: KEY }));

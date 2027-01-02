@@ -35,6 +35,11 @@ export interface Connections {
    * is the saved connection that the key was asked for, whose place this one takes.
    */
   add: (c: Omit<Connection, 'id'>, remember: boolean, replaces?: SavedConnection) => Connection;
+  /**
+   * Another key for this tab's connection, which stays the same in all else, its id included: so does what is
+   * open on it (an editor with unsaved changes). A key entered on the Connect page makes a new one (`add`).
+   */
+  changeKey: (key: string, remember: boolean) => void;
   remove: (id: string) => void;
   setActive: (id: string) => void;
   /** Leaves the active connection; saved connections stay (server-managed: forgets the key). */
@@ -45,6 +50,8 @@ export interface Connections {
   keyRequired: boolean;
   /** Server-managed only: the base URL of the server's Admin API proxy (what a key is checked against). */
   serverBaseUrl?: string;
+  /** Static mode only because ./config.json could not be read: why. apiaight's own server may be there all the same. */
+  configError?: string;
 }
 
 export interface ConnectionStore {
@@ -62,11 +69,11 @@ interface State {
 export const SERVER_CONNECTION_ID = 'server';
 
 /**
- * Creates the connection store for one app. Static mode (no `server`): any number of saved
+ * Creates the connection store for one app. Static mode (no `server`, or a `configError`): any number of saved
  * connections. Server-managed: saved connections are ignored; there is one connection to the
  * server's proxy, implicit when the server holds the key, otherwise made by entering a key.
  */
-export function createConnectionStore(server?: ServerConfig): ConnectionStore {
+export function createConnectionStore(server?: ServerConfig, configError?: string): ConnectionStore {
   const listeners = new Set<() => void>();
   const mode = !server ? 'static' : server.keyRequired ? 'serverKey' : 'serverAuto';
   const serverBase = server ? serverBaseUrl(server) : '';
@@ -114,6 +121,14 @@ export function createConnectionStore(server?: ServerConfig): ConnectionStore {
     return { id: conn.id, name: conn.name, baseUrl: conn.baseUrl, ...(conn.key !== undefined && { key: conn.key }) };
   };
 
+  const changeKey: Connections['changeKey'] = (key, remember) => {
+    if (!state.active || mode === 'serverAuto') return;
+    const { id, name, baseUrl } = state.active;
+    const conn: SavedConnection = { id, name, baseUrl, key, ...(!remember && { sessionOnly: true }) };
+    // Not in the list any more when another tab removed it: then it stays this tab's alone.
+    commit({ list: current().map((c) => (c.id === id ? conn : c)), active: conn });
+  };
+
   const remove = (id: string) => {
     if (mode === 'serverAuto') return;
     commit({ list: current().filter((c) => c.id !== id), active: state.active?.id === id ? undefined : state.active });
@@ -135,12 +150,14 @@ export function createConnectionStore(server?: ServerConfig): ConnectionStore {
     list: state.list,
     active: state.active,
     add,
+    changeKey,
     remove,
     setActive,
     disconnect,
     serverManaged: mode !== 'static',
     keyRequired: mode === 'serverKey',
     serverBaseUrl: server ? serverBase : undefined,
+    configError,
   });
 
   // Another tab saved, removed or replaced a connection: take its list. This tab stays on its connection,

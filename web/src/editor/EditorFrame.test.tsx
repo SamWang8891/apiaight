@@ -1,15 +1,17 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stripTimestamps } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
+import { STORAGE_KEYS } from '../connection/store';
 import { t } from '../i18n';
 import type { TabDef } from '../resources/registry';
 import { getToasts } from '../ui/toast';
-import { resetApp } from '../test/app';
+import { DEV_CONN, renderApp, resetApp, saveConnections } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef, PROBE_TAB, writesOf } from '../test/editor';
-import { json } from '../test/fakeAdmin';
+import { json, type FakeRequest } from '../test/fakeAdmin';
 import { renderWithProviders } from '../test/providers';
 import { EditorPage } from '../pages/EditorPage';
 import { newPathFor } from '../router/paths';
@@ -287,40 +289,141 @@ describe('save', () => {
     expect(inputsInMain()).toHaveLength(0);
   });
 
-  // Task 16b item 11: only a refused write says the key may not write; a refused read says the key is wrong.
-  it('a 401 on the read before the write: no write, not read-only; it leads to Connect as a failed query does (asking first)', async () => {
-    let gets = 0;
-    const { user, admin } = await openRoute({
-      replies: {
-        'routes/r1': (req) =>
-          req.method === 'GET' && ++gets > 1 ? json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }) : undefined,
-      },
-    });
-    await unlockAndSetUri(user, '/b');
-    const before = window.history.length;
-    await user.click(button(t('editor.save')));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
-    expect(writesOf(admin)).toEqual([]);
-    expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: t('editor.leave.confirm') }));
-    await waitFor(() => expect(window.location.hash).toBe('#/connect'));
-    // Fix round 1, R3.5: Connect replaces the editor's entry, as the query path's redirect does (item 4).
-    expect(window.history.length).toBe(before);
-    const banner = await screen.findByRole('alert');
-    expect(banner).toHaveTextContent('failed to check token: wrong apikey');
-    expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
-  });
+  // EXPLORE-13: Connect takes the page with it, so it is where a rejected key leads only when nothing is lost with the page.
+  describe('a key that APISIX accepts no more', () => {
+    const REASON = 'failed to check token: wrong apikey';
+    const banner = () => main().findByRole('alert');
+    const keyDialog = () => screen.findByRole('dialog', { name: t('connect.newKey.title', { name: 'dev' }) });
+    const keyField = (dialog: HTMLElement) => within(dialog).getByLabelText(new RegExp(`^${t('connect.key')}`));
+    const enterKey = async (user: Awaited<ReturnType<typeof openRoute>>['user'], key: string) => {
+      await user.click(within(await banner()).getByRole('button', { name: t('editor.keyRejected.enter') }));
+      await user.type(keyField(await keyDialog()), `${key}{Enter}`);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    };
+    /** The user looked for the key in another browser tab for a while and comes back: what the page shows is read again. */
+    const comeBack = async () => {
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      focusManager.setFocused(undefined);
+    };
 
-  it('a 401 on the create check is the same: no write, not read-only, Connect', async () => {
-    const { user, admin } = await openEditor(`#${newPathFor('upstreams')}`, {
-      replies: { 'upstreams/u9': (req) => (req.method === 'GET' ? json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }) : undefined) },
+    it('Save keeps the page and what was typed, says why, and takes a new key in place; the next Save goes through', async () => {
+      const { user, admin } = await openRoute();
+      await unlockAndSetUri(user, '/b');
+      admin.rotateKey('new-key');
+      await user.click(button(t('editor.save')));
+      expect(await banner()).toHaveTextContent(t('editor.keyRejected'));
+      expect(await banner()).toHaveTextContent(REASON);
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+      expect(window.location.hash).toBe('#/routes/r1');
+
+      await user.click(within(await banner()).getByRole('button', { name: t('editor.keyRejected.enter') }));
+      const dialog = await keyDialog();
+      await user.type(keyField(dialog), 'typo{Enter}');
+      expect(await within(dialog).findByText(t('connect.badKey'))).toBeInTheDocument();
+      await user.clear(keyField(dialog));
+      await user.type(keyField(dialog), 'new-key{Enter}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(main().queryByRole('alert')).not.toBeInTheDocument();
+      expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');
+      expect(button(t('editor.save'))).toHaveFocus();
+      expect(writesOf(admin)).toEqual([]);
+
+      await user.keyboard('{Enter}');
+      expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+      expect(admin.stored('routes')[0]?.uri).toBe('/b');
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections) ?? '')).toEqual([{ ...DEV_CONN, key: 'new-key' }]);
     });
-    await user.type(await main().findByRole('textbox', { name: /^ID/ }), 'u9');
-    await user.click(button(t('editor.create')));
-    await user.click(await screen.findByRole('button', { name: t('editor.leave.confirm') }));
-    await waitFor(() => expect(window.location.hash).toBe('#/connect'));
-    expect(writesOf(admin)).toEqual([]);
-    expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+
+    it('a create whose ID could not be checked for it stays too, and nothing was written', async () => {
+      const { user, admin } = await openEditor(`#${newPathFor('upstreams')}`);
+      await user.type(await main().findByRole('textbox', { name: /^ID/ }), 'u9');
+      admin.rotateKey('new-key');
+      await user.click(button(t('editor.create')));
+      expect(await banner()).toHaveTextContent(REASON);
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(main().getByRole('textbox', { name: /^ID/ })).toHaveValue('u9');
+      expect(writesOf(admin)).toEqual([]);
+      expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+    });
+
+    it('a read in the background that finds it out asks nobody to leave: the page says the same', async () => {
+      const { user, admin } = await openRoute();
+      await unlockAndSetUri(user, '/b');
+      admin.rotateKey('new-key');
+      await comeBack();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(await banner()).toHaveTextContent(REASON);
+      expect(window.location.hash).toBe('#/routes/r1');
+      // Typing goes on where it was.
+      await user.keyboard('c');
+      expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/bc');
+      // So it does in the dialog, which stays.
+      await user.click(within(await banner()).getByRole('button', { name: t('editor.keyRejected.enter') }));
+      await user.type(keyField(await keyDialog()), 'new-');
+      await comeBack();
+      await user.keyboard('key{Enter}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.connections) ?? '')).toEqual([{ ...DEV_CONN, key: 'new-key' }]);
+    });
+
+    it('a new key may write, though the one before it was found read-only', async () => {
+      const refuseViewer = (req: FakeRequest) =>
+        req.method === 'PUT' && req.key !== 'new-key' ? json(401, { error_msg: 'failed to check token', description: 'invalid method for role viewer' }) : undefined;
+      const { user, admin } = await openRoute({ replies: { 'routes/r1': refuseViewer } });
+      await unlockAndSetUri(user, '/b');
+      await user.click(button(t('editor.save')));
+      expect(await screen.findByText(t('readOnly.banner'))).toBeInTheDocument();
+      admin.rotateKey('new-key');
+      await comeBack();
+      await enterKey(user, 'new-key');
+      expect(screen.queryByText(t('readOnly.banner'))).not.toBeInTheDocument();
+      await user.click(button(t('editor.save')));
+      expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+      expect(admin.stored('routes')[0]?.uri).toBe('/b');
+    });
+
+    it("one that apiaight's server holds: the page stays and says where it is set", async () => {
+      const { user, admin } = await openRoute({ config: { adminBase: '/apisix/admin', keyRequired: false } });
+      await unlockAndSetUri(user, '/b');
+      admin.rotateKey('new-key');
+      await user.click(button(t('editor.save')));
+      expect(await banner()).toHaveTextContent('failed to check token: missing apikey');
+      expect(await banner()).toHaveTextContent(t('connect.serverKeyRejected.body'));
+      expect(within(await banner()).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
+
+    it('Back to a visit to Connect that was for a rejected key is the user leaving: it asks', async () => {
+      undo.push(overrideDef('routes', { tabs: [GENERAL_TAB] }));
+      saveConnections([DEV_CONN], DEV_CONN.id);
+      const user = userEvent.setup();
+      renderApp({ hash: '#/connect', state: { reason: REASON, connId: DEV_CONN.id, to: '/routes/r1' }, counts: {}, objects: { routes: [ROUTE] } });
+      await user.type(await screen.findByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
+      await screen.findByRole('heading', { level: 1, name: 'web' });
+      await unlockAndSetUri(user, '/b');
+      act(() => window.history.back());
+      expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeInTheDocument();
+      expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+    });
+
+    it('with nothing typed the page gives way to Connect, which says why, in its place in the history', async () => {
+      const { user, admin } = await openEditor(NEW_ROUTE, { objects: { upstreams: UPSTREAMS, routes: [] } });
+      await main().findByRole('button', { name: t('editor.create') });
+      admin.rotateKey('new-key');
+      const before = window.history.length;
+      await user.click(button(t('editor.create')));
+      await waitFor(() => expect(window.location.hash).toBe('#/connect'));
+      expect(window.history.length).toBe(before);
+      expect(await screen.findByRole('alert')).toHaveTextContent(REASON);
+      expect(admin.stored('routes')).toEqual([]);
+    });
   });
 
   it('nothing changed: Save locks again without writing', async () => {

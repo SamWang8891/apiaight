@@ -32,12 +32,12 @@ export function EditorPage({ kind, id, parent }: { kind: Kind; id?: string; pare
 }
 
 /**
- * Loads the object to copy, then opens the create page from it. What another page read of it may be out
- * of date: while it is asked for again the copy waits. It is made once: a later read (on window focus)
- * changes nothing in it.
+ * Loads the object to copy, then opens the create page from it. What another page read of it, even a
+ * moment ago, may be out of date: it is asked for again and the copy waits. It is made once: a later read
+ * (on window focus) changes nothing in it.
  */
 function DuplicateEditor({ kind, from, parent }: { kind: Kind; from: string; parent?: Parent }) {
-  const source = useItem(kind, from, parent);
+  const source = useItem(kind, from, parent, { refetchOnMount: 'always' });
   const [copied, setCopied] = useState<Item>();
   if (!copied && source.isSuccess && !source.isFetching) setCopied(source.data);
   if (copied) return <EditorFrame kind={kind} parent={parent} duplicateFrom={copied} />;

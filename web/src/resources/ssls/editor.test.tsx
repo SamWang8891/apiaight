@@ -722,6 +722,33 @@ describe('a reference taken, then edited into something unfinished (final wave M
   });
 });
 
+describe('an unfinished edit of a stored CA, discarded', () => {
+  it('Discard and switch: the box shows the stored CA again, and a save leaves that one as it is', async () => {
+    const withCa = { ...STORED, client: { ca: SEED_CERT, depth: 1 } };
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=client', [withCa]);
+    await user.keyboard('e');
+    const ca = () => main().getByRole('textbox', { name: t('ssl.client.ca') });
+    await user.click(ca());
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste('$secret://');
+    const depth = main().getByRole('spinbutton', { name: t('ssl.client.depth') });
+    await user.clear(depth);
+    await user.type(depth, '3');
+    await user.click(tab(t('ssl.tab.general')));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.pending.title') });
+    expect(dialog).toHaveTextContent(t('ui.pending.problem', { field: t('ssl.client.ca'), problem: t('ssl.pem.refUnfinished') }));
+    await user.click(within(dialog).getByRole('button', { name: t('editor.pending.discard') }));
+    await settled();
+    await user.click(tab(t('ssl.tab.client')));
+    await settled();
+    expect(ca()).toHaveValue(SEED_CERT);
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { client: { depth: 3 } } });
+    expect(admin.stored('ssls')[0]?.client).toEqual({ ca: SEED_CERT, depth: 3 });
+  });
+});
+
 describe('the key box speaks of the value that stays (fix round 1, F1)', () => {
   it('a reference taken, then a combined PEM pasted over it: the split action says it replaces the key entered', async () => {
     const { user } = await openEditor('#/ssls/~new', { objects: { ssls: [], routes: [], services: [] } });
@@ -741,7 +768,7 @@ describe('the key box speaks of the value that stays (fix round 1, F1)', () => {
     await user.paste('$env://KEY_A');
     const key = main().getByRole('textbox', { name: t('ssl.pem.key') });
     await user.type(key, ' extra');
-    expect(main().getByText(t('ssl.key.refStays'))).toBeInTheDocument();
+    expect(main().getByText(t('ssl.key.refStaysOver', { ref: '$env://KEY_A' }))).toBeInTheDocument();
     expect(main().queryByText(t('ssl.key.stays'))).toBeNull();
     expect(main().queryByRole('button', { name: t('ssl.key.keep') })).toBeNull();
     await user.clear(key);
