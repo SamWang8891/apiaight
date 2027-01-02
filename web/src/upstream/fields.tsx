@@ -167,6 +167,11 @@ export function StreamNote() {
   return <p className="up-warn">{t('up.stream.noEffect')}</p>;
 }
 
+/** Above settings a Kafka upstream has no use for (isKafka): shown locked and editing, blocks nothing. */
+export function KafkaNote({ text = t('up.kafka.noEffect') }: { text?: string }) {
+  return <p className="up-warn">{text}</p>;
+}
+
 /** A titled block with its on/off switch beside the title (active checks, slow start); help is for editing only. */
 export function SwitchBlock({ title, checked, disabled, onToggle, help, children }: { title: string; checked: boolean; disabled?: boolean; onToggle: (on: boolean) => void; help: string; children: ReactNode }) {
   const id = useId();

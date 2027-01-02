@@ -83,6 +83,12 @@ export const DEFAULT_STREAM_SCHEME = 'tcp';
 /** Whether only stream routes use the upstream: a stream route's own, or one with an L4 scheme, which no HTTP route can proxy to. */
 export const servesStream = (scheme: unknown, subsystem?: Subsystem): boolean => subsystem === 'stream' || (typeof scheme === 'string' && STREAM_SCHEMES.includes(scheme));
 
+/**
+ * Whether APISIX hands the upstream to its Kafka client (init.lua 775–780, pubsub/kafka.lua), which reads the
+ * nodes' hosts and ports, whether there is a `tls`, and its `verify`; nothing else of it has an effect.
+ */
+export const isKafka = (scheme: unknown, subsystem?: Subsystem): boolean => scheme === 'kafka' && subsystem !== 'stream';
+
 /** scheme_to_port (apisix/upstream.lua 188–195): none for tcp, tls, udp or kafka. */
 const SCHEME_PORTS = new Map([['http', 80], ['https', 443], ['grpc', 80], ['grpcs', 443], ['ws', 80], ['wss', 443]]);
 

@@ -36,6 +36,7 @@ describe('section summaries', () => {
     expect(healthSummary({ checks: { active: {}, passive: {} } })).toBe('Active: HTTP GET / (no node is probed); passive (responses are not counted)');
     expect(healthSummary({ checks: { active: { concurrency: -1, ...BOTH } } })).toBe(`Active: HTTP GET / (${t('up.hc.gap.active.range')})`);
     expect(healthSummary({ checks: { active: [], passive: [] } })).toBe('Active: HTTP GET / (no node is probed); passive (responses are not counted)');
+    expect(healthSummary({ scheme: 'kafka', checks: { active: BOTH, passive: BOTH } })).toBe(`Active: HTTP GET / (${t('up.hc.gap.active.kafka')}); passive`);
     expect(healthSummary({ scheme: 'tcp', checks: { active: BOTH, passive: {} } })).toBe('Active: HTTP GET /; passive');
     expect(healthSummary({ checks: { active: {}, passive: {} } }, 'stream')).toBe('Active: HTTP GET / (no node is probed); passive');
   });

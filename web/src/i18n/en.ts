@@ -1040,6 +1040,8 @@ export const en: Record<string, string> = {
   'up.nodes.noHost': 'A node without a host gets no requests: APISIX leaves it out.',
   'up.nodes.needsPort': 'Needs a port',
   'up.nodes.noPort': 'Nothing reaches a node without a port: APISIX fills one in (80 or 443) for HTTP, gRPC and WebSocket schemes only.',
+  'up.kafka.noEffect': 'APISIX reads none of these settings for a Kafka upstream, only the scheme, the hosts and ports of the nodes, and TLS.',
+  'up.kafka.tls': 'For a Kafka upstream APISIX reads only Verify here. Any setting here turns TLS on.',
   'up.stream.noEffect': 'No effect on stream routes: APISIX ignores this setting there. It is kept as stored until you remove it.',
   'up.nodes.emptyNote': 'No nodes yet. APISIX stores an upstream without nodes, but requests to it fail until a node is added.',
   'up.nodes.strayService':
@@ -1123,6 +1125,7 @@ export const en: Record<string, string> = {
   'up.hc.gap.active.healthy': 'healthy nodes are not probed',
   'up.hc.gap.active.unhealthy': 'nodes that are down are not probed',
   'up.hc.gap.active.range': 'never started: a number is out of range',
+  'up.hc.gap.active.kafka': 'APISIX checks no Kafka broker',
   'up.hc.gap.passive.both': 'responses are not counted',
   'up.hc.gap.passive.healthy': 'good responses are not counted',
   'up.hc.gap.passive.unhealthy': 'error responses are not counted',
@@ -1194,6 +1197,7 @@ export const en: Record<string, string> = {
 
   'up.conn.scheme': 'Scheme',
   'up.conn.timeouts': 'Timeouts',
+  'up.conn.sendWs': 'Not read for ws and wss.',
   'up.conn.timeoutsHelp': 'Seconds. APISIX needs all three: filling one fills the others with 60.',
   'up.conn.timeoutsHelpStream': 'Seconds. APISIX needs all three: filling one fills the others with their defaults. On a stream route, send and read are one limit, the longer of the two: a connection without traffic for that long is closed.',
   'up.conn.connect': 'Connect timeout',

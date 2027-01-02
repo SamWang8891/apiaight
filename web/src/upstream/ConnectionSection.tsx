@@ -3,15 +3,16 @@
 // others with nginx's defaults and clearing all three removes it. `upstream_host` belongs to
 // pass_host "rewrite": it goes when pass_host changes to anything else, and comes back with "rewrite"
 // (useRemoved.ts).
-// For a stream upstream: the L4 schemes, tcp by default; no Host header (pass_host is read on the
+// For a stream upstream: the L4 schemes, tcp by default (an upstream object, which has an L4 scheme
+// then, keeps the choice of all); no Host header (pass_host is read on the
 // http path only) and no keepalive pool (apisix/balancer.lua 26: http only) — offered only when one
 // is stored, with a note, so it shows and can be removed.
 import { setPath } from '../editor/draft';
 import { t } from '../i18n';
 import { useEditingState, useLocked } from '../ui';
-import { ChoiceSelect, Group, NumberField, StreamNote, TextField } from './fields';
+import { ChoiceSelect, Group, KafkaNote, NumberField, StreamNote, TextField } from './fields';
 import { bind, byDefault, num, obj, str, type SectionProps } from './values';
-import { DEFAULT_SCHEME, DEFAULT_STREAM_SCHEME, servesStream, STREAM_SCHEMES } from './meta';
+import { DEFAULT_SCHEME, DEFAULT_STREAM_SCHEME, isKafka, servesStream, STREAM_SCHEMES } from './meta';
 import { useRemoved } from './useRemoved';
 
 /** The schema's `scheme` enum, the HTTP ones first. */
@@ -38,13 +39,13 @@ export function ConnectionSection(p: SectionProps) {
   const l4 = servesStream(scheme, p.subsystem);
   const defaults = l4 ? STREAM_DEFAULTS : HTTP_DEFAULTS;
   // In stream, the http-only parts are there only while stored.
-  const showPass = !stream || value.pass_host !== undefined || value.upstream_host !== undefined;
+  const showPass = !l4 || value.pass_host !== undefined || value.upstream_host !== undefined;
   // A pool stored when editing began stays for the editing session (editing state): clearing a field
   // to retype it, or while another of its fields holds input, never takes the group away (addendum
   // rule 9). Removed, it is gone from the next session on, and while locked only what is stored counts.
   const locked = useLocked();
   const [poolKept] = useEditingState(() => value.keepalive_pool !== undefined);
-  const showPool = !stream || value.keepalive_pool !== undefined || (poolKept && !locked);
+  const showPool = !l4 || value.keepalive_pool !== undefined || (poolKept && !locked);
   const { remove, putBack } = useRemoved('connection');
 
   function setTimeoutField(key: (typeof TIMEOUTS)[number], v: number | undefined) {
@@ -58,6 +59,7 @@ export function ConnectionSection(p: SectionProps) {
 
   return (
     <div className="ed-stack">
+      {isKafka(scheme, p.subsystem) && <KafkaNote />}
       <div className="ed-grid">
         <div className="up-noted">
           <ChoiceSelect
@@ -81,7 +83,7 @@ export function ConnectionSection(p: SectionProps) {
               error={issue('pass_host')}
               onChange={(v) => onChange(setPath(v === 'rewrite' ? putBack(value, 'rewrite') : remove(value, 'rewrite', [['upstream_host']]), ['pass_host'], v))}
             />
-            {stream && <StreamNote />}
+            {l4 && <StreamNote />}
           </div>
         )}
         {showPass && pass === 'rewrite' && (
@@ -108,6 +110,7 @@ export function ConnectionSection(p: SectionProps) {
               label={t(`up.conn.${key}`)}
               min={0}
               byDefault={defaults[key]}
+              help={key === 'send' && (scheme === 'ws' || scheme === 'wss') ? t('up.conn.sendWs') : undefined}
               value={num(timeout[key])}
               error={issue(`timeout.${key}`)}
               onChange={(v) => setTimeoutField(key, v)}
@@ -127,7 +130,7 @@ export function ConnectionSection(p: SectionProps) {
               <NumberField label={t('up.conn.poolIdle')} min={0} byDefault={60} value={num(pool.idle_timeout)} help={t('up.conn.seconds')} error={issue('keepalive_pool.idle_timeout')} onChange={(v) => set(['keepalive_pool', 'idle_timeout'], v)} />
               <NumberField label={t('up.conn.poolRequests')} integer min={1} byDefault={1000} value={num(pool.requests)} error={issue('keepalive_pool.requests')} onChange={(v) => set(['keepalive_pool', 'requests'], v)} />
           </Group>
-          {stream && <StreamNote />}
+          {l4 && <StreamNote />}
         </div>
       )}
     </div>

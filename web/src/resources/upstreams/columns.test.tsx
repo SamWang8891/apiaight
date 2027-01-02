@@ -142,6 +142,13 @@ describe('upstream columns', () => {
     expect(value('health', itemOf('u9', { nodes: [], scheme: 'https', checks }))).toBe(t('up.health.incomplete'));
   });
 
+  it('health: the checks of a Kafka upstream never run, so it is not "Active"', () => {
+    const kafka = itemOf('u9', { nodes: [], scheme: 'kafka', checks: { active: { healthy: {}, unhealthy: {} } } });
+    expect(value('health', kafka)).toBe(t('up.health.incomplete'));
+    expect(cell('health', kafka)).toHaveTextContent(t('up.hc.gap.active.kafka'));
+    expect(value('health', itemOf('u9', { nodes: [], scheme: 'kafka' }))).toBe(t('ui.off'));
+  });
+
   it('the optional columns read their fields', () => {
     expect(value('retries', POOL)).toBe(1);
     expect(value('pass_host', API)).toBe('node');
