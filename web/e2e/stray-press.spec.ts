@@ -140,3 +140,40 @@ test('Space twice on a switch whose row leaves reaches no other row: nothing els
   await page.keyboard.press('Space');
   await expect(all).toBeChecked();
 });
+
+// A card is one big link, and lies under most of what covers it.
+test.describe('over the cards', () => {
+  test.use(PHONE);
+
+  for (const [what, show, closing] of [
+    [
+      'Cancel',
+      async (main: Locator) => {
+        await main.getByRole('button', { name: /^Actions for/ }).first().tap();
+        await main.page().getByRole('menuitem', { name: t('action.delete') }).tap();
+      },
+      (page: Page) => centre(page.getByRole('alertdialog').getByRole('button', { name: t('ui.cancel'), exact: true })),
+    ],
+    ['the page beside the menu', async (main: Locator) => main.page().getByRole('button', { name: t('shell.menu'), exact: true }).tap(), (page: Page) => Promise.resolve<[number, number]>([page.viewportSize()!.width - 20, 420])],
+  ] as const) {
+    test(`${what} tapped twice only closes what is open; the next tap is the card’s`, async ({ page }) => {
+      const main = await goto(page, 'routes');
+      await expect(main.getByRole('listitem').first()).toBeVisible();
+      await settled(page);
+      const list = page.url();
+      await show(main);
+      const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+      await expect(dialog).toBeVisible();
+      await page.waitForTimeout(600);
+      const at = await closing(page);
+      await page.touchscreen.tap(...at);
+      await expect(dialog).toHaveCount(0);
+      expect(await rowAt(page, at), 'a card is there').toBeTruthy();
+      await page.touchscreen.tap(...at);
+      await page.waitForTimeout(600);
+      expect(page.url()).toBe(list);
+      await page.touchscreen.tap(...at);
+      await expect(page).toHaveURL(/#\/routes\/./);
+    });
+  }
+});

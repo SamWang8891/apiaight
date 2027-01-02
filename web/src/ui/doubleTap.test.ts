@@ -121,6 +121,27 @@ describe('firstPressed: what the first of a quick row of presses was on', () => 
     expect(firstPressed(CLICK)).toBe(below);
   });
 
+  it('a dialog or the page beside it, for a second press in the same place only; not the layer under an open menu', () => {
+    const { at } = list('a', 'b');
+    for (const [html, found] of [
+      ['<div class="ui-overlay"><div role="alertdialog"><button></button></div></div>', true],
+      ['<div class="shell-scrim"></div>', true],
+      ['<div class="ui-shield"></div>', false],
+    ] as const) {
+      document.body.insertAdjacentHTML('beforeend', html);
+      const over = document.body.lastElementChild!;
+      over.getBoundingClientRect = () => new DOMRect(0, 0, 800, 800);
+      const pressed = over.querySelector('button') ?? over;
+      press('touch', later(1000), 300, 20, pressed);
+      over.remove();
+      press('touch', later(200), 304, 22, at(0));
+      expect(firstPressed(CLICK) !== null, html).toBe(found);
+      press('touch', later(1000), 300, 20, pressed);
+      press('touch', later(200), 300, 60, at(1));
+      expect(firstPressed(CLICK), html).toBeNull();
+    }
+  });
+
   it('also of a double click that the system allows more time', () => {
     const { row, at, leaves } = list('a', 'b', 'c');
     press('mouse', later(1000), 300, 20, at(0));

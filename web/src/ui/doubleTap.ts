@@ -2,7 +2,13 @@
 export const SOON = 500;
 const NEAR = 24;
 
-/** What a press was on: the row of a list, or a button around one. And where that was. */
+/**
+ * What goes as it is pressed, and has a list under it: the buttons around the rows, a dialog and the page beside
+ * it. Not the layer under an open menu (TapShield.tsx): one who closes that by a tap may go on at once.
+ */
+const COVERS = '.tbl button, [role="dialog"], [role="alertdialog"], .ui-overlay, .shell-scrim';
+
+/** What a press was on: the row of a list, or one of these. And where that was, of a row or a button. */
 interface Start {
   on: Element | null;
   box: DOMRect | undefined;
@@ -18,8 +24,8 @@ let presses = 0;
 let touched = false;
 
 function startOf(target: EventTarget | null): Start {
-  const on = target instanceof Element ? (target.closest('[data-row]') ?? target.closest('.tbl button')) : null;
-  return { on, box: on?.getBoundingClientRect() };
+  const on = target instanceof Element ? (target.closest('[data-row]') ?? target.closest(COVERS)) : null;
+  return { on, box: on?.matches('[data-row], button') ? on.getBoundingClientRect() : undefined };
 }
 
 /** Whether a press goes on with the ones before it: soon after the last one, where a finger was, or where what the first was on was then. */
@@ -81,7 +87,7 @@ export function isSecondTouch(click: { detail: number }): boolean {
 
 /**
  * For a click that is not the first of a quick row of them in one place: what the first one was on, a row of a
- * list or a button around one. Rows move as soon as one of them is changed, and the next one comes up under the
+ * list or what goes when it is pressed (COVERS). Rows move as soon as one of them is changed, and the next one comes up under the
  * pointer. A key's click is never one of these.
  */
 export function firstPressed(click: { detail: number }): Element | null {
