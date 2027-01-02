@@ -612,6 +612,22 @@ describe('service discovery', () => {
     expect(h.value()).toEqual({ discovery_type: 'dns', discovery_args: { a: 'b' } });
   });
 
+  // UPSTREAM-13: the upstream holds neither for a moment, as when discovery was chosen and nothing typed yet.
+  it('clearing both fields to enter others leaves them there; locked, what is stored decides again', async () => {
+    const h = renderUpstream({ discovery_type: 'consul', service_name: 'web' }, { section: 'nodes' });
+    const type = () => screen.getByRole('combobox', { name: t('up.discovery.type') });
+    await h.user.clear(screen.getByRole('textbox', { name: t('up.discovery.service') }));
+    await h.user.clear(type());
+    expect(h.value()).toEqual({});
+    expect(type()).toHaveFocus();
+    await h.user.keyboard('dns');
+    expect(h.value()).toEqual({ discovery_type: 'dns' });
+    await h.user.clear(type());
+    h.update({ locked: true });
+    h.update({ locked: false });
+    expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toBeChecked();
+  });
+
   it('shows the nacos arguments for nacos and keeps other arguments as key-value pairs', async () => {
     const h = renderUpstream(
       { discovery_type: 'nacos', service_name: 'users', discovery_args: { namespace_id: 'dev', weird: 'x', nested: { a: 1 } } },

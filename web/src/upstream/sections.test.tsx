@@ -440,6 +440,16 @@ describe('TLS', () => {
     await waitFor(() => expect(h.value()).toEqual({}));
   });
 
+  it('a certificate without a key, cleared to enter another: its box stays', async () => {
+    const h = renderUpstream({ tls: { client_cert: 'CERT' } }, { section: 'tls' });
+    const box = () => screen.getByRole('textbox', { name: t('up.tls.cert') });
+    await h.user.clear(box());
+    expect(h.value()).toEqual({});
+    expect(box()).toHaveFocus();
+    await h.user.keyboard('NEW');
+    expect(h.value()).toEqual({ tls: { client_cert: 'NEW' } });
+  });
+
   it('None removes both sources where the draft holds both', async () => {
     const h = renderUpstream({ tls: { client_cert_id: 'c1', client_cert: 'CERT', client_key: 'KEY' } }, { section: 'tls', ctx });
     await h.user.click(screen.getByRole('radio', { name: t('up.tls.mode.none') }));

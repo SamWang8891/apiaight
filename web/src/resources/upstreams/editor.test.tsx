@@ -110,6 +110,18 @@ describe('the upstream editor', () => {
     expect(await main().findByRole('radio', { name: t('up.tls.mode.inline') })).toBeChecked();
   });
 
+  // UPSTREAM-13: the same for a stored one whose fields are cleared.
+  it('service discovery with its fields cleared is still the choice after a tab switch', async () => {
+    const { user } = await openEditor('#/upstreams/disco?tab=nodes', { objects: { upstreams: [{ id: 'disco', name: 'disco', discovery_type: 'dns', service_name: 'web' }] } });
+    await main().findByRole('heading', { level: 1, name: 'disco' });
+    await user.keyboard('e');
+    await user.clear(await main().findByRole('textbox', { name: t('up.discovery.service') }));
+    await user.clear(main().getByRole('combobox', { name: t('up.discovery.type') }));
+    await user.click(tab(t('up.tab.general')));
+    await user.click(tab(t('up.section.nodes')));
+    expect(await main().findByRole('radio', { name: t('up.target.discovery') })).toBeChecked();
+  });
+
   // UPSTREAM-12: what a switch removed is editing state too.
   it('what a switch removed comes back after a tab switch, leaving nothing unsaved; after Discard it is forgotten', async () => {
     const { user } = await openEditor('#/upstreams/web-pool?tab=nodes', { objects: { upstreams: [POOL] } });

@@ -1,8 +1,8 @@
 // Where requests go: a fixed list of nodes, or the nodes a service registry reports. The switch
 // between the two removes the other's fields (APISIX takes exactly one), and puts back what it removed
-// from its own side before (useRemoved.ts). A switch to discovery with nothing typed yet is editing state,
-// kept through a tab switch until the editing session ends (useSessionViewState), since the upstream then
-// holds neither; locked, the stored value decides.
+// from its own side before (useRemoved.ts). Discovery with nothing in its fields, yet or any more, is editing
+// state, kept through a tab switch until the editing session ends (useSessionViewState), since the upstream
+// then holds neither; locked, the stored value decides.
 import { isObj } from '../api/sanitize';
 import { setPathRaw } from '../editor/draft';
 import { t } from '../i18n';
@@ -54,7 +54,17 @@ export function NodesSection(p: SectionProps) {
           ]}
         />
       )}
-      {mode === 'nodes' ? <NodesTable {...p} /> : <Discovery {...p} />}
+      {mode === 'nodes' ? (
+        <NodesTable {...p} />
+      ) : (
+        <Discovery
+          {...p}
+          onChange={(up) => {
+            setChosen('discovery');
+            onChange(up);
+          }}
+        />
+      )}
       {noNodes && <p className="up-warn">{t('up.nodes.emptyNote')}</p>}
       {issues
         .filter((issue) => issue.path === 'nodes')
