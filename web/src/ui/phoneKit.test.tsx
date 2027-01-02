@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { followTaps } from './doubleTap';
 import { Button, ConfirmDialog, Dialog, Input, KeyValueInput, Menu, NumberInput, Select, TagInput, type MenuItem, type Option, type SelectProps } from './index';
@@ -9,6 +9,7 @@ import { followLayout } from './phone';
 
 // What the kit does otherwise on a phone (ui/phone.ts). How it looks there is measured in e2e/phone-shell.spec.ts.
 
+beforeAll(followTaps);
 beforeEach(() => {
   document.documentElement.dataset.layout = 'phone';
 });
@@ -339,7 +340,6 @@ describe('Dialog', () => {
   });
 
   it('a question takes no answer from the second tap of a double one that lands on its action; any other counts at once', async () => {
-    followTaps();
     const user = userEvent.setup();
     const onConfirm = vi.fn();
     function Page() {
@@ -365,6 +365,28 @@ describe('Dialog', () => {
     screen.getByRole('button', { name: 'Delete' }).focus();
     await user.keyboard('{Enter}');
     expect(onConfirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('two taps with something typed between them, and two clicks the browser counts apart, are no double tap', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+    render(
+      <>
+        <Input label="Name" value="" onChange={() => {}} />
+        <ConfirmDialog open title="Delete it?" confirmLabel="Delete" onConfirm={onConfirm} onCancel={() => {}} />
+      </>,
+    );
+    const press = (keys: string) => user.pointer({ keys, target: screen.getByRole('button', { name: 'Delete' }), coords: { clientX: 500, clientY: 300 } });
+    await press('[TouchA]');
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'a' } });
+    await press('[TouchA]');
+    expect(onConfirm).toHaveBeenCalledTimes(2);
+
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Delete' }), { pointerType: 'mouse', clientX: 10, clientY: 10 });
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }), { detail: 1 });
+    }
+    expect(onConfirm).toHaveBeenCalledTimes(4);
   });
 
   it('gives focus back where it was opened from', async () => {
