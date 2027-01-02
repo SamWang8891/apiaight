@@ -258,6 +258,40 @@ describe('TagInput', () => {
 });
 
 describe('Dialog', () => {
+  it('one for the whole screen has its title for screen readers only: the bar is its content’s', () => {
+    const body = (
+      <div>
+        <input aria-label="Find" autoFocus />
+        <button type="button">Leave</button>
+      </div>
+    );
+    const { rerender } = render(
+      <Dialog open onClose={vi.fn()} title="Search" fullScreen>
+        {body}
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Search' });
+    expect(within(dialog).getAllByRole('button').map((b) => b.textContent)).toEqual(['Leave']);
+    expect(within(dialog).getByRole('textbox', { name: 'Find' })).toHaveFocus();
+    rerender(
+      <Dialog open onClose={vi.fn()} title="Search">
+        {body}
+      </Dialog>,
+    );
+    expect(within(dialog).getByRole('button', { name: t('ui.close') })).toBeInTheDocument();
+  });
+
+  it('on the desktop the same one has its bar', () => {
+    document.documentElement.dataset.layout = 'desktop';
+    render(
+      <Dialog open onClose={vi.fn()} title="Search" fullScreen>
+        <p>Found</p>
+      </Dialog>,
+    );
+    expect(screen.getByRole('button', { name: t('ui.close') })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Search' })).not.toHaveClass('ui-dialog--full');
+  });
+
   const noop = () => {};
 
   it('takes focus itself as it opens, not its Close button; a field that asks for focus keeps it, and a question starts on Cancel', () => {

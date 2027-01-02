@@ -79,6 +79,7 @@ export const en: Record<string, string> = {
   'palette.title': 'Search',
   'palette.input': 'Search objects and actions',
   'palette.placeholder': 'Name, ID, host, URI, SNI, username, plugin…',
+  'palette.placeholder.phone': 'Name, host, URI, plugin…',
   'palette.results': 'Results',
   'palette.count.none': 'No results',
   'palette.count.one': '1 result',

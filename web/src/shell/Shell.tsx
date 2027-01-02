@@ -1,5 +1,5 @@
 import { LockKeyhole } from 'lucide-react';
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { AdminClient } from '../api/client';
 import { ClientProvider } from '../api/hooks';
@@ -50,6 +50,13 @@ function Body({ connId }: { connId: string }) {
   const main = useRef<HTMLElement>(null);
   const palette = usePalette(main);
   const phone = usePhone();
+  // A phone may be on a slow network, and its keyboard waits for the search box (PaletteLoader.tsx): the
+  // palette's code comes ahead there, once the page has had its turn.
+  useEffect(() => {
+    if (!phone) return;
+    const timer = setTimeout(() => void CommandPalette.preload(), 2000);
+    return () => clearTimeout(timer);
+  }, [phone]);
   // Before the new page's effects run, so what it raises belongs to it; a refusal from the last page goes.
   const { pathname } = useLocation();
   useLayoutEffect(() => setToastPage(pathname), [pathname]);
