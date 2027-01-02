@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { ctxOf, itemOf } from '../../test/ctx';
 import { pluginFixture } from '../../test/pluginFixture';
 import type { ValidateEnv } from '../registry';
-import { addrProblem, hostProblem, routeIssues, uriProblem } from './validate';
+import { addrProblem, hostNotes, hostProblem, routeIssues, uriNotes, uriProblem } from './validate';
 
 const env = (over: Partial<ValidateEnv> = {}): ValidateEnv => ({ isNew: false, ctx: ctxOf(), ...over });
 /** A route with something to do, so only the issue under test shows. */
@@ -213,6 +213,29 @@ describe('routeIssues', () => {
     expect(found.length).toBeGreaterThan(0);
     expect(found.every((i) => i.path.startsWith('plugins.limit-count'))).toBe(true);
     expect([...issuesByTab(found, TABS, 'json').keys()]).toEqual(['plugins']);
+  });
+});
+
+// EXPLORE-33 and 35. Asked at a 3.20 gateway: each of these values was answered with 404, its correction with 200.
+describe('notes on values APISIX takes that do not do what they look like', () => {
+  it('a host is compared without its port', () => {
+    const port = (host: string, bare: string) => t('rt.match.note.port', { host, bare });
+    expect(hostNotes(['a.test:9080', '*.b.test:80', '[::1]:9080'])).toEqual([port('a.test:9080', 'a.test'), port('*.b.test:80', '*.b.test'), port('[::1]:9080', '[::1]')]);
+    expect(hostNotes(['a.test', '*', '*.a.test', '[::1]', '::1', 'fe80::1', 'API.test'])).toEqual([]);
+  });
+
+  it('a path is compared decoded, and without its query', () => {
+    expect(uriNotes(['/a%20b'])).toEqual([t('rt.match.note.encoded', { uri: '/a%20b', path: '/a b' })]);
+    expect(uriNotes(['/x?x=1'])).toEqual([t('rt.match.note.query', { uri: '/x?x=1', path: '/x' })]);
+    expect(uriNotes(['/a%20b/*?x=1'])).toEqual([t('rt.match.note.query', { uri: '/a%20b/*?x=1', path: '/a b/*' })]);
+    // Plain text, and a % that encodes nothing.
+    expect(uriNotes(['/a b', '/é', '/100%', '/50%off', '/%zz', '/%ff'])).toEqual([]);
+  });
+
+  it('/* beside other URIs already matches every path', () => {
+    expect(uriNotes(['/*', '/a'])).toEqual([t('rt.match.note.all', { uri: '/*' })]);
+    expect(uriNotes(['/a', '*'])).toEqual([t('rt.match.note.all', { uri: '*' })]);
+    for (const uris of [['/*'], ['*'], ['/a/*', '/b'], ['*/edit', '/b'], []]) expect(uriNotes(uris), uris.join()).toEqual([]);
   });
 });
 

@@ -12,7 +12,8 @@ import type { Ctx } from '../ctx';
 import { Mono, Overview, Parts } from '../Overview';
 import { listNames } from '../protos/columns';
 import type { TabProps } from '../registry';
-import { hostProblem } from '../routes/validate';
+import { Noted } from '../Noted';
+import { hostNotes, hostProblem } from '../routes/validate';
 import { referenceUse } from '../resolve';
 import { targetOf } from '../upstreamSource';
 import { pluginName } from '../pluginName';
@@ -77,15 +78,17 @@ export function GeneralTab({ draft, setDraft, issues, ctx, isNew, original }: Ta
             <ReadOnlyValue>{t('svc.general.noHosts')}</ReadOnlyValue>
           </Field>
         ) : (
-          <TagInput
-            label={t('svc.general.hosts')}
-            mono
-            help={locked ? undefined : t('svc.general.hostsHelp')}
-            error={hostsError}
-            value={hosts}
-            validate={hostProblem}
-            onChange={(next) => setDraft(setPath(draft, ['hosts'], next))}
-          />
+          <Noted notes={hostNotes(hosts)}>
+            <TagInput
+              label={t('svc.general.hosts')}
+              mono
+              help={locked ? undefined : t('svc.general.hostsHelp')}
+              error={hostsError}
+              value={hosts}
+              validate={hostProblem}
+              onChange={(next) => setDraft(setPath(draft, ['hosts'], next))}
+            />
+          </Noted>
         )}
         <Switch
           label={t('svc.general.websocket')}
