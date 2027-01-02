@@ -10,7 +10,7 @@ import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHel
 import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { usePhone } from '../../ui/phone';
 import type { MapNode } from '../analyze';
-import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
+import { KeepsValue, RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, takesAnyValue, type Key, type MapMode } from '../model';
 import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
 import { keepFocus } from './focus';
@@ -109,14 +109,17 @@ const isSecret = (key: string, value: unknown): boolean => isSecretEntry(key, va
 /**
  * A row's value: the map's field, as a secret one under a key that says so. The two are different fields,
  * so neither is swapped for the other while focus is in it (the text typed there can decide), nor while it
- * holds input, which would be lost, and no longer hold Save, as the key beside it is renamed.
+ * holds input, which would be lost, and no longer hold Save, as the key beside it is renamed. One that
+ * keeps the value that stood there, unseen, as another is to be typed (Replace) stays a secret field.
  */
 function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row: Row }) {
   const wanted = isSecret(row.key, row.value);
   const [shown, setShown] = useState(wanted);
   const [typing, setTyping] = useState(false);
   const [holds, setHolds] = useState(false);
-  const secret = typing || holds ? shown : wanted;
+  const [keeps, setKeeps] = useEditingState(false);
+  const keepsValue = useCallback(() => setKeeps(true), [setKeeps]);
+  const secret = typing || holds ? shown : wanted || (keeps && shown);
   if (secret !== shown) setShown(secret);
   return (
     <div
@@ -127,7 +130,9 @@ function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row:
       }}
     >
       <PendingScope onChange={(entries) => setHolds(entries.length > 0)}>
-        <NodeField {...field} node={secret ? secretForm(field.node) : field.node} name={row.id} value={row.value} />
+        <KeepsValue value={keepsValue}>
+          <NodeField {...field} node={secret ? secretForm(field.node) : field.node} name={row.id} value={row.value} />
+        </KeepsValue>
       </PendingScope>
     </div>
   );

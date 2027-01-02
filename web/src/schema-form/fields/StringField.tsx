@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { holdsPrivateKey } from '../../schema/secrets';
 import { Input, Select, Textarea, useManyLines } from '../../ui';
 import type { StringNode } from '../analyze';
-import { useFieldError, useFieldId, useStoredAt, useStoredKnown } from '../context';
+import { useFallback, useFieldError, useFieldId } from '../context';
 import { FieldLabel } from './chrome';
 import { SecretText } from './SecretText';
 import { useFieldHelp } from './help';
@@ -19,8 +19,7 @@ const SEARCHABLE = 8;
  */
 export function StringField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<StringNode>) {
   const id = useFieldId(path);
-  const stored = useStoredAt(path);
-  const storedKnown = useStoredKnown();
+  const { stored, storedKnown, remember } = useFallback(path, value);
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
@@ -58,6 +57,8 @@ export function StringField({ node, value, name, path, onChange, prop, required,
         value={text}
         stored={storedText}
         storedKnown={storedKnown}
+        remember={remember}
+        emptyIsValue={emptyCounts}
         mono={node.mono}
         rows={node.mono ? 6 : 3}
         neverShown={neverShown}
