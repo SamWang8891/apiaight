@@ -8,7 +8,9 @@ const split = (id: string): Obj => ({ plugins: { 'traffic-split': { rules: [{ we
 
 describe('which routes send requests to an upstream', () => {
   const of = (lists: Parameters<typeof ctxOf>[0], owner: Parameters<typeof servedBy>[0] = { kind: 'upstreams', id: 'u1' }) => {
-    const { http, stream } = servedBy(owner, ctxOf({ upstreams: [itemOf('u1', up), itemOf('u2', up)], ...lists }));
+    const use = servedBy(owner, ctxOf({ upstreams: [itemOf('u1', up), itemOf('u2', up)], ...lists }));
+    if (!use) return 'unknown';
+    const { http, stream } = use;
     return http && stream ? 'both' : http ? 'http' : stream ? 'stream' : 'none';
   };
 
@@ -44,7 +46,12 @@ describe('which routes send requests to an upstream', () => {
     expect(of({ services, streamRoutes: [itemOf('sr', { service_id: 's2' }), itemOf('sr2', { service_id: 's1', upstream_id: 'u1' })] }, owner)).toBe('none');
   });
 
-  it('none while a list it needs has not loaded', () => {
-    expect(of({ services: [itemOf('s1', { upstream_id: 'u1' })], streamRoutes: [itemOf('sr', { service_id: 's1' })], loaded: { services: false } })).toBe('none');
+  it('can not be told while a list that may name it has not loaded, or failed to', () => {
+    const streamRoutes = [itemOf('sr', { upstream_id: 'u1' }), itemOf('sr2', { service_id: 's1' })];
+    const services = [itemOf('s1', { upstream: up })];
+    for (const list of ['routes', 'services', 'streamRoutes', 'upstreams', 'pluginConfigs', 'globalRules'] as const) expect(of({ streamRoutes, services, loaded: { [list]: false } }), list).toBe('unknown');
+    for (const list of ['routes', 'services', 'streamRoutes', 'upstreams'] as const) expect(of({ streamRoutes, services, loaded: { [list]: false }, failed: { [list]: true } }, { kind: 'services', id: 's1' }), list).toBe('unknown');
+    // A list that can't name it is not waited for.
+    expect(of({ streamRoutes, services, loaded: { ssls: false, consumers: false } }, { kind: 'services', id: 's1' })).toBe('stream');
   });
 });

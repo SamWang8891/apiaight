@@ -2,7 +2,7 @@
 // A stream connection and an HTTP request read some of its settings differently (the timeouts). Pure.
 import type { Obj } from '../api/types';
 import type { Ctx } from '../resources/ctx';
-import { ownUpstream, referencesTo, resolveRef, upstreamSummary, type Subsystem } from '../resources/resolve';
+import { ownUpstream, referenceLists, referencesTo, resolveRef, upstreamSummary, type Subsystem } from '../resources/resolve';
 
 /** The stored object an upstream belongs to, where others can use it through that object. */
 export interface UpstreamOwner {
@@ -12,10 +12,11 @@ export interface UpstreamOwner {
 
 /**
  * Whether HTTP routes and stream routes use it: naming it, in a traffic-split rule too, or through their
- * service, whose upstream the two read differently (upstreamSummary). What a list not loaded yet would tell
- * is not in it.
+ * service, whose upstream the two read differently (upstreamSummary). Undefined until every list that may
+ * name it has loaded: "stream routes only" would be a guess before.
  */
-export function servedBy({ kind, id }: UpstreamOwner, ctx: Ctx): { http: boolean; stream: boolean } {
+export function servedBy({ kind, id }: UpstreamOwner, ctx: Ctx): { http: boolean; stream: boolean } | undefined {
+  if (![...referenceLists(kind), 'services' as const, 'upstreams' as const].every((list) => ctx.loaded[list])) return undefined;
   const inherits = (value: Obj, subsystem: Subsystem): boolean => {
     const { source, refId } = upstreamSummary(value, ctx, subsystem);
     if (source !== 'service' || (kind === 'services' && refId !== id)) return false;
