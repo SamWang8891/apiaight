@@ -35,6 +35,8 @@ const menuButton = () => bar().getByRole('button', { name: t('shell.menu') });
 const menu = () => screen.queryByRole('dialog', { name: t('shell.menu') });
 const inMenu = () => within(menu() as HTMLElement);
 const kind = (name: string) => inMenu().getByRole('link', { name: new RegExp(`^${name}`) });
+/** That list is what the page shows: its address changes before it does, and a menu opened in between goes with the old page. */
+const shows = (name: string) => bar().findByText(name, { selector: '[aria-current="page"]' });
 
 describe('the bar', () => {
   it('has the menu, where you are, the connection and the search, and nothing else', async () => {
@@ -62,6 +64,18 @@ describe('the bar', () => {
     const where = within(bar().getByRole('navigation', { name: t('shell.breadcrumb') }));
     expect(where.getAllByRole('link')).toHaveLength(1);
     expect(where.getByRole('link', { name })).toHaveAttribute('href', href);
+  });
+
+  it('the way back goes to the list as it was left: its search, its page, its place', async () => {
+    const { user } = await open('#/routes?q=api');
+    window.location.hash = '#/routes/r1';
+    const back = await bar().findByRole('link', { name: 'Routes' });
+    // jsdom has no Navigation API, which tells what was shown before.
+    const url = (hash: string) => ({ url: `${window.location.href.split('#')[0]}${hash}` });
+    vi.stubGlobal('navigation', { currentEntry: { index: 1 }, entries: () => [url('#/routes?q=api'), url('#/routes/r1')] });
+    undo.push(() => vi.unstubAllGlobals());
+    await user.click(back);
+    await waitFor(() => expect(window.location.hash).toBe('#/routes?q=api'));
   });
 
   it('at an address no page lives at, names the app', async () => {
@@ -121,7 +135,7 @@ describe('the menu', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
     expect(menu()).toBeNull();
     expect(menuButton()).toHaveFocus();
-    expect(await bar().findByText('Upstreams')).toBeInTheDocument();
+    await shows('Upstreams');
 
     const entries = window.history.length;
     await user.click(menuButton());
@@ -155,14 +169,14 @@ describe('the menu', () => {
     const { user } = await open('#/routes');
     await user.click(menuButton());
     await user.click(kind('Upstreams'));
-    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    await shows('Upstreams');
     await user.click(menuButton());
     expect(menu()).not.toBeNull();
     act(() => window.history.back());
-    await waitFor(() => expect(window.location.hash).toBe('#/routes'));
+    await shows('Routes');
     await waitFor(() => expect(menu()).toBeNull());
     act(() => window.history.forward());
-    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    await shows('Upstreams');
     expect(menu()).toBeNull();
   });
 
@@ -207,7 +221,7 @@ describe('the menu', () => {
     await user.click(menuButton());
     await user.click(kind('Upstreams'));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
-    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+    await shows('Upstreams');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     free();
     await user.click(menuButton());
