@@ -11,6 +11,7 @@ import { t } from '../../i18n';
 import { SchemaForm } from '../../schema-form/SchemaForm';
 import { Field, Input, Switch, useLocked } from '../../ui';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
+import { waitingFor } from '../ctx';
 import type { TabProps } from '../registry';
 import { ResourcePicker } from '../ResourcePicker';
 import { Section } from '../Section';
@@ -55,7 +56,7 @@ function Protocol({ draft, setDraft, issues, ctx }: Pick<TabProps, 'draft' | 'se
         <ResourcePicker
           kind="stream_routes"
           items={ctx.streamRoutes}
-          loading={!ctx.loaded.streamRoutes}
+          waiting={waitingFor(ctx, 'streamRoutes')}
           clearable
           label={t('sr.adv.superior')}
           help={locked ? undefined : t('sr.adv.superiorHelp')}

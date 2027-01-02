@@ -9,6 +9,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
+import { HOST } from '../resources/ip';
 
 export interface NodeRow {
   host?: string;
@@ -83,8 +84,8 @@ export interface Address {
 
 /**
  * An address with the port its host holds moved to its port, as parseAddr reads it: `10.0.0.5:8080`,
- * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a paste
- * of several), never on leaving a field. Anything else is left as it is.
+ * `[::1]:9000`. Only on the user's explicit commit (Enter, "Move <port> to Port", each address of a pasted
+ * list) and for a new node, never on leaving the host of one already there. Anything else is left as it is.
  */
 export function committed(address: Address): Address {
   const parsed = parseAddr(address.host);
@@ -153,12 +154,12 @@ export function setMapAddress(up: Obj, index: number, address: Address, opts: { 
   return { ok: true, up: writeMap(up, entries) };
 }
 
-/** Adds an entry with the default weight at the end of a map, unless refused as setMapAddress would. */
-export function addMapNode(up: Obj, address: Address, opts: { commitDigits?: boolean } = {}): AddressEdit {
+/** Adds an entry (with the default weight, unless one is given) at the end of a map, unless refused as setMapAddress would. */
+export function addMapNode(up: Obj, address: Address, opts: { commitDigits?: boolean; weight?: number } = {}): AddressEdit {
   const entries = entriesOf(up);
   const refused = refusal(entries, entries.length, address, opts.commitDigits ?? false);
   if (refused) return refused;
-  return { ok: true, up: writeMap(up, [...entries, [addrOf(address.host, address.port), NEW_WEIGHT]]) };
+  return { ok: true, up: writeMap(up, [...entries, [addrOf(address.host, address.port), opts.weight ?? NEW_WEIGHT]]) };
 }
 
 /**
@@ -256,29 +257,78 @@ export function duplicateNode(up: Obj, index: number): Obj {
   return setPathRaw(up, ['nodes'], nodes);
 }
 
-/** The addresses in pasted text, each as pasted: separated by line breaks, commas or spaces. */
-export function splitNodeList(text: string): string[] {
-  return text.split(/[\s,]+/).filter(Boolean);
+/** The words of pasted text: what line breaks, commas and spaces separate. */
+export const wordsOf = (text: string): string[] => text.split(/[\s,]+/).filter(Boolean);
+
+/** A node read from pasted text: its address, the weight after it if it has one, and the address as pasted, to name it by. */
+export interface PastedNode extends Address {
+  weight?: number;
+  text: string;
 }
 
-/** A node's part of the requests: a fraction of 1, or standing by for a higher priority. */
-export type Share = number | 'standby' | undefined;
+/**
+ * The nodes pasted text lists: on each line addresses, each with its weight after its port if it has one
+ * (`10.0.0.5:8080 2`). Of a line that holds anything else nothing is taken, and it is returned in `bad`: in
+ * `server 10.0.0.1:80 weight=5;` a word reads as a host by chance, and a number after a host without a
+ * port may be its port as well as its weight.
+ */
+export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
+  const nodes: PastedNode[] = [];
+  const bad: string[] = [];
+  for (const line of text.split(/[\r\n]+/)) {
+    const read = readNodeLine(line);
+    if (read) nodes.push(...read);
+    else bad.push(line.trim());
+  }
+  return { nodes, bad };
+}
+
+function readNodeLine(line: string): PastedNode[] | undefined {
+  const nodes: PastedNode[] = [];
+  for (const word of wordsOf(line)) {
+    const last = nodes.at(-1);
+    if (last && /^\d+$/.test(word)) {
+      if (last.port === undefined || last.weight !== undefined) return undefined;
+      last.weight = Number(word);
+      continue;
+    }
+    const at = committed({ host: word, port: undefined });
+    if (!HOST.test(at.host) || strayColon(at.host)) return undefined;
+    nodes.push({ ...at, text: word });
+  }
+  return nodes;
+}
+
+/** A node's part of the requests: a fraction of 1; standing by for a higher priority; or not counted, its address being listed again below. */
+export type Share = number | 'standby' | 'repeated' | undefined;
 
 /**
- * Each node's expected share of requests: the nodes of the highest priority split them by weight
- * (APISIX's priority balancer only falls back to a lower priority when all higher nodes are down).
- * Undefined for algorithms whose split depends on load rather than weight (ewma, least_conn).
+ * Each node's expected share of requests, as apisix/balancer.lua splits them. A single node gets every one,
+ * whatever its weight (289). Else the nodes of the highest priority split them by weight (the priority
+ * balancer only falls back to a lower one when all higher nodes are down), an address counting once per
+ * priority, with the weight of its last entry (transform_node, 54–66; `port`: what an empty one stands for).
+ * With every weight 0, round robin takes the nodes in turn; a consistent hash finds none, and goes on to the
+ * next priority. Undefined for algorithms whose split depends on load rather than weight (ewma, least_conn).
  */
-export function sharesOf(rows: NodeRow[], type: string | undefined): Share[] | undefined {
+export function sharesOf(rows: NodeRow[], type: string | undefined, port?: number): Share[] | undefined {
   if (type !== undefined && type !== 'roundrobin' && type !== 'chash') return undefined;
+  if (rows.length === 1) return [rows[0]?.weight === undefined ? undefined : 1];
   const tier = (row: NodeRow) => row.priority ?? 0;
-  const top = Math.max(...rows.map(tier));
   const weightOf = (row: NodeRow) => (row.weight !== undefined && row.weight > 0 ? row.weight : 0);
-  const total = rows.filter((row) => tier(row) === top).reduce((sum, row) => sum + weightOf(row), 0);
-  return rows.map((row) => {
+  // A row still waiting for its host has no address, and repeats none.
+  const addresses = rows.map((row) => (row.host ? `${tier(row)} ${addrOf(row.host, row.port ?? port)}` : undefined));
+  const last = new Map(addresses.map((address, i) => [address, i]));
+  const repeated = (i: number) => addresses[i] !== undefined && last.get(addresses[i]) !== i;
+  const taken = rows.filter((row, i) => !repeated(i) && !(type === 'chash' && row.weight === 0));
+  const top = Math.max(...taken.map(tier));
+  const peers = taken.filter((row) => tier(row) === top && row.weight !== undefined);
+  const total = peers.reduce((sum, row) => sum + weightOf(row), 0);
+  return rows.map((row, i) => {
+    if (repeated(i)) return 'repeated';
     if (tier(row) < top) return 'standby';
     if (row.weight === undefined) return undefined;
-    return total > 0 ? weightOf(row) / total : 0;
+    if (total > 0) return weightOf(row) / total;
+    return peers.length > 0 ? 1 / peers.length : 0;
   });
 }
 

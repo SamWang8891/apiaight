@@ -109,6 +109,7 @@ export function ClientTab({ draft, setDraft, issues, original }: TabProps) {
               fieldName={t('ssl.client.skip')}
               help={locked ? undefined : t('ssl.client.skipHelp')}
               mono
+              freeText
               value={strings(client.skip_mtls_uri_regex)}
               error={issueAt(issues, 'client.skip_mtls_uri_regex')}
               onChange={(next) => set('skip_mtls_uri_regex', next.length > 0 ? next : undefined)}

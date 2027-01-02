@@ -9,6 +9,7 @@
 import { useState } from 'react';
 import { useAllPlugins, useList } from '../../api/hooks';
 import { t } from '../../i18n';
+import { metadataSchemaOf } from '../../plugins/scope';
 import { ConfirmDialog, Input, Select } from '../../ui';
 import type { NewIdProps } from '../registry';
 import '../resources.css';
@@ -49,7 +50,7 @@ export function NewMetadataId({ value, onChange, draft, setDraft, error, inputRe
   const loading = !plugins.data || (!stored.data && !stored.isError);
   const taken = new Set((stored.data ?? []).map((item) => item.id));
   const names = Object.entries(plugins.data ?? {})
-    .filter(([name, info]) => info.metadata_schema !== undefined && (!taken.has(name) || name === value))
+    .filter(([name, info]) => metadataSchemaOf(info) !== undefined && (!taken.has(name) || name === value))
     .map(([name]) => name)
     .sort();
   return (

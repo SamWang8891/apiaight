@@ -79,7 +79,9 @@ make single          # writes dist/apiaight.html (and its licence files)
 Open `dist/apiaight.html` in your browser (double-click it; it works from `file://`, and from any
 web server too). Enter the Admin API address, such as `http://127.0.0.1:9180`, and an admin key
 (see [Admin keys](#admin-keys)).
-apiaight checks them with one small request, then saves the connection in this browser.
+apiaight checks them with one small request, then saves the connection in this browser. Opened from
+disk, it keeps the key for the current tab only unless you tick "Remember the key on this device";
+[Security notes](#security-notes) says why.
 
 The file holds everything (scripts, styles, icons), about 1.8 MB, and loads nothing else. Your
 browser talks to the Admin API directly, so APISIX must allow it; see
@@ -98,7 +100,8 @@ Unzip it and open `index.html`: double-click it (it works from `file://`), or pu
 web server's directory, at any path (it uses hash routing, so it needs no rewrite rules). Connect as
 above. `index.html` is the single file, so it loads nothing else. The page first asks for
 `config.json` next to itself to find out whether apiaight's own server is behind it; on a plain file
-server that request answers 404, and from disk it fails. Both are expected.
+server that request answers 404, and from disk it fails. Both are expected. On a host that answers it
+with a server error, the Connect page says that it couldn't tell; connect there all the same.
 
 ## Admin keys
 
@@ -144,13 +147,15 @@ deployment:
   Docker gateway rather than from `127.0.0.1`.
 - `enable_admin_cors` must stay `true`: it is what lets a page from another origin (including a
   `file://` page) read the Admin API's answers.
-- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content.
-  Serve the static folder over `http://`, open its `index.html` (or the single file) from disk, or
-  put the Admin API behind HTTPS too.
+- A page served over `https://` cannot call an `http://` Admin API: browsers block mixed content
+  (except, in Chrome for one, to an APISIX on the same machine at `http://127.0.0.1`). Serve the
+  static folder over `http://`, open its `index.html` (or the single file) from disk, or put the
+  Admin API behind HTTPS too.
 
 ## Searching a list
 
-Words in a list's search box match any field. To search one field, name it:
+Words in a list's search box match any field, each on its own; `"my route"`, in quotes, is looked for
+as it is. To search one field, name it:
 
 | Type                              | To find                                                      |
 | --------------------------------- | ------------------------------------------------------------ |
@@ -174,8 +179,8 @@ plugins of its service and plugin config, but not those of global rules. `servic
 upstream of their own. A host is compared as it is written: `host=a.example.com` does not find
 `*.example.com`. Secrets are never searched or suggested.
 
-When something a condition needs could not be loaded (the services, say), the rows it can't decide on
-are left out, and a line above the list says how many and why.
+When something a condition or a quick filter needs could not be loaded (the services, say), the rows it
+can't decide on are left out, and a line above the list says how many and why.
 
 ## Quick start: Docker
 
@@ -484,9 +489,13 @@ the client's data.
 ## Security notes
 
 - **Where the key lives.** Single file and static folder: in your browser's local storage, or for
-  the current tab only if you untick "Remember the key"; requests go straight from the browser to
-  APISIX. Docker without a server key: the same, and the server only passes the key on. Docker
-  with a server key: in the container's environment or secret file; it never reaches the browser.
+  the current tab only if you untick "Remember the key on this device"; requests go straight from
+  the browser to APISIX. Docker without a server key: the same, and the server only passes the key
+  on. Docker with a server key: in the container's environment or secret file; it never reaches the
+  browser.
+- **Opened from disk, apiaight does not remember the key unless you tick the box.** Browsers can give
+  all local HTML files one local storage (Chrome does), so any other HTML file you open from disk,
+  such as an attachment or a download, could read a remembered key and use it.
 - **The server-key mode without Basic auth gives full Admin API access to anyone who can open the
   page.** Keep the port on `127.0.0.1` (as `compose.yaml` does), or set `BASIC_AUTH_*`.
 - **A viewer key gives a read-only UI.** APISIX refuses its writes; apiaight notices at the first

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { CodeEditor, Field, Textarea, useEditingState, useLocked, usePending, useReveal } from '../../ui';
-import { inexactNumberIn } from '../../ui/decimal';
+import { parseLoss } from '../../ui/jsonText';
 import type { Node } from '../analyze';
 import { useEncryptPaths, useFieldError, useFieldId, useFieldName } from '../context';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../../schema/keyNotes';
@@ -90,9 +90,9 @@ export function JsonField({
   const hidden = useMemo(() => {
     if (!locked) return undefined;
     const never = hideNeverShown(value, keyPath(path).some(isNeverShownName));
-    const masked = redactSecrets(never.value, path, encrypt);
+    const masked = redactSecrets(never.value, path, encrypt, schema);
     return { value: masked.value, revealed: never.value, redacted: masked.redacted || never.hidden, revealable: masked.redacted };
-  }, [locked, value, path, encrypt]);
+  }, [locked, value, path, encrypt, schema]);
   // A new value from outside replaces the text, unless the text holds Save: what was typed stays.
   if (!Object.is(value, synced)) {
     setSynced(value);
@@ -133,7 +133,7 @@ export function JsonField({
 
   /** `next` from the editor (`withNotes`: the notes it was written with, new ones on leaving). */
   function edit(next: string, withNotes: KeyNotes = notes) {
-    if (!sawKey.current && holdsKeyMaterial(next)) sawKey.current = true;
+    if (!sawKey.current && (holdsKeyMaterial(next) || veilTypedText(next, withNotes, { under }).veiled)) sawKey.current = true;
     setShownText({ text: next, notes: withNotes });
     if (next.trim() === '') {
       setInvalid(undefined);
@@ -147,10 +147,10 @@ export function JsonField({
       setInvalid({ error: t('sf.json.invalid', { error: e instanceof Error ? e.message : String(e) }), held: t('ui.pending.json', { field: fieldName }) });
       return;
     }
-    // A number JSON.parse would round is not taken: what the text shows is what would be sent.
-    const inexact = inexactNumberIn(next);
-    if (inexact !== undefined) {
-      setInvalid({ error: t('json.inexact', { number: inexact }), held: t('ui.pending.inexact', { field: fieldName, text: inexact }) });
+    // Text JSON.parse would change (a number rounded, a key written twice) is not taken: what it shows is what would be sent.
+    const loss = parseLoss(next, fieldName);
+    if (loss) {
+      setInvalid(loss);
       return;
     }
     const types = typesOf(node);

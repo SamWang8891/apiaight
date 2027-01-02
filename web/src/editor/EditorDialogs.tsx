@@ -1,13 +1,14 @@
 // The editor's overlays (moved out of Editor.tsx unchanged): leaving with unsaved work, a tab change
 // that would drop held input, Discard, a save conflict, Save anyway's question, View JSON and Delete. Editor.tsx owns the
 // state; these only show it and hand the choice back.
-import type { Item, Kind, Parent, PluginInfo } from '../api/types';
+import type { Item, Kind, Obj, Parent, PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { DeleteResourceDialog, ViewJsonDialog } from '../pages/RowActions';
 import { registry, type Ctx } from '../resources/registry';
 import type { PendingEntry } from '../ui';
 import { ConflictDialog } from './ConflictDialog';
 import { DiscardDialog, PendingDialog } from './DiscardDialog';
+import { keepsTheirCerts } from './save';
 import { SaveAnywayDialog } from './SaveAnyway';
 import type { SaveAnyway } from './useSaveAnyway';
 import type { ActiveTab } from './useActiveTab';
@@ -21,6 +22,8 @@ export interface EditorDialogsProps {
   name: string;
   /** The stored object (View JSON, Delete, and the conflict's "loaded" side); undefined while creating. */
   original?: Item;
+  /** What a save would send; the conflict dialog says which of an SSL's certificates it leaves as they are. */
+  draft: Obj;
   /** The kind's scope's plugin list, for masking secrets in the conflict diff. */
   plugins: Record<string, PluginInfo> | undefined;
   /** Leaving the page with unsaved work, or a tab change through the URL, held by the leave guard. */
@@ -35,6 +38,8 @@ export interface EditorDialogsProps {
   onDiscard: () => void;
   /** The server's item when a save found it changed; Overwrite, Reload or Cancel. */
   conflict?: Item;
+  /** The user agreed to overwrite an earlier version of it. */
+  conflictAgain?: boolean;
   onOverwrite: () => void;
   onReload: (theirs: Item) => void;
   onCancelConflict: () => void;
@@ -67,6 +72,8 @@ export function EditorDialogs(p: EditorDialogsProps) {
           id={p.original.id}
           loaded={p.original.value}
           theirs={p.conflict.value}
+          again={p.conflictAgain}
+          keepsCerts={keepsTheirCerts(p.kind, p.draft, p.original.value, p.conflict.value)}
           onOverwrite={p.onOverwrite}
           onReload={() => p.conflict && p.onReload(p.conflict)}
           onCancel={p.onCancelConflict}

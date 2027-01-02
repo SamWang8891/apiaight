@@ -7,20 +7,20 @@ import { useLocation, useNavigate } from 'react-router';
 import { queryKeys, scopedKey, useAllPlugins, useClient, useInvalidate } from '../api/hooks';
 import { stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
-import type { ApiError } from '../api/errors';
+import { isAbsent, mayNotWrite, type ApiError } from '../api/errors';
 import { useMarkReadOnly, useReadOnlyKey, useWrite, writeRefused } from '../api/write';
 import type { ConnectState } from '../connection/ConnectPage';
 import { t } from '../i18n';
 import { scopeOfKind } from '../plugins/scope';
 import { registry, useCtx, type TabProps } from '../resources/registry';
 import { findInCtx } from '../resources/resolve';
-import { newPathFor, pathFor } from '../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import { heldField, LockProvider, PendingProvider, Tabs, toast, ViewMemory, ViewScope } from '../ui';
 import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
 import { useDraft } from './draft';
 import { EditorHeader } from './EditorHeader';
-import { saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
+import { maybeStored, saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
 import { CopyNotice } from './CopyNotice';
 import { FailureBanner } from './FailureBanner';
 import { useHeaderStatus } from './headerStatus';
@@ -103,6 +103,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const { draft, setDraft, dirty, reset, baseline } = useDraft(item ? valueOf(item) : (start?.baseline ?? {}), item ? undefined : start?.draft);
   const [locked, setLocked] = useState(!isNew);
   const [newId, setNewId] = useState(start?.newId ?? '');
+  /** The kind's own ID control started the draft over (a secret of another manager): nothing is left of a copy for its notice to speak of. */
+  const [startedOver, setStartedOver] = useState(false);
   /** Saves blocked by problems since the last lock. */
   const [saveAttempts, setSaveAttempts] = useState(0);
   const attempted = saveAttempts > 0;
@@ -110,7 +112,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const [failure, setFailure] = useState<Failure>();
   /** The server's item when a save found it changed; `anyway`: that save was a Save anyway, and Overwrite goes on as one. */
   // `from`: where the save came from, for focus when the dialog closes without overwriting (F2).
-  const [conflict, setConflict] = useState<{ item: Item; anyway: boolean; from: Refocus }>();
+  // `again`: that save was Overwrite, and the version it was for had changed too.
+  const [conflict, setConflict] = useState<{ item: Item; anyway: boolean; from: Refocus; again: boolean }>();
   const [dialog, setDialog] = useState<'json' | 'delete' | 'discard'>();
   /**
    * Bumped by Discard (and reloading theirs): remounts the tab area, so nothing a field held without
@@ -152,14 +155,19 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   // replaced by the saved object). The tab area is locked meanwhile as well; this is the backstop.
   const editable = !locked && !saving;
 
-  // A background refresh shows on a locked, unchanged page; while editing, the save's conflict check handles it.
+  /** The page is of `stored` from now on, when that is another version than the one it is of. */
+  function adopt(stored: Item | undefined) {
+    if (!stored || stored.modifiedIndex === original?.modifiedIndex) return;
+    setOriginal(stored);
+    reset(valueOf(stored));
+  }
+
+  // A background refresh shows on a locked, unchanged page. One that comes while editing leaves the draft
+  // alone: a save's conflict check handles it, and an edit that ends without a save shows it then (endEdit).
   const [seen, setSeen] = useState(item);
   if (item !== seen) {
     setSeen(item);
-    if (item && locked && !dirty && item.modifiedIndex !== original?.modifiedIndex) {
-      setOriginal(item);
-      reset(valueOf(item));
-    }
+    if (locked && !dirty) adopt(item);
   }
 
   const name = isNew && fixedId === undefined ? t('page.new', { kind: def.singular }) : def.nameOf({ id: id ?? '', value: draft });
@@ -169,11 +177,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // --- Issues ------------------------------------------------------------------------------------
   // A new object's id, and the frame's refusals of it (newId.ts), named in the field and the toast.
-  const { typedId, createId, missing: idMissing, refused: idRefused } = newIdState(def, draft, { isNew, fixedId, newId });
+  const { typedId, fieldId, createId, missing: idMissing, refused: idRefused } = newIdState(def, draft, { isNew, fixedId, newId });
   const objectId = isNew ? createId : id;
   const env = useMemo(() => ({ isNew, ctx, plugins, streamPlugins, original, id: objectId }), [isNew, ctx, plugins, streamPlugins, original, objectId]);
   const checked = useMemo(() => def.validate?.(draft, env) ?? [], [def, draft, env]);
-  const frameIssues = useMemo(() => idIssues(def, draft, { id, isNew, newId, typedId }), [def, draft, id, isNew, newId, typedId]);
+  const frameIssues = useMemo(() => idIssues(def, draft, { id, isNew, fieldId, typedId }), [def, draft, id, isNew, fieldId, typedId]);
   const issues = useMemo(() => [...checked, ...frameIssues], [checked, frameIssues]);
   // A new object's required values wait for a refused Save or the user's touch (untouched.ts): such a
   // problem is neither shown nor counted on a badge until then, though Save is refused for it.
@@ -209,7 +217,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   // Leaving the page asks while there is unsaved work; a tab change through the URL (Back, a link
   // to ?tab=) asks, as a chosen tab does, while the active tab holds input. Either is judged once
   // the field being typed in is left.
-  const guard = useLeaveGuard(unsaved, { settle: tabState.leaveField, holdsTab: tabState.holdsTab });
+  const guard = useLeaveGuard(unsaved, { editing: !locked, settle: tabState.leaveField, holdsTab: tabState.holdsTab });
 
   // --- Lock and focus ------------------------------------------------------------------------------
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
@@ -224,6 +232,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     }
     setSaveAttempts(0);
     setFailure(undefined);
+  }
+
+  /** The end of an edit that saved nothing: the page shows what is stored, as the last read found it. */
+  function endEdit(remount: boolean) {
+    reset();
+    adopt(item);
+    lock(remount);
   }
 
   function unlock() {
@@ -244,7 +259,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     else if (target === 'field') bodyRef.current?.querySelector<HTMLElement>('input, textarea, select, button[role="switch"], .cm-content')?.focus();
   }, [locked]);
 
-  // After a create moved the page here (F6): focus goes where a navigation puts it, the main region, as
+  // After a create, or a menu, moved the page here (F6, FOCUS_MAIN): focus goes where a navigation puts it, the main region, as
   // the command palette's navigation does; never body. Unless the user is on something already.
   const location = useLocation();
   useEffect(() => {
@@ -279,7 +294,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     const attempt = () => {
       if (!lost()) return;
       const panel = bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])');
-      const flagged = panel?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // None in the tab: the ID's own control above the tabs (a plugin metadata's picker).
+      const first = panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      // A group of options is flagged as a whole: the option Tab stops at takes the focus for it.
+      const flagged = first?.role === 'radiogroup' ? first.querySelector<HTMLElement>('[tabindex="0"]') : first;
       flagged?.focus();
       if (flagged && document.activeElement === flagged) return;
       const loading = !panel || panel.querySelector('[role="status"][aria-busy="true"]') !== null;
@@ -303,10 +321,10 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
 
   // Save from the button, Cmd/Ctrl-S, Save anyway or the conflict dialog: after the focused field is left.
   const requestSave = useSaveRequest(bodyRef, save, !saving && !locked);
-  const saveAnyway = useSaveAnyway({ session, grounds: !locked && anywayGrounds, checked, shown: shownTabs, tabFields, send: () => requestSave(false, true) });
+  const saveAnyway = useSaveAnyway({ session, grounds: !locked && anywayGrounds, checked, shown: shownTabs, tabFields, send: () => requestSave(undefined, true) });
 
-  /** `anyway`: Save anyway, which sends the draft past the kind's own checks (only those). */
-  async function save(force = false, left?: HTMLElement, anyway = false, pressed?: HTMLElement, place?: Place) {
+  /** `agreed`: the version the user agreed to overwrite (save.ts). `anyway`: Save anyway, which sends the draft past the kind's own checks (only those). */
+  async function save(agreed?: Item, left?: HTMLElement, anyway = false, pressed?: HTMLElement, place?: Place) {
     if (saving || locked || inFlight.current) return;
     if (problems > 0 && !(anyway && onlyLocal)) {
       if (refusedNow.current) return;
@@ -325,17 +343,17 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // Input this tab holds comes first: stay here, on the field that holds it (the one the toast names).
       const holding = pending.length > 0 ? heldField(pending[0], bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')) : undefined;
       const first = pending.length > 0 ? active : tabIds.find((tab) => byTabAll.has(tab));
-      if (first !== undefined && first !== active) {
-        goTab(first);
-        // Once that tab shows, its first flagged control takes focus; else where the user was (F1).
-        refocusNext.current = { left, place, pressed, anyway, toProblem: true };
-      } else if (holding) holding.focus();
-      else if (first === undefined && (idMissing || idRefused)) idRef.current?.focus();
-      else returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
+      if (first !== undefined && first !== active) goTab(first);
+      if (holding) holding.focus();
+      else if (first === undefined && idRef.current) idRef.current.focus();
+      // Typing in a field of this tab: back to it.
+      else if (left && first === active) returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
+      // Once the tab with the problem shows, its first flagged control takes focus; else where the user was (F1).
+      else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
-    if (!isNew && !dirty && !force) {
-      lock(false);
+    if (!isNew && !dirty && !agreed) {
+      endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
     }
@@ -351,7 +369,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, force }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -373,7 +391,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           guard.leaveFreely();
           onStored?.(saved);
           // The page moves to the stored object: focus goes where a navigation puts it (F6).
-          void navigate(pathFor(kind, saved.id, parent), { replace: true, state: { focusMain: true } });
+          void navigate(pathFor(kind, saved.id, parent), { replace: true, ...FOCUS_MAIN });
         }
       } else {
         toast.success(t('editor.saved', { name: savedName }));
@@ -386,7 +404,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // memory of it goes, so nothing says "nothing else stops the save"; the session's yes stays
       // (Task 16b, item 151). Overwrite goes on anyway through `conflict.anyway`.
       saveAnyway.refused(false);
-      setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway } });
+      // The page's query has it too, so an edit discarded now ends on it (endEdit).
+      queryClient.setQueryData(scopedKey(client.conn.id, queryKeys.item(kind, result.conflict.id, parent)), result.conflict);
+      setConflict({ item: result.conflict, anyway, from: { left, place, pressed, anyway }, again: agreed !== undefined });
     } else if ('exists' in result || 'unchecked' in result) {
       saveAnyway.refused(false);
       refocusNext.current = { left, place, pressed, anyway };
@@ -394,22 +414,38 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       // On a page fixed to that id (a plugin's metadata), the stored object is shown on request instead of linked.
       const refusal = 'exists' in result ? takenFailure(kind, result.exists, parent, fixedId !== undefined) : uncheckedFailure(createId ?? '', result.unchecked);
       setFailure(refusal);
-      toast.error(refusal.message, refusal.link && { label: refusal.link.label, href: `#${refusal.link.to}` });
-      if (refusal.path !== undefined) goTab(tabOfIssue({ path: refusal.path, message: '' }, tabFields, JSON_TAB));
+      toast.error(refusal.message, refusal.link);
+      goToField(refusal.path);
       if ('unchecked' in result && result.unchecked.kind === 'auth') toConnect(result.unchecked);
     } else {
-      // Refused by APISIX: focus goes back where the user was once the page shows why.
+      // Focus goes back where the user was once the page shows why.
       refocusNext.current = { left, place, pressed, anyway };
       const { error } = result;
-      // Only a refused write says the key may not write; a refused read says the key is wrong.
-      if (error.kind === 'auth') {
-        if (result.read) toConnect(error);
-        else markReadOnly();
+      if (original && isAbsent(error)) {
+        // Deleted meanwhile: nothing was refused. The page finds that out as from any read, and says so (EditorFrame.tsx).
+        saveAnyway.refused(false);
+        toast.error(t('editor.removed.notSaved', { kind: def.singular, name: def.nameOf(original) }), { pageBound: true });
+        void invalidate(kind, parent);
+        return;
       }
-      const path = pathOfError(error.errorMsg);
-      setFailure(saveFailure(error, path));
-      if (path !== undefined) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
+      // Only a refused write can say that the key may not write; a refused read says that it is wrong,
+      // and so can a write (the key was changed in APISIX since that read).
+      if (error.kind === 'auth') {
+        if (!result.read && mayNotWrite(error)) markReadOnly();
+        else toConnect(error);
+      }
+      const path = result.path ?? pathOfError(error.errorMsg, kind, draft);
+      const refusal = saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined });
+      setFailure(refusal);
+      // What the page and the lists hold may be out of date now.
+      if (!result.read && maybeStored(error)) void invalidate(kind, parent);
+      goToField(refusal.path);
     }
+  }
+
+  /** Shows the tab of the field a failed save is about. Not once the page was left: the tab is in the address, by then another page's. */
+  function goToField(path: string | undefined) {
+    if (path !== undefined && mounted.current) goTab(tabOfIssue({ path, message: '' }, tabFields, JSON_TAB));
   }
 
   /** Not sent (the key is read-only): the draft stays, to be copied out (the JSON tab), the banner says why, and focus goes back where the user was. */
@@ -419,8 +455,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   }
 
   /**
-   * A read on the way to a write was refused for the key: as for a query (App.tsx), Connect, with the
-   * reason; the leave guard asks first when there is something to lose.
+   * The key turned out wrong on the way to a write, or by the write: as for a query (App.tsx), Connect,
+   * with the reason; the leave guard asks first when there is something to lose.
    */
   function toConnect(error: ApiError) {
     const state: ConnectState = { reason: error.errorMsg ?? error.message, connId: client.conn.id };
@@ -434,7 +470,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       return;
     }
     if (unsaved) setDialog('discard');
-    else lock(true);
+    else endEdit(true);
   }
 
   /** What holds a refused create's id on this very page (Failure.holder), shown on request. */
@@ -495,7 +531,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         onEdit={unlock}
         onSave={() => requestSave()}
         onDiscard={discard}
-        onDuplicate={def.noDuplicate || readOnly ? undefined : () => id !== undefined && void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(id)}`)}
+        onDuplicate={def.noDuplicate || readOnly ? undefined : () => id !== undefined && void navigate(`${newPathFor(kind, parent)}?from=${encodeURIComponent(id)}`, FOCUS_MAIN)}
         deleteLabel={def.resets ? t('action.reset') : undefined}
         onViewJson={() => setDialog('json')}
         onDelete={() => setDialog('delete')}
@@ -504,26 +540,30 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         {failure && <FailureBanner failure={failure} onShow={showStored} />}
         {saveAnyway.offered && !readOnly && <SaveAnywayNotice count={checked.length} />}
         {notice}
-        {isNew && start?.copy && <CopyNotice notes={start.copy} />}
-        {isNew && !def.idFromDraft && fixedId === undefined && (
-          <NewIdField
-            kind={kind}
-            parent={parent}
-            value={newId}
-            onChange={setNewId}
-            draft={draft}
-            setDraft={edit}
-            inputRef={idRef}
-            missing={!required.idWaits && idMissing}
-            refused={required.idWaits && required.idPartMissing ? undefined : idRefused}
-            onTyped={required.idTyped}
-            // What a kind's own control would discard by starting the draft over (final wave N2): the form tab's held input, not the JSON tab's, which keeps its text.
-            held={active === JSON_TAB ? [] : pending}
-            // A refused create's id while the field still holds it, else an object of a loaded list that has it (the GET decides).
-            taken={createId !== undefined && failure?.taken === createId ? createId : createId !== undefined ? findInCtx(kind, createId, ctx)?.id : undefined}
-          />
-        )}
+        {isNew && start?.copy && !startedOver && <CopyNotice notes={start.copy} />}
         <LockProvider locked={!editable} session={session} busy={saving}>
+          {/* Inside the lock: like the draft, neither the ID nor a kind's own control for it changes while a create is out. */}
+          {isNew && !def.idFromDraft && fixedId === undefined && (
+            <NewIdField
+              kind={kind}
+              parent={parent}
+              value={newId}
+              onChange={setNewId}
+              draft={draft}
+              setDraft={(next) => {
+                setStartedOver(true);
+                edit(next);
+              }}
+              inputRef={idRef}
+              missing={!required.idWaits && idMissing}
+              refused={required.idWaits && required.idPartMissing ? undefined : idRefused}
+              onTyped={required.idTyped}
+              // What a kind's own control would discard by starting the draft over (final wave N2): the form tab's held input, not the JSON tab's, which keeps its text.
+              held={active === JSON_TAB ? [] : pending}
+              // A refused create's id while the field still holds it, else an object of a loaded list that has it (the GET decides).
+              taken={createId !== undefined && failure?.taken === createId ? createId : createId !== undefined ? findInCtx(kind, createId, ctx)?.id : undefined}
+            />
+          )}
           {/* The tabs' view state, kept for the page: a tab switch or Discard remounts them. */}
           <ViewMemory>
             <SaveRefusalsContext value={refusals}>
@@ -541,6 +581,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         ctx={ctx}
         name={name}
         original={original}
+        draft={draft}
         plugins={streamKind ? streamSet : plugins}
         guard={guard}
         tabState={tabState}
@@ -549,14 +590,14 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         closeDialog={() => setDialog(undefined)}
         onDiscard={() => {
           setDialog(undefined);
-          reset();
-          lock(true);
+          endEdit(true);
         }}
         conflict={conflict?.item}
+        conflictAgain={conflict?.again}
         onOverwrite={() => {
           setConflict(undefined);
           // A save of its own, from where the first one came (G1): refused, focus goes back there.
-          requestSave(true, conflict?.anyway, conflict?.from);
+          requestSave(conflict?.item, conflict?.anyway, conflict?.from);
         }}
         anyway={saveAnyway}
         onReload={reloadTheirs}

@@ -350,6 +350,21 @@ describe('a new GCP secret', () => {
 });
 
 describe("a copy's notice says what was copied", () => {
+  it('goes with the credentials when another manager is chosen, and does not come back with the first', async () => {
+    const { user } = await open(`#${newPathFor('secrets')}?from=vault%2Fv1`);
+    await main().findByRole('note', { name: t('editor.copyNotice.title') });
+    await settled();
+    const switchTo = async (manager: string, asks: boolean) => {
+      await pickManager(user, manager);
+      if (asks) await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.switchId.confirm') }));
+      await settled();
+      expect(main().queryByRole('note', { name: t('editor.copyNotice.title') })).toBeNull();
+    };
+    await switchTo(t('sc.manager.aws'), true);
+    await switchTo(t('sc.manager.vault'), false);
+    expect(await main().findByLabelText(/^token/)).toHaveValue('');
+  });
+
   it('a GCP entry that reads its credentials from a file: every setting copied, none stored here', async () => {
     await open(`#${newPathFor('secrets')}?from=gcp%2Fg2`, [GCP_FILE]);
     const notice = await main().findByRole('note', { name: t('editor.copyNotice.title') });

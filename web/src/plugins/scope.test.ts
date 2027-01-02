@@ -43,10 +43,12 @@ describe('schemaFor', () => {
 describe('pluginsAvailable', () => {
   const httpNames = Object.keys(http).sort();
 
-  it('route, service, consumer, consumer group, global rule, plugin config: every http plugin but those run for the whole instance, sorted', () => {
-    for (const scope of ['route', 'service', 'consumer', 'consumer_group', 'global_rule', 'plugin_config'] as Scope[]) {
+  it('route, service, consumer, consumer group, global rule, plugin config: every http plugin but those that do nothing there, sorted', () => {
+    for (const scope of ['route', 'service', 'consumer_group', 'global_rule', 'plugin_config'] as Scope[]) {
       expect(pluginsAvailable(http, scope)).toEqual(httpNames.filter((name) => name !== 'ai' && name !== 'inspect'));
     }
+    // multi-auth does nothing on a consumer (auth.ts signInRole).
+    expect(pluginsAvailable(http, 'consumer')).toEqual(httpNames.filter((name) => !['ai', 'inspect', 'multi-auth'].includes(name)));
   });
 
   it('credential: only auth plugins that have a consumer schema', () => {
@@ -81,15 +83,20 @@ describe('emptyPlugins', () => {
 describe('runsForInstance', () => {
   it('the Admin API’s scope "global" (ai in 3.20’s list), and the built-in ones without a request phase (inspect, server-info, …)', () => {
     expect(http.ai?.scope).toBe('global');
-    expect(runsForInstance('ai', http.ai)).toBe(true);
+    expect(runsForInstance('ai')).toBe(true);
     expect(http.inspect?.scope).toBeUndefined();
-    expect(runsForInstance('inspect', http.inspect)).toBe(true);
+    expect(runsForInstance('inspect')).toBe(true);
     for (const name of ['batch-requests', 'error-log-logger', 'gm', 'log-rotate', 'node-status', 'ocsp-stapling', 'server-info']) {
-      expect(runsForInstance(name, undefined), name).toBe(true);
+      expect(runsForInstance(name), name).toBe(true);
     }
-    // A custom plugin the Admin API reports as global.
-    expect(runsForInstance('my-reporter', { schema: {}, scope: 'global' })).toBe(true);
-    for (const name of ['limit-count', 'prometheus', 'public-api', 'real-ip', 'example-plugin']) expect(runsForInstance(name, http[name]), name).toBe(false);
+    for (const name of ['limit-count', 'prometheus', 'public-api', 'real-ip', 'example-plugin']) expect(runsForInstance(name), name).toBe(false);
+  });
+
+  // APISIX only reports a plugin's scope, and never reads it: seen live, a custom one reported as
+  // "global" ran as a route's entry, and `_meta.disable` stopped it.
+  it('a custom plugin reported as scope "global" is an ordinary one, and offered', () => {
+    expect(runsForInstance('my-reporter')).toBe(false);
+    expect(pluginsAvailable({ ...http, 'my-reporter': { schema: {}, scope: 'global' } }, 'route')).toContain('my-reporter');
   });
 
   it('is offered in no scope', () => {

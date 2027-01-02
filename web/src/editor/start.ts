@@ -80,11 +80,13 @@ export function startOf(kind: Kind, duplicateFrom: Item | undefined, initial: Ob
   if (kind === 'ssls') return sslCopy(source, copy);
   if (kind === 'secrets') return secretCopy(duplicateFrom.id, source, copy);
   if (kind === 'global_rules') return globalRuleCopy(duplicateFrom.id, source, copy);
+  const consumer = kind === 'consumers' ? { consumer: duplicateFrom.id } : undefined;
   // A copy of a consumer or credential gets no sign-in secret: a key belongs to one of them only.
   if ((kind === 'consumers' || kind === 'credentials') && isObj(copy.plugins)) {
     const { plugins: kept, removed } = withoutSignInSecrets(copy.plugins, plugins);
-    const notes: CopyNotes = { removed, shared: sharedSignInFields(kept) };
+    const notes: CopyNotes = { removed, shared: sharedSignInFields(kept), ...consumer };
     return { baseline: source, draft: { ...copy, plugins: kept }, copy: notes };
   }
+  if (kind === 'consumers') return { baseline: source, draft: copy, copy: { removed: [], shared: [], ...consumer } };
   return { baseline: source, draft: copy };
 }

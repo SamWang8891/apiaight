@@ -13,7 +13,7 @@ import type { Item } from '../../api/types';
 import { useReadOnlyKey } from '../../api/write';
 import { t } from '../../i18n';
 import { DeleteResourceDialog } from '../../pages/RowActions';
-import { newPathFor, pathFor } from '../../router/paths';
+import { FOCUS_MAIN, newPathFor, pathFor } from '../../router/paths';
 import { DataTable } from '../../table/DataTable';
 import { NewLink } from '../../table/Toolbar';
 import { LockProvider } from '../../ui';
@@ -33,7 +33,7 @@ function Credentials({ username, ctx }: { username: string; ctx: TabProps['ctx']
   const [deleting, setDeleting] = useState<Item>();
   const rowActions = useCallback(
     (item: Item) => [
-      { id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor('credentials', item.id, parent)) },
+      { id: 'edit', label: t('action.edit'), icon: <Pencil size={14} />, onSelect: () => void navigate(pathFor('credentials', item.id, parent), FOCUS_MAIN) },
       { separator: true as const },
       { id: 'delete', label: t('action.delete'), icon: <Trash2 size={14} />, danger: true, disabled: readOnly, onSelect: () => setDeleting(item) },
     ],

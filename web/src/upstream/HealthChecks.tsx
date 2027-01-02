@@ -1,19 +1,24 @@
 // Health checks (`checks`, the schema's health_checker): active probes, and passive checks that
 // watch real responses. Each is behind a switch that adds or removes its block; passive checks need
 // active ones (the schema requires `active`, and only a probe can bring a node back), so turning
-// active off removes `checks` altogether. Fields that only apply to HTTP hide for TCP. Inside each
-// block the groups are collapsible sections (resources/Section) with a one-line summary of what is
-// set (hcSummary.ts): the probe opens by default, the "Mark … after" sections do not; a section with
-// a problem inside opens, and one whose field holds unfinished input does not close.
-import type { ReactNode } from 'react';
+// active off removes `checks` altogether. A block is switched on with its `healthy` and `unhealthy`
+// parts, and no edit takes one out: APISIX runs only a part that is stored (checkParts.ts). A stored
+// block that lacks one is shown as it is, with a warning and a button that adds it. Fields that only
+// apply to HTTP hide for TCP. Inside each block the groups are collapsible sections (resources/Section)
+// with a one-line summary of what is set (hcSummary.ts): the probe opens by default, the "Mark … after"
+// sections do not; a section with a problem inside opens, and one whose field holds unfinished input
+// does not close.
+import { useRef, type ReactNode } from 'react';
 import type { Obj } from '../api/types';
-import { getPath, setPath } from '../editor/draft';
+import { getPath, setPath, setPathRaw } from '../editor/draft';
 import { issueAt, type Issue } from '../editor/issues';
 import { t } from '../i18n';
 import { Section } from '../resources/Section';
-import { Switch } from '../ui';
+import { Button, Switch, useLocked } from '../ui';
+import { hasPart, lackOf, newBlock, withParts, type CheckBlock, type CheckPart } from './checkParts';
 import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
+import { hostUnused, rewrittenHost } from './probeHost';
 import { byDefault, num, obj, str, type SectionProps } from './values';
 
 const PROTOCOLS = ['http', 'https', 'tcp'];
@@ -24,6 +29,18 @@ function without(o: Obj, ...keys: string[]): Obj {
 }
 const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CONNECT', 'TRACE', 'PURGE'];
 
+/** Where a value sits in a block: at a key of the block, or at one of a part. */
+type Place = [key: string] | [part: CheckPart, key: string];
+
+/** `conf` with one value set or cleared. A part that loses its last value stays, as {}: without it APISIX does not run it. */
+function edited(conf: Obj, place: Place, v: unknown): Obj {
+  if (place.length === 1 || !hasPart(conf, place[0])) return setPath(conf, place, v);
+  const [part, key] = place;
+  const before = obj(conf[part]);
+  const after = setPath(before, [key], v);
+  return after === before ? conf : setPathRaw(conf, [part], after);
+}
+
 /**
  * What only an HTTP(S) active probe reads: hidden for tcp, and removed from the active block when its
  * type becomes tcp (as `https_verify_certificate` when it becomes anything but https). APISIX hands
@@ -33,7 +50,7 @@ const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS', 'CO
  * checker whatever `passive.type` is (init.lua 1490–1548 `healthcheck_passive`; lua-resty-healthcheck
  * counts them against `unhealthy.http_failures`), so its statuses and HTTP failures always apply.
  */
-const ACTIVE_HTTP_ONLY: string[][] = [
+const ACTIVE_HTTP_ONLY: Place[] = [
   ['http_method'], ['http_path'], ['http_req_body'], ['req_headers'], ['https_verify_certificate'], ['healthy', 'http_statuses'], ['unhealthy', 'http_failures'], ['unhealthy', 'http_statuses'],
 ];
 
@@ -55,46 +72,81 @@ function Part({ title, summary, issues, open, three, children }: { title: string
   );
 }
 
-export function HealthChecks({ value, onChange, issues }: SectionProps) {
+/** In a block that lacks a part: what APISIX does not do for it, and, while editing, the button that adds what is missing. */
+function Lacking({ which, lack, onAdd }: { which: CheckBlock; lack: CheckPart | 'both'; onAdd: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const locked = useLocked();
+  return (
+    <div className="up-warn up-warn--act" ref={ref}>
+      <span>{t(`up.hc.warn.${which}.${lack}`)}</span>
+      {!locked && (
+        <Button
+          size="sm"
+          onClick={() => {
+            // The button goes with the warning: focus stays in the block, on its switch.
+            ref.current?.closest('.up-block')?.querySelector<HTMLElement>('[role="switch"]')?.focus();
+            onAdd();
+          }}
+        >
+          {t(`up.hc.turnOn.${which}`)}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function HealthChecks({ value, onChange, issues, subsystem }: SectionProps) {
   const checks = obj(value.checks);
   const active = checks.active === undefined ? undefined : obj(checks.active);
   const passive = checks.passive === undefined ? undefined : obj(checks.passive);
 
-  /** Reads and writes inside one block; an edit keeps the block, also when emptied. */
-  const block = (which: 'active' | 'passive') => {
+  /** Reads and writes inside one block; an edit keeps the block and its parts, also when emptied (edited). */
+  const block = (which: CheckBlock) => {
     const conf = obj(checks[which]);
+    const write = (next: Obj) => onChange(setPath(value, ['checks'], { ...checks, [which]: next }));
+    const lack = lackOf(which, conf, subsystem);
     return {
       get: (...path: string[]) => getPath(conf, path),
-      set: (path: string[], v: unknown) => onChange(setPath(value, ['checks'], { ...checks, [which]: setPath(conf, path, v) })),
+      set: (place: Place, v: unknown) => write(edited(conf, place, v)),
       /** The check's type, and, for the active probe, what it no longer reads out of the block (ACTIVE_HTTP_ONLY). */
       setType: (type: string | undefined) => {
-        const hidden = which === 'passive' ? [] : type === 'tcp' ? ACTIVE_HTTP_ONLY : type !== 'https' ? [['https_verify_certificate']] : [];
-        const next = hidden.reduce((at, path) => setPath(at, path, undefined), setPath(conf, ['type'], type));
-        onChange(setPath(value, ['checks'], { ...checks, [which]: next }));
+        const hidden: Place[] = which === 'passive' ? [] : type === 'tcp' ? ACTIVE_HTTP_ONLY : type !== 'https' ? [['https_verify_certificate']] : [];
+        write(hidden.reduce((at, place) => edited(at, place, undefined), setPath(conf, ['type'], type)));
       },
       issue: (...path: string[]) => issueAt(issues, ['checks', which, ...path].join('.')),
+      /** `text` when APISIX does not run the part, as it is not stored: what then stands for the default of a value in it. */
+      off: (part: CheckPart, text: string) => (lack === 'both' || lack === part ? text : undefined),
+      lacking: lack && <Lacking which={which} lack={lack} onAdd={() => write(withParts(conf))} />,
     };
   };
   const a = block('active');
   const p = block('passive');
   type Bound = typeof a;
 
-  const number = (b: Bound, path: string[], label: string, opts: { min?: number; max?: number; integer?: boolean; byDefault?: number | string; help?: string }) => (
+  const number = (b: Bound, place: Place, label: string, opts: { min?: number; max?: number; integer?: boolean; byDefault?: number | string; off?: string; help?: string }) => (
     <NumberField
       label={label}
       integer={opts.integer ?? true}
       min={opts.min}
       max={opts.max}
       byDefault={opts.byDefault}
+      off={opts.off}
       help={opts.help}
-      value={num(b.get(...path))}
-      error={b.issue(...path)}
-      onChange={(v) => b.set(path, v)}
+      value={num(b.get(...place))}
+      error={b.issue(...place)}
+      onChange={(v) => b.set(place, v)}
     />
   );
-  const statuses = (b: Bound, path: string[], defaults: string) => (
+  const statuses = (b: Bound, part: CheckPart, defaults: string, off?: string) => (
     <div className="ed-wide">
-      <StatusesInput label={t('up.hc.statuses')} byDefault={defaults} value={b.get(...path)} error={b.issue(...path)} onChange={(v) => b.set(path, v)} />
+      <StatusesInput
+        label={t('up.hc.statuses')}
+        byDefault={defaults}
+        off={off}
+        value={b.get(part, 'http_statuses')}
+        error={b.issue(part, 'http_statuses')}
+        onChange={(v) => b.set([part, 'http_statuses'], v)}
+      />
     </div>
   );
   const protocol = (b: Bound) => (
@@ -112,6 +164,8 @@ export function HealthChecks({ value, onChange, issues }: SectionProps) {
   const activeType = str(active?.type) ?? 'http';
   const passiveType = str(passive?.type) ?? 'http';
   const http = activeType !== 'tcp';
+  const rewritten = rewrittenHost(value);
+  const unused = hostUnused(value);
 
   return (
     <div className="ed-stack up-hc">
@@ -120,16 +174,18 @@ export function HealthChecks({ value, onChange, issues }: SectionProps) {
         checked={active !== undefined}
         help={t('up.hc.activeHelp')}
         onToggle={(on) => {
-          if (on) onChange(setPath(value, ['checks'], { ...checks, active: {} }));
+          if (on) onChange(setPath(value, ['checks'], { ...checks, active: newBlock() }));
           // Passive checks can't stay without active ones.
           else onChange(setPath(value, ['checks'], without(checks, 'active', 'passive')));
         }}
       >
         <IssueLine message={issueAt(issues, 'checks') ?? issueAt(issues, 'checks.active')} />
+        {active !== undefined && a.lacking}
         {active !== undefined && (
           <div className="up-sections">
             {/* Three to a row: the probe is open by default, and the tab stays about one screen. */}
-            <Part title={t('up.hc.probe')} summary={probeSummary(active)} issues={countUnder(issues, 'active', (k) => PROBE_KEYS.has(k))} open three>
+            <Part title={t('up.hc.probe')} summary={probeSummary(active, unused !== undefined)} issues={countUnder(issues, 'active', (k) => PROBE_KEYS.has(k))} open three>
+              {unused && <p className="up-warn ed-wide">{t(`up.hc.hostUnused.${unused}`, { host: rewritten ?? '' })}</p>}
               {protocol(a)}
               {http && (
                 <ChoiceSelect
@@ -145,7 +201,15 @@ export function HealthChecks({ value, onChange, issues }: SectionProps) {
               {http && (
                 <TextField label={t('up.hc.path')} mono byDefault="/" value={str(active.http_path) ?? ''} error={a.issue('http_path')} onChange={(e) => a.set(['http_path'], e.target.value)} />
               )}
-              <TextField label={t('up.hc.host')} mono byDefault={t('up.hc.hostDefault')} value={str(active.host) ?? ''} error={a.issue('host')} onChange={(e) => a.set(['host'], e.target.value)} />
+              <TextField
+                label={t('up.hc.host')}
+                mono
+                byDefault={rewritten ?? t('up.hc.hostDefault')}
+                help={http ? t('up.hc.hostHelp') : undefined}
+                value={str(active.host) ?? ''}
+                error={a.issue('host')}
+                onChange={(e) => a.set(['host'], e.target.value)}
+              />
               {number(a, ['port'], t('up.hc.port'), { min: 1, max: 65535, byDefault: t('up.hc.portDefault') })}
               {number(a, ['timeout'], t('up.hc.timeout'), { integer: false, min: 0, byDefault: 1, help: t('up.conn.seconds') })}
               {number(a, ['concurrency'], t('up.hc.concurrency'), { byDefault: 10, help: t('up.hc.concurrencyHelp') })}
@@ -176,16 +240,16 @@ export function HealthChecks({ value, onChange, issues }: SectionProps) {
               )}
             </Part>
             <Part title={t('up.hc.healthy')} summary={healthySummary(active)} issues={countUnder(issues, 'active', (k) => k === 'healthy')}>
-              {number(a, ['healthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, help: t('up.conn.seconds') })}
+              {number(a, ['healthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, off: a.off('healthy', t('up.hc.off.interval')), help: t('up.hc.intervalHealthy') })}
               {number(a, ['healthy', 'successes'], t('up.hc.successes'), { min: 1, max: 254, byDefault: 2 })}
-              {http && statuses(a, ['healthy', 'http_statuses'], '200, 302')}
+              {http && statuses(a, 'healthy', '200, 302')}
             </Part>
             <Part title={t('up.hc.unhealthy')} summary={unhealthySummary(active)} issues={countUnder(issues, 'active', (k) => k === 'unhealthy')}>
-              {number(a, ['unhealthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, help: t('up.conn.seconds') })}
+              {number(a, ['unhealthy', 'interval'], t('up.hc.interval'), { min: 1, byDefault: 1, off: a.off('unhealthy', t('up.hc.off.interval')), help: t('up.hc.intervalUnhealthy') })}
               {http && number(a, ['unhealthy', 'http_failures'], t('up.hc.httpFailures'), { min: 1, max: 254, byDefault: 5 })}
               {number(a, ['unhealthy', 'tcp_failures'], t('up.hc.tcpFailures'), { min: 1, max: 254, byDefault: 2 })}
               {number(a, ['unhealthy', 'timeouts'], t('up.hc.timeouts'), { min: 1, max: 254, byDefault: 3 })}
-              {http && statuses(a, ['unhealthy', 'http_statuses'], '429, 404, 500, 501, 502, 503, 504, 505')}
+              {http && statuses(a, 'unhealthy', '429, 404, 500, 501, 502, 503, 504, 505')}
             </Part>
           </div>
         )}
@@ -196,24 +260,25 @@ export function HealthChecks({ value, onChange, issues }: SectionProps) {
         checked={passive !== undefined}
         disabled={active === undefined && passive === undefined}
         help={active === undefined ? t('up.hc.passiveNeedsActive') : t('up.hc.passiveHelp')}
-        onToggle={(on) => onChange(setPath(value, ['checks'], on ? { ...checks, passive: {} } : without(checks, 'passive')))}
+        onToggle={(on) => onChange(setPath(value, ['checks'], on ? { ...checks, passive: newBlock() } : without(checks, 'passive')))}
       >
         <IssueLine message={issueAt(issues, 'checks.passive')} />
         {passive !== undefined && (
           <>
+            {p.lacking}
             <div className="ed-grid">{protocol(p)}</div>
             {/* init.lua 1490–1548: on HTTP routes the statuses and HTTP failures count whatever the type. */}
             {passiveType === 'tcp' && <p className="up-help">{t('up.hc.passiveTcpHttp')}</p>}
             <div className="up-sections">
-              <Part title={t('up.hc.passiveHealthy')} summary={passiveHealthySummary(passive)} issues={countUnder(issues, 'passive', (k) => k === 'healthy')}>
+              <Part title={t('up.hc.passiveHealthy')} summary={passiveHealthySummary(passive, subsystem)} issues={countUnder(issues, 'passive', (k) => k === 'healthy')}>
                 {number(p, ['healthy', 'successes'], t('up.hc.successes'), { min: 0, max: 254, byDefault: 5 })}
-                {statuses(p, ['healthy', 'http_statuses'], '200–208, 226, 300–308')}
+                {statuses(p, 'healthy', '200–208, 226, 300–308', p.off('healthy', t('up.hc.off.statuses')))}
               </Part>
-              <Part title={t('up.hc.passiveUnhealthy')} summary={passiveUnhealthySummary(passive)} issues={countUnder(issues, 'passive', (k) => k === 'unhealthy')}>
+              <Part title={t('up.hc.passiveUnhealthy')} summary={passiveUnhealthySummary(passive, subsystem)} issues={countUnder(issues, 'passive', (k) => k === 'unhealthy')}>
                 {number(p, ['unhealthy', 'http_failures'], t('up.hc.httpFailures'), { min: 0, max: 254, byDefault: 5 })}
                 {number(p, ['unhealthy', 'tcp_failures'], t('up.hc.tcpFailures'), { min: 0, max: 254, byDefault: 2 })}
                 {number(p, ['unhealthy', 'timeouts'], t('up.hc.timeouts'), { min: 0, max: 254, byDefault: 7 })}
-                {statuses(p, ['unhealthy', 'http_statuses'], '429, 500, 503')}
+                {statuses(p, 'unhealthy', '429, 500, 503', p.off('unhealthy', t('up.hc.off.statuses')))}
               </Part>
             </div>
           </>

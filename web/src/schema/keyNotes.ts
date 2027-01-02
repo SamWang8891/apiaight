@@ -118,8 +118,9 @@ export function mayHoldKeys(text: string, session?: string): boolean {
 
 /**
  * Whether raw JSON text holds private-key material (rule 1's BEGIN line), as written or spelled with
- * `\u` escapes: what makes a view empty its undo history on leaving (fix round 4, F4). A certificate's
- * BEGIN line is none. Only text with an escape is decoded.
+ * `\u` escapes: what makes a view empty its undo history on leaving (fix round 4, F4), as does text
+ * leaving would veil (veilTypedText). A certificate's BEGIN line is none. Only text with an escape is
+ * decoded.
  */
 export function holdsKeyMaterial(text: string): boolean {
   return holdsPrivateKey(text) || (text.includes('\\u') && holdsPrivateKey(decode(text)));

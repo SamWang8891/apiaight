@@ -88,7 +88,8 @@ describe('AdminClient', () => {
 
   it("the marker counts only from the page's own origin: APISIX itself cannot be apiaight's server", async () => {
     const err = await failure(clientAnswering(() => refusal(403, 'origin', ORIGIN_MSG), 'http://apisix.test:9180').list('routes'));
-    expect(err.kind).toBe('auth');
+    expect(err.kind).toBe('blocked');
+    expect(err.refusal).toBeUndefined();
   });
 
   it("APISIX's own 401 through the proxy (no marker) is still a key problem", async () => {

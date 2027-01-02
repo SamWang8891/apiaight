@@ -178,3 +178,143 @@ describe('useConnections (server-managed)', () => {
     expect(setup(server).result.current.active).toBeUndefined();
   });
 });
+
+describe('a key entered for a saved connection', () => {
+  it('replaces a changed key by a new connection (new id, so no cached answer is reused), in its place', () => {
+    const { result } = setup();
+    act(() => {
+      result.current.add({ name: 'one', baseUrl: 'http://one', key: 'old' }, true);
+      result.current.add({ name: 'two', baseUrl: 'http://two' }, true);
+    });
+    const one = result.current.list[0]!;
+    act(() => void result.current.add({ name: 'one', baseUrl: 'http://one', key: 'new' }, true, one));
+    expect(result.current.list.map((c) => [c.name, c.key])).toEqual([
+      ['one', 'new'],
+      ['two', undefined],
+    ]);
+    expect(result.current.active).toBe(result.current.list[0]);
+    expect(result.current.active?.id).not.toBe(one.id);
+  });
+
+  it('an id such as "constructor" finds no key of its own in an empty session', () => {
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([{ id: 'constructor', name: 'x', baseUrl: 'http://x', sessionOnly: true }]));
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ other: KEY }));
+    expect(needsKey(setup().result.current.list[0]!)).toBe(true);
+  });
+});
+
+// One localStorage for all tabs, a sessionStorage for each. A reload is a new store over the same two.
+describe('several browser tabs', () => {
+  const DEV = { id: 'dev', name: 'dev', baseUrl: 'http://dev.test:9180', key: 'dev-key' };
+  const PROD = { id: 'prod', name: 'prod', baseUrl: 'https://prod.test:9180', key: 'prod-key' };
+  const open = (server?: ServerConfig) => createConnectionStore(server).getSnapshot();
+
+  function save(list: object[], active?: string) {
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify(list));
+    if (active) localStorage.setItem(STORAGE_KEYS.active, active);
+  }
+
+  /** Does `there` as another tab: with a sessionStorage of its own, and the event that its changes send here. */
+  function inOtherTab<T>(there: () => T): T {
+    const own = { ...sessionStorage };
+    const before = localStorage.getItem(STORAGE_KEYS.connections);
+    sessionStorage.clear();
+    const result = there();
+    sessionStorage.clear();
+    for (const [key, value] of Object.entries(own)) sessionStorage.setItem(key, value as string);
+    if (localStorage.getItem(STORAGE_KEYS.connections) !== before) act(() => void window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.connections })));
+    return result;
+  }
+
+  it('a reload stays on the connection of this tab, whatever another tab chose since', () => {
+    save([DEV, PROD], 'dev');
+    expect(open().active?.id).toBe('dev');
+    inOtherTab(() => open().setActive('prod'));
+    expect(open().active?.id).toBe('dev');
+  });
+
+  it('a reload stays disconnected, though another tab is connected', () => {
+    save([DEV, PROD], 'dev');
+    open().disconnect();
+    inOtherTab(() => open().setActive('prod'));
+    expect(open().active).toBeUndefined();
+    expect(inOtherTab(open).active?.id).toBe('prod');
+  });
+
+  it('a reload on a connection that another tab removed is on none, never on the one that tab is on', () => {
+    save([DEV, PROD], 'dev');
+    open();
+    inOtherTab(() => {
+      open().setActive('prod');
+      open().remove('dev');
+    });
+    expect(open().active).toBeUndefined();
+  });
+
+  it('a new tab starts on the connection of the tab last in front', () => {
+    save([DEV, PROD], 'dev');
+    setup();
+    inOtherTab(() => open().setActive('prod'));
+    expect(inOtherTab(open).active?.id).toBe('prod');
+    window.dispatchEvent(new Event('focus'));
+    expect(inOtherTab(open).active?.id).toBe('dev');
+  });
+
+  it("a connection removed in another tab stays this tab's until it disconnects; its list follows", () => {
+    save([DEV, PROD], 'dev');
+    const { result } = setup();
+    const { active } = result.current;
+    inOtherTab(() => open().remove('dev'));
+    expect(result.current.list.map((c) => c.id)).toEqual(['prod']);
+    // The same object: the client made for it, with what it cached, is kept (shell/Shell.tsx).
+    expect(result.current.active).toBe(active);
+    window.dispatchEvent(new Event('focus'));
+    expect(localStorage.getItem(STORAGE_KEYS.active)).not.toBe('dev');
+  });
+
+  it('a key this tab only lacked, kept for this tab only, changes nothing for the others', () => {
+    save([{ ...DEV, key: undefined, sessionOnly: true }], 'dev');
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: 'key-of-this-tab' }));
+    const { result } = setup();
+    const saved = localStorage.getItem(STORAGE_KEYS.connections);
+    inOtherTab(() => {
+      const there = open();
+      expect(needsKey(there.active!)).toBe(true);
+      there.add({ name: 'dev', baseUrl: DEV.baseUrl, key: 'key-of-the-other' }, false, there.active);
+      expect(open().active).toMatchObject({ id: 'dev', key: 'key-of-the-other' });
+    });
+    expect(localStorage.getItem(STORAGE_KEYS.connections)).toBe(saved);
+    expect(result.current.active?.key).toBe('key-of-this-tab');
+    expect(open().active?.key).toBe('key-of-this-tab');
+  });
+
+  it('a change keeps what another tab saved, also in a page that was not told (back/forward cache)', () => {
+    save([DEV], 'dev');
+    const asleep = open();
+    save([DEV, PROD]);
+    asleep.add(staging, true);
+    expect(open().list.map((c) => c.name)).toEqual(['dev', 'prod', 'staging']);
+  });
+
+  it('a connection that another tab removed cannot be switched to', () => {
+    save([DEV, PROD], 'dev');
+    const store = createConnectionStore();
+    save([DEV]);
+    store.getSnapshot().setActive('prod');
+    expect(store.getSnapshot().active?.id).toBe('dev');
+    expect(store.getSnapshot().list.map((c) => c.id)).toEqual(['dev']);
+  });
+
+  it('server-managed: each tab keeps the key entered in it, also after a reload', () => {
+    const server: ServerConfig = { adminBase: '/apisix/admin', keyRequired: true };
+    open(server).add({ name: '', baseUrl: '', key: 'key-of-this-tab' }, false);
+    inOtherTab(() => {
+      expect(open(server).active).toBeUndefined();
+      open(server).add({ name: '', baseUrl: '', key: 'remembered' }, true);
+    });
+    expect(open(server).active?.key).toBe('key-of-this-tab');
+    expect(inOtherTab(() => open(server)).active?.key).toBe('remembered');
+    open(server).disconnect();
+    expect(open(server).active).toBeUndefined();
+  });
+});

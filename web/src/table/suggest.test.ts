@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../api/types';
 import { ctxOf, itemOf } from '../test/ctx';
-import type { SearchField } from './query';
+import { narrow } from './filter';
+import { parseQuery, type SearchField } from './query';
 import { countValues, suggest } from './suggest';
 
 const texts = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : typeof v === 'string' ? [v] : []);
@@ -40,6 +41,30 @@ describe('fields', () => {
   });
 });
 
+describe('a field picked from all of them', () => {
+  it('closes a quote still open first: it would be part of the value', () => {
+    expect(at('name="nothing|', true)?.first).toBe('name=nothing host=');
+    expect(at('name=a,"no thing|', true)?.first).toBe('name=a,"no thing" host=');
+    expect(at('name="no c:\\|', true)?.first).toBe('name="no c:\\\\" host=');
+    expect(at('name=|,"no thing', true)?.of).toBe('name');
+    expect(at('name=no|,"no thing', true)?.first).toBe('name=no,"no thing" host=');
+  });
+
+  it('goes after the word at the caret, before what the open quote takes in by accident', () => {
+    expect(at('name="nothing| plugin=cors', true)?.first).toBe('name=nothing host= plugin=cors');
+  });
+});
+
+describe('a quoted phrase', () => {
+  it('has no field in it: one goes after it, its quote closed first', () => {
+    for (const text of ['"my ho|', '"my ho| x"', '"ho|  x"', '"my route"|']) expect(at(text), text).toBeUndefined();
+    expect(at('"my ho|', true)?.first).toBe('"my ho" host=');
+    expect(at('"my ho| x" y', true)?.first).toBe('"my ho x" host= y');
+    expect(at('|"my ho" y', true)?.first).toBe('"my ho" host= y');
+    expect(at('"my route" ho|')?.first).toBe('"my route" host=');
+  });
+});
+
 describe('a word the caret is not at the end of', () => {
   it('is kept: at its start the fields go after it, inside it only a field’s own name is replaced', () => {
     expect(at('|orders', true)?.first).toBe('orders host=');
@@ -74,8 +99,29 @@ describe('values', () => {
     expect(at('name="my r|')?.first).toBe('name="my route" ');
   });
 
+  it('over an open quote it replaces what is typed up to the next space, not what stood after it', () => {
+    expect(at('name="my| host=api.test plugin=cors')?.first).toBe('name="my route" host=api.test plugin=cors');
+    expect(at('name="my ro|ute host=api.test')?.first).toBe('name="my route" host=api.test');
+    expect(at('name="my|,other host=api.test')?.first).toBe('name="my route",other host=api.test');
+    // Typed right before another condition: the word after the caret is not the value's.
+    expect(at('name="my |host=api.test')?.first).toBe('name="my route" host=api.test');
+  });
+
   it('is quiet once the value is there in full, and for one not in the data', () => {
     for (const text of ['plugin=cors|', 'plugin=nothing|', 'name="my route"|']) expect(at(text), text).toBeUndefined();
+  });
+
+  it('writes each value so that it finds the objects it was counted for', () => {
+    for (const value of ['a b', 'a,b', 'say "hi"', 'c:\\x', '\\', '"', ' lead', 'trail ', 'tab\there', 'line\nbreak', 'İstanbul', 'a=b', '-neg', ':x', '\u00a0nb', '\u2028sep', '', '  ', 'x"y,z']) {
+      const items = [itemOf('1', { name: value }), itemOf('2', { name: 'other' })];
+      for (const condition of ['name=', 'name:']) {
+        const s = suggest(condition, condition.length, FIELDS, (f) => countValues(f, items, env));
+        for (const option of s?.options ?? []) {
+          const found = narrow(items, parseQuery(condition + option.insert, FIELDS), [], {}, env).items;
+          expect(found.length, condition + option.insert).toBeGreaterThanOrEqual(option.count ?? 1);
+        }
+      }
+    }
   });
 
   it('lists 50 at most', () => {

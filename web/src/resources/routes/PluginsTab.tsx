@@ -8,6 +8,7 @@ import { t } from '../../i18n';
 import { inheritedPlugins } from '../../plugins/inherited';
 import { PluginsTab } from '../../plugins/PluginsTab';
 import { useLocked } from '../../ui';
+import { waitingFor } from '../ctx';
 import type { TabProps } from '../registry';
 import { routeScript } from '../resolve';
 import { listNames } from '../protos/columns';
@@ -33,7 +34,7 @@ export function RoutePluginsTab({ draft, setDraft, issues, ctx, saveAttempts, or
         <ResourcePicker
           kind="plugin_configs"
           items={ctx.pluginConfigs}
-          loading={!ctx.loaded.pluginConfigs}
+          waiting={waitingFor(ctx, 'pluginConfigs')}
           clearable
           label={t('rt.pl.config')}
           help={locked ? undefined : t('rt.pl.configHelp')}
@@ -51,6 +52,7 @@ export function RoutePluginsTab({ draft, setDraft, issues, ctx, saveAttempts, or
         issues={issuesUnder(issues, 'plugins')}
         saveAttempts={saveAttempts}
         inherited={inheritedPlugins(draft, ctx)}
+        scripted={script === 'route' || script === 'service'}
         stored={isObj(original?.value.plugins) ? original.value.plugins : undefined}
       />
       {waiting.failed.length > 0 ? (

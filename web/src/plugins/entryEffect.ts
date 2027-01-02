@@ -1,7 +1,6 @@
 // What one entry of an object's plugins does, for every view that names it outside its card: a list's
 // Plugins chips, an overview's plugin names, the inherited-plugins rows. One rule, so no view says
 // "off" of a plugin that keeps running (addendum rule 18).
-import type { PluginInfo } from '../api/types';
 import { isDisabled } from './meta';
 import { runsForInstance } from './scope';
 
@@ -13,10 +12,8 @@ import { runsForInstance } from './scope';
  * - 'off': `_meta.disable` is set, and APISIX skips the plugin for this object (plugin.filter,
  *   apisix/plugin.lua 595–597): "off".
  * - 'on': any other entry.
- * `info` is the plugin as this APISIX reports it, once the list has loaded (a custom plugin it reports
- * as `scope: "global"`); without it the built-in names decide.
  */
-export function entryEffect(name: string, conf: unknown, info?: PluginInfo): 'noEffect' | 'off' | 'on' {
-  if (runsForInstance(name, info)) return 'noEffect';
+export function entryEffect(name: string, conf: unknown): 'noEffect' | 'off' | 'on' {
+  if (runsForInstance(name)) return 'noEffect';
   return isDisabled(conf) ? 'off' : 'on';
 }

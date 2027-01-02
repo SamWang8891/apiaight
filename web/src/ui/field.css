@@ -87,6 +87,7 @@
 }
 
 .ro-value--block {
+  position: relative;
   white-space: pre-wrap;
   max-height: calc(12 * 18px + 14px);
   overflow-y: auto;

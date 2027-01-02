@@ -375,6 +375,17 @@
   overflow-wrap: anywhere;
 }
 
+/* What a save would break although APISIX takes it: body text beside a warning rule. */
+.ed-json__warn {
+  margin: 0 0 var(--s1);
+  padding: 6px 10px;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .ed-issues {
   padding: var(--s2) var(--s3);
   border-left: 3px solid var(--danger);
@@ -431,6 +442,7 @@
 }
 
 .ed-diff {
+  position: relative;
   max-height: 50vh;
   padding: 6px 0;
   overflow: auto;

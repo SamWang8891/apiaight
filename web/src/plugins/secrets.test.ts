@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MASK, redactSecrets } from '../schema/secrets';
-import { pluginFixture, schemaOf } from '../test/pluginFixture';
-import { copiedWithout, copiedWithoutKey, MASK_CHANGED, newKeyNotes, redactObject, redactPair, unveilKeys, veilKeys, type KeyNotes } from './secrets';
+import type { Obj, PluginInfo } from '../api/types';
+import { everySchema, pluginFixture, schemaOf } from '../test/pluginFixture';
+import { copiedWithout, copiedWithoutKey, encryptOf, MASK_CHANGED, newKeyNotes, redactObject, redactPair, unveilKeys, veilKeys, type KeyNotes } from './secrets';
 import { t } from '../i18n';
 
 const all = () => pluginFixture().http;
@@ -21,6 +22,35 @@ describe('redactObject: what a locked view of a whole object shows', () => {
     ['hmac-auth', { key_id: 'kid', secret_key: 'sk' }, { key_id: 'kid', secret_key: MASK }],
   ])("a credential's %s: its secret is masked, its identifier is not", (name, conf, shown) => {
     expect(redactObject({ id: 'c1', plugins: { [name]: conf } }, 'credentials', all()).value).toEqual({ id: 'c1', plugins: { [name]: shown } });
+  });
+
+  // APISIX stores and returns these in clear: their schemas leave them out of encrypt_fields.
+  it.each([
+    ['ai-proxy', { provider: 'openai', auth: { header: { Authorization: 'Bearer sk-1' }, query: { api: 'sk-2' } } }, { provider: 'openai', auth: { header: { Authorization: MASK }, query: { api: MASK } } }],
+    ['ai-request-rewrite', { provider: 'openai', auth: { header: { Authorization: 'Bearer sk-1' }, query: { api: 'sk-2' } } }, { provider: 'openai', auth: { header: { Authorization: MASK }, query: { api: MASK } } }],
+    [
+      'openid-connect',
+      { client_id: 'c', proxy_opts: { http_proxy: 'http://p:80', http_proxy_authorization: 'Basic dTpw', https_proxy_authorization: 'Basic dTpx' } },
+      { client_id: 'c', proxy_opts: { http_proxy: 'http://p:80', http_proxy_authorization: MASK, https_proxy_authorization: MASK } },
+    ],
+    ['proxy-rewrite', { headers: { set: { Authorization: 'Basic dTpw', 'X-Trace': 'on' }, remove: ['Cookie'] } }, { headers: { set: { Authorization: MASK, 'X-Trace': 'on' }, remove: ['Cookie'] } }],
+  ])('%s: the credentials it signs in elsewhere with are masked, whether or not its schema lists them', (name, conf, shown) => {
+    expect(redactObject({ id: 'r1', plugins: { [name]: conf } }, 'routes', all()).value).toEqual({ id: 'r1', plugins: { [name]: shown } });
+  });
+
+  it('no plugin of the list has an auth header or query map, or a proxy authorization, that stays readable', () => {
+    const readable: string[] = [];
+    const walk = (plugin: string, schema: Obj, at: Obj, path: string[]) => {
+      for (const [key, sub] of Object.entries((at.properties ?? {}) as Record<string, Obj>)) {
+        const here = [...path, key];
+        const field = here.join('.');
+        if (/(^|\.)auth\.(header|query)$|_authorization$/.test(field) && !encryptOf(schema, plugin).includes(field)) readable.push(`${plugin}: ${field}`);
+        walk(plugin, schema, sub, here);
+        if (sub.items) walk(plugin, schema, sub.items as Obj, here);
+      }
+    };
+    for (const { plugin, kind, schema } of everySchema()) if (kind === 'schema') walk(plugin, schema, schema, []);
+    expect(readable).toEqual([]);
   });
 
   it('masks secret-named keys anywhere, also outside plugins', () => {
@@ -109,6 +139,9 @@ describe('redactObject, per kind', () => {
     expect(redactObject({ id: 'custom-plugin', note: 'x' }, 'plugin_metadata', all()).value).toEqual({ id: 'custom-plugin', note: MASK });
     expect(redactObject({ id: 'key-auth', note: 'x' }, 'plugin_metadata', all()).value).toEqual({ id: 'key-auth', note: MASK });
     expect(redactObject({ id: 'http-logger', log_format: { host: '$host' } }, 'plugin_metadata', all()).value).toEqual({ id: 'http-logger', log_format: { host: '$host' } });
+    // Once such an entry was written, APISIX publishes an empty schema it made up (admin/plugin_metadata.lua 38–46): which values are secret is no better known.
+    const injected = { ...all(), 'key-auth': { ...all()['key-auth'], metadata_schema: { type: 'object', $comment: 'injected metadata_schema', properties: {} } } } as Record<string, PluginInfo>;
+    expect(redactObject({ id: 'key-auth', note: 'x' }, 'plugin_metadata', injected).value).toEqual({ id: 'key-auth', note: MASK });
   });
 
   it('plugin metadata (and a secret) without an id in the body: the id the caller knows decides; none at all masks every value', () => {
@@ -196,6 +229,14 @@ describe('redactPair: the two sides of a conflict', () => {
     expect(JSON.stringify(pair.masked)).not.toMatch(/mine|theirs/);
     expect(pair.revealed).toEqual([mine, theirs]);
     expect(redactPair(mine, { ...mine, name: 'b' }, 'credentials', all()).masked[1]).toEqual({ id: 'c1', name: 'b', plugins: { 'key-auth': { key: MASK } } });
+  });
+
+  it('a flag or a number of a plugin whose secrets are not known (every value masked) reads as changed too', () => {
+    const at = (disable: boolean, level: number) => ({ id: 'r1', plugins: { mine: { level, on: true, _meta: { disable } } } });
+    for (const list of [all(), undefined]) {
+      const pair = redactPair(at(false, 1), at(true, 2), 'routes', list);
+      expect(pair.masked[1]).toEqual({ id: 'r1', plugins: { mine: { level: MASK_CHANGED, on: MASK, _meta: { disable: MASK_CHANGED } } } });
+    }
   });
 
   it('a never-shown key that differs reads as changed in the revealed view too', () => {
