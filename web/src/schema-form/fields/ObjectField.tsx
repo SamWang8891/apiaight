@@ -2,7 +2,7 @@ import { ChevronRight, Info, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
-import { isObj } from '../../schema/refs';
+import { isObj, ownValue } from '../../schema/refs';
 import { Button, PendingScope, refuseHeld, useHeld, useLocked, type PendingEntry } from '../../ui';
 import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { isWide, type ObjectNode } from '../analyze';
@@ -23,7 +23,7 @@ function Fields({ fields, value, path, onChange }: { fields: Shown[]; value: Obj
       node={prop.node}
       prop={prop}
       required={required}
-      value={value[prop.key]}
+      value={ownValue(value, prop.key)}
       name={prop.key}
       path={joinPath(path, prop.key)}
       onChange={onChange}
