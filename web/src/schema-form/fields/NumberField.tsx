@@ -3,7 +3,7 @@ import { t } from '../../i18n';
 import { holdsPrivateKey } from '../../schema/secrets';
 import { Input, NumberInput, Textarea, useEditingState, useLocked, useManyLines, usePending, type FieldProps as KitFieldProps } from '../../ui';
 import type { NumberNode } from '../analyze';
-import { useFieldError, useFieldId, useFieldName, useStoredAt, useStoredKnown } from '../context';
+import { useFallback, useFieldError, useFieldId, useFieldName } from '../context';
 import { INEXACT, typedNumber } from '../model';
 import { FieldLabel } from './chrome';
 import { keepFocus } from './focus';
@@ -29,6 +29,7 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
   const common = { id, label, help, error, required, placeholder: placeholderOf(prop), 'aria-label': label ? undefined : ariaLabel };
 
   if (node.orText) {
+    const emptyCounts = required && node.mayBeEmpty === true;
     const called = prop?.key ?? ariaLabel ?? '';
     const numericId = node.id === true && typeof value === 'number' && (
       <>
@@ -45,7 +46,8 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
         node={node}
         value={value}
         locked={locked}
-        onChange={(v) => onChange(name, v === undefined && required && node.mayBeEmpty ? '' : v)}
+        emptyCounts={emptyCounts}
+        onChange={(v) => onChange(name, v === undefined && emptyCounts ? '' : v)}
       />
     );
   }
@@ -96,7 +98,7 @@ const textOf = (value: unknown): string => (typeof value === 'number' || typeof 
  * (a header's value under Authorization) is masked like any other, and stays the text it is typed as: an
  * API key of digits only is no number.
  */
-function NumberOrText({ common, fieldName, path, name, node, value, locked, onChange }: {
+function NumberOrText({ common, fieldName, path, name, node, value, locked, emptyCounts, onChange }: {
   common: KitFieldProps & { id: string; placeholder?: string; 'aria-label'?: string };
   fieldName: string;
   path: string;
@@ -105,10 +107,11 @@ function NumberOrText({ common, fieldName, path, name, node, value, locked, onCh
   node: NumberNode;
   value: unknown;
   locked: boolean;
+  /** Empty text is written as such. */
+  emptyCounts: boolean;
   onChange: (v: number | string | undefined) => void;
 }) {
-  const stored = useStoredAt(path);
-  const storedKnown = useStoredKnown();
+  const { stored, storedKnown, remember } = useFallback(path, value);
   // What was typed belongs to the editing session (Save and Discard end it).
   const [typed, setTyped] = useEditingState<string | undefined>(undefined);
   /** Focus is in the box: a key being typed or pasted there shows until the box is left. */
@@ -140,6 +143,8 @@ function NumberOrText({ common, fieldName, path, name, node, value, locked, onCh
         value={textOf(value)}
         stored={storedText}
         storedKnown={storedKnown}
+        remember={remember}
+        emptyIsValue={emptyCounts}
         mono={false}
         rows={3}
         neverShown={neverShown}

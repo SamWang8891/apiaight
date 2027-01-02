@@ -17,6 +17,9 @@
 //    stored exists (where another value stands, or a box is open over the stored one). An empty
 //    box means stored stays when stored exists, and no value otherwise; the words under the box say
 //    which, from the same two facts.
+//    Below rows, Replace keeps the value that stood there (useFallback), which plays the part of stored as
+//    long as the box is open: an empty box leaves it, and "Keep the value set before" puts it back. A
+//    private key replaced by another is in nothing the field retains once the box is left.
 // 4. Every keystroke is the value; nothing is held; leaving the box changes nothing (addendum 20).
 // The session's flags (useEditingState: the box's text, revealed) start over with each editing
 // session and are lost on a remount; nothing shown depends on their surviving one.
@@ -40,10 +43,14 @@ export interface SecretTextProps {
   name: string;
   /** The value in the draft ('' for none). */
   value: string;
-  /** The value as stored in APISIX (the form's baseline at this path); undefined for none. */
+  /** The value as stored in APISIX (the form's baseline at this path), or the one kept in its stead (useFallback); undefined for none. */
   stored: string | undefined;
   /** Whether `stored` is known: below a list's or a map's rows it is not (context.ts BelowRows), so a value there is only "set". */
-  storedKnown?: boolean;
+  storedKnown: boolean;
+  /** Keeps the value that stands there now as `stored`, or forgets it, where what is stored can't be known (useFallback). */
+  remember?: (on: boolean) => void;
+  /** Empty text is a value here (a header's): with nothing stored, an empty box saves it. */
+  emptyIsValue?: boolean;
   mono: boolean;
   rows: number;
   /** Never shown, not even on request (rule 5). */
@@ -61,7 +68,7 @@ const helpWith = (help: ReactNode, empty: string): ReactNode => (
   </>
 );
 
-export function SecretText({ common, name, value, stored, storedKnown = true, mono, rows, neverShown = false, onText }: SecretTextProps) {
+export function SecretText({ common, name, value, stored, storedKnown, remember, emptyIsValue = false, mono, rows, neverShown = false, onText }: SecretTextProps) {
   const locked = useLocked();
   const busy = useBusy();
   /** Session flag: the text typed in the open box this session (undefined: no box opened by typing or Replace). */
@@ -90,7 +97,7 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
   const has = value !== '';
   /** What an empty box writes: the stored value when there is one, else none (rule 3). */
   const emptied = stored ?? '';
-  const emptyWords = stored !== undefined ? t('sf.secret.emptyStored') : t('sf.secret.emptyNone');
+  const emptyWords = stored !== undefined ? t(storedKnown ? 'sf.secret.emptyStored' : 'sf.secret.emptyBefore') : t(emptyIsValue ? 'sf.secret.emptyText' : 'sf.secret.emptyNone');
   const type = (text: string) => {
     setBoxText(text);
     onText(text === '' ? emptied : text);
@@ -107,12 +114,13 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
             setBoxText(undefined);
             setRevealed(false);
             onText(stored);
+            remember?.(false);
           },
           () => replaceRef.current ?? box(),
         )
       }
     >
-      {t('sf.secret.keep')}
+      {t(storedKnown ? 'sf.secret.keep' : 'sf.secret.keepBefore')}
     </Button>
   );
 
@@ -126,7 +134,10 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
           // Left (focus outside the box and its buttons) with a private key in it: masked from now on
           // (rule 5); other text stays as typed.
           if (e.currentTarget.contains(e.relatedTarget)) return;
-          if (holdsPrivateKey(boxText)) setBoxText(undefined);
+          if (holdsPrivateKey(boxText)) {
+            setBoxText(undefined);
+            remember?.(false);
+          }
         }}
       >
         <div className="sf-secret__box">
@@ -178,7 +189,8 @@ export function SecretText({ common, name, value, stored, storedKnown = true, mo
               keepFocus(() => {
                 setRevealed(false);
                 setBoxText('');
-                if (value !== emptied) onText(emptied);
+                if (remember) remember(true);
+                else if (value !== emptied) onText(emptied);
               }, box)
             }
           >
