@@ -1194,6 +1194,8 @@ export const en: Record<string, string> = {
   'up.tls.ca': 'CA certificates',
   'up.tls.caHelp': "Trusted to sign the upstream's certificate.",
   'up.tls.caDefault': "the gateway's trusted certificates",
+  'up.tls.caUnused.default': "No effect unless the upstream's certificate is verified, which the gateway does not do by default. Choose Verify above to check it.",
+  'up.tls.caUnused.off': "No effect: the upstream's certificate is not verified. Choose Verify above to check it.",
   'up.tls.caN': 'CA certificate {n}',
   'up.tls.addCa': 'Add CA certificate',
   'up.tls.removeCa': 'Remove CA certificate {n}',

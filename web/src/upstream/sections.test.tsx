@@ -440,6 +440,22 @@ describe('TLS', () => {
     await waitFor(() => expect(h.value()).toEqual({}));
   });
 
+  // UPSTREAM-16: counted live, with a node whose certificate none of them signed: unset, every request passes; `true`, none does.
+  it.each([
+    [undefined, 'default'],
+    [false, 'off'],
+    [true, undefined],
+  ])('CA certificates while verify is %s: whether they have an effect is said, editing and locked', (verify, why) => {
+    const notes = () => ['default', 'off'].filter((reason) => screen.queryByText(t(`up.tls.caUnused.${reason}`)));
+    const h = renderUpstream({ tls: { ca_certs: ['CA'], ...(verify === undefined ? {} : { verify }) } }, { section: 'tls' });
+    expect(notes()).toEqual(why ? [why] : []);
+    h.update({ locked: true });
+    expect(notes()).toEqual(why ? [why] : []);
+    h.unmount();
+    renderUpstream({ tls: { client_cert_id: 'c1', ...(verify === undefined ? {} : { verify }) } }, { section: 'tls', ctx });
+    expect(notes()).toEqual([]);
+  });
+
   it('a certificate without a key, cleared to enter another: its box stays', async () => {
     const h = renderUpstream({ tls: { client_cert: 'CERT' } }, { section: 'tls' });
     const box = () => screen.getByRole('textbox', { name: t('up.tls.cert') });

@@ -171,7 +171,12 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
               ))}
             </div>
           )}
-          {stream && <StreamNote />}
+          {stream ? (
+            <StreamNote />
+          ) : (
+            // Only nginx's own verification reads them (set_upstream_ssl_opts), off unless its configuration turns it on.
+            cas.length > 0 && tls.verify !== true && <p className="up-warn">{t(tls.verify === false ? 'up.tls.caUnused.off' : 'up.tls.caUnused.default')}</p>
+          )}
         </Field>
       )}
     </div>
