@@ -838,6 +838,10 @@
 }
 
 /* A link alone on its line: as large as a finger needs. */
+:root[data-layout='phone'] .ed-banner {
+  scroll-margin-top: var(--covered-top);
+}
+
 :root[data-layout='phone'] .ed-banner__link,
 :root[data-layout='phone'] .ed-newid__taken {
   position: relative;
