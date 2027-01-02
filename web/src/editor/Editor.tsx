@@ -434,7 +434,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         if (!result.read && mayNotWrite(error)) markReadOnly();
         else toConnect(error);
       }
-      const path = result.path ?? pathOfError(error.errorMsg, kind);
+      const path = result.path ?? pathOfError(error.errorMsg, kind, draft);
       setFailure(saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined }));
       // What the page and the lists hold may be out of date now.
       if (!result.read && maybeStored(error)) void invalidate(kind, parent);
@@ -540,28 +540,29 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         {saveAnyway.offered && !readOnly && <SaveAnywayNotice count={checked.length} />}
         {notice}
         {isNew && start?.copy && !startedOver && <CopyNotice notes={start.copy} />}
-        {isNew && !def.idFromDraft && fixedId === undefined && (
-          <NewIdField
-            kind={kind}
-            parent={parent}
-            value={newId}
-            onChange={setNewId}
-            draft={draft}
-            setDraft={(next) => {
-              setStartedOver(true);
-              edit(next);
-            }}
-            inputRef={idRef}
-            missing={!required.idWaits && idMissing}
-            refused={required.idWaits && required.idPartMissing ? undefined : idRefused}
-            onTyped={required.idTyped}
-            // What a kind's own control would discard by starting the draft over (final wave N2): the form tab's held input, not the JSON tab's, which keeps its text.
-            held={active === JSON_TAB ? [] : pending}
-            // A refused create's id while the field still holds it, else an object of a loaded list that has it (the GET decides).
-            taken={createId !== undefined && failure?.taken === createId ? createId : createId !== undefined ? findInCtx(kind, createId, ctx)?.id : undefined}
-          />
-        )}
         <LockProvider locked={!editable} session={session} busy={saving}>
+          {/* Inside the lock: like the draft, neither the ID nor a kind's own control for it changes while a create is out. */}
+          {isNew && !def.idFromDraft && fixedId === undefined && (
+            <NewIdField
+              kind={kind}
+              parent={parent}
+              value={newId}
+              onChange={setNewId}
+              draft={draft}
+              setDraft={(next) => {
+                setStartedOver(true);
+                edit(next);
+              }}
+              inputRef={idRef}
+              missing={!required.idWaits && idMissing}
+              refused={required.idWaits && required.idPartMissing ? undefined : idRefused}
+              onTyped={required.idTyped}
+              // What a kind's own control would discard by starting the draft over (final wave N2): the form tab's held input, not the JSON tab's, which keeps its text.
+              held={active === JSON_TAB ? [] : pending}
+              // A refused create's id while the field still holds it, else an object of a loaded list that has it (the GET decides).
+              taken={createId !== undefined && failure?.taken === createId ? createId : createId !== undefined ? findInCtx(kind, createId, ctx)?.id : undefined}
+            />
+          )}
           {/* The tabs' view state, kept for the page: a tab switch or Discard remounts them. */}
           <ViewMemory>
             <SaveRefusalsContext value={refusals}>

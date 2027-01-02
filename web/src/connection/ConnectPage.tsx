@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { ArrowLeft, CircleAlert, Server, Trash2, TriangleAlert } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Navigate, NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { AdminClient } from '../api/client';
 import { refusalTitle, type ApiError } from '../api/errors';
@@ -55,7 +55,7 @@ export function ConnectPage() {
 }
 
 function ConnectScreen({ reason, connId, to }: ConnectState) {
-  const { list, active, serverManaged } = useConnections();
+  const { list, active, serverManaged, configError } = useConnections();
   const navigate = useNavigate();
   /** Where to go once connected to `id` (undefined: to a new one): an object's id means nothing on another connection. */
   const next = (id?: string) => (to !== undefined && (serverManaged || connId === undefined || id === connId) ? to : HOME);
@@ -84,6 +84,14 @@ function ConnectScreen({ reason, connId, to }: ConnectState) {
         </p>
         {/* Only while the rejected connection still exists: Back after a fix must not show a stale reason. */}
         {reason && rejected && <Alert title={t('connect.reason.auth')} detail={reason} />}
+        {/* The form asks for an address, which apiaight's own server would have had: nobody should enter one for it here. */}
+        {configError && !target && (
+          <Alert title={t('connect.configError')} detail={`config.json: ${configError}`} hints={[t('connect.configErrorHint')]}>
+            <Button size="sm" onClick={() => window.location.reload()}>
+              {t('error.reload')}
+            </Button>
+          </Alert>
+        )}
         <ConnectForm key={target?.id ?? 'new'} target={target} next={next(target?.id)} onOther={() => setAsking('nobody')} />
         {!serverManaged && !target && list.length > 0 && <SavedList next={next} onUse={() => setAsking('chosen')} />}
         {!serverManaged && <p className="connect-note">{t('connect.note')}</p>}
@@ -102,7 +110,7 @@ function Brand() {
   );
 }
 
-function Alert({ title, detail, hints = [] }: { title: string; detail?: string; hints?: string[] }) {
+function Alert({ title, detail, hints = [], children }: { title: string; detail?: string; hints?: string[]; children?: ReactNode }) {
   return (
     <div className="connect-alert" role="alert">
       <CircleAlert className="connect-alert__icon" aria-hidden="true" size={16} strokeWidth={2.25} />
@@ -114,6 +122,7 @@ function Alert({ title, detail, hints = [] }: { title: string; detail?: string; 
             {hint}
           </p>
         ))}
+        {children && <div className="connect-alert__action">{children}</div>}
       </div>
     </div>
   );

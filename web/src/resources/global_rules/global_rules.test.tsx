@@ -9,6 +9,7 @@ import { resetReadOnlyKeys } from '../../api/write';
 import { t } from '../../i18n';
 import { resetApp } from '../../test/app';
 import { main, openEditor, writesOf } from '../../test/editor';
+import { json } from '../../test/fakeAdmin';
 import { pluginReplies } from '../../test/plugins';
 import { editableControls } from '../../test/schemaForm';
 import { EXPLAINER_KEY } from './PluginsBody';
@@ -98,6 +99,25 @@ describe('a global rule', () => {
     expect(main().getByRole('group', { name: 'http-logger' })).toHaveTextContent(refusal);
     expect(main().getByRole('tab', { name: new RegExp(`^${t('pl.tab')}`) })).toHaveTextContent(t('ui.tabs.errors', { count: 1 }));
     expect(admin.stored('global_rules')[0]).toEqual(DEFAULT);
+  });
+
+  it("a plugin's run condition APISIX can't compile: its refusal, which speaks of 'vars' and names no plugin, lands on that plugin's filter", async () => {
+    const refusal = "failed to validate the 'vars' expression: invalid operator 'nope'";
+    const rule: Obj = { id: 'default', plugins: { 'request-id': { _meta: { filter: [['uri', 'nope', '/a']] } }, gzip: {} } };
+    const replies = { ...pluginReplies(), 'global_rules/default': (req: { method: string }) => (req.method === 'PUT' ? json(400, { error_msg: refusal }) : undefined) };
+    const { user } = await openEditor('#/global_rules/default', { objects: { global_rules: [rule] }, replies });
+    await main().findByRole('heading', { level: 1, name: 'default' });
+    await settled();
+    await user.keyboard('e');
+    await user.click(main().getByRole('switch', { name: t('pl.card.enable', { name: 'gzip' }) }));
+    await save(user);
+    await waitFor(() => expect(main().getAllByRole('alert')[0]).toHaveTextContent(refusal));
+    const card = main().getByRole('group', { name: 'request-id' });
+    if (within(card).getByRole('button', { name: 'request-id' }).getAttribute('aria-expanded') !== 'true') await user.click(within(card).getByRole('button', { name: 'request-id' }));
+    const options = within(card).getByRole('button', { name: new RegExp(`^${t('pl.meta.title')}`) });
+    if (options.getAttribute('aria-expanded') !== 'true') await user.click(options);
+    expect(card.querySelector('.pl-meta')).toHaveTextContent(refusal);
+    expect(main().getByRole('group', { name: 'gzip' })).not.toHaveTextContent(refusal);
   });
 
   it('a secret inside a plugin (http-logger auth_header) is sent back as stored by saves that leave it alone', async () => {
