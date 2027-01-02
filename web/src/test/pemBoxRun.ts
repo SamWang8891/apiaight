@@ -346,7 +346,7 @@ export function otherSplitLabel(m: Model): string {
  * stands in the box, whatever offered it. Every problem a box can state, and a refused file's reason.
  */
 const BY_HAND = [
-  ...['hasKey', 'fileHasKey', 'incomplete', 'notOneKey', 'refNotAlone', 'markerCert', 'markerKey', 'noCertLabel', 'noKeyLabel', 'isCert', 'encrypted'].map((key) => t(`ssl.pem.${key}`)),
+  ...['hasKey', 'fileHasKey', 'incomplete', 'notOneKey', 'refNotAlone', 'refUnfinished', 'markerCert', 'markerKey', 'noCertLabel', 'noKeyLabel', 'isCert', 'encrypted'].map((key) => t(`ssl.pem.${key}`)),
   t('ssl.pem.fileRefused', { problem: '\u0000' }).split('\u0000')[0] as string,
 ];
 /** What a message that names a refused file's bare reason says after it (fix round 1, R3.1: the reason itself stays). */
@@ -884,18 +884,23 @@ export class BoxRun {
       expect(el === active, `${where}: the box has focus`).toBe(m.focused);
     }
     const scope = within(this.scope());
-    const shows = (key: string) => scope.queryByText(t(key)) !== null;
+    const shows = (key: string, params?: Record<string, string>) => scope.queryByText(t(key, params)) !== null;
     if (m.kind === 'key') {
       // Rule 9: Keep the entered key wherever an open box stands over a key that is still the value (F1).
       expect(this.button(t('ssl.key.keep')) !== null, `${where}: Keep the entered key`).toBe(keepOffered(m));
       // What the page says of the key (rules 3, 4): entered (closed), or what stays while held or empty:
-      // the key that stood, or a value taken in the box since (a reference), named as such (F1).
+      // the key that stood, or a value taken in the box since (a reference), named as such (F1). A
+      // reference is shown, with what an empty box goes back to when that is something else.
       const quiet = present(m) && (held(m) || m.text.trim() === '');
-      expect(shows('ssl.key.entered'), `${where}: "entered"`).toBe(!present(m));
+      const ref = m.value !== undefined && isRef(m.value) ? { ref: m.value } : undefined;
+      const over = m.value !== standing(m) && standing(m) !== undefined;
+      expect(shows('ssl.key.entered'), `${where}: "entered"`).toBe(!present(m) && !ref);
+      if (ref) expect(shows('ssl.key.enteredRef', ref), `${where}: the reference entered`).toBe(!present(m));
       // B23: a key taken from its BEGIN line says when what came before it was left out.
       expect(shows('ssl.key.leftOut'), `${where}: the lines before the key were left out`).toBe(!present(m) && m.leftOut);
-      expect(shows('ssl.key.stays'), `${where}: the key that stood stays`).toBe(quiet && m.value !== undefined && m.value === standing(m));
-      expect(shows('ssl.key.refStays'), `${where}: the reference taken here stays`).toBe(quiet && m.value !== undefined && m.value !== standing(m));
+      expect(shows('ssl.key.stays'), `${where}: the key that stood stays`).toBe(quiet && m.value !== undefined && !ref);
+      if (ref) expect(shows('ssl.key.refStays', ref), `${where}: the reference stays`).toBe(quiet && !over);
+      if (ref) expect(shows('ssl.key.refStaysOver', ref), `${where}: the reference taken here stays, over what was entered before`).toBe(quiet && over);
       expect(shows('ssl.key.none'), `${where}: no key`).toBe(quiet && m.value === undefined);
       if (quiet && m.value !== undefined && m.value !== standing(m)) this.cov.add('the note names a value taken in the key box');
     } else {

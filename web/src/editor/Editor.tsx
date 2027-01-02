@@ -418,7 +418,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       goToField(refusal.path);
       if ('unchecked' in result && result.unchecked.kind === 'auth') toConnect(result.unchecked);
     } else {
-      // Refused by APISIX: focus goes back where the user was once the page shows why.
+      // Focus goes back where the user was once the page shows why.
       refocusNext.current = { left, place, pressed, anyway };
       const { error } = result;
       if (original && isAbsent(error)) {
@@ -435,10 +435,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         else toConnect(error);
       }
       const path = result.path ?? pathOfError(error.errorMsg, kind, draft);
-      setFailure(saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined }));
+      const refusal = saveFailure(error, { path, read: result.read, noId: isNew && createId === undefined });
+      setFailure(refusal);
       // What the page and the lists hold may be out of date now.
       if (!result.read && maybeStored(error)) void invalidate(kind, parent);
-      goToField(path);
+      goToField(refusal.path);
     }
   }
 

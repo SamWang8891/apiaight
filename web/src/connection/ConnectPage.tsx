@@ -293,6 +293,7 @@ function ConnectForm({ target, next, onOther }: { target?: SavedConnection; next
         label={t('connect.key')}
         secret
         mono
+        autoComplete="off"
         value={key}
         required={!askUrl || keyRequired}
         autoFocus={!askUrl}

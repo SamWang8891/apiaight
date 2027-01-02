@@ -18,6 +18,7 @@ import { Button, Switch, useLocked } from '../ui';
 import { hasPart, lackOf, newBlock, withParts, type CheckBlock, type CheckPart } from './checkParts';
 import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
+import { hostUnused, rewrittenHost } from './probeHost';
 import { byDefault, num, obj, str, type SectionProps } from './values';
 
 const PROTOCOLS = ['http', 'https', 'tcp'];
@@ -163,6 +164,8 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
   const activeType = str(active?.type) ?? 'http';
   const passiveType = str(passive?.type) ?? 'http';
   const http = activeType !== 'tcp';
+  const rewritten = rewrittenHost(value);
+  const unused = hostUnused(value);
 
   return (
     <div className="ed-stack up-hc">
@@ -181,7 +184,8 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
         {active !== undefined && (
           <div className="up-sections">
             {/* Three to a row: the probe is open by default, and the tab stays about one screen. */}
-            <Part title={t('up.hc.probe')} summary={probeSummary(active)} issues={countUnder(issues, 'active', (k) => PROBE_KEYS.has(k))} open three>
+            <Part title={t('up.hc.probe')} summary={probeSummary(active, unused !== undefined)} issues={countUnder(issues, 'active', (k) => PROBE_KEYS.has(k))} open three>
+              {unused && <p className="up-warn ed-wide">{t(`up.hc.hostUnused.${unused}`, { host: rewritten ?? '' })}</p>}
               {protocol(a)}
               {http && (
                 <ChoiceSelect
@@ -197,7 +201,15 @@ export function HealthChecks({ value, onChange, issues, subsystem }: SectionProp
               {http && (
                 <TextField label={t('up.hc.path')} mono byDefault="/" value={str(active.http_path) ?? ''} error={a.issue('http_path')} onChange={(e) => a.set(['http_path'], e.target.value)} />
               )}
-              <TextField label={t('up.hc.host')} mono byDefault={t('up.hc.hostDefault')} value={str(active.host) ?? ''} error={a.issue('host')} onChange={(e) => a.set(['host'], e.target.value)} />
+              <TextField
+                label={t('up.hc.host')}
+                mono
+                byDefault={rewritten ?? t('up.hc.hostDefault')}
+                help={http ? t('up.hc.hostHelp') : undefined}
+                value={str(active.host) ?? ''}
+                error={a.issue('host')}
+                onChange={(e) => a.set(['host'], e.target.value)}
+              />
               {number(a, ['port'], t('up.hc.port'), { min: 1, max: 65535, byDefault: t('up.hc.portDefault') })}
               {number(a, ['timeout'], t('up.hc.timeout'), { integer: false, min: 0, byDefault: 1, help: t('up.conn.seconds') })}
               {number(a, ['concurrency'], t('up.hc.concurrency'), { byDefault: 10, help: t('up.hc.concurrencyHelp') })}

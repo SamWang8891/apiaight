@@ -14,6 +14,13 @@ const MULTILINE_KEY = /(^|_)(body|template|pem|cert|certificate|private_key|publ
  * What is in neither list still keeps its line breaks: a value that holds some gets a text area (ui/lineBreaks.ts).
  */
 const MULTILINE_BESIDE: Readonly<Record<string, string>> = { model: 'policy', policy: 'model', 'conf.value': 'name' };
+/**
+ * Required texts for which empty text does something of its own, found the same way: response-rewrite deletes
+ * what the regex matches; data-mask does too, or blanks the value; an external plugin takes no configuration.
+ * Any other required text left empty is a mistake, and reads "Required".
+ */
+const MAY_BE_EMPTY_BESIDE: Readonly<Record<string, string>> = { 'filters.replace': 'regex', 'request.value': 'action', 'conf.value': 'name' };
+const isListed = (list: Readonly<Record<string, string>>, at: string, ctx: Ctx): boolean => Object.hasOwn(list, at) && ctx.beside.has(list[at] ?? '');
 const MULTILINE_DESCRIPTION = /\b(PEM|Lua (code|function)|template)\b/i;
 /** Names of values that are one line however long they may be (URIs, hosts, names, patterns). */
 const ONE_LINE_KEY = /(^|_)(uri|uris|url|urls|host|hosts|endpoint|path|paths|addr|address|addresses|domain|discovery|origin|origins|dn|server|servers|ip|ips|cidr|regex|pattern|name|names|rules)(_|$)/i;
@@ -44,7 +51,7 @@ export function stringNode(s: Obj, ctx: Ctx, enumValues?: string[]): StringNode 
   // A private key no view shows (a plugin's own upstream's tls.client_key): a multi-line secret, never revealed.
   const neverShown = !enumValues && isNeverShownName(key);
   const secret = !enumValues && (isSecretField(ctx) || neverShown);
-  const beside = Object.hasOwn(MULTILINE_BESIDE, at) && ctx.beside.has(MULTILINE_BESIDE[at] ?? '');
+  const beside = isListed(MULTILINE_BESIDE, at, ctx);
   const oneLine = ONE_LINE_KEY.test(key) || (format !== undefined && MONO_FORMATS.has(format));
   const multiline =
     neverShown ||
@@ -62,6 +69,7 @@ export function stringNode(s: Obj, ctx: Ctx, enumValues?: string[]): StringNode 
   if (typeof s.pattern === 'string') node.pattern = s.pattern;
   if (num(s.minLength) !== undefined) node.minLength = num(s.minLength);
   if (maxLength !== undefined) node.maxLength = maxLength;
+  if (isListed(MAY_BE_EMPTY_BESIDE, at, ctx)) node.mayBeEmpty = true;
   return node;
 }
 
