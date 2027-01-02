@@ -6,6 +6,7 @@ import { CodeEditor, Field, Textarea, useEditingState, useLocked, usePending, us
 import { parseLoss } from '../../ui/jsonText';
 import type { Node } from '../analyze';
 import { useEncryptPaths, useFieldError, useFieldId, useFieldName } from '../context';
+import { isEmpty } from '../model';
 import { holdsKeyMaterial, mayHoldNotes, newKeyNotes, unveilValue, veilTypedText, veilValue, type KeyNotes } from '../../schema/keyNotes';
 import { hideNeverShown, isNeverShownName, keyPath, redactSecrets } from '../../schema/secrets';
 import { jsonType } from '../node';
@@ -21,9 +22,10 @@ function veiledText(value: unknown, notes: KeyNotes, under: string | undefined):
   return { text: toText(veiled.value), notes: veiled.notes };
 }
 
-/** Whether `text` is `value` written as JSON, its notes read back (so a new value from outside need not replace it). */
+/** Whether `text` is `value` written as JSON, its notes read back (so a new value from outside need not replace it). `under` is none where the JSON is the whole form. */
 function says(text: string, value: unknown, notes: KeyNotes, under: string | undefined): boolean {
-  if (text.trim() === '') return value === undefined;
+  // No text takes the value away; the whole form is an empty object then (SchemaForm).
+  if (text.trim() === '') return value === undefined || (under === undefined && isEmpty(value));
   try {
     const back = unveilValue(JSON.parse(text), notes, { under, before: value });
     return back.ok && JSON.stringify(back.value) === JSON.stringify(value);
