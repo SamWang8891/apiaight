@@ -61,6 +61,10 @@ A route, with a plugin's form open:
 ![A route editor, light theme](docs/screenshots/route-editor-light.png)
 ![A route editor, dark theme](docs/screenshots/route-editor-dark.png)
 
+On a phone: a list, the menu, an upstream's nodes, and a route's plugins in the dark theme:
+
+![The phone layout](docs/screenshots/phone.png)
+
 ## Three ways to run it
 
 | | Single file | Static folder | Docker |
