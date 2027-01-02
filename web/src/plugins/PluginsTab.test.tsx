@@ -402,6 +402,27 @@ describe('_meta', () => {
     expect(within(signIn.el).queryByRole('textbox', { name: 'error_response' })).not.toBeInTheDocument();
   });
 
+  it('error_response: a box that is emptied stays the box it is, with the focus: what is typed next goes in there', async () => {
+    const { user, value, el } = await openMeta('route', { 'key-auth': {} });
+    // Put there in the card's JSON view, in the other kind than the box that was offered with none set.
+    await user.click(within(el).getByRole('button', { name: t('pl.card.json') }));
+    const config = await within(el).findByRole('textbox', { name: t('pl.card.jsonLabel', { name: 'key-auth' }) });
+    await replaceCode(user, config, '{"_meta": {"error_response": {"code": 1}}}');
+    const json = await within(el).findByRole('textbox', { name: t('pl.meta.errorJsonLabel') });
+    await user.click(json);
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    expect(value()).toEqual({ 'key-auth': {} });
+    expect(json).toHaveFocus();
+    await user.paste('{"code": 2}');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: { code: 2 } } } });
+
+    await replaceCode(user, config, '{"_meta": {"error_response": "Denied"}}');
+    await user.clear(within(el).getByRole('textbox', { name: 'error_response' }));
+    expect(value()).toEqual({ 'key-auth': {} });
+    await user.keyboard('No');
+    expect(value()).toEqual({ 'key-auth': { _meta: { error_response: 'No' } } });
+  });
+
   it('error_response: switching between text and JSON converts the value ({"message": text})', async () => {
     const { user, value, el } = await openMeta('route', { 'key-auth': { _meta: { error_response: 'Denied' } } });
     await user.click(within(el).getByRole('combobox', { name: t('pl.meta.errorKind') }));

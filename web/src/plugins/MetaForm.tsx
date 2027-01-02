@@ -153,9 +153,11 @@ export function MetaForm({ meta, onChange, info, issues, idPrefix, name, disable
   const offerError = errorResponseIgnored === undefined || errorResponse !== undefined;
   // What the field is for, in its scope: where APISIX ignores it, why (never what it would send).
   const errorHelp = errorResponseIgnored === undefined ? t('pl.meta.errorHelp') : t(`pl.meta.errorIgnored.${errorResponseIgnored}`);
-  // How error_response is written: follows the stored value, else the user's pick.
-  const [pick, setPick] = useState<'text' | 'json'>(isObj(errorResponse) ? 'json' : 'text');
-  const kind = isObj(errorResponse) ? 'json' : typeof errorResponse === 'string' ? 'text' : pick;
+  // How error_response is written: as the one that is set; with none, as the last one was (so a box that is emptied stays) or as picked.
+  const written = isObj(errorResponse) ? 'json' : typeof errorResponse === 'string' ? 'text' : undefined;
+  const [pick, setPick] = useState<'text' | 'json'>('text');
+  if (written && written !== pick) setPick(written);
+  const kind = written ?? pick;
   const errorHeld = useHeld();
   const errorRef = useRef<HTMLDivElement>(null);
   /**
