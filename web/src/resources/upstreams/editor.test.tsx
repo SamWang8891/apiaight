@@ -142,6 +142,25 @@ describe('the upstream editor', () => {
     expect(await main().findByRole('textbox', { name: t('up.discovery.service') })).toHaveValue('');
   });
 
+  // A save in flight locks the form, and its refusal is when the old settings are wanted back.
+  it('what a switch removed comes back after a save that APISIX refused, too', async () => {
+    const { user, admin } = await openEditor('#/upstreams/web-pool?tab=nodes', {
+      objects: { upstreams: [POOL] },
+      replies: { 'upstreams/web-pool': (req) => (req.method === 'PUT' ? json(400, { error_msg: 'no such registry' }) : undefined) },
+    });
+    await main().findByRole('heading', { level: 1, name: 'web-pool' });
+    await user.keyboard('e');
+    await user.click(await main().findByRole('radio', { name: t('up.target.discovery') }));
+    await user.type(await main().findByRole('combobox', { name: t('up.discovery.type') }), 'dns');
+    await user.type(main().getByRole('textbox', { name: t('up.discovery.service') }), 'orders');
+    await user.click(main().getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    await main().findAllByText(/no such registry/);
+    await user.click(await main().findByRole('radio', { name: t('up.target.nodes') }));
+    expect(await main().findByRole('textbox', { name: t('up.nodes.hostN', { n: 2 }) })).toHaveValue('10.0.0.12');
+    expect(main().queryByText(t('editor.unsaved'))).not.toBeInTheDocument();
+  });
+
   // Fix round 1, F2: a mode chosen without typing is editing state: it survives a tab switch within the
   // session, and the session's end (Discard, a save) forgets it; the locked view says what is stored.
   it('a client-certificate mode chosen without typing: kept through a tab switch, gone after Discard and after a save', async () => {

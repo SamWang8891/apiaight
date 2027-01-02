@@ -101,7 +101,7 @@ describe('the node list', () => {
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
-    // The list stays, empty, while it is being edited (upstreamIssues asks for a node).
+    // The list stays, empty: APISIX stores it, and a note says what it does.
     expect(h.value().nodes).toEqual([]);
   });
 
