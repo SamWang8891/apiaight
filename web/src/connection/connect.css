@@ -139,6 +139,10 @@
   margin-top: var(--s1);
 }
 
+.connect-alert__action {
+  margin-top: var(--s2);
+}
+
 .connect-reason {
   margin-top: var(--s4);
   padding: var(--s2) var(--s3);

@@ -45,6 +45,8 @@ export interface Connections {
   keyRequired: boolean;
   /** Server-managed only: the base URL of the server's Admin API proxy (what a key is checked against). */
   serverBaseUrl?: string;
+  /** Static mode only because ./config.json could not be read: why. apiaight's own server may be there all the same. */
+  configError?: string;
 }
 
 export interface ConnectionStore {
@@ -62,11 +64,11 @@ interface State {
 export const SERVER_CONNECTION_ID = 'server';
 
 /**
- * Creates the connection store for one app. Static mode (no `server`): any number of saved
+ * Creates the connection store for one app. Static mode (no `server`, or a `configError`): any number of saved
  * connections. Server-managed: saved connections are ignored; there is one connection to the
  * server's proxy, implicit when the server holds the key, otherwise made by entering a key.
  */
-export function createConnectionStore(server?: ServerConfig): ConnectionStore {
+export function createConnectionStore(server?: ServerConfig, configError?: string): ConnectionStore {
   const listeners = new Set<() => void>();
   const mode = !server ? 'static' : server.keyRequired ? 'serverKey' : 'serverAuto';
   const serverBase = server ? serverBaseUrl(server) : '';
@@ -141,6 +143,7 @@ export function createConnectionStore(server?: ServerConfig): ConnectionStore {
     serverManaged: mode !== 'static',
     keyRequired: mode === 'serverKey',
     serverBaseUrl: server ? serverBase : undefined,
+    configError,
   });
 
   // Another tab saved, removed or replaced a connection: take its list. This tab stays on its connection,

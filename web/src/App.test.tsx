@@ -87,6 +87,41 @@ describe('App', () => {
 
 });
 
+describe('config.json could not be read', () => {
+  const alert = () => screen.findByRole('alert');
+
+  it.each([
+    ['HTTP 502', () => html502()],
+    ['Failed to fetch', () => 'network' as const],
+  ])("%s: Connect says so before an address or a key is entered, since apiaight's server may be behind it", async (reason, config) => {
+    renderApp({ hash: '#/upstreams', config });
+    expect(await alert()).toHaveTextContent(t('connect.configError'));
+    expect(await alert()).toHaveTextContent(reason);
+    expect(within(await alert()).getByRole('button', { name: t('error.reload') })).toBeInTheDocument();
+    // Some static hosts answer 5xx for a file they lack: the form works as ever.
+    expect(screen.getByLabelText(t('connect.url'))).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/connect');
+  });
+
+  it('the reload then opens the page that was asked for', async () => {
+    renderApp({ hash: '#/connect', state: { to: '/upstreams' }, config: { adminBase: '/apisix/admin', keyRequired: false } });
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+  });
+
+  it('a saved connection opens all the same', async () => {
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    renderApp({ hash: '#/routes', config: () => html502() });
+    expect(await screen.findByRole('heading', { level: 1, name: new RegExp(`^${t('kind.routes.plural')}`) })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a 404 is a static host without one: nothing to say', async () => {
+    renderApp({ hash: '#/connect' });
+    expect(await screen.findByLabelText(t('connect.url'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('server-managed (config.json)', () => {
   it('{adminBase, keyRequired: false} skips the Connect page and talks to the page origin without a key', async () => {
     const { admin } = renderApp({ config: { adminBase: '/apisix/admin', keyRequired: false } });

@@ -100,7 +100,8 @@ Unzip it and open `index.html`: double-click it (it works from `file://`), or pu
 web server's directory, at any path (it uses hash routing, so it needs no rewrite rules). Connect as
 above. `index.html` is the single file, so it loads nothing else. The page first asks for
 `config.json` next to itself to find out whether apiaight's own server is behind it; on a plain file
-server that request answers 404, and from disk it fails. Both are expected.
+server that request answers 404, and from disk it fails. Both are expected. On a host that answers it
+with a server error, the Connect page says that it couldn't tell; connect there all the same.
 
 ## Admin keys
 
