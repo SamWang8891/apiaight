@@ -3,6 +3,8 @@ export const SOON = 500;
 const NEAR = 24;
 /** How long (ms) the later ones of a quick row of presses go with the first: who presses on after that means what is there by then. */
 const LONGEST = 1000;
+/** How long (ms) a press may be held and still be the one a click came from. */
+const HELD = 1000;
 
 /**
  * What goes as it is pressed, and has a list under it: the buttons around the rows, a dialog and the page beside
@@ -25,6 +27,10 @@ let startBefore: Start | undefined;
 let run = 0;
 let presses = 0;
 let touched = false;
+/** When the page was last pressed, how many presses no click has come from yet, and whether the click under way came from one. */
+let pressedAt = -Infinity;
+let unclicked = 0;
+let ownPress = false;
 
 function startOf({ target, timeStamp }: PointerEvent): Start {
   const on = target instanceof Element ? (target.closest('[data-row]') ?? target.closest(COVERS)) : null;
@@ -49,6 +55,8 @@ export function followTaps(): void {
     before = last;
     last = e;
     presses++;
+    unclicked = e.timeStamp - pressedAt < HELD ? unclicked + 1 : 1;
+    pressedAt = e.timeStamp;
     touched = e.pointerType !== 'mouse';
   };
   // The system may allow a mouse more time for a double click than half a second.
@@ -65,11 +73,22 @@ export function followTaps(): void {
   const onWheel = (e: WheelEvent) => {
     if (Math.abs(e.deltaY) >= NEAR) setApart();
   };
+  const onCancel = () => {
+    setApart();
+    unclicked = 0;
+  };
+  // Before anyone asks about the click (wasPressed). A key's has no count, and leaves a press its own.
+  const onClick = (e: MouseEvent) => {
+    if (e.detail === 0) return;
+    ownPress = unclicked > 0 && e.timeStamp - pressedAt < HELD;
+    if (ownPress) unclicked--;
+  };
   document.addEventListener('pointerdown', onPress, true);
   document.addEventListener('mousedown', onMouse, true);
   document.addEventListener('input', setApart, true);
   document.addEventListener('wheel', onWheel, { capture: true, passive: true });
-  document.addEventListener('pointercancel', setApart, true);
+  document.addEventListener('pointercancel', onCancel, true);
+  document.addEventListener('click', onClick, true);
   document.addEventListener('keydown', () => (touched = false), true);
 }
 
@@ -103,15 +122,12 @@ export function firstPressed(click: { detail: number }): Element | null {
   return click.detail !== 0 && run > 1 ? (start?.on ?? null) : null;
 }
 
-/** How long (ms) a press may be held and still be the one a click came from. */
-const HELD = 1000;
-
 /**
- * Whether a click came from a mouse or a finger that pressed the page. A key's has no count; a click by assistive
- * technology may have one, like a mouse's, but no press before it: what was pressed earlier says nothing of it.
+ * Whether the click under way came from a mouse or a finger that pressed the page. A key's has no count; a click by
+ * assistive technology may have one, like a mouse's, but no press of its own: what was pressed earlier says nothing of it.
  */
-export function wasPressed(click: { detail: number; timeStamp: number }): boolean {
-  return click.detail !== 0 && !!last && click.timeStamp - last.timeStamp < HELD;
+export function wasPressed(click: { detail: number }): boolean {
+  return click.detail !== 0 && ownPress;
 }
 
 /** How often the page has been pressed so far. What comes up keeps it, for `isStrayTap`. */

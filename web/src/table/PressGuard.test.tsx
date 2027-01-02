@@ -229,6 +229,17 @@ describe.each(['phone', 'desktop'])('a press on a status switch; %s', (layout) =
     expect(written()).toEqual(['a', 'b', 'c']);
   });
 
+  it('nor is one that follows a real press at once', () => {
+    const { show, written } = renderRows([A, B, C]);
+    clock += 5000;
+    press('a');
+    show([B, C]);
+    clock += 150;
+    fire('click', switchOf('b'), middle(0));
+    fire('click', switchOf('c'), middle(1));
+    expect(written()).toEqual(['a', 'b', 'c']);
+  });
+
   it('is never stopped by the keyboard: a key acts on what has the focus', () => {
     const { show, written } = renderRows([A, B, C]);
     clock += 5000;

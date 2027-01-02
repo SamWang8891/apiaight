@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { firstPressed, followTaps, isSecondTap, isSecondTouch } from './doubleTap';
+import { firstPressed, followTaps, isSecondTap, isSecondTouch, wasPressed } from './doubleTap';
 
 beforeAll(followTaps);
 
@@ -183,5 +183,51 @@ describe('firstPressed: what the first of a quick row of presses was on', () => 
     press('mouse', later(1000), 300, 20, at(0));
     press('mouse', later(100), 300, 20, at(0));
     expect(firstPressed({ detail: 0 })).toBeNull();
+  });
+});
+
+describe('wasPressed: whether a click came from a press on the page', () => {
+  /** A click at that time, and what is told of it, to everyone who asks. */
+  function click(at: number, detail = 1): boolean {
+    const e = new MouseEvent('click', { bubbles: true, detail });
+    Object.defineProperty(e, 'timeStamp', { value: at });
+    document.body.dispatchEvent(e);
+    expect(wasPressed(e)).toBe(wasPressed(e));
+    return wasPressed(e);
+  }
+
+  it('each press has one click: another one, as of assistive technology, has none, however soon', () => {
+    press('mouse', 500_000);
+    expect(click(500_080)).toBe(true);
+    for (const at of [500_150, 500_300, 500_450]) expect(click(at)).toBe(false);
+  });
+
+  it('two presses before their clicks, as on a busy page: both', () => {
+    press('touch', 510_000);
+    press('touch', 510_200);
+    expect([click(510_210), click(510_220), click(510_230)]).toEqual([true, true, false]);
+  });
+
+  it('a key’s click has none, and leaves a press its own', () => {
+    press('mouse', 520_000);
+    expect(click(520_050, 0)).toBe(false);
+    expect(click(520_100)).toBe(true);
+  });
+
+  it('a press that no click came from is not taken for a later one’s: a finger that scrolled, or one long ago', () => {
+    press('touch', 530_000);
+    document.body.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+    expect(click(530_200)).toBe(false);
+    press('mouse', 540_000);
+    expect(click(541_000)).toBe(false);
+    press('mouse', 541_100);
+    expect([click(541_150), click(541_200)]).toEqual([true, false]);
+  });
+
+  it('a press is its click’s though the wheel was turned, or something typed, before it was let go', () => {
+    press('mouse', 550_000);
+    document.body.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 100 }));
+    document.body.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(click(550_100)).toBe(true);
   });
 });
