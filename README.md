@@ -169,6 +169,7 @@ as it is. To search one field, name it:
 | `-plugin=key-auth`                | routes `key-auth` does not run on                            |
 | `plugin-off=key-auth`             | routes where `key-auth` is set but does not run              |
 | `service=""`                      | routes with no service                                       |
+| `health=incomplete`               | health checks that APISIX does not run in full               |
 | `name="my route"`                 | a value with a space or a comma, in quotes                   |
 | `status=enabled uri:/v1 billing`  | all of these at once, `billing` in any field                 |
 
@@ -179,8 +180,9 @@ list. The search is kept in the page's address, so a bookmark or a link opens it
 What a route gets from elsewhere counts: `host` and `node` include its service's, and `plugin` the
 plugins of its service and plugin config, but not those of global rules. `service`, `upstream`,
 `plugin-config` and `group` take a name or an ID, and `upstream=inline` finds objects with an
-upstream of their own. A host is compared as it is written: `host=a.example.com` does not find
-`*.example.com`. Secrets are never searched or suggested.
+upstream of their own: on those, `health` goes by that upstream's health checks. A host is compared as
+it is written: `host=a.example.com` does not find `*.example.com`. Secrets are never searched or
+suggested.
 
 When something a condition or a quick filter needs could not be loaded (the services, say), the rows it
 can't decide on are left out, and a line above the list says how many and why.

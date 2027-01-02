@@ -77,7 +77,7 @@ function matching(draft: Obj, ctx: Ctx): ReactNode {
 function upstream(draft: Obj, ctx: Ctx): ReactNode {
   const target = targetOf(draft, ctx);
   const label = target.viaService !== undefined ? `${target.label} ${t('rt.up.viaService', { name: target.viaService })}` : target.label;
-  return <Parts parts={[label, ...(target.nodes.length > 0 ? [<Mono key="nodes" values={target.nodes} />] : [])]} />;
+  return <Parts parts={[label, ...(target.nodes.length > 0 ? [<Mono key="nodes" values={target.nodes} />] : []), ...(target.checks !== undefined ? [target.checks] : [])]} />;
 }
 
 function plugins(draft: Obj, ctx: Ctx): ReactNode {

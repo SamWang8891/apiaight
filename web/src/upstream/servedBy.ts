@@ -1,0 +1,31 @@
+// Which routes send requests to an upstream that others can use: an upstream object, or a service's own.
+// A stream connection and an HTTP request read some of its settings differently (the timeouts). Pure.
+import type { Obj } from '../api/types';
+import type { Ctx } from '../resources/ctx';
+import { ownUpstream, referencesTo, resolveRef, upstreamSummary, type Subsystem } from '../resources/resolve';
+
+/** The stored object an upstream belongs to, where others can use it through that object. */
+export interface UpstreamOwner {
+  kind: 'upstreams' | 'services';
+  id: string;
+}
+
+/**
+ * Whether HTTP routes and stream routes use it: naming it, in a traffic-split rule too, or through their
+ * service, whose upstream the two read differently (upstreamSummary). What a list not loaded yet would tell
+ * is not in it.
+ */
+export function servedBy({ kind, id }: UpstreamOwner, ctx: Ctx): { http: boolean; stream: boolean } {
+  const inherits = (value: Obj, subsystem: Subsystem): boolean => {
+    const { source, refId } = upstreamSummary(value, ctx, subsystem);
+    if (source !== 'service' || (kind === 'services' && refId !== id)) return false;
+    const service = resolveRef('services', refId, ctx)?.item;
+    const own = service && ownUpstream(service.value, ctx, subsystem === 'stream');
+    return kind === 'services' ? own?.source === 'inline' : own?.source === 'upstream' && own.refId === id;
+  };
+  const named = kind === 'upstreams' ? referencesTo('upstreams', id, ctx).map((ref) => ref.kind) : [];
+  return {
+    http: named.some((from) => from !== 'services' && from !== 'stream_routes') || ctx.routes.some((route) => inherits(route.value, 'http')),
+    stream: named.includes('stream_routes') || ctx.streamRoutes.some((route) => inherits(route.value, 'stream')),
+  };
+}

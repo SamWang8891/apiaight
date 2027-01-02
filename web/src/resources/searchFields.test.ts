@@ -83,6 +83,37 @@ describe('routes', () => {
     }
   });
 
+  it.each(['routes', 'stream_routes', 'services'] as const)('%s: health, of the upstream of its own that is used; not of an upstream object or the service’s', (kind) => {
+    const WHOLE = { healthy: {}, unhealthy: {} };
+    const dead = { nodes: {}, checks: { active: {} } };
+    const ctx = ctxOf({ services: [itemOf('s1', { upstream: dead })], upstreams: [itemOf('u1', dead)] });
+    const items = [
+      itemOf('dead', { upstream: dead }),
+      itemOf('whole', { upstream: { nodes: {}, checks: { active: WHOLE } } }),
+      itemOf('both', { upstream: { nodes: {}, checks: { active: WHOLE, passive: WHOLE } } }),
+      itemOf('unchecked', { upstream: { nodes: {} } }),
+      itemOf('points', { upstream_id: 'u1' }),
+      itemOf('ignored', { upstream_id: 'u1', upstream: dead }),
+      ...(kind === 'services' ? [] : [itemOf('inherits', { service_id: 's1' })]),
+    ];
+    const found = (text: string, env = ctx) => find(kind, items, text, { ctx: env });
+    for (const [text, expected] of [
+      ['health=incomplete', ['dead']],
+      ['health=active', ['whole']],
+      ['health=both', ['both']],
+      ['health=off', ['unchecked']],
+    ] as const) expect(found(text).ids, text).toEqual(expected);
+    // What decides is the object's own: no list has to be there.
+    const none = ctxOf({ loaded: { services: false, upstreams: false } });
+    expect(found('health=incomplete', none)).toMatchObject({ ids: ['dead'], undecided: { count: 0 } });
+  });
+
+  it('health of a stream route: its passive checks count failed connections whatever is stored in them', () => {
+    const upstream = { nodes: {}, checks: { active: { healthy: {}, unhealthy: {} }, passive: {} } };
+    expect(ids('stream_routes', [itemOf('a', { upstream })], 'health=both')).toEqual(['a']);
+    expect(ids('routes', [itemOf('a', { upstream })], 'health=incomplete')).toEqual(['a']);
+  });
+
   it('plugin: what runs, inherited ones included, in the order APISIX lays them; plugin-off: what is set and does not run', () => {
     expect(routes('plugin=key-auth').ids).toEqual(['r1']);
     expect(routes('-plugin=key-auth').ids).toEqual(['r2', 'r3', 'r4']);

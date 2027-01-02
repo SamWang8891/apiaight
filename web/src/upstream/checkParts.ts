@@ -78,3 +78,6 @@ export function gapOf(up: Obj, which: CheckBlock, subsystem?: Subsystem): string
   const lack = lackOf(which, block, checksRunIn(up, subsystem));
   return lack && t(`up.hc.gap.${which}.${lack}`);
 }
+
+/** The gaps of both blocks (gapOf); empty when the checks run in full, and when there are none. */
+export const gapsOf = (up: Obj, subsystem?: Subsystem): string[] => (['active', 'passive'] as const).map((which) => gapOf(up, which, subsystem)).filter((gap) => gap !== undefined);

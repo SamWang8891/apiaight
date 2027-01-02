@@ -7,5 +7,6 @@ import './upstream.css';
 
 export function SectionTab({ section, draft, setDraft, issues, ctx, original }: TabProps & { section: SectionId }) {
   const s = upstreamSections.find((candidate) => candidate.id === section);
-  return <div className="up up--tab">{s?.render({ value: draft, onChange: setDraft, issues, ctx, stored: original?.value })}</div>;
+  const owner = original && ({ kind: 'upstreams', id: original.id } as const);
+  return <div className="up up--tab">{s?.render({ value: draft, onChange: setDraft, issues, ctx, owner, stored: original?.value })}</div>;
 }

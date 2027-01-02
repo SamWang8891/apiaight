@@ -7,12 +7,14 @@
 // then, keeps the choice of all); no Host header (pass_host is read on the
 // http path only) and no keepalive pool (apisix/balancer.lua 26: http only) — offered only when one
 // is stored, with a note, so it shows and can be removed.
+import { useMemo } from 'react';
 import { setPath } from '../editor/draft';
 import { t } from '../i18n';
 import { useEditingState, useLocked } from '../ui';
 import { ChoiceSelect, Group, KafkaNote, NumberField, StreamNote, TextField } from './fields';
 import { bind, byDefault, num, obj, str, type SectionProps } from './values';
 import { DEFAULT_SCHEME, DEFAULT_STREAM_SCHEME, isKafka, servesStream, STREAM_SCHEMES } from './meta';
+import { servedBy } from './servedBy';
 import { useRemoved } from './useRemoved';
 
 /** The schema's `scheme` enum, the HTTP ones first. */
@@ -37,7 +39,12 @@ export function ConnectionSection(p: SectionProps) {
   const scheme = str(value.scheme);
   const schemes = stream ? STREAM_SCHEMES : SCHEMES;
   const l4 = servesStream(scheme, p.subsystem);
-  const defaults = l4 ? STREAM_DEFAULTS : HTTP_DEFAULTS;
+  // Used by both kinds of route, the defaults are HTTP's, where 600 would hold a request to a dead node that long.
+  const { kind, id } = p.owner ?? {};
+  const use = useMemo(() => (kind && id !== undefined ? servedBy({ kind, id }, p.ctx) : undefined), [kind, id, p.ctx]);
+  const streamOnly = l4 || (use !== undefined && use.stream && !use.http);
+  const defaults = streamOnly ? STREAM_DEFAULTS : HTTP_DEFAULTS;
+  const timeoutsHelp = streamOnly ? 'up.conn.timeoutsHelpStream' : use?.stream ? 'up.conn.timeoutsHelpBoth' : 'up.conn.timeoutsHelp';
   // In stream, the http-only parts are there only while stored.
   const showPass = !l4 || value.pass_host !== undefined || value.upstream_host !== undefined;
   // A pool stored when editing began stays for the editing session (editing state): clearing a field
@@ -103,7 +110,7 @@ export function ConnectionSection(p: SectionProps) {
         )}
       </div>
 
-      <Group title={t('up.conn.timeouts')} three after={<p className="up-help">{t(l4 ? 'up.conn.timeoutsHelpStream' : 'up.conn.timeoutsHelp')}</p>}>
+      <Group title={t('up.conn.timeouts')} three after={<p className="up-help">{t(timeoutsHelp)}</p>}>
           {TIMEOUTS.map((key) => (
             <NumberField
               key={key}

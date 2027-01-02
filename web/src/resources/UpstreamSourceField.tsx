@@ -230,6 +230,7 @@ export const UpstreamSourceField: FC<UpstreamSourceFieldProps> = ({ draft, setDr
               issues={withinPath(issues, 'upstream')}
               ctx={ctx}
               subsystem={subsystem}
+              owner={kind === 'services' && original ? { kind, id: original.id } : undefined}
               stored={isObj(original?.value.upstream) ? original.value.upstream : undefined}
             />
           </PendingScope>

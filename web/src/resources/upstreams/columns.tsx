@@ -5,13 +5,13 @@ import { t } from '../../i18n';
 import { Lines } from '../../table/cells';
 import { epochOf } from '../../table/format';
 import { clipTitle } from '../../ui/clipTitle';
-import { blockOf, gapOf } from '../../upstream/checkParts';
+import { blockOf, gapsOf } from '../../upstream/checkParts';
 import { balancerLabel, DEFAULT_SCHEME, DEFAULT_TYPE } from '../../upstream/meta';
 import { addrOf, rowsOf, usesDiscovery } from '../../upstream/nodes';
 import { IdCell, LabelChips, NameDescCell, TimeCell, UsedByCell } from '../cells';
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
-import { labelPairs, nameOfValue, referenceUse, type Reference } from '../resolve';
+import { labelPairs, nameOfValue, referenceUse, type Reference, type Subsystem } from '../resolve';
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
 
@@ -29,15 +29,10 @@ function nodeLines(up: Obj): string[] {
 
 export type HealthState = 'active' | 'both' | 'incomplete' | 'off';
 
-/** What the upstream's checks do not do, as a part of them is not stored or they can't start (upstream/checkParts.ts); empty when they run in full. */
-function healthGaps(up: Obj): string[] {
-  return (['active', 'passive'] as const).map((which) => gapOf(up, which)).filter((gap) => gap !== undefined);
-}
-
 /** Which health checks run: active, active + passive, or none; `incomplete` when they are on but APISIX does not run them in full. */
-export function healthOf(up: Obj): HealthState {
+export function healthOf(up: Obj, subsystem?: Subsystem): HealthState {
   if (!blockOf(up, 'active')) return 'off';
-  if (healthGaps(up).length > 0) return 'incomplete';
+  if (gapsOf(up, subsystem).length > 0) return 'incomplete';
   return blockOf(up, 'passive') ? 'both' : 'active';
 }
 
@@ -175,7 +170,7 @@ export const upstreamColumns: ColumnDef[] = [
     accessor: (item) => healthLabel(healthOf(item.value)),
     cell: (item) => {
       const state = healthOf(item.value);
-      const gaps = healthGaps(item.value).join('; ');
+      const gaps = gapsOf(item.value).join('; ');
       return (
         <>
           <span className="tbl-line">{healthLabel(state)}</span>
