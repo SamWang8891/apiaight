@@ -25,10 +25,10 @@ afterEach(() => {
 const ROUTE: Obj = { id: 'r1', name: 'web', uri: '/a', status: 1, upstream: { type: 'roundrobin', nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] }, create_time: 1700000000, update_time: 1700000100 };
 const strict = (d: Obj) => (typeof d.uri === 'string' && d.uri.startsWith('/strict') ? [{ path: 'uri', message: 'refused here' }] : []);
 
-async function openRoute(opts: Parameters<typeof openEditor>[1] = {}) {
+async function openRoute(opts: Parameters<typeof openEditor>[1] = {}, name = 'web') {
   undo.push(overrideDef('routes', { tabs: [GENERAL_TAB], validate: strict }));
   const app = await openEditor('#/routes/r1', { objects: { routes: [ROUTE] }, ...opts });
-  await main().findByRole('heading', { level: 1, name: 'web' });
+  await main().findByRole('heading', { level: 1, name });
   return app;
 }
 
@@ -63,6 +63,12 @@ describe('the header', () => {
     expect(facts()).not.toHaveTextContent(t('editor.unsaved'));
     await user.type(main().getByRole('textbox', { name: 'URI' }), 'b');
     expect(facts()).toHaveTextContent(t('editor.unsaved'));
+  });
+
+  it('a long name goes on in a second line after a mark in it, and is one name all the same', async () => {
+    const name = 'mobile_app.eu/v2';
+    await openRoute({ objects: { routes: [{ ...ROUTE, name }] } }, name);
+    expect(within(bar()).getByRole('heading', { level: 1, name }).innerHTML).toBe('mobile_<wbr>app.<wbr>eu/<wbr>v2');
   });
 
   it('Edit gives the focus to Save, not to a field: its keyboard would cover half of the page', async () => {

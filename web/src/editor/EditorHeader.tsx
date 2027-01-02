@@ -1,6 +1,6 @@
 // The editor's sticky header: what the object is, whether it is locked, and the actions.
 import { ArrowLeft, Braces, Copy, Ellipsis, Lock, Pencil, Trash2 } from 'lucide-react';
-import type { Ref } from 'react';
+import { Fragment, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 import type { Item } from '../api/types';
 import { t } from '../i18n';
@@ -51,6 +51,19 @@ export interface EditorHeaderProps {
   deleteLabel?: string;
   onViewJson: () => void;
   onDelete: () => void;
+}
+
+/**
+ * A name that can go on in a second line after a mark inside it, where browsers break none:
+ * "m_" and "consumer", not "m_consume" and "r".
+ */
+function breakable(name: string): ReactNode {
+  return (name.match(/[^_.:/@]*[_.:/@]+|[^_.:/@]+/g) ?? [name]).map((part, i) => (
+    <Fragment key={i}>
+      {i > 0 && <wbr />}
+      {part}
+    </Fragment>
+  ));
 }
 
 const epoch = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -116,7 +129,7 @@ export function EditorHeader({ editRef, saveRef, anywayRef, ...p }: EditorHeader
   );
   const title = (
     <h1 className="ed-title" {...clipTitle(p.title)}>
-      {p.title}
+      {phone ? breakable(p.title) : p.title}
     </h1>
   );
   const id = p.id !== undefined && (

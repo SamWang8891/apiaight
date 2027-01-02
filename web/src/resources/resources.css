@@ -585,6 +585,11 @@
   padding: var(--s1) 0 var(--s4);
 }
 
+/* Nothing chosen, nothing to open: the line is the select's. */
+:root[data-layout='phone'] .res-picker__select:last-child {
+  grid-column: 1 / -1;
+}
+
 :root[data-layout='phone'] .res-picker__open {
   margin-top: calc(var(--lh-s) + 5px);
 }

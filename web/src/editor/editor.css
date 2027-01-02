@@ -737,7 +737,12 @@
   content: none;
 }
 
-/* A time that a tap opens (TapTitle) is as high as its line, which is enough: it takes nothing from the next. */
+/* What a tap copies or opens (TapTitle) is as high as its line, which is enough: it takes nothing from the
+   switch above it, nor from the line below. */
+:root[data-layout='phone'] .ed-meta .ed-id button::after {
+  inset: -2px -12px;
+}
+
 :root[data-layout='phone'] .ed-meta .ed-meta__item::after {
   inset: 0 -4px;
 }

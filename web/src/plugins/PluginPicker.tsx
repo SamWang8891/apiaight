@@ -6,7 +6,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PluginInfo } from '../api/types';
 import { t } from '../i18n';
 import { Dialog } from '../ui';
-import { usePhone } from '../ui/phone';
+import { AS_TYPED, usePhone } from '../ui/phone';
 import { CATEGORIES, catalog } from './catalog';
 import { pluginsAvailable, type Scope } from './scope';
 
@@ -120,6 +120,7 @@ export function PluginPicker({ open, onClose, onPick, all, scope, configured }: 
             placeholder={t('pl.picker.search')}
             autoComplete="off"
             spellCheck={false}
+            {...(phone ? AS_TYPED : undefined)}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={keys}

@@ -11,7 +11,7 @@ import { deepEqual } from '../../editor/draft';
 import { t } from '../../i18n';
 import { Button, Checkbox, CodeEditor, Field, PendingScope, Select, TagInput, useEditingState, useHeld, useLocked, usePending } from '../../ui';
 import { focusLabelled } from '../../ui/blockLabel';
-import { usePhone } from '../../ui/phone';
+import { AS_TYPED, usePhone } from '../../ui/phone';
 import { ReadOnlyValue } from '../../ui/ReadOnly';
 import { addrProblem } from './validate';
 import {
@@ -156,6 +156,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
                 value={row.variable}
                 spellCheck={false}
                 autoComplete="off"
+                {...(phone ? AS_TYPED : undefined)}
                 onChange={(e) => edit(row.id, { variable: e.target.value })}
               />
             </span>
@@ -189,6 +190,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
                   value={row.text}
                   spellCheck={false}
                   autoComplete="off"
+                  {...(phone ? AS_TYPED : undefined)}
                   onChange={(e) => edit(row.id, { text: e.target.value })}
                 />
               </span>
