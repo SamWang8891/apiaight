@@ -211,6 +211,12 @@ describe('SchemaForm: values', () => {
   // An empty group can be the setting itself: kafka-logger turns TLS on by `if conf.tls` (kafka-logger.lua
   // 285), and a health check probes nothing while its `healthy` is absent (resty/healthcheck.lua 1510).
   describe('a group of fields', () => {
+    it("in a map's row is titled with its key", () => {
+      const schema: Obj = { type: 'object', properties: { hosts: { type: 'object', additionalProperties: { type: 'object', properties: { port: { type: 'integer' } } } } } };
+      renderSchemaForm(schema, { hosts: { 'a.test': { port: 1 } } });
+      expect(screen.getByRole('button', { name: `${t('sf.map.valueOf', { key: 'a.test' })} (${t('ui.required')})` })).toHaveAttribute('aria-expanded', 'true');
+    });
+
     const schema: Obj = {
       type: 'object',
       required: ['must'],
