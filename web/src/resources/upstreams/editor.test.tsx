@@ -291,6 +291,44 @@ describe('the upstream editor', () => {
       expect(sent.desc).toBe('changed');
       expect(upstreamOf(kind, sent).tls).toEqual(tls);
     });
+
+    // The rule itself, in all four kinds: editor/save.test.ts.
+    describe('taken out by someone else while I edit, then Overwrite with mine', () => {
+      const KEYED = { client_cert: RSA_PAIR.cert + RSA_PAIR.key, client_key: 'ENCRYPTED' };
+      const CLEAN = { client_cert: RSA_LEAF, client_key: 'THEIRS' };
+      const open = (at: string) => openEditor(`#/upstreams/o1?tab=${at}`, { objects: { upstreams: [{ id: 'o1', ...UP, tls: KEYED }] } });
+      /** Saves over their change: what the dialog said before Overwrite. */
+      async function overwrite({ user, admin }: Awaited<ReturnType<typeof open>>): Promise<string> {
+        admin.touch('upstreams', 'o1', { tls: CLEAN });
+        await user.click(main().getByRole('button', { name: t('editor.save') }));
+        const dialog = await screen.findByRole('dialog');
+        const said = dialog.textContent ?? '';
+        await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.overwrite') }));
+        return said;
+      }
+
+      it('only the description changed here: the dialog says that their certificates stay, and they do', async () => {
+        const page = await open('general');
+        await main().findByRole('heading', { level: 1, name: 'o1' });
+        await page.user.keyboard('e');
+        await page.user.type(await main().findByRole('textbox', { name: t('up.general.desc') }), 'mine');
+        expect(await overwrite(page)).toContain(t('editor.conflict.keepsClean'));
+        await waitFor(() => expect(writesOf(page.admin)).toHaveLength(1));
+        expect(writesOf(page.admin)[0]?.body).toMatchObject({ desc: 'mine', tls: CLEAN });
+      });
+
+      it('a new key entered here: nothing is sent, and the certificate says why', async () => {
+        const page = await open('tls');
+        await main().findByText(t('up.tls.keyInCert'));
+        await page.user.keyboard('e');
+        await page.user.click(main().getByRole('button', { name: t('up.tls.replaceKey') }));
+        await page.user.click(main().getByRole('textbox', { name: t('up.tls.key') }));
+        await page.user.paste(RSA_PKCS1_KEY);
+        expect(await overwrite(page)).not.toContain(t('editor.conflict.keepsClean'));
+        await waitFor(() => expect(main().getByRole('textbox', { name: t('up.tls.cert') })).toHaveAccessibleDescription(t('editor.conflict.holdsKey')));
+        expect(writesOf(page.admin)).toEqual([]);
+      });
+    });
   });
 
   // Fix round 1, F3/F4: the node table on the page: what a save sends is what the host fields show.

@@ -5,6 +5,7 @@ import { isObj, stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
 import { t } from '../i18n';
 import { withoutId } from '../resources/withoutId';
+import { upstreamToStore } from '../upstream/toStore';
 import { deepEqual, isEmptyValue } from './draft';
 
 export interface SaveArgs {
@@ -27,7 +28,8 @@ export type SaveResult =
   | { ok: false; conflict: Item }
   /**
    * `read`: the read before the write failed (the conflict check), so nothing was written. `path`:
-   * the draft field to fix, for a save this file refused to send (an SSL's certificate without its key).
+   * the draft field to fix, for a save this file refused to send (an SSL's certificate without its key, an
+   * upstream's that would put a private key back in).
    */
   | { ok: false; error: ApiError; read?: true; path?: string }
   /** A create whose id is taken: nothing was written; `exists` is what holds the id. */
@@ -97,6 +99,12 @@ function sslToStore(draft: Obj, loaded: Obj, current: Obj): { value: Obj } | { n
 /** Whether overwriting `current` with the draft keeps certificates of theirs that changed since it was loaded, for the conflict dialog to say. */
 export function keepsTheirCerts(kind: Kind, draft: Obj, loaded: Obj, current: Obj): boolean {
   return kind === 'ssls' && SSL_PAIRS.some((pair) => pairSide(pair, draft, loaded, current) === 'theirs' && !deepEqual(current[pair[0]], loaded[pair[0]]));
+}
+
+/** Whether overwriting `current` with the draft leaves certificates of an upstream as they have them, as mine hold a private key they took out (upstreamToStore). */
+export function keepsCleanCerts(kind: Kind, draft: Obj, loaded: Obj, current: Obj): boolean {
+  const next = upstreamToStore(kind, draft, loaded, current);
+  return 'value' in next && next.keepsTheirs;
 }
 
 function asApiError(err: unknown): ApiError {
@@ -169,7 +177,8 @@ async function reread(client: AdminClient, kind: Kind, written: Item, sent: Obj,
  * the changes go, as a PATCH (see mergePatch) computed against the server's current value. A new main
  * `key` goes in it too: APISIX's PATCH encrypts `key` / `keys` and merges into the stored object
  * (admin/resource.lua 471–483), so the stored extra keys stay. Overwriting, a certificate someone else
- * changed meanwhile is never replaced by mine without its key (pairSide). Never throws.
+ * changed meanwhile is never replaced by mine without its key (pairSide), nor is a private key someone else
+ * took out of an upstream's certificate text put back (upstreamToStore). Never throws.
  */
 export async function saveResource(client: AdminClient, a: SaveArgs): Promise<SaveResult> {
   const body = stripTimestamps(a.draft);
@@ -205,8 +214,10 @@ export async function saveResource(client: AdminClient, a: SaveArgs): Promise<Sa
       const patched = await client.patch(a.kind, a.id, mergePatch(stored, next.value));
       return { ok: true, item: await reread(client, a.kind, patched, next.value, a.parent) };
     }
-    const written = await client.replace(a.kind, a.id, body, a.parent);
-    return { ok: true, item: await reread(client, a.kind, written, body, a.parent) };
+    const next = upstreamToStore(a.kind, body, (own ? current : a.original)?.value ?? {}, stripTimestamps(current.value));
+    if ('holdsKey' in next) return { ok: false, error: new ApiError('refused', t('editor.conflict.holdsKey')), path: next.holdsKey };
+    const written = await client.replace(a.kind, a.id, next.value, a.parent);
+    return { ok: true, item: await reread(client, a.kind, written, next.value, a.parent) };
   } catch (err) {
     return { ok: false, error: asApiError(err) };
   }

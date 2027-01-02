@@ -555,6 +555,10 @@ export const en: Record<string, string> = {
   'editor.conflict.overwrite': 'Overwrite with mine',
   'editor.conflict.keepsCerts':
     'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
+  'editor.conflict.keepsClean':
+    "Overwriting leaves the upstream's certificates as they have them: the ones you loaded hold a private key, which was taken out in the meantime.",
+  'editor.conflict.holdsKey':
+    'Nothing was saved: a certificate text of your version also holds a private key, and it was taken out of APISIX in the meantime. Replace that text with one that holds only certificates, then save again.',
   'editor.conflict.needKey':
     'The certificate changed both here and in APISIX, and yours came without its private key: the key stored now belongs with theirs. Enter yours on the Certificate tab, then save again.',
   'editor.conflict.needKeys':

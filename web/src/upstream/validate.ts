@@ -163,7 +163,7 @@ function checkTimeout(up: Obj, add: Add): void {
 }
 
 /** Every certificate text of an upstream: the client certificate and the CA certificates. */
-function certTexts(up: unknown): [path: string, text: unknown][] {
+export function certTexts(up: unknown): [path: string, text: unknown][] {
   const tls = obj(obj(up).tls);
   return [['tls.client_cert', tls.client_cert], ...(Array.isArray(tls.ca_certs) ? tls.ca_certs : []).map((pem, i): [string, unknown] => [`tls.ca_certs.${i}`, pem])];
 }
