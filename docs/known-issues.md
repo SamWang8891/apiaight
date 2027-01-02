@@ -151,9 +151,6 @@ known gaps:
   Remove the control character before uploading the file.
 - Secrets: after Duplicate, the notice listing masked credentials stays after you switch the
   manager, although switching clears them.
-- Secrets and plugin metadata: the manager or plugin selector stays enabled while a create is in
-  progress. Changing a secret's manager then can create it with one manager's ID and another's
-  settings. Wait for the save to finish.
 
 ### Keyboard and screen readers
 
