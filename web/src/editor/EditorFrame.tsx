@@ -61,21 +61,26 @@ function StoredEditor({ kind, id, parent }: { kind: Kind; id: string; parent?: P
   const query = useItem(kind, id, parent);
   const { createWhenMissing } = registry[kind];
   const [creating, setCreating] = useState(false);
-  // The object is gone, and the page shows that: an earlier visit found it so, or the locked editor gave way.
-  // Until a read finds it again: what is then typed stays when it is deleted once more.
-  const [left, setLeft] = useState(() => isAbsent(query.error));
-  if (left && query.isSuccess) setLeft(false);
+  // APISIX's last word on the object was that it is not stored. A read that fails for another reason says
+  // nothing of it, and the query's data may be from before it was deleted.
+  const [gone, setGone] = useState(() => isAbsent(query.error));
+  // And the page shows that: an earlier visit found it so, or the locked editor gave way.
+  const [left, setLeft] = useState(gone);
   const onRemoved = useCallback(() => setLeft(true), []);
   // All there is comes from an earlier visit and is being asked for again: a 404 among it may be out of date.
   const earlier = query.isFetching && !query.isFetchedAfterMount;
   const absent = isAbsent(query.error) && !earlier;
+  if (absent && !gone) setGone(true);
+  // Found again: what is typed from now on stays when it is deleted once more.
+  if (query.isSuccess && gone) {
+    setGone(false);
+    setLeft(false);
+  }
   if (!creating && createWhenMissing && absent && (left || !query.data)) setCreating(true);
-  // The data kept beside an error may be from before the object was deleted: only an answer tells of it.
-  if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={query.isSuccess ? query.data : undefined} onStored={() => setCreating(false)} />;
+  if (creating) return <MissingEditor kind={kind} id={id} parent={parent} found={gone ? undefined : query.data} onStored={() => setCreating(false)} />;
   if (query.data && !left) {
-    // The query keeps the deleted object's data; its 404 is newer (a success clears the error).
-    const notice = absent && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
-    return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={absent} onRemoved={onRemoved} />;
+    const notice = gone && <RemovedNotice kind={kind} name={registry[kind].nameOf(query.data)} />;
+    return <Editor key="stored" kind={kind} id={id} parent={parent} item={query.data} notice={notice || undefined} removed={gone} onRemoved={onRemoved} />;
   }
   // An id no path can hold (kind refused, api/segments.ts) names no object either.
   if (absent || query.error?.kind === 'refused') return <NotFoundState kind={kind} id={id} parent={parent} />;
