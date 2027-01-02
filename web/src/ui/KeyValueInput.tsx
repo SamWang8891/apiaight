@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { isSecondTouch } from './doubleTap';
 import { Field, type FieldProps } from './Field';
 import { errorId, helpId, nameOfField } from './fieldIds';
+import { focusInView } from './focusInView';
 import { useEditingState, useLocked } from './LockContext';
 import { usePending } from './PendingContext';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from './entryRows';
@@ -131,7 +132,7 @@ export function KeyValueInput({ label, help, error, required, value, onChange, k
     // After a removal: the Remove button in its place, or the last one (there is always a row).
     const removes = [...group.querySelectorAll<HTMLElement>('.ui-kv__remove')];
     const target = 'row' in focus ? group.querySelector<HTMLElement>(`[data-row="${focus.row}"] .ui-kv__key`) : (removes[focus.removedAt] ?? removes.at(-1));
-    target?.focus();
+    focusInView(target);
   }, [focus]);
 
   if (locked) {

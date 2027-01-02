@@ -1,6 +1,7 @@
 import { createContext, use, useId, useLayoutEffect, useMemo, useRef, type FC, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { t } from '../i18n';
+import { focusInView } from './focusInView';
 import { toast } from './toast';
 
 /** Input a component holds that is NOT in the value it emitted, as the provider's owner sees it. */
@@ -157,7 +158,7 @@ let refusing = false;
  */
 // eslint-disable-next-line react-refresh/only-export-components -- a helper of the entries this module reports
 export function refuseHeld(entry: PendingEntry, container: HTMLElement | null): void {
-  heldField(entry, container)?.focus();
+  focusInView(heldField(entry, container));
   if (refusing) return;
   refusing = true;
   setTimeout(() => {

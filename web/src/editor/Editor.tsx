@@ -16,6 +16,7 @@ import { registry, useCtx, type TabProps } from '../resources/registry';
 import { findInCtx } from '../resources/resolve';
 import { FOCUS_MAIN, newPathFor, pathFor } from '../router/paths';
 import { heldField, LockProvider, PendingProvider, Tabs, toast, ViewMemory, ViewScope } from '../ui';
+import { focusInView } from '../ui/focusInView';
 import { usePhone } from '../ui/phone';
 import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
@@ -326,7 +327,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const first = panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? bodyRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
       // A group of options is flagged as a whole: the option Tab stops at takes the focus for it.
       const flagged = first?.role === 'radiogroup' ? first.querySelector<HTMLElement>('[tabindex="0"]') : first;
-      flagged?.focus();
+      focusInView(flagged);
       if (flagged && document.activeElement === flagged) return;
       const loading = !panel || panel.querySelector('[role="status"][aria-busy="true"]') !== null;
       if (tries++ < (loading ? 60 : 5)) {
@@ -373,8 +374,8 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       const holding = pending.length > 0 ? heldField(pending[0], bodyRef.current?.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')) : undefined;
       const first = pending.length > 0 ? active : tabIds.find((tab) => byTabAll.has(tab));
       if (first !== undefined && first !== active) goTab(first);
-      if (holding) holding.focus();
-      else if (first === undefined && idRef.current) idRef.current.focus();
+      if (holding) focusInView(holding);
+      else if (first === undefined && idRef.current) focusInView(idRef.current);
       // Typing in a field of this tab: back to it.
       else if (left && first === active) returnFocus(left, place, pressed, anyway ? anywayRef.current : undefined, saveRef.current);
       // Once the tab with the problem shows, its first flagged control takes focus; else where the user was (F1).

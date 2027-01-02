@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import { focusInView } from './focusInView';
 
 /**
  * On a phone a row of fields is a block, and each of its cells says what it is: a label CSS draws from the
@@ -9,5 +10,5 @@ import type { MouseEvent } from 'react';
 export function focusLabelled({ target }: MouseEvent): void {
   if (!(target instanceof HTMLElement) || target.dataset.label === undefined) return;
   // The text field first: a field of chips has their Remove buttons before it.
-  (target.querySelector<HTMLElement>('input, textarea') ?? target.querySelector('button'))?.focus();
+  focusInView(target.querySelector<HTMLElement>('input, textarea') ?? target.querySelector('button'));
 }
