@@ -6,6 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { editableControls } from '../test/schemaForm';
 import { renderUpstream } from '../test/upstream';
+import { upstreamIssues } from './validate';
 
 const newHost = () => screen.getByRole('textbox', { name: t('up.nodes.new') });
 const port = (n: number) => screen.getByRole('spinbutton', { name: t('up.nodes.portN', { n }) });
@@ -626,6 +627,32 @@ describe('service discovery', () => {
     h.update({ locked: true });
     h.update({ locked: false });
     expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toBeChecked();
+  });
+
+  // UPSTREAM-14: APISIX reads service_name before the nodes, and without a type has no registry to ask (upstream.lua 402–408).
+  it('nodes beside a service name without a type: said, editing and locked, with a button that removes the name alone', async () => {
+    const nodes = [{ host: '10.0.0.1', port: 80, weight: 1 }];
+    const h = renderUpstream({ nodes, service_name: 'web', x_future: 1 }, { section: 'nodes', locked: true });
+    const note = () => screen.queryByText(t('up.nodes.strayService', { name: 'web' }));
+    const remove = () => screen.queryByRole('button', { name: t('up.nodes.strayServiceRemove') });
+    expect(note()).toBeInTheDocument();
+    expect(remove()).not.toBeInTheDocument();
+    expect(upstreamIssues(h.value())).toEqual([]);
+    h.update({ locked: false });
+    expect(note()).toBeInTheDocument();
+    await h.user.click(remove() as HTMLElement);
+    expect(h.value()).toEqual({ nodes, x_future: 1 });
+    expect(note()).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toHaveFocus();
+  });
+
+  it('no such note for a discovery type alone, which changes nothing, nor for both, which are refused', () => {
+    const nodes = [{ host: '10.0.0.1', port: 80, weight: 1 }];
+    for (const more of [{ discovery_type: 'dns' }, { discovery_type: 'dns', service_name: 'web' }]) {
+      const h = renderUpstream({ nodes, ...more }, { section: 'nodes' });
+      expect(screen.queryByText(t('up.nodes.strayService', { name: 'web' })), JSON.stringify(more)).not.toBeInTheDocument();
+      h.unmount();
+    }
   });
 
   it('shows the nacos arguments for nacos and keeps other arguments as key-value pairs', async () => {

@@ -1006,6 +1006,9 @@ export const en: Record<string, string> = {
   'up.nodes.noPort': 'Nothing reaches a node without a port: APISIX fills one in (80 or 443) for HTTP, gRPC and WebSocket schemes only.',
   'up.stream.noEffect': 'No effect on stream routes: APISIX ignores this setting there. It is kept as stored until you remove it.',
   'up.nodes.emptyNote': 'No nodes yet. APISIX stores an upstream without nodes, but requests to it fail until a node is added.',
+  'up.nodes.strayService':
+    'APISIX does not use these nodes: this upstream also names a service, "{name}", for service discovery, but no discovery type. Requests to it fail with 503 until the service name is removed.',
+  'up.nodes.strayServiceRemove': 'Remove the service name',
   'up.nodes.mapNote': 'Stored as a map of address to weight. A priority other than 0, or two nodes kept at one address, stores the list as an array instead.',
   'up.nodes.dupOf': 'Same address as node {n}. Change it, or keep both.',
   'up.nodes.hostHasPort': 'Holds a port ({port}): APISIX would look the whole text up as a host name.',
