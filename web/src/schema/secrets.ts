@@ -14,10 +14,12 @@ export const MASK = '••••••••';
 const SECRET_KEY = /secret|password|passwd|passphrase|private_key|token/i;
 /** Names that contain a secret word but name something else: token_endpoint, client_rsa_private_key_id, … */
 const NOT_SECRET_KEY = /(^|_)(url|uri|endpoint|method|expected|id|header|name|field|path|in|alg|type)$/i;
+/** How many tokens an LLM reads or writes (`max_tokens`, `llm_prompt_tokens`, `maxOutputTokens`). A plain `tokens` is taken for a list of secret ones. */
+const TOKEN_COUNT = /(prompt|completion|input|output|total|max|min|new|cached|reasoning|thinking|budget)[-_]?tokens/i;
 
 /** Whether a property's name says that all it holds is secret (client_secret, redis_password, service_token, but not token_endpoint). */
 function isSecretName(key: string): boolean {
-  return SECRET_KEY.test(key) && !NOT_SECRET_KEY.test(key);
+  return SECRET_KEY.test(key.replace(TOKEN_COUNT, '')) && !NOT_SECRET_KEY.test(key);
 }
 
 /**
