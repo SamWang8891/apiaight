@@ -88,8 +88,6 @@ known gaps:
 - In the map form of the node list, a host made only of digits, with no port, is taken only when you
   press Enter (or paste several addresses), and its node then moves to the top of the list: the
   browser always puts such an address first. What you were typing in other rows stays with its node.
-- If another client removes a stream upstream's keepalive pool while you have it open, the pool's
-  group stays on screen with default values after the refresh.
 
 ### SSL certificates
 

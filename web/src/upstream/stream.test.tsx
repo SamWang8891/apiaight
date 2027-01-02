@@ -1,10 +1,13 @@
 // The upstream form for a stream route's upstream (subsystem 'stream'): what applies to L4 only, and
 // settings that don't apply shown only when stored, with a note, and kept as they are.
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { ctxOf } from '../test/ctx';
 import { renderUpstream } from '../test/upstream';
+import { LockProvider } from '../ui';
+import { ConnectionSection } from './ConnectionSection';
 
 const NODES = { nodes: [{ host: '10.0.0.1', port: 80, weight: 1 }] };
 const notes = () => screen.queryAllByText(t('up.stream.noEffect'));
@@ -144,6 +147,18 @@ describe('a stored keepalive pool stays for the editing session (fix round 1, B2
     const h = renderUpstream({ ...NODES, keepalive_pool: { size: 8 } }, { section: 'connection', subsystem: 'stream' });
     await h.user.type(pool('up.conn.poolSize'), '{Backspace}16');
     expect(h.value()).toEqual({ ...NODES, keepalive_pool: { size: 16 } });
+  });
+
+  it('locked, it is there only while stored: gone once another client has removed it', () => {
+    const at = (value: Obj) => (
+      <LockProvider locked>
+        <ConnectionSection value={value} onChange={() => undefined} issues={[]} ctx={ctxOf()} subsystem="stream" />
+      </LockProvider>
+    );
+    const { rerender } = render(at({ ...NODES, keepalive_pool: { size: 8 } }));
+    expect(screen.getByText(t('up.conn.pool'))).toBeInTheDocument();
+    rerender(at(NODES));
+    expect(screen.queryByText(t('up.conn.pool'))).not.toBeInTheDocument();
   });
 
   it('once the session ends with the pool removed, it is no longer offered', async () => {
