@@ -57,7 +57,7 @@ describe.each(Object.entries(KINDS).flatMap(([kind, schemas]) => schemas.map((sc
     expect(form.changes).not.toHaveBeenCalled();
     fireEvent.change(screen.getByRole('textbox', { name: 'other' }), { target: { value: 'o2' } });
     expect(JSON.stringify(form.value())).toBe(JSON.stringify({ ...before, other: 'o2' }));
-    // A fraction stays in a whole number's box, and there it is held: APISIX refuses the whole object for it.
-    expect(form.held()).toEqual(value === 47.5 && schema.type === 'integer' ? [t('ui.pending.notInteger', { field: 'field', text: '47.5' })] : []);
+    // Nor is any of it held, which is for what the user typed: where APISIX refuses such a value, the schema's check says so.
+    expect(form.held()).toEqual([]);
   });
 });
