@@ -1,6 +1,8 @@
 import { DropdownMenu } from 'radix-ui';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { escapeFallback } from './escape';
+import { usePhone } from './phone';
+import { TapShield } from './TapShield';
 import { useTapTrigger } from './tapTrigger';
 import './overlay.css';
 
@@ -17,6 +19,7 @@ export interface MenuProps {
 /** Dropdown of actions. Opens on click or Enter/Space/ArrowDown; arrows move, typing jumps. */
 export function Menu({ trigger, items }: MenuProps) {
   const [open, setOpen] = useState(false);
+  const phone = usePhone();
   const tap = useTapTrigger(() => setOpen(!open));
   return (
     // Non-modal: a modal menu locks page scroll, and hiding the scrollbar shifts the layout under it.
@@ -24,6 +27,7 @@ export function Menu({ trigger, items }: MenuProps) {
       <DropdownMenu.Trigger asChild {...tap}>
         {trigger}
       </DropdownMenu.Trigger>
+      {phone && open && <TapShield onTap={() => setOpen(false)} />}
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="ui-popover ui-menu" align="end" sideOffset={4} collisionPadding={8} onKeyDown={escapeFallback(() => setOpen(false))}>
           {items.map((item, i) =>

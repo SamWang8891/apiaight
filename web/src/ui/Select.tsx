@@ -6,7 +6,9 @@ import { Field, type FieldProps } from './Field';
 import { escapeFallback } from './escape';
 import { useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
+import { AS_TYPED, usePhone } from './phone';
 import { ReadOnlyValue } from './ReadOnly';
+import { TapShield } from './TapShield';
 import { LabelTip } from './Tooltip';
 import './select.css';
 
@@ -45,6 +47,7 @@ export function Select({
   'aria-label': ariaLabel,
 }: SelectProps) {
   const locked = useLocked();
+  const phone = usePhone();
   const ids = useFieldIds(id ?? htmlFor, { help, error });
   const listId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -53,6 +56,9 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+
+  /** The filter has focus as the list opens. Not on a phone: its keyboard would cover half the list before one asks for it. */
+  const filterFirst = searchable && !phone;
 
   const selected = options.find((o) => o.value === value);
   const filtered = searchable ? options.filter((o) => matches(o, query)) : options;
@@ -162,15 +168,16 @@ export function Select({
             )}
           </div>
         </Popover.Anchor>
+        {phone && open && <TapShield dark={searchable} onTap={() => setOpen(false)} />}
         <Popover.Portal>
           <Popover.Content
-            className="ui-popover ui-select__popover"
+            className={searchable ? 'ui-popover ui-select__popover ui-select__popover--search' : 'ui-popover ui-select__popover'}
             align="start"
             sideOffset={4}
             collisionPadding={8}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
-              (searchRef.current ?? listRef.current)?.focus();
+              (filterFirst ? searchRef.current : listRef.current)?.focus();
             }}
             onCloseAutoFocus={(e) => {
               e.preventDefault();
@@ -187,12 +194,15 @@ export function Select({
               <div className="ui-select__search">
                 <Search aria-hidden="true" size={14} />
                 <input
+                  {...(phone ? AS_TYPED : undefined)}
                   ref={searchRef}
                   type="text"
                   aria-label={t('ui.select.search')}
                   aria-controls={listId}
                   aria-activedescendant={activeId}
                   aria-autocomplete="list"
+                  // Without the caret in it, it needs a word of its own.
+                  placeholder={phone ? t('ui.select.search') : undefined}
                   autoComplete="off"
                   spellCheck={false}
                   value={query}
@@ -202,6 +212,11 @@ export function Select({
                   }}
                   onKeyDown={onListKey}
                 />
+                {phone && (
+                  <button type="button" className="ui-select__close" aria-label={t('ui.close')} onClick={() => setOpen(false)}>
+                    <X aria-hidden="true" size={20} />
+                  </button>
+                )}
               </div>
             )}
             <ul
@@ -209,9 +224,9 @@ export function Select({
               id={listId}
               role="listbox"
               aria-label={typeof label === 'string' ? label : ariaLabel}
-              tabIndex={searchable ? -1 : 0}
-              aria-activedescendant={searchable ? undefined : activeId}
-              onKeyDown={searchable ? undefined : onListKey}
+              tabIndex={filterFirst ? -1 : 0}
+              aria-activedescendant={filterFirst ? undefined : activeId}
+              onKeyDown={filterFirst ? undefined : onListKey}
               className="ui-select__list"
             >
               {filtered.map((option, i) => (

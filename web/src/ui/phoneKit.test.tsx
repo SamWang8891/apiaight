@@ -1,0 +1,315 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { t } from '../i18n';
+import { Button, ConfirmDialog, Dialog, Input, KeyValueInput, Menu, NumberInput, Select, TagInput, type MenuItem, type Option, type SelectProps } from './index';
+import { followLayout } from './phone';
+
+// What the kit does otherwise on a phone (ui/phone.ts). How it looks there is measured in e2e/phone-shell.spec.ts.
+
+beforeEach(() => {
+  document.documentElement.dataset.layout = 'phone';
+});
+afterEach(() => {
+  delete document.documentElement.dataset.layout;
+  vi.unstubAllGlobals();
+});
+
+/** Turns the phone: a stand-in for the layout's media query, which starts as a phone's. */
+function phoneToTurn() {
+  const listeners = new Set<() => void>();
+  const query = { matches: true, addEventListener: (_: string, listener: () => void) => listeners.add(listener) };
+  vi.stubGlobal('matchMedia', () => query);
+  followLayout();
+  return (phone: boolean) =>
+    act(() => {
+      query.matches = phone;
+      for (const listener of listeners) listener();
+    });
+}
+
+const shield = () => document.querySelector<HTMLElement>('.ui-shield');
+/** A tap beside what is open. */
+const tapBeside = (user: ReturnType<typeof userEvent.setup>) => {
+  const target = shield();
+  if (!target) throw new Error('nothing lies under the open list');
+  return user.pointer({ keys: '[TouchA]', target });
+};
+
+describe('Menu', () => {
+  function setup(items?: MenuItem[]) {
+    const onSelect = vi.fn();
+    const under = vi.fn();
+    render(
+      <>
+        <button type="button" onClick={under}>
+          A card
+        </button>
+        <Menu trigger={<Button>Actions</Button>} items={items ?? [{ id: 'dup', label: 'Duplicate', onSelect }]} />
+      </>,
+    );
+    return { user: userEvent.setup(), onSelect, under, trigger: screen.getByRole('button', { name: 'Actions' }) };
+  }
+
+  it('a tap beside it closes it and presses nothing else; focus is back on its button', async () => {
+    const { user, trigger, under } = setup();
+    await user.pointer({ keys: '[TouchA]', target: trigger });
+    await tapBeside(user);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(shield()).toBeNull();
+    expect(under).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('an item does what it says and closes it', async () => {
+    const { user, trigger, onSelect } = setup();
+    await user.pointer({ keys: '[TouchA]', target: trigger });
+    await user.pointer({ keys: '[TouchA]', target: screen.getByRole('menuitem', { name: 'Duplicate' }) });
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(shield()).toBeNull();
+  });
+
+  it('on the desktop nothing lies under it', async () => {
+    document.documentElement.dataset.layout = 'desktop';
+    const { user, trigger } = setup();
+    await user.click(trigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(shield()).toBeNull();
+  });
+});
+
+const schemes: Option[] = ['http', 'https', 'grpc', 'grpcs'].map((s) => ({ value: s, label: s }));
+
+function Scheme(props: Partial<SelectProps>) {
+  const [value, setValue] = useState<string | undefined>('https');
+  return <Select label="Scheme" options={schemes} value={value} onChange={setValue} {...props} />;
+}
+
+describe('Select', () => {
+  const trigger = () => screen.getByRole('combobox', { name: 'Scheme' });
+
+  it('with a filter: the list has focus, not the filter, so that no keyboard covers the list before one asks for it', async () => {
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    await user.click(trigger());
+    const list = screen.getByRole('listbox', { name: 'Scheme' });
+    expect(list).toHaveFocus();
+    // The list takes the keys a keyboard sends it there.
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(trigger()).toHaveTextContent('grpc');
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('filters, and closes with a button of its own, its value as it was', async () => {
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    await user.click(trigger());
+    await user.type(screen.getByRole('textbox', { name: t('ui.select.search') }), 'grp');
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['grpc', 'grpcs']);
+    await user.click(screen.getByRole('button', { name: t('ui.close') }));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(trigger()).toHaveTextContent('https');
+    expect(trigger()).toHaveFocus();
+  });
+
+  it('a tap beside the list only closes it', async () => {
+    const user = userEvent.setup();
+    render(<Scheme />);
+    await user.click(trigger());
+    await tapBeside(user);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(shield()).toBeNull();
+  });
+
+  it('on the desktop the filter has focus, with no close button', async () => {
+    document.documentElement.dataset.layout = 'desktop';
+    const user = userEvent.setup();
+    render(<Scheme searchable />);
+    await user.click(trigger());
+    expect(screen.getByRole('textbox', { name: t('ui.select.search') })).toHaveFocus();
+    expect(screen.queryByRole('button', { name: t('ui.close') })).toBeNull();
+    expect(shield()).toBeNull();
+  });
+});
+
+describe('KeyValueInput', () => {
+  function Labels({ initial }: { initial: Record<string, string> }) {
+    const [value, setValue] = useState(initial);
+    return <KeyValueInput label="Labels" value={value} onChange={setValue} />;
+  }
+  const keyInput = (n: number) => screen.getByRole('textbox', { name: t('ui.kv.keyN', { n }) });
+  const valueInput = (n: number) => screen.getByRole('textbox', { name: t('ui.kv.valueN', { n }) });
+
+  it('names both fields of every entry where one sees it; a tap on the name goes to the field', async () => {
+    const user = userEvent.setup();
+    render(<Labels initial={{ env: 'prod', team: 'platform' }} />);
+    expect(screen.getAllByText(t('ui.kv.key'), { selector: 'label' })).toHaveLength(2);
+    const values = screen.getAllByText(t('ui.kv.value'), { selector: 'label' });
+    expect(values).toHaveLength(2);
+    await user.click(values[1] as HTMLElement);
+    expect(valueInput(2)).toHaveFocus();
+  });
+
+  it('adds an entry after the last one, and goes to its key', async () => {
+    const user = userEvent.setup();
+    render(<Labels initial={{ env: 'prod' }} />);
+    const add = screen.getByRole('button', { name: t('ui.kv.add') });
+    expect(valueInput(1).compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(add);
+    expect(keyInput(2)).toHaveFocus();
+  });
+
+  it('removes an entry with the button at its top, which comes before its fields', async () => {
+    const user = userEvent.setup();
+    render(<Labels initial={{ env: 'prod', team: 'platform' }} />);
+    const remove = screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) });
+    expect(remove.compareDocumentPosition(keyInput(1)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(remove);
+    expect(keyInput(1)).toHaveValue('team');
+    expect(screen.queryByRole('textbox', { name: t('ui.kv.keyN', { n: 2 }) })).toBeNull();
+  });
+
+  it('turning the phone keeps the field being typed in, its text and its focus', async () => {
+    const turn = phoneToTurn();
+    const user = userEvent.setup();
+    render(<Labels initial={{ env: 'prod' }} />);
+    const field = valueInput(1);
+    await user.type(field, 'uction');
+    turn(false);
+    expect(screen.queryByText(t('ui.kv.value'), { selector: 'label' })).toBeNull();
+    expect(valueInput(1)).toBe(field);
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('production');
+    turn(true);
+    expect(valueInput(1)).toBe(field);
+    expect(field).toHaveFocus();
+  });
+});
+
+describe('what an on-screen keyboard is told', () => {
+  it('a number that may be negative gets a keyboard with a minus: an iPhone’s keypad has none', () => {
+    render(
+      <>
+        <NumberInput label="Priority" integer value={0} onChange={() => {}} />
+        <NumberInput label="Offset" min={-5} value={0} onChange={() => {}} />
+        <NumberInput label="Port" integer min={1} value={80} onChange={() => {}} />
+        <NumberInput label="Timeout" min={0} value={6} onChange={() => {}} />
+      </>,
+    );
+    const mode = (name: string) => screen.getByRole('spinbutton', { name }).getAttribute('inputmode');
+    expect([mode('Priority'), mode('Offset'), mode('Port'), mode('Timeout')]).toEqual(['text', 'text', 'numeric', 'decimal']);
+  });
+
+  it('on the desktop a number field stays as it was', () => {
+    document.documentElement.dataset.layout = 'desktop';
+    render(<NumberInput label="Priority" integer value={0} onChange={() => {}} />);
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('inputmode', 'numeric');
+  });
+
+  it('hosts, ids, keys and values are typed as they are: no capital first letter, no correction', () => {
+    render(
+      <>
+        <Input label="Host" mono value="" onChange={() => {}} />
+        <Input label="Admin key" secret value="" onChange={() => {}} />
+        <TagInput label="Hosts" value={[]} onChange={() => {}} />
+        <KeyValueInput label="Labels" value={{ env: 'prod' }} onChange={() => {}} />
+      </>,
+    );
+    const fields = [screen.getByLabelText('Host'), screen.getByLabelText('Admin key'), ...screen.getAllByRole('textbox').slice(1)];
+    expect(fields.length).toBeGreaterThanOrEqual(5);
+    for (const field of fields) {
+      expect(field, field.outerHTML).toHaveAttribute('autocapitalize', 'none');
+      expect(field, field.outerHTML).toHaveAttribute('autocorrect', 'off');
+    }
+  });
+});
+
+describe('TagInput', () => {
+  function Hosts() {
+    const [value, setValue] = useState<string[]>([]);
+    return <TagInput label="Hosts" value={value} onChange={setValue} validate={(tag) => (/^[a-z.]+$/.test(tag) ? undefined : `${tag} is no host`)} />;
+  }
+  const box = () => screen.getByRole('textbox', { name: 'Hosts' });
+  const tags = () => screen.queryAllByRole('button', { name: /^Remove / }).map((b) => b.getAttribute('aria-label'));
+
+  // Android's keyboards send no key for a character, only the text with it in.
+  it('a comma that arrives as text adds the tag before it, as the key does', () => {
+    render(<Hosts />);
+    fireEvent.change(box(), { target: { value: 'a.com,' } });
+    expect(tags()).toEqual(['Remove a.com']);
+    expect(box()).toHaveValue('');
+  });
+
+  it('one after a tag that is refused leaves the text there, with the reason', () => {
+    render(<Hosts />);
+    fireEvent.change(box(), { target: { value: 'A b,' } });
+    expect(tags()).toEqual([]);
+    expect(box()).toHaveValue('A b');
+    expect(screen.getByText('A b is no host')).toBeInTheDocument();
+  });
+
+  it('a comma alone adds nothing', () => {
+    render(<Hosts />);
+    fireEvent.change(box(), { target: { value: ',' } });
+    expect(tags()).toEqual([]);
+    expect(box()).toHaveValue('');
+  });
+});
+
+describe('Dialog', () => {
+  const noop = () => {};
+
+  it('takes focus itself as it opens, not its Close button; a field that asks for focus keeps it, and a question starts on Cancel', () => {
+    const { rerender } = render(
+      <Dialog open onClose={noop} title="Add a node">
+        <Input label="Host" value="" onChange={noop} />
+      </Dialog>,
+    );
+    expect(screen.getByRole('dialog', { name: 'Add a node' })).toHaveFocus();
+    rerender(
+      <Dialog key="2" open onClose={noop} title="Add a node">
+        <Input label="Host" autoFocus value="" onChange={noop} />
+      </Dialog>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Host' })).toHaveFocus();
+    rerender(<ConfirmDialog open title="Delete it?" confirmLabel="Delete" onConfirm={noop} onCancel={noop} />);
+    expect(screen.getByRole('button', { name: t('ui.cancel') })).toHaveFocus();
+  });
+
+  it('gives focus back where it was opened from', async () => {
+    const user = userEvent.setup();
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>Open</Button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Add a node">
+            Nothing here
+          </Dialog>
+        </>
+      );
+    }
+    render(<Page />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus());
+  });
+
+  it('a tap beside a list in it closes the list, and the dialog stays', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <Dialog open onClose={onClose} title="Add a node">
+        <Scheme />
+      </Dialog>,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Add a node' });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Scheme' }));
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    await tapBeside(user);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

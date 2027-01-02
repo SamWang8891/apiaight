@@ -1,6 +1,7 @@
 import { Tabs as RadixTabs } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { t } from '../i18n';
+import { useTabStrip } from './tabStrip';
 import './tabs.css';
 
 export interface TabsProps {
@@ -11,9 +12,10 @@ export interface TabsProps {
 
 /** Tab strip plus panels. Arrow keys move between tabs; only the active panel is rendered. */
 export function Tabs({ tabs, active, onChange }: TabsProps) {
+  const strip = useTabStrip(active);
   return (
     <RadixTabs.Root className="ui-tabs" value={active} onValueChange={onChange}>
-      <RadixTabs.List className="ui-tabs__list">
+      <RadixTabs.List ref={strip} className="ui-tabs__list">
         {tabs.map((tab) => (
           <RadixTabs.Trigger key={tab.id} value={tab.id} className="ui-tabs__tab">
             {tab.label}

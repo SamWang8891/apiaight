@@ -219,3 +219,132 @@
   padding: 10px 12px;
   color: var(--text-2);
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/* In a form beside fields one types in: their size of text. */
+:root[data-layout='phone'] .ui-select__trigger {
+  height: var(--control-h);
+  margin: -1px 0;
+  padding: 0 var(--s3);
+  font-size: var(--fs-field);
+}
+
+:root[data-layout='phone'] .ui-select__value.mono {
+  font-size: var(--fs-field-mono);
+}
+
+:root[data-layout='phone'] .ui-select__chevron {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-select__clear {
+  width: var(--control-h);
+  height: var(--control-h);
+  margin: 0;
+}
+
+:root[data-layout='phone'] .ui-select__clear > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-select:has(.ui-select__clear) .ui-select__trigger {
+  padding-right: 78px;
+}
+
+:root[data-layout='phone'] .ui-select:has(.ui-select__clear) .ui-select__chevron {
+  right: var(--s3);
+}
+
+:root[data-layout='phone'] .ui-select:has(.ui-select__clear) .ui-select__clear {
+  right: 32px;
+}
+
+:root[data-layout='phone'] .ui-select__popover {
+  max-width: calc(100vw - 2 * var(--s2));
+}
+
+:root[data-layout='phone'] .ui-select__list {
+  overscroll-behavior: contain;
+}
+
+:root[data-layout='phone'] .ui-select__option {
+  align-items: center;
+  min-height: var(--control-h);
+  padding: 6px var(--s2) 6px var(--s1);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * A list with a filter takes the top of the screen, whole width: there no on-screen keyboard covers it,
+ * wherever its field is on the page. Radix places the box around it by inline styles. That box reaches down
+ * to the keyboard, which is as high as the list may get.
+ */
+:root[data-layout='phone'] [data-radix-popper-content-wrapper]:has(> .ui-select__popover--search) {
+  top: calc(var(--seen-top, 0px) + var(--s2)) !important;
+  right: var(--s2);
+  bottom: calc(var(--keyboard-h, 0px) + var(--s2));
+  left: var(--s2) !important;
+  min-width: 0 !important;
+  transform: none !important;
+}
+
+:root[data-layout='phone'] .ui-select__popover--search {
+  width: 100%;
+  max-height: 100%;
+}
+
+:root[data-layout='phone'] .ui-select__search {
+  height: auto;
+  padding: 0 0 0 var(--s3);
+}
+
+:root[data-layout='phone'] .ui-select__search > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-select__search input {
+  height: var(--control-h);
+  font-size: var(--fs-field);
+}
+
+:root[data-layout='phone'] .ui-select__search input::placeholder {
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.ui-select__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-h);
+  height: var(--control-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ui-select__close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* A finger leaves no pointer behind (button.css). */
+@media (hover: none) {
+  :root[data-layout='phone'] .ui-select:hover:not(:focus-within, .ui-select--error, .ui-select--disabled) {
+    border-color: var(--border-strong);
+  }
+
+  :root[data-layout='phone'] .ui-select__clear:hover:not(:active) {
+    background: transparent;
+    color: var(--text-2);
+  }
+}
