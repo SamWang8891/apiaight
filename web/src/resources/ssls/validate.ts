@@ -28,9 +28,13 @@ export function isSecretRef(value: unknown): value is string {
  * A certificate text that is a reference, as shown: trimmed, with every private-key block in it
  * masked. APISIX takes a text that starts with a reference as one and parses nothing after it
  * (secret.lua 91–103, ssl.lua 192–199), so a key pasted after the reference is stored with it; it
- * never reaches the page (final wave M2).
+ * never reaches the page (final wave M2). With the last lines of a key after it, only the reference,
+ * its first word, is shown.
  */
-export const referenceText = (pem: string): string => withoutPrivateKeys(pem.trim(), MASK);
+export function referenceText(pem: string): string {
+  const text = withoutPrivateKeys(pem.trim(), MASK);
+  return holdsKeyPart(text) ? `${text.split(/\s/, 1)[0]} ${MASK}` : text;
+}
 
 /** A string of `min`–65536 characters (certificate_scheme 128, private_key_schema 64), or a reference. */
 const pemOk = (value: unknown, min: number): boolean => isSecretRef(value) || (typeof value === 'string' && value.length >= min && value.length <= 64 * 1024);

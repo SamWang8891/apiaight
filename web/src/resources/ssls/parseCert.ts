@@ -22,6 +22,8 @@ export interface CertInfo {
   serial: string;
   /** Its public key as publicKey.ts writes one (keyMatch compares it); undefined for a kind not compared (DSA, RSA-PSS…). */
   publicKey: string | undefined;
+  /** A public key of such a kind: its SubjectPublicKeyInfo in hex, which tells whether another certificate is for the same key. */
+  otherKey: string | undefined;
 }
 
 const UTC_TIME = 0x17;
@@ -168,7 +170,8 @@ function parseDer(der: Uint8Array): CertInfo {
   const rest = fields[0]?.tag === VERSION ? fields.slice(1) : fields;
   const [serialNode, signature, issuerNode, validityNode, subjectNode, publicKey, ...optional] = rest;
   ofTag(signature, SEQUENCE);
-  ofTag(publicKey, SEQUENCE);
+  const spki = ofTag(publicKey, SEQUENCE);
+  const comparable = publicKeyOf(der, spki);
   const [notBefore, notAfter] = children(der, ofTag(validityNode, SEQUENCE));
 
   let serial = bytesOf(der, ofTag(serialNode, INTEGER));
@@ -180,7 +183,8 @@ function parseDer(der: Uint8Array): CertInfo {
   const issuer = name(der, issuerNode ?? fail());
   const issuerPart = (type: string) => issuer.find((part) => part.type === type)?.value;
   return {
-    publicKey: publicKeyOf(der, publicKey ?? fail()),
+    publicKey: comparable,
+    otherKey: comparable === undefined ? hex(bytesOf(der, spki)) : undefined,
     subject: written(name(der, subjectNode ?? fail())),
     issuer: written(issuer),
     issuerName: issuerPart('CN') ?? issuerPart('O') ?? written(issuer),

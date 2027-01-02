@@ -12,7 +12,7 @@ import { EC_IPV6, RSA_LEAF } from '../../test/certs';
 import { jsonEditor, main, openEditor, writesOf } from '../../test/editor';
 import { json, type FakeAdminOptions } from '../../test/fakeAdmin';
 import { deferredFile } from '../../test/deferredFile';
-import { EC_PAIR } from '../../test/pairs';
+import { EC_PAIR, EC_RENEWED } from '../../test/pairs';
 import { editableControls } from '../../test/schemaForm';
 import { SEED_CERT, SEED_KEY } from '../../test/sslSeed';
 import { getToasts } from '../../ui/toast';
@@ -422,6 +422,45 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
       await overwriteIn(user, dialog);
       await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
       expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: { cert: RSA_LEAF, key: NEW_KEY } });
+    });
+
+    // Mine is for the key stored when I loaded it, so the tab has no reason of its own to ask for one.
+    it.each<[string, Obj, Obj, Obj, string, string, Obj]>([
+      ['certificate', { cert: EC_PAIR.cert }, { cert: EC_RENEWED }, { cert: RSA_LEAF, key: 'AES:theirs' }, 'editor.conflict.needKey', t('ssl.extra.enterKey'), { cert: EC_RENEWED, key: EC_PAIR.key }],
+      [
+        'additional certificate',
+        { certs: [EC_PAIR.cert], keys: [EC_PAIR.key] },
+        { certs: [EC_RENEWED] },
+        { certs: [RSA_LEAF], keys: ['AES:theirs'] },
+        'editor.conflict.needKeys',
+        t('ssl.extra.enterKeyFor', { n: 1 }),
+        { certs: [EC_RENEWED], keys: [EC_PAIR.key] },
+      ],
+    ])('the %s renewed for the same key here (in the JSON tab) and for another one elsewhere: its key alone can be entered', async (_what, loaded, mine, theirs, message, action, sent) => {
+      const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=json', [{ ...STORED, ...loaded }]);
+      await user.keyboard('e');
+      const box = await jsonEditor(t('kind.ssls.singular'));
+      const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+      await user.click(box);
+      await user.keyboard('{Control>}a{/Control}');
+      await user.paste(JSON.stringify({ ...shown, ...mine }));
+      admin.touch('ssls', 'apiaight-test', theirs);
+      await save(user);
+      await overwriteIn(user, await conflict());
+      await waitFor(() => expect(tab(t('ssl.tab.certificate'))).toHaveAttribute('aria-selected', 'true'));
+      await settled();
+      expect(main().getAllByText(t(message)).length).toBeGreaterThan(0);
+      expect(writesOf(admin)).toEqual([]);
+
+      await user.click(main().getByRole('button', { name: action }));
+      const dialog = await screen.findByRole('dialog', { name: t('ssl.enterKey.title') });
+      await user.click(within(dialog).getByRole('textbox', { name: t('ssl.pem.key') }));
+      await user.paste(EC_PAIR.key);
+      await user.click(within(dialog).getByRole('button', { name: t('ssl.enterKey.apply') }));
+      await save(user);
+      await overwriteIn(user, await conflict());
+      await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+      expect(writesOf(admin)[0]).toEqual({ method: 'PATCH', path: 'ssls/apiaight-test', body: sent });
     });
   });
 });

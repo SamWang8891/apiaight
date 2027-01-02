@@ -1,12 +1,13 @@
 // The Certificate tab's additional pairs (`certs` / `keys`): each certificate's details in short, where
 // its key stands (pairKeys.ts) and whether an entered one does not belong to it (keyMatch.ts), Remove,
-// "Enter key" where one is needed, and "Add certificate pair" through the same dialog as Replace. Rows
-// carry no text inputs; they are keyed by row ids that follow them through add and remove all the same.
+// "Enter key" where one is needed or was refused, and "Add certificate pair" through the same dialog as
+// Replace. Rows carry no text inputs; they are keyed by row ids that follow them through add and remove
+// all the same.
 import { Trash2 } from 'lucide-react';
 import type { Item, Obj } from '../../api/types';
 import { issueAt, issuesUnder, type Issue } from '../../editor/issues';
 import { t } from '../../i18n';
-import { holdsPrivateKey } from '../../schema/secrets';
+import { holdsKeyPart } from '../../schema/secrets';
 import { Button, useEditingState, useLocked } from '../../ui';
 import { freshIds, useRowIds, withoutId } from '../../upstream/rowIds';
 import { ExpiryBadge } from '../expiry';
@@ -44,12 +45,14 @@ interface PairRowProps {
   /** Its key in the draft, if any. */
   entered: string | undefined;
   state: KeyState;
+  /** Offer to enter its key. */
+  asksKey: boolean;
   problem: string | undefined;
   onEnterKey: () => void;
   onRemove: () => void;
 }
 
-function PairRow({ n, cert, entered, state, problem, onEnterKey, onRemove }: PairRowProps) {
+function PairRow({ n, cert, entered, state, asksKey, problem, onEnterKey, onRemove }: PairRowProps) {
   const locked = useLocked();
   // A pair typed in the JSON tab passes no key box that could say it: a warning at most, as for the main pair.
   const verdict = useKeyVerdict(str(cert), entered);
@@ -57,12 +60,12 @@ function PairRow({ n, cert, entered, state, problem, onEnterKey, onRemove }: Pai
     <li className="ssl-pair" aria-label={t('ssl.extra.row', { n })}>
       <CertLine pem={cert} />
       <span className={TONE[state]}>{entered !== undefined && isReference(entered) ? t('ssl.extra.enteredRef', { ref: entered.trim() }) : t(`ssl.extra.${state}`)}</span>
-      {holdsPrivateKey(cert) && problem !== t('ssl.cert.holdsKey') && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
+      {holdsKeyPart(cert) && problem !== t('ssl.cert.holdsKey') && <span className="ssl-warn">{t('ssl.cert.holdsKey')}</span>}
       {verdict === 'mismatch' && <span className="ssl-warn">{t('ssl.pair.mismatch')}</span>}
       {problem && <span className="ssl-issue">{problem}</span>}
       {!locked && (
         <span className="ssl-pair__tools">
-          {(state === 'needed' || state === 'stale') && (
+          {asksKey && (
             <Button size="sm" aria-label={t('ssl.extra.enterKeyFor', { n })} onClick={onEnterKey}>
               {t('ssl.extra.enterKey')}
             </Button>
@@ -95,6 +98,8 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
   const [opened, setOpened] = useEditingState<Opened | undefined>(undefined);
   const problems = [...issuesUnder(issues, 'certs'), ...issuesUnder(issues, 'keys')];
   const whole = issueAt(issues, 'keys') ?? issueAt(issues, 'certs');
+  /** A key refused by itself can be entered again; the keys refused as a whole (an Overwrite without them, editor/save.ts), each one not entered yet. */
+  const refused = (state: KeyState, i: number) => issueAt(issues, `keys.${i}`) !== undefined || (state === 'stored' && issueAt(issues, 'keys') !== undefined);
 
   return (
     <>
@@ -115,6 +120,7 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
         {certs.length > 0 && (
           <ol className="ssl-pairs__list">
             {certs.map((cert, i) => {
+              const state = states[i] ?? 'needed';
               const problem = issueAt(issues, `keys.${i}`) ?? issueAt(issues, `certs.${i}`);
               return (
                 <PairRow
@@ -122,7 +128,8 @@ export function ExtraPairs({ draft, setDraft, isNew, original, issues, client }:
                   n={i + 1}
                   cert={cert}
                   entered={Array.isArray(draft.keys) ? str(draft.keys[i]) : undefined}
-                  state={states[i] ?? 'needed'}
+                  state={state}
+                  asksKey={state === 'needed' || state === 'stale' || refused(state, i)}
                   problem={problem === whole ? undefined : problem}
                   onEnterKey={() => setOpened({ mode: 'key', index: i })}
                   onRemove={() => {
