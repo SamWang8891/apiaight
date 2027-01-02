@@ -278,6 +278,27 @@ describe('what each save sends: a PATCH of what changed, unless a new key is in 
     expect(main().queryByRole('note')).toBeNull();
   });
 
+  it.each<[string, string, (text: string) => Obj]>([
+    ['the certificate', t('ssl.tab.certificate'), (text) => ({ cert: text })],
+    ['an additional certificate', t('ssl.tab.certificate'), (text) => ({ certs: [text], keys: [NEW_KEY] })],
+    ['the CA', t('ssl.tab.client'), (text) => ({ client: { ca: text } })],
+  ])('a private key typed into the text of %s in the JSON tab: Save sends nothing and its tab says why', async (_, label, change) => {
+    const { user, admin } = await openSsl('#/ssls/apiaight-test?tab=json');
+    await user.keyboard('e');
+    const box = await jsonEditor(t('kind.ssls.singular'));
+    const shown = JSON.parse(box.textContent ?? '{}') as Obj;
+    await user.click(box);
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(JSON.stringify({ ...shown, ...change(RSA_LEAF + NEW_KEY) }));
+    await save(user);
+    await waitFor(() => expect(tab(label)).toHaveAttribute('aria-selected', 'true'));
+    await settled();
+    // Once: the line the tab has for a stored one is not repeated. The CA's box names its own text first.
+    expect(main().getAllByText(label === t('ssl.tab.client') ? t('ssl.pem.markerCert') : t('ssl.cert.holdsKey'))).toHaveLength(1);
+    expect(writesOf(admin)).toEqual([]);
+    expect(document.body.innerHTML).not.toContain(NEW_KEY_TEXT);
+  });
+
   it('a refusal that quotes a private key back: the banner, the field it is about and the page hold none of it', async () => {
     const error_msg = `invalid configuration: property "snis" validation failed: failed to validate item 1: failed to match pattern "^\\S+$" with "${SEED_KEY.replace(/\n/g, '\\\n')}"`;
     const { user } = await openSsl('#/ssls/apiaight-test?tab=general', [STORED], { 'ssls/apiaight-test': (req) => (req.method === 'PATCH' ? json(400, { error_msg }) : undefined) });
