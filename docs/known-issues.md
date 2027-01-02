@@ -177,8 +177,6 @@ Paths are relative to the repository root.
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
 
 **Kit, schema form, plugin forms**
-- A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/schema-form/fields/MapField.tsx`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
   completion included, whenever the `jsonSchema` prop's identity changes. The Ajv compile is cached
   per schema object (`web/src/schema/ajv.ts`), so a caller that passes a new but equal schema still

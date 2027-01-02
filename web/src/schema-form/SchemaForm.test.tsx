@@ -775,6 +775,34 @@ describe('SchemaForm: secrets and stored entries (review fix round 1)', () => {
 
 // An edit that takes the focused control off the page, or disables it, hands the keyboard on: otherwise
 // the next Tab starts at the top of the page.
+describe('SchemaForm: a map key named like something every object has', () => {
+  // `toEqual` takes a function or a lost key for an entry left out: compared as what is sent.
+  const sent = (form: { value: () => unknown }) => JSON.stringify(form.value());
+
+  describe.each(['constructor', '__proto__'])('%s', (name) => {
+    it('typed in the key/value editor, its value still empty, then given one', async () => {
+      const form = renderSchemaForm(schemaOf('http-logger'), { uri: 'http://l', log_format: { host: '$host' } });
+      const map = within(screen.getByRole('group', { name: 'log_format' }));
+      await form.user.click(map.getByRole('button', { name: t('ui.kv.add') }));
+      await form.user.keyboard(name);
+      expect(sent(form)).toBe(`{"uri":"http://l","log_format":{"host":"$host","${name}":""}}`);
+      await form.user.type(map.getByRole('textbox', { name: t('ui.kv.valueN', { n: 2 }) }), '{{}');
+      expect(sent(form)).toBe(`{"uri":"http://l","log_format":{"host":"$host","${name}":"{}"}}`);
+    });
+
+    it('typed in rows, and stored there while another row is edited', async () => {
+      const form = renderSchemaForm(schemaOf('proxy-rewrite'), { headers: { set: { 'X-A': ['a'] } } });
+      const rows = within(screen.getByRole('group', { name: /^set/ }));
+      await form.user.click(rows.getByRole('button', { name: t('sf.map.add') }));
+      await form.user.type(rows.getByRole('textbox', { name: t('sf.map.keyOf', { n: 2 }) }), name);
+      await form.user.type(rows.getByRole('textbox', { name: t('sf.map.valueOf', { key: name }) }), 'b');
+      expect(sent(form)).toBe(`{"headers":{"set":{"X-A":["a"],"${name}":"b"}}}`);
+      await form.user.type(rows.getByRole('textbox', { name: t('sf.map.keyOf', { n: 1 }) }), '2');
+      expect(sent(form)).toBe(`{"headers":{"set":{"X-A2":["a"],"${name}":"b"}}}`);
+    });
+  });
+});
+
 describe('SchemaForm: focus after an edit', () => {
   const filters = [{ regex: 'a', replace: 'b' }, { regex: 'c', replace: 'd' }, { regex: 'e', replace: 'f' }];
   const button = (name: string) => screen.getByRole('button', { name });

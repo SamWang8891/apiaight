@@ -62,7 +62,7 @@ const toMap = (node: MapNode, rows: Row[]): Obj => entriesOf(rows, rulesOf(node)
 const rowsFor = (node: MapNode, map: Obj, rows: Row[]): Row[] => keepHeldRows(toRows(map), rows, rulesOf(node));
 
 /** An entry's text from the key/value editor as the map holds it, when it does (a number stays a number); else the text. */
-const typedAt = (map: Obj, key: string, text: string): unknown => (map[key] !== undefined && textOf(map[key]) === text ? map[key] : text);
+const typedAt = (map: Obj, key: string, text: string): unknown => (Object.hasOwn(map, key) && textOf(map[key]) === text ? map[key] : text);
 
 /**
  * The key/value editor's rows as rows of this renderer, each as it was (its key, its value, the entry it
@@ -447,11 +447,7 @@ export function MapField(props: FieldProps<MapNode>) {
           onRows={onRows}
           secret={isSecret}
           value={text}
-          onChange={(next) => {
-            // Entries left as they were keep their stored type (a number stays a number).
-            const typed = Object.fromEntries(Object.entries(next).map(([k, s]) => [k, map[k] !== undefined && textOf(map[k]) === s ? map[k] : s]));
-            emit(typed);
-          }}
+          onChange={(next) => emit(Object.fromEntries(Object.entries(next).map(([k, s]) => [k, typedAt(map, k, s)])))}
         />
       </PendingScope>
     </div>
