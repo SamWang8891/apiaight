@@ -62,15 +62,56 @@ type tunnelConn struct {
 	client  *ssh.Client
 	link    *heardConn    // the TCP connection beneath
 	hostKey ssh.PublicKey // the one the SSH server presented
-	ask     chan struct{} // asks for a keepalive now, not at the next interval; holds one
+	ask     chan struct{} // asks for a keepalive now, not at the next interval (askNow); holds one
 	ended   chan struct{} // closed once the connection has ended
 	reason  string        // why the tunnel dropped it; guarded by tunnel.mu
 }
 
-// heardConn notes when anything last arrived.
+// askNow asks the SSH server for a sign of life; one request at a time is enough.
+func (c *tunnelConn) askNow() {
+	select {
+	case c.ask <- struct{}{}:
+	default:
+	}
+}
+
+// targetConn is a connection to a target, through c.
+type targetConn struct {
+	net.Conn
+	t *tunnel
+	c *tunnelConn
+}
+
+// Write asks for a keepalive as well, so that a request on a connection kept from an earlier one finds
+// a silent SSH server about as soon as a request that opens one.
+func (x *targetConn) Write(b []byte) (int, error) {
+	x.c.askNow()
+	n, err := x.Conn.Write(b)
+	return n, x.name(err)
+}
+
+func (x *targetConn) Read(b []byte) (int, error) {
+	n, err := x.Conn.Read(b)
+	return n, x.name(err)
+}
+
+// name blames the SSH connection for err when that is what broke. The channel itself says io.EOF, as
+// when the target hangs up.
+func (x *targetConn) name(err error) error {
+	if err == nil {
+		return nil
+	}
+	if reason := x.t.lost(x.c); reason != "" {
+		return x.t.fail("the SSH connection was lost: " + reason)
+	}
+	return err
+}
+
+// heardConn notes when anything last arrived, and the error that ended it.
 type heardConn struct {
 	net.Conn
 	last atomic.Pointer[time.Time]
+	end  atomic.Pointer[error]
 }
 
 func (c *heardConn) Read(b []byte) (int, error) {
@@ -78,6 +119,10 @@ func (c *heardConn) Read(b []byte) (int, error) {
 	if n > 0 {
 		now := time.Now()
 		c.last.Store(&now)
+	}
+	if err != nil {
+		end := err
+		c.end.Store(&end)
 	}
 	return n, err
 }
@@ -120,15 +165,12 @@ func (t *tunnel) DialContext(ctx context.Context, _, addr string) (net.Conn, err
 			return nil, err
 		}
 		start := time.Now()
-		select {
-		case c.ask <- struct{}{}: // so that a live SSH server is heard, even if addr never answers it
-		default:
-		}
+		c.askNow() // so that a live SSH server is heard, even if addr never answers it
 		open, cancel := context.WithTimeout(ctx, t.dialTimeout)
 		conn, err := c.client.DialContext(open, "tcp", addr)
 		cancel()
 		if err == nil {
-			return conn, nil
+			return &targetConn{Conn: conn, t: t, c: c}, nil
 		}
 		var refused *ssh.OpenChannelError
 		switch {
@@ -440,6 +482,19 @@ func (t *tunnel) drop(c *tunnelConn, reason string) {
 	c.client.Close()
 }
 
+// lost is why c ended: why the tunnel dropped it, or how the connection broke. "" while it is open.
+func (t *tunnel) lost(c *tunnelConn) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if c.reason != "" {
+		return c.reason
+	}
+	if end := c.link.end.Load(); end != nil {
+		return (*end).Error()
+	}
+	return ""
+}
+
 // watch waits for c to end, whichever side ends it, makes room for a new connection, and logs the
 // loss unless the tunnel was closed.
 func (t *tunnel) watch(c *tunnelConn) {
@@ -461,7 +516,7 @@ func (t *tunnel) watch(c *tunnelConn) {
 	t.logger.Warn("ssh tunnel connection lost; a new one is opened when the app needs it", "ssh", t.cfg.Target(), "error", reason)
 }
 
-// keepalive asks the SSH server for a reply every keepaliveInterval, and when a dial asks for it. It
+// keepalive asks the SSH server for a reply every keepaliveInterval, and with each dial and write. It
 // drops c when nothing at all arrives for keepaliveTimeout while the reply is due, so that a
 // connection the network lost without a word is replaced instead of holding requests until TCP gives
 // up. Any reply counts: OpenSSH fails requests it does not know. So does anything else, as for
