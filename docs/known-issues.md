@@ -88,9 +88,9 @@ known gaps:
 
 ### Plugins
 
-- When APISIX refuses a plugin's invalid `_meta.filter`, its message is the same as for a bad
-  `vars` condition, so the dashboard points at the route's `vars`. If `vars` looks right, check the
-  plugins' `_meta.filter`.
+- APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
+  and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
+  can't tell which one it is: check each.
 
 ### Upstreams
 

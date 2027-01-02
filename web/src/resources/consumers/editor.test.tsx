@@ -426,6 +426,20 @@ describe("a consumer's custom auth plugin: its run options may matter (other pha
 });
 
 describe("the consumer's own key-auth key", () => {
+  it('refused by APISIX as another consumer has it: the refusal is at the key', async () => {
+    const refusal = 'duplicate key of plugin key-auth found with consumer: al';
+    const replies = { ...pluginReplies(), 'consumers/jo': (req: { method: string }) => (req.method === 'PUT' ? json(400, { error_msg: refusal }) : undefined) };
+    const { user } = await openConsumer('#/consumers/jo?tab=plugins', { replies });
+    await settled();
+    await user.keyboard('e');
+    await user.click(within(await main().findByRole('group', { name: 'key-auth' })).getByRole('button', { name: 'key-auth' }));
+    const key = () => within(main().getByRole('group', { name: 'key-auth' })).getByLabelText(/^key\b(?!-)/);
+    await user.type(key(), '-al');
+    await save(user);
+    await waitFor(() => expect(main().getAllByRole('alert')[0]).toHaveTextContent(refusal));
+    await waitFor(() => expect(key()).toHaveAccessibleDescription(expect.stringContaining(refusal) as string));
+  });
+
   it('is masked locked and while editing until revealed; the reveal ends with Save', async () => {
     const { user, admin } = await openConsumer('#/consumers/jo?tab=plugins');
     await settled();

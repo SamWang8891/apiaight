@@ -77,6 +77,27 @@ describe('a tab that owns the rest (TabDef.restFields)', () => {
   });
 });
 
+// APISIX says the same of a route's `vars` (admin/routes.lua 139) and of a plugin's `_meta.filter`
+// (plugin.lua 1052), and doesn't name the plugin: what was sent tells them apart, as far as it can.
+describe('pathOfError: a condition APISIX could not compile', () => {
+  const message = "failed to validate the 'vars' expression: invalid operator 'nope'";
+  const filter = { _meta: { filter: [['uri', 'nope', 'x']] } };
+
+  it("the route's vars, when no plugin has a filter", () => {
+    expect(pathOfError(message, 'routes', { vars: [['uri', 'nope', 'x']], plugins: { cors: {} } })).toBe('vars');
+  });
+
+  it('the one filter, when there are no vars; a consumer’s message has a prefix', () => {
+    expect(pathOfError(message, 'routes', { plugins: { cors: filter, gzip: {} } })).toBe('plugins.cors._meta.filter');
+    expect(pathOfError(`invalid plugins configuration: ${message}`, 'consumers', { username: 'jo', plugins: { cors: filter } })).toBe('plugins.cors._meta.filter');
+  });
+
+  it('the plugins, when only they can be it; nothing, when it may be either', () => {
+    expect(pathOfError(message, 'services', { plugins: { cors: filter, gzip: filter } })).toBe('plugins');
+    expect(pathOfError(message, 'routes', { vars: [['uri', '==', 'x']], plugins: { cors: filter } })).toBeUndefined();
+  });
+});
+
 describe('pathOfError: the draft path an APISIX save error is about', () => {
   // Every shape below is quoted from APISIX 3.20 (admin/*.lua, plugin.lua, upstream.lua, ssl.lua).
   const cases: [string, string][] = [
@@ -87,6 +108,9 @@ describe('pathOfError: the draft path an APISIX save error is about', () => {
     ['failed to check the configuration of stream plugin [limit-conn]: property "conn" is required', 'plugins.limit-conn'],
     ['unknown plugin [no-such]', 'plugins.no-such'],
     ['unknown plugin no-such', 'plugins.no-such'],
+    // A sign-in key another consumer or credential has (consumer.lua check_duplicate_key).
+    ['duplicate key of plugin key-auth found with consumer: jo', 'plugins.key-auth.key'],
+    ['duplicate username of plugin basic-auth found with credential: c1 of consumer: jo', 'plugins.basic-auth.username'],
     ['failed to fetch upstream info by upstream id [u9], response code: 404', 'upstream_id'],
     ['failed to fetch service info by service id [s9], response code: 404', 'service_id'],
     ['failed to fetch plugin config info by plugin config id [p9], response code: 404', 'plugin_config_id'],
