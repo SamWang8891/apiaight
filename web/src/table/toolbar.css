@@ -161,7 +161,8 @@
   pointer-events: none;
 }
 
-@container (max-width: 184px) {
+/* The icons, paddings and the "/" itself take 86px; the placeholder's width goes by the font. */
+@container (max-width: max(184px, 86px + 13.2ch)) {
   .tbl-search__key {
     display: none;
   }

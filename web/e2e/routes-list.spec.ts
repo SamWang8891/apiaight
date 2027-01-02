@@ -375,22 +375,27 @@ test.describe('pages', () => {
   });
 });
 
-test('the search box shows its "/" only where the placeholder leaves room for it', async ({ page }) => {
+// How wide the placeholder is, and how much the filters beside the box leave it, goes by the system's font.
+test('the search box shows its "/" only where the placeholder leaves room for it, in a wide font too', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 });
   const main = await openList(page, 'routes');
-  const hint = main.locator('.tbl-search__key');
-  await expect(hint).toBeVisible();
-  for (const width of [1280, 1200, 1152, 1024]) {
-    await page.setViewportSize({ width, height: 800 });
-    await afterFrames(page);
-    const gap = await main.getByRole('searchbox').evaluate((input: HTMLInputElement) => {
-      const style = getComputedStyle(input);
-      const text = document.createElement('canvas').getContext('2d')!;
-      text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const key = input.parentElement!.querySelector('.tbl-search__key')!.getBoundingClientRect();
-      // Hidden, it has no box.
-      return key.width === 0 ? undefined : key.left - input.getBoundingClientRect().left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - text.measureText(input.placeholder).width;
-    });
-    if (gap !== undefined) expect(gap, `at ${width}px`).toBeGreaterThanOrEqual(2);
+  await expect(main.locator('.tbl-search__key')).toBeVisible();
+  for (const size of [100, 110, 118, 125]) {
+    await page.addStyleTag({ content: `@font-face { font-family: wide${size}; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: ${size}% } :root { --font-sans: wide${size}, system-ui }` });
+    for (let width = 1600; width >= 1020; width -= 20) {
+      await page.setViewportSize({ width, height: 800 });
+      await afterFrames(page);
+      const gap = await main.getByRole('searchbox').evaluate((input: HTMLInputElement) => {
+        const style = getComputedStyle(input);
+        const text = document.createElement('canvas').getContext('2d')!;
+        text.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const key = input.parentElement!.querySelector('.tbl-search__key')!.getBoundingClientRect();
+        // Hidden, it has no box.
+        return key.width === 0 ? undefined : key.left - input.getBoundingClientRect().left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - text.measureText(input.placeholder).width;
+      });
+      if (width === 1600) expect(gap, `${size}% at ${width}px`).toBeDefined();
+      if (gap !== undefined) expect(gap, `${size}% at ${width}px`).toBeGreaterThanOrEqual(2);
+    }
   }
 });
 
