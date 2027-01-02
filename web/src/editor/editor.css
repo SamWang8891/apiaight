@@ -628,7 +628,9 @@
  * tells of the object, which scrolls away.
  */
 
+/* At the top of what one sees: with its keyboard up, iOS moves that down within the window (ui/keyboard.ts). */
 :root[data-layout='phone'] .ed-head {
+  top: var(--seen-top, 0px);
   z-index: 4;
   align-items: center;
   gap: 0;
