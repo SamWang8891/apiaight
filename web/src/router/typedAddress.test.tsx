@@ -66,6 +66,19 @@ describe('a typed address', () => {
     expect(main().getByText(t('editor.unsaved'))).toBeInTheDocument();
   });
 
+  it('is an entry of its own, with a place and a page of the list of its own', async () => {
+    await open('#/services');
+    const key = () => (window.history.state as { key?: string }).key;
+    await type('#/routes');
+    const first = key();
+    await type('#/services');
+    expect(first).toEqual(expect.any(String));
+    expect(key()).toEqual(expect.any(String));
+    expect(key()).not.toBe(first);
+    await moved(() => window.history.back());
+    expect(key()).toBe(first);
+  });
+
   it('Back from a page opened by one asks too, and Cancel leaves the page its address', async () => {
     const { user, answer, edit } = await open('#/services');
     await user.click(within(screen.getByRole('navigation', { name: 'Resources' })).getByRole('link', { name: /^Routes/ }));
