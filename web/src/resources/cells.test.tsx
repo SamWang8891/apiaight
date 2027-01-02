@@ -1,8 +1,10 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { TooltipProvider } from '../ui';
-import { TimeCell } from './cells';
+import { TimeCell, UpstreamCell } from './cells';
 
 const NOW = Date.UTC(2026, 10, 14, 12);
 
@@ -26,5 +28,22 @@ describe('TimeCell', () => {
     expect(el).toHaveTextContent(t('time.justNow'));
     act(() => void vi.advanceTimersByTime(3_600_000));
     expect(el).toHaveTextContent(t('time.hours', { n: 1 }));
+  });
+});
+
+describe('UpstreamCell', () => {
+  it("the tooltip of an upstream's name follows its nodes, also from a list that has one address twice", async () => {
+    const cellOf = (nodes: string[]) => (
+      <MemoryRouter>
+        <TooltipProvider>
+          <UpstreamCell summary={{ source: 'upstream', refId: 'u1', label: 'web-pool', nodes }} />
+        </TooltipProvider>
+      </MemoryRouter>
+    );
+    const { rerender } = render(cellOf(['a:80', 'a:80']));
+    await userEvent.hover(screen.getByRole('link', { name: 'web-pool' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('a:80a:80');
+    rerender(cellOf(['b:80', 'a:80']));
+    expect(screen.getByRole('tooltip').textContent).toBe('b:80a:80');
   });
 });

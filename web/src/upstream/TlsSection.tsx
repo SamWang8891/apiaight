@@ -32,13 +32,18 @@ function modeOf(tls: Obj): Mode | undefined {
 export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: SectionProps) {
   const locked = useLocked();
   const tls = obj(value.tls);
-  // A mode chosen before anything is typed is editing state: kept through a tab switch (a remount) until
-  // the editing session ends; never read while locked, where only what is stored decides.
+  // A mode with nothing in its fields, yet or any more, is editing state: kept through a tab switch (a
+  // remount) until the editing session ends; never read while locked, where only what is stored decides.
   const [chosen, setChosen] = useSessionViewState<Mode | undefined>('upstream.tls.mode', undefined);
   const mode = modeOf(tls) ?? (locked ? undefined : chosen) ?? 'none';
   const { remove, putBack } = useRemoved('tls');
   const issue = (path: string) => issueAt(issues, `tls.${path}`);
   const set = (path: (string | number)[], v: unknown) => onChange(setPath(value, ['tls', ...path], v));
+  /** A field of the source shown, which stays the one chosen also when this empties it. */
+  const setOwn = (key: string, v: unknown) => {
+    setChosen(mode);
+    set([key], v);
+  };
   const verify = tls.verify === true ? 'true' : tls.verify === false ? 'false' : undefined;
   const certId = typeof tls.client_cert_id === 'number' ? String(tls.client_cert_id) : str(tls.client_cert_id);
   const cas: unknown[] = Array.isArray(tls.ca_certs) ? tls.ca_certs : [];
@@ -97,7 +102,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
             value={str(tls.client_cert)}
             stored={str(obj(stored?.tls).client_cert)}
             error={issue('client_cert')}
-            onChange={(v) => set(['client_cert'], v)}
+            onChange={(v) => setOwn('client_cert', v)}
           />
           <PemField
             label={t('up.tls.key')}
@@ -105,7 +110,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
             value={str(tls.client_key)}
             stored={str(obj(stored?.tls).client_key)}
             error={issue('client_key')}
-            onChange={(v) => set(['client_key'], v)}
+            onChange={(v) => setOwn('client_key', v)}
           />
         </div>
       )}
@@ -120,7 +125,7 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
             help={locked ? undefined : t('up.tls.sslHelp')}
             value={certId}
             error={issue('client_cert_id')}
-            onChange={(id) => set(['client_cert_id'], id)}
+            onChange={(id) => setOwn('client_cert_id', id)}
           />
         </div>
       )}
@@ -166,7 +171,12 @@ export function TlsSection({ value, onChange, issues, ctx, subsystem, stored }: 
               ))}
             </div>
           )}
-          {stream && <StreamNote />}
+          {stream ? (
+            <StreamNote />
+          ) : (
+            // Only nginx's own verification reads them (set_upstream_ssl_opts), off unless its configuration turns it on.
+            cas.length > 0 && tls.verify !== true && <p className="up-warn">{t(tls.verify === false ? 'up.tls.caUnused.off' : 'up.tls.caUnused.default')}</p>
+          )}
         </Field>
       )}
     </div>

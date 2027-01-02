@@ -4,11 +4,12 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, useLocked } from '../../ui';
+import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import type { ArrayNode, Node, ObjectPart } from '../analyze';
 import { holdsPrivateKey, isNeverShownName, isSecretEntry } from '../../schema/secrets';
 import { useFieldError, useFieldId, useLatest } from '../context';
 import { blankOf, joinPath, type Key } from '../model';
-import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
 import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import { NodeField } from './NodeField';
@@ -75,7 +76,10 @@ interface RowProps {
 
 const Row = memo(function Row({ item, value, index, count, path, onItem, onMove, onRemove }: RowProps) {
   const locked = useLocked();
-  const error = useFieldError(path);
+  const id = useFieldId(path);
+  // Of an object's form; any other shows the error at this path itself.
+  const placed = useFieldError(path);
+  const error = item.kind === 'object' ? placed : undefined;
   const n = index + 1;
   const emitObject = useCallback((next: Obj) => onItem(index, next), [onItem, index]);
   const actions = !locked && (
@@ -107,16 +111,24 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
     );
   }
   return (
-    <div className="sf-card">
+    <div
+      className="sf-card"
+      // Any other form is a group of its own, named as this item.
+      role={item.kind === 'object' ? 'group' : undefined}
+      aria-labelledby={item.kind === 'object' ? `${id}-label` : undefined}
+      aria-describedby={error !== undefined ? errorId(id) : undefined}
+    >
       <div className="sf-card__head">
         <span className="sf-card__title">
-          <span className="sf-card__index">{label}</span>
+          <span className="sf-card__index" id={item.kind === 'object' ? `${id}-label` : undefined}>
+            {label}
+          </span>
           <span className="sf-card__summary mono">{rowSummary(value, item, secrets)}</span>
         </span>
         {actions}
       </div>
       <div className="sf-card__body">
-        {error !== undefined && <ErrorLine message={error} />}
+        {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
         {item.kind === 'object' ? (
           <ObjectBody node={item} value={value} path={path} emit={emitObject} />
         ) : (
@@ -137,6 +149,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
   const id = useFieldId(path);
   const error = useFieldError(path);
   const help = useFieldHelp(prop, node, value);
+  const { describedBy } = useFieldIds(id, { help, error });
   const items: unknown[] = Array.isArray(value) ? (value as unknown[]) : [];
   const { keys, setKeys } = useRowKeys(items.length);
   const latestRef = useLatest({ items, keys, name, onChange, required });
@@ -196,7 +209,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
 
   const key = prop?.key ?? ariaLabel ?? String(name);
   return (
-    <div className="sf-list" role="group" aria-labelledby={`${id}-label`}>
+    <div className="sf-list" role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy}>
       <div className="sf-list__head">
         {prop ? (
           <span className="sf-list__label" id={`${id}-label`}>
@@ -211,8 +224,9 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
         )}
         {items.length > 0 && <span className="sf-list__count">{t(items.length === 1 ? 'sf.list.one' : 'sf.list.count', { count: items.length })}</span>}
       </div>
-      {help !== undefined && <p className="sf-help">{help}</p>}
-      {error !== undefined && <ErrorLine message={error} />}
+      {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
+      {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
+      {locked && items.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {items.length > 0 && (
         <div className="sf-list__items" ref={itemsRef}>
           {items.map((item, i) => (
@@ -232,7 +246,15 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
       )}
       {!locked && (
         <div>
-          <Button ref={addRef} variant="secondary" size="sm" icon={<Plus size={14} />} aria-label={t('sf.list.addTo', { key })} onClick={add}>
+          <Button
+            ref={addRef}
+            variant="secondary"
+            size="sm"
+            icon={<Plus size={14} />}
+            aria-label={t('sf.list.addTo', { key })}
+            aria-describedby={error !== undefined ? errorId(id) : undefined}
+            onClick={add}
+          >
             {t('sf.list.add')}
           </Button>
         </div>

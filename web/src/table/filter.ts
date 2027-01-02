@@ -25,27 +25,49 @@ export type SearchValue = (item: Item) => unknown;
 
 const stored: SearchValue = (item) => item.value;
 
+/** Text as a list shows it: a line break, and the white space around it, is a space. */
+const unbroken = (text: string): string => text.replace(/\s*[\r\n]\s*/g, ' ');
+
+/** An item as JSON text, in lower case. */
+interface SearchText {
+  /** Every text in it as a list shows it. */
+  shown: string;
+  /** As APISIX stores it, for what is copied from there: a line break is `\n`. */
+  json: string;
+}
+
 // The search text of an item, built once per stored object (lists keep item identity between fetches)
 // and per way of reading it. A private key's text is never in it, wherever it is stored (an SSL whose
 // cert also holds its key): a search must not tell whether a key starts with what was typed.
-const haystacks = new WeakMap<SearchValue, WeakMap<Item, string>>();
+const haystacks = new WeakMap<SearchValue, WeakMap<Item, SearchText>>();
 
-function haystack(item: Item, read: SearchValue): string {
+function haystack(item: Item, read: SearchValue): SearchText {
   let texts = haystacks.get(read);
   if (!texts) {
     texts = new WeakMap();
     haystacks.set(read, texts);
   }
   let text = texts.get(item);
-  if (text === undefined) {
-    text = withoutPrivateKeys(`${item.id} ${JSON.stringify(read(item))}`, ' ').toLowerCase();
+  if (!text) {
+    const value = read(item);
+    const searched = (body: string) => withoutPrivateKeys(`${item.id} ${body}`, ' ').toLowerCase();
+    const json = searched(JSON.stringify(value));
+    const broken = /\\[nr]/.test(json);
+    text = { json, shown: broken ? searched(JSON.stringify(value, (_, v: unknown) => (typeof v === 'string' ? unbroken(v) : v))) : json };
     texts.set(item, text);
   }
   return text;
 }
 
-/** Whether JSON text holds the word, also as JSON writes it: with a backslash before a `"` or `\` (a regular expression in `vars`). */
-const holds = (text: string, word: string): boolean => text.includes(word) || (/["\\]/.test(word) && text.includes(JSON.stringify(word).slice(1, -1)));
+/**
+ * Whether the item holds the word as a list shows it. One that JSON writes otherwise, with a backslash before a `"`
+ * or `\` (a regular expression in `vars`), may be written so, or be a piece of JSON itself.
+ */
+function holds({ shown, json }: SearchText, word: string): boolean {
+  if (shown.includes(word)) return true;
+  const written = JSON.stringify(word).slice(1, -1);
+  return written !== word && [shown, json].some((text) => text.includes(word) || text.includes(written));
+}
 
 /**
  * True when every word (or phrase: parseQuery) appears, ignoring case, somewhere in the item: its id
@@ -84,7 +106,7 @@ export interface SearchEnv {
 }
 
 /** A value as an input can hold it: a browser drops the line breaks from what is put in one. */
-const oneLine = (value: string): string => value.replace(/\s*[\r\n]\s*/g, ' ').trim();
+const oneLine = (value: string): string => unbroken(value).trim();
 
 /** What the item holds in the field, never with a private key's text in it. */
 export function fieldValues(field: SearchField, item: Item, { ctx, read = stored, plugins }: SearchEnv): FieldValues {

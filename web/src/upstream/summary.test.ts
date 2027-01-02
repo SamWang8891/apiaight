@@ -43,6 +43,9 @@ describe('section summaries', () => {
       'https, timeouts 3/10/10s, 1 retry, pass host: node',
     );
     expect(connectionSummary({ retries: 0, keepalive_pool: { size: 8 } })).toBe('0 retries, keepalive pool');
+    expect(connectionSummary({ retries: 2, retry_timeout: 1.5 })).toBe('2 retries, retry timeout 1.5s');
+    // 0 is no limit, as when it is not set (apisix/balancer.lua 229).
+    expect(connectionSummary({ retry_timeout: 0 })).toBe(t('up.sum.defaults'));
   });
 
   it('TLS: the client certificate and verification', () => {

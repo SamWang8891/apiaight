@@ -164,6 +164,17 @@ describe('Matching: notes on values that do not do what they look like (EXPLORE-
     expect(all()).toBeNull();
   });
 
+  it('a URI with text right after a * is taken, with a note of what it matches, locked too (LISTS-1)', async () => {
+    const star = () => screen.queryByText(t('rt.match.note.star', { uri: '/static/*.js', same: '/static/*' }));
+    const h = renderRouteTab(MatchingTab, { upstream_id: 'u1' }, { ctx: CTX });
+    await h.user.type(screen.getByRole('textbox', { name: `${t('rt.match.uris')} (${t('ui.required')})` }), '/static/*.js{Enter}');
+    expect(h.value().uri).toBe('/static/*.js');
+    expect(h.held()).toEqual([]);
+    expect(star()).toBeInTheDocument();
+    h.lock(true);
+    expect(star()).toBeInTheDocument();
+  });
+
   it('a host with a port is taken, with a note; both notes show locked too', async () => {
     const h = renderRouteTab(MatchingTab, { uri: '/x', upstream_id: 'u1' }, { ctx: CTX });
     await h.user.type(screen.getByRole('textbox', { name: t('rt.match.hosts') }), 'a.test:9080{Enter}');

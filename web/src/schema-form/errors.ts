@@ -2,7 +2,7 @@
 // JSON editor, a key the schema lacks, a list row that does not exist), on the nearest field above it
 // that is rendered. '' is the form as a whole. Collapsed groups count as rendered: one that holds an
 // error opens (ObjectField).
-import { isObj } from '../schema/refs';
+import { isObj, ownValue } from '../schema/refs';
 import type { Node } from './analyze';
 import { activeOption, fits, isEmpty, mapMode, objectView } from './model';
 
@@ -19,7 +19,7 @@ function step(node: Node, value: unknown, seg: string): { node: Node; value: unk
     case 'object': {
       const view = objectView(node, value);
       const shown = [...view.fields, ...view.blocks.flatMap((b) => b.fields)].find((f) => f.prop.key === seg);
-      return shown ? { node: shown.prop.node, value: isObj(value) ? value[seg] : undefined } : undefined;
+      return shown ? { node: shown.prop.node, value: isObj(value) ? ownValue(value, seg) : undefined } : undefined;
     }
     case 'array-object': {
       const index = Number(seg);
@@ -27,7 +27,7 @@ function step(node: Node, value: unknown, seg: string): { node: Node; value: unk
       return { node: node.item, value: value[index] };
     }
     case 'map':
-      return mapMode(node, value) === 'rows' && isObj(value) && seg in value ? { node: node.value, value: value[seg] } : undefined;
+      return mapMode(node, value) === 'rows' && isObj(value) && Object.hasOwn(value, seg) ? { node: node.value, value: value[seg] } : undefined;
     case 'variant': {
       // The option's fields sit at the variant's own path.
       const index = isEmpty(value) ? 0 : activeOption(node, value);

@@ -6,6 +6,7 @@ import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import { editableControls } from '../test/schemaForm';
 import { renderUpstream } from '../test/upstream';
+import { upstreamIssues } from './validate';
 
 const newHost = () => screen.getByRole('textbox', { name: t('up.nodes.new') });
 const port = (n: number) => screen.getByRole('spinbutton', { name: t('up.nodes.portN', { n }) });
@@ -100,7 +101,7 @@ describe('the node list', () => {
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
     await h.user.click(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
-    // The list stays, empty, while it is being edited (upstreamIssues asks for a node).
+    // The list stays, empty: APISIX stores it, and a note says what it does.
     expect(h.value().nodes).toEqual([]);
   });
 
@@ -399,12 +400,44 @@ describe('map-shaped nodes stay a map through edits', () => {
   it('clearing and retyping a host', async () => {
     const h = renderUpstream(MAP, { section: 'nodes' });
     await h.user.clear(host(1));
-    // An empty host stays in its row (upstreamIssues asks for one before saving).
+    // An empty host stays in its row.
     expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.2:80': 2 });
     await h.user.type(host(1), '10.0.0.9');
     expect(h.value().nodes).toEqual({ '10.0.0.9:80': 1, '10.0.0.2:80': 2 });
     expect(Object.keys(h.value().nodes as Obj)).toEqual(['10.0.0.9:80', '10.0.0.2:80']);
     expect(allMaps(h.changes)).toBe(true);
+  });
+
+  // A map takes any key, so APISIX stores such a node, and leaves it out: its share is the others' (counted live).
+  it('a node without a host: said on its row and below, editing and locked; no share, and no issue', async () => {
+    const h = renderUpstream(MAP, { section: 'nodes' });
+    const note = () => screen.queryByText(t('up.nodes.noHost'));
+    const shares = () => [...h.container.querySelectorAll('.up-share')].map((el) => el.textContent);
+    expect(note()).not.toBeInTheDocument();
+    await h.user.clear(host(1));
+    expect(host(1)).toHaveAccessibleDescription(t('up.nodes.needsHost'));
+    expect(host(1)).toBeValid();
+    expect(note()).toBeInTheDocument();
+    expect(shares()).toEqual([t('ui.empty'), '100%']);
+    expect(upstreamIssues(h.value())).toEqual([]);
+    expect(h.held()).toEqual([]);
+    h.update({ locked: true });
+    expect(note()).toBeInTheDocument();
+    expect(screen.getAllByRole('row').map((row) => row.textContent).slice(1)).toEqual([`${t('ui.empty')}801${t('ui.empty')}`, '10.0.0.2802100%']);
+  });
+
+  it('a second host cleared at the same port waits for its own: it is no second node at one address', async () => {
+    const h = renderUpstream(MAP, { section: 'nodes' });
+    await h.user.clear(host(1));
+    await h.user.clear(host(2));
+    expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.2:80': 2 });
+    expect(host(2)).toHaveValue('');
+    expect(host(2)).toHaveAccessibleDescription(t('up.nodes.needsHostToo', { n: 1 }));
+    expect(screen.queryByRole('button', { name: t('up.nodes.keepBothN', { n: 2 }) })).not.toBeInTheDocument();
+    expect(h.held()).toEqual([t('up.pending.noHost', { node: t('up.pending.node', { n: 2 }) })]);
+    await h.user.type(host(2), '10.0.0.9');
+    expect(h.value().nodes).toEqual({ ':80': 1, '10.0.0.9:80': 2 });
+    expect(h.held()).toEqual([]);
   });
 
   it('clearing and retyping a weight', async () => {
@@ -622,6 +655,136 @@ describe('service discovery', () => {
     expect(h.value()).toEqual({ nodes: [] });
     await h.user.click(screen.getByRole('radio', { name: t('up.target.discovery') }));
     expect(h.value()).toEqual({ discovery_type: 'dns', discovery_args: { a: 'b' } });
+  });
+
+  // UPSTREAM-13: the upstream holds neither for a moment, as when discovery was chosen and nothing typed yet.
+  it('clearing both fields to enter others leaves them there; locked, what is stored decides again', async () => {
+    const h = renderUpstream({ discovery_type: 'consul', service_name: 'web' }, { section: 'nodes' });
+    const type = () => screen.getByRole('combobox', { name: t('up.discovery.type') });
+    await h.user.clear(screen.getByRole('textbox', { name: t('up.discovery.service') }));
+    await h.user.clear(type());
+    expect(h.value()).toEqual({});
+    expect(type()).toHaveFocus();
+    await h.user.keyboard('dns');
+    expect(h.value()).toEqual({ discovery_type: 'dns' });
+    await h.user.clear(type());
+    h.update({ locked: true });
+    h.update({ locked: false });
+    expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toBeChecked();
+  });
+
+  // UPSTREAM-14: APISIX reads service_name before the nodes, and without a type has no registry to ask (upstream.lua 402–408).
+  it('nodes beside a service name without a type: said, editing and locked, with a button that removes the name alone', async () => {
+    const nodes = [{ host: '10.0.0.1', port: 80, weight: 1 }];
+    const h = renderUpstream({ nodes, service_name: 'web', x_future: 1 }, { section: 'nodes', locked: true });
+    const note = () => screen.queryByText(t('up.nodes.strayService', { name: 'web' }));
+    const remove = () => screen.queryByRole('button', { name: t('up.nodes.strayServiceRemove') });
+    expect(note()).toBeInTheDocument();
+    expect(remove()).not.toBeInTheDocument();
+    expect(upstreamIssues(h.value())).toEqual([]);
+    h.update({ locked: false });
+    expect(note()).toBeInTheDocument();
+    await h.user.click(remove() as HTMLElement);
+    expect(h.value()).toEqual({ nodes, x_future: 1 });
+    expect(note()).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: t('up.target.nodes') })).toHaveFocus();
+  });
+
+  it('no such note for a discovery type alone, which changes nothing, nor for both, which are refused', () => {
+    const nodes = [{ host: '10.0.0.1', port: 80, weight: 1 }];
+    for (const more of [{ discovery_type: 'dns' }, { discovery_type: 'dns', service_name: 'web' }]) {
+      const h = renderUpstream({ nodes, ...more }, { section: 'nodes' });
+      expect(screen.queryByText(t('up.nodes.strayService', { name: 'web' })), JSON.stringify(more)).not.toBeInTheDocument();
+      h.unmount();
+    }
+  });
+
+  // An argument with a field of its own, or one only the JSON tab edits, is not the rows' to write. A key that read its
+  // name on the way took the row and the focus away, and the argument's value with it (found by the kit's review).
+  describe('a key typed in the other arguments', () => {
+    const key = () => screen.getByRole('textbox', { name: t('ui.kv.keyN', { n: 1 }) });
+    const text = () => screen.getByRole('textbox', { name: t('ui.kv.valueN', { n: 1 }) });
+    const discovery = (discovery_type: string, args: Obj): Obj => ({ discovery_type, service_name: 'web', ...(Object.keys(args).length > 0 ? { discovery_args: args } : {}) });
+
+    it.each<[name: string, type: string, args: Obj]>([
+      ['namespace_id', 'consul', {}],
+      ['namespace_id', 'nacos', { namespace_id: 'dev', group_name: 'G' }],
+      ['group_name', 'nacos', { namespace_id: 'dev' }],
+      ['cluster_ids', 'consul', {}],
+      ['cluster_ids', 'kubernetes', { cluster_ids: ['c1'] }],
+      ['nested', 'consul', { nested: { a: 1 } }],
+    ])('on its way past %s, type %s: the row and the focus stay, and no argument changes but its own', async (name, type, args) => {
+      const h = renderUpstream(discovery(type, args), { section: 'nodes' });
+      await h.user.click(key());
+      await h.user.keyboard(`${name}_x`);
+      expect(key()).toHaveFocus();
+      expect(key()).toHaveValue(`${name}_x`);
+      await h.user.type(text(), 'v1');
+      expect(h.value()).toEqual(discovery(type, { ...args, [`${name}_x`]: 'v1' }));
+      expect(h.held()).toEqual([]);
+    });
+
+    it.each<[name: string, type: string, args: Obj, why: string]>([
+      ['namespace_id', 'nacos', { namespace_id: 'dev' }, t('up.discovery.ownField', { key: 'namespace_id', field: t('up.discovery.namespace') })],
+      ['namespace_id', 'consul', {}, t('up.discovery.ofModule', { key: 'namespace_id', module: 'nacos' })],
+      ['cluster_ids', 'kubernetes', {}, t('up.discovery.ownField', { key: 'cluster_ids', field: t('up.discovery.clusters') })],
+      ['cluster_ids', 'consul', {}, t('up.discovery.ofModule', { key: 'cluster_ids', module: 'kubernetes' })],
+      ['nested', 'consul', { nested: { a: 1 } }, t('up.discovery.inJson', { key: 'nested' })],
+    ])('that is %s itself, type %s: the row stays, says why it is not taken, and holds Save', async (name, type, args, why) => {
+      const stored = discovery(type, args);
+      const h = renderUpstream(stored, { section: 'nodes' });
+      await h.user.type(text(), 'v1');
+      await h.user.type(key(), name);
+      expect([key(), text()].map((box) => (box as HTMLInputElement).value)).toEqual([name, 'v1']);
+      expect(key()).toHaveAccessibleDescription(why);
+      expect(h.value()).toEqual(stored);
+      expect(h.held()).toEqual([t('ui.pending.problem', { field: t('up.discovery.other'), problem: why })]);
+    });
+  });
+
+  // Like UPSTREAM-13: with another type these fields are there for their values alone, and nothing else brings one back.
+  it('an own field there for its value, not for the type, stays while it is emptied to be filled again, until editing ends', async () => {
+    const h = renderUpstream(
+      { discovery_type: 'custom', service_name: 'web', discovery_args: { namespace_id: 'dev', cluster_ids: ['c1'] } },
+      { section: 'nodes' },
+    );
+    const box = (label: string) => screen.queryByRole('textbox', { name: t(label) }) as HTMLElement;
+    await h.user.clear(box('up.discovery.namespace'));
+    expect(box('up.discovery.namespace')).toHaveFocus();
+    await h.user.click(box('up.discovery.clusters'));
+    await h.user.keyboard('{Backspace}');
+    expect(box('up.discovery.clusters')).toHaveFocus();
+    expect(h.value()).toEqual({ discovery_type: 'custom', service_name: 'web' });
+    await h.user.keyboard('c2{Enter}');
+    await h.user.type(box('up.discovery.namespace'), 'qa');
+    expect(h.value().discovery_args).toEqual({ namespace_id: 'qa', cluster_ids: ['c2'] });
+
+    await h.user.clear(box('up.discovery.namespace'));
+    h.update({ locked: true });
+    expect(screen.queryByText(t('up.discovery.namespace'))).not.toBeInTheDocument();
+    expect(screen.getByText(t('up.discovery.clusters'))).toBeInTheDocument();
+    h.update({ locked: false });
+    expect(box('up.discovery.namespace')).not.toBeInTheDocument();
+  });
+
+  it('the fields of a type go with it when they are empty, also after one was filled and emptied', async () => {
+    const h = renderUpstream({ discovery_type: 'nacos', service_name: 'web' }, { section: 'nodes' });
+    const namespace = () => screen.queryByRole('textbox', { name: t('up.discovery.namespace') }) as HTMLElement;
+    await h.user.type(namespace(), 'dev');
+    await h.user.clear(namespace());
+    await h.user.type(screen.getByRole('combobox', { name: t('up.discovery.type') }), '2');
+    expect(namespace()).not.toBeInTheDocument();
+  });
+
+  it('an argument with a value its own field cannot show is named, locked and editing', () => {
+    for (const args of [{ cluster_ids: 'c1' }, { cluster_ids: ['c1', 2] }, { namespace_id: 5 }, { group_name: { a: 1 } }]) {
+      const h = renderUpstream({ discovery_type: 'kubernetes', service_name: 'web', discovery_args: { ...args, zone: 'a' } }, { section: 'nodes', locked: true });
+      const note = () => screen.queryByText(t('up.discovery.unshown', { keys: Object.keys(args).join() }));
+      expect(note(), JSON.stringify(args)).toBeInTheDocument();
+      h.update({ locked: false });
+      expect(note(), JSON.stringify(args)).toBeInTheDocument();
+      h.unmount();
+    }
   });
 
   it('shows the nacos arguments for nacos and keeps other arguments as key-value pairs', async () => {

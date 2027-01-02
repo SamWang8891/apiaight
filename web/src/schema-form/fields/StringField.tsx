@@ -26,11 +26,11 @@ export function StringField({ node, value, name, path, onChange, prop, required,
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
   const placeholder = placeholderOf(prop);
   const text = typeof value === 'string' ? value : '';
-  const emit = (next: string) => onChange(name, next === '' ? undefined : next);
   const emptyCounts = required && node.mayBeEmpty === true;
-  const emitBox = (next: string) => (emptyCounts ? onChange(name, next) : emit(next));
+  const emitBox = (next: string) => onChange(name, next === '' && !emptyCounts ? undefined : next);
   const common = { id, label, help, error, required, placeholder, 'aria-label': label ? undefined : ariaLabel };
-  const storedText = typeof stored === 'string' && stored !== '' ? stored : undefined;
+  // Empty text stored is nothing stored, except where it is a value: there, or a member of the enum.
+  const storedText = typeof stored === 'string' && (stored !== '' || emptyCounts || node.enum?.includes('')) ? stored : undefined;
   const withBreaks = useManyLines(text, storedText);
   const multiline = node.multiline || withBreaks;
   /** Focus is in the plain box: a key being typed or pasted there shows until the box is left. */
@@ -61,7 +61,7 @@ export function StringField({ node, value, name, path, onChange, prop, required,
         mono={node.mono}
         rows={node.mono ? 6 : 3}
         neverShown={neverShown}
-        onText={emit}
+        onText={(next) => (next === storedText ? onChange(name, next) : emitBox(next))}
       />
     );
   }

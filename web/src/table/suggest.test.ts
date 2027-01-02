@@ -63,6 +63,18 @@ describe('a quoted phrase', () => {
     expect(at('|"my ho" y', true)?.first).toBe('"my ho" host= y');
     expect(at('"my route" ho|')?.first).toBe('"my route" host=');
   });
+
+  // LISTS-4: `"billing host=` is one open phrase, with no condition in it.
+  it('of one word is closed as well, and stays a phrase; a quote with nothing after it goes', () => {
+    expect(at('"billing|', true)?.first).toBe('"billing" host=');
+    expect(at('x "bil|ling', true)?.first).toBe('x "billing" host=');
+    expect(at('"billing|"', true)?.first).toBe('"billing" host=');
+    // Without its quotes this would be a condition.
+    expect(at('"name=a|', true)?.first).toBe('"name=a" host=');
+    expect(at('"a|,b c', true)?.first).toBe('"a,b" host= c');
+    expect(at('"|', true)?.first).toBe('host=');
+    expect(at('x "| y', true)?.first).toBe('x host= y');
+  });
 });
 
 describe('a word the caret is not at the end of', () => {

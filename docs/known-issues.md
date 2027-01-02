@@ -1,7 +1,7 @@
 # Known issues
 
-This page lists behaviour in apiaight's first release that is known to be wrong, incomplete or
-surprising, and that was left for a later release. None of it stops normal use: lists, editors and
+This page lists behaviour in this version of apiaight that is known to be wrong, incomplete or
+surprising, and that is left for a later one. None of it stops normal use: lists, editors and
 saves work, and APISIX still checks every write itself. Most items can be worked around in the JSON
 tab, which every editor has and which always shows and edits the whole object (secrets stay
 masked), or by reloading the page, which reads everything from APISIX again.
@@ -55,6 +55,11 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
+- The last lines of a private key without its first line are recognised only in the certificate boxes
+  of the SSL editor and of the upstream form, which refuse and hide them. Every other place, the JSON
+  views and Copy included, shows them as text, so an SSL or an upstream that another client stored
+  with them shows them in its JSON. An RSA key can be worked out from them, and everyone who can read
+  the Admin API can read them: take them out of the certificate and replace the key.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
@@ -63,11 +68,6 @@ known gaps:
 - Text that only quotes the first line of a private key (`-----BEGIN PRIVATE KEY-----`), in
   instructions for example, is treated as a key from that line to its end: it is not shown, and the
   JSON views mask it from that line on.
-- In a JSON view, a private key pasted without quotes and without its END line takes the rest of the
-  text with it when you leave the view: everything after it becomes part of its "•••••••• private
-  key …, not shown" line. That text cannot be saved, and Undo does not bring the rest back. Use
-  Discard and paste the key again, inside quotes; repairing the text around that line would save the
-  rest as part of the key.
 
 ### Routes
 
@@ -79,17 +79,21 @@ known gaps:
 - APISIX refuses a plugin's invalid `_meta.filter` with the same message as a route's invalid `vars`,
   and does not name the plugin. When a route has both, or several plugins have a filter, the dashboard
   can't tell which one it is: check each.
+- Secrets are masked by field: those APISIX encrypts, and text whose name says it is one, also as a
+  header (`Authorization`, `Cookie`, `X-Api-Key`, a password, a token). One that is only part of a
+  longer text is shown like the rest of it: a header written as one line (`Authorization: Basic …`
+  among an active check's request headers), a password or key in a URL, a value inside an external
+  plugin's configuration or a script.
+- In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
+  is stored reads as not set. Where empty text does something of its own (`body` in
+  `response-rewrite` empties the response), set it in the plugin's JSON view.
 
 ### Upstreams
 
-- In the map form of the node list (`{"host:port": weight}`), a node whose host you clear is not
-  flagged as missing a host, and a second one cleared at the same port is flagged as having the same
-  address as the first. Enter every host before saving.
-- In the map form of the node list, a host made only of digits, with no port, is taken only when you
-  press Enter (or paste several addresses), and its node then moves to the top of the list: the
-  browser always puts such an address first. What you were typing in other rows stays with its node.
-- If another client removes a stream upstream's keepalive pool while you have it open, the pool's
-  group stays on screen with default values after the refresh.
+- In the map form of the node list (`{"host:port": weight}`), a host made only of digits, with no
+  port, is taken only when you press Enter (or paste several addresses), and its node then moves to
+  the top of the list: the browser always puts such an address first. What you were typing in other
+  rows stays with its node.
 
 ### SSL certificates
 
@@ -122,7 +126,8 @@ known gaps:
 
 - When APISIX does not answer the server's connection attempts at all, the error can take about
   30 seconds to appear: the server waits up to 10 seconds for each connection, and the app tries
-  three times before it shows the error.
+  three times before it shows the error. Through an SSH tunnel whose SSH machine has gone silent it
+  can take about a minute.
 
 ## Limits by design
 
@@ -172,8 +177,6 @@ Paths are relative to the repository root.
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
 
 **Kit, schema form, plugin forms**
-- A user-typed key `__proto__` (also check `constructor`, `prototype`) is lost or misused where an
-  object is built from it: `web/src/schema-form/fields/MapField.tsx`.
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and
   completion included, whenever the `jsonSchema` prop's identity changes. The Ajv compile is cached
   per schema object (`web/src/schema/ajv.ts`), so a caller that passes a new but equal schema still
@@ -196,9 +199,8 @@ Paths are relative to the repository root.
   outside every `anyOf`, `oneOf`, `not`, `if` / `then` / `else` and `contains`, and turns a place
   inside one of those alone, in a round that has none of the first kind. A value with many empty
   tables under a failing combinator therefore costs one check per place.
-- `web/src/schema-form/fields/EnumField.tsx` treats a stored `""` as no stored value: for an enum
-  that has `""` as a member, a field whose draft holds a private key offers no "Keep the stored
-  value", and Replace with the box left empty removes the property instead of restoring `""`.
+- `web/src/schema-form/fields/MapField.tsx` is 455 lines; the rows (`MapRows` and what only it uses)
+  would fit a file of their own.
 
 **Lists and tables**
 - `useTableState` (`web/src/table/tableState.ts`) writes `localStorage` inside a state updater.
@@ -213,7 +215,7 @@ Paths are relative to the repository root.
 - `web/src/editor/headerStatus.ts` `useHeaderStatus` is named like a hook but is not one.
 
 **Upstream form**
-- `web/src/upstream/fields.tsx` is 453 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
+- `web/src/upstream/fields.tsx` is over 500 lines; `PemField`, `keyWhy` and `UploadButton` would fit a
   file of their own.
 
 **Routes**
@@ -258,12 +260,10 @@ Paths are relative to the repository root.
   `web/src/resources/routes/vars.ts`, quotes the value; its JSON view keeps text that does not parse,
   under the parser's message) and `JsonValue` in `web/src/plugins/MetaForm.tsx`, unlike the PEM
   fields and the JSON views, which mask key material when they are left.
-- `veilTypedText` (`web/src/schema/keyNotes.ts`), in its last pass over the raw text: a block
-  between strings with no END line runs to the end of the text, so an unquoted half key takes the
-  rest of a broken text into its note. End such a block before the next `"` (a PEM never holds one).
-- The same pass tests the raw text only: a BEGIN line whose dashes are `\u` escapes, in a string
-  the lenient reader (`literalsOf`) misread after an unbalanced quote, is not veiled. Match a BEGIN
-  line whose characters may be written as `\u00XX` there.
+- `veilTypedText` (`web/src/schema/keyNotes.ts`), in its last pass over the raw text, tests that text
+  only: a BEGIN line whose dashes are `\u` escapes, in a string the lenient reader (`literalsOf`)
+  misread after an unbalanced quote, is not veiled. Match a BEGIN line whose characters may be written
+  as `\u00XX` there.
 - `veilTypedText` rewrites a string that held a key as `JSON.stringify` of its lenient decoding, so
   other text in that string changes too: an invalid escape (`"C:\xyz <key>"`) becomes an escaped
   backslash.
@@ -274,7 +274,7 @@ Paths are relative to the repository root.
 - `veilValue` reuses a note only at the path it was made at, so after a reorder of list elements
   holding keys the JSON tab's Format turns on once and mints new notes for the moved keys; nothing
   sent changes.
-- `web/src/schema/keyNotes.ts` is 428 lines; the leave veil (`literalsOf`, `decode`,
+- `web/src/schema/keyNotes.ts` is 439 lines; the leave veil (`literalsOf`, `decode`,
   `veilTypedText`) could move to a module of its own (for example `web/src/schema/typedKeys.ts`).
 
 **Duplicated code**
@@ -321,7 +321,6 @@ Paths are relative to the repository root.
 **Tests**
 - `web/src/ui/Menu.tsx` has no focused behaviour test of its own (keyboard activation, focus
   return, dismissal); other tests only use it.
-- No table-driven test that feeds mismatched value types into every schema-form node kind.
 - `web/src/test/reactProps.ts` reads React DOM's internal `__reactProps$*` key.
 - `web/src/resources/stream_routes/inherit.test.tsx` has no "no service" row in its inheritance
   table.

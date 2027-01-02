@@ -2,7 +2,7 @@
 // (fix round 2, R3.3): they must never say "nothing" for text that holds a note, a key or a never-shown name.
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
-import { holdsKeyMaterial, mayHoldKeys, mayHoldNotes, newKeyNotes, veilValue } from './keyNotes';
+import { holdsKeyMaterial, mayHoldKeys, mayHoldNotes, newKeyNotes, veilTypedText, veilValue } from './keyNotes';
 
 describe('mayHoldKeys / mayHoldNotes', () => {
   const PEM = '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----';
@@ -39,5 +39,30 @@ describe('holdsKeyMaterial', () => {
     expect(holdsKeyMaterial(JSON.stringify({ desc: PEM }).replace(/-/g, '\\u002d'))).toBe(true);
     expect(holdsKeyMaterial(JSON.stringify({ cert: CERT }))).toBe(false);
     expect(holdsKeyMaterial(JSON.stringify({ cert: CERT, desc: 'x' }).replace('"x"', '"caf\\u00e9"'))).toBe(false);
+  });
+});
+
+// Leaving a JSON view whose text is broken by a key pasted without quotes.
+describe('veilTypedText: a key between strings', () => {
+  const HALF = '-----BEGIN PRIVATE KEY-----\nMIIEhalfBody\nAAAA';
+  const WHOLE = `${HALF}\n-----END PRIVATE KEY-----`;
+  const ENCRYPTED = '-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0011\n\nMIIEhalfBody';
+  /** The text once the view is left, its notes as `<key>`, and the key texts they stand for. */
+  const left = (text: string) => {
+    const out = veilTypedText(text, newKeyNotes());
+    return { text: out.text.replace(/•{8} private key [0-9a-z]{8}\.\d+, not shown/g, '<key>'), keys: [...out.notes.keys.values()] };
+  };
+
+  it.each<[string, string, string, string[]]>([
+    ['a whole one, to its END line', `{"k": ${WHOLE}, "b": 1}`, '{"k": <key>, "b": 1}', [WHOLE]],
+    ['one without an END line, before the next property', `{"k": ${HALF},\n"b": [1]}`, '{"k": <key>,\n"b": [1]}', [HALF]],
+    ['… before a closing bracket', `{"a": {"k": ${HALF}\n}, "b": 1}`, '{"a": {"k": <key>\n}, "b": 1}', [HALF]],
+    ['… with headers, which hold commas', `{"k": ${ENCRYPTED}, "b": 1}`, '{"k": <key>, "b": 1}', [ENCRYPTED]],
+    ['… on one line, its line breaks escaped', `{"k": ${HALF.replace(/\n/g, '\\n')}, "b": 1}`, '{"k": <key>, "b": 1}', [HALF]],
+    ['… at the end of the text', `{"b": 1, "k": ${HALF}`, '{"b": 1, "k": <key>', [HALF]],
+    ['… twice', `[${HALF}, 1, {"k": ${ENCRYPTED}}]`, '[<key>, {"k": <key>}]', [`${HALF}, 1`, ENCRYPTED]],
+    ['… in a string read wrongly after an unmatched quote', `{"a": "x, "k": ${JSON.stringify(HALF)}, "b": 1}`, '{"a": "x, "k": "<key>", "b": 1}', [HALF]],
+  ])('%s', (_what, text, shown, keys) => {
+    expect(left(text)).toEqual({ text: shown, keys });
   });
 });

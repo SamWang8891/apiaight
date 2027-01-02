@@ -4,7 +4,7 @@
 // takes it away; one that came by typing in it goes again with the last of what was typed.
 import { useCallback } from 'react';
 import type { Obj } from '../../api/types';
-import { isObj } from '../../schema/refs';
+import { isObj, ownValue } from '../../schema/refs';
 import { useEditingState } from '../../ui';
 import type { VariantOption } from '../analyze';
 import { useLatest } from '../context';
@@ -30,7 +30,7 @@ export function useGroupEmit({ name, value, onChange, required }: Pick<FieldProp
       // Cleared down to the pinned key, which is not the same as that key set by hand.
       const nothingLeft = isEmpty(next) || (keys.length < (had ?? 0) && keys.every((k) => k === pin?.key));
       if (goes && nothingLeft) change(key, undefined);
-      else change(key, pin && next[pin.key] === undefined ? { [pin.key]: pin.value, ...next } : next);
+      else change(key, pin && ownValue(next, pin.key) === undefined ? { [pin.key]: pin.value, ...next } : next);
     },
     [latestRef, setTyped],
   );

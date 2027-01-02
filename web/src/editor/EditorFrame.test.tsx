@@ -406,7 +406,7 @@ describe('save', () => {
       const user = userEvent.setup();
       renderApp({ hash: '#/connect', state: { reason: REASON, connId: DEV_CONN.id, to: '/routes/r1' }, counts: {}, objects: { routes: [ROUTE] } });
       await user.type(await screen.findByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
-      await main().findByRole('heading', { level: 1, name: 'web' });
+      await screen.findByRole('heading', { level: 1, name: 'web' });
       await unlockAndSetUri(user, '/b');
       act(() => window.history.back());
       expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeInTheDocument();
@@ -807,7 +807,7 @@ describe('a save in flight', () => {
     await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
     expect(button(t('editor.discard'))).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('link', { name: /^Upstreams/ }));
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
     await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
 
     held.open();
@@ -835,7 +835,7 @@ describe('a save in flight', () => {
   it('a refusal that arrives after the page was left does not touch the address of the page the user is on', async () => {
     const { user, held, sidebar } = await saveHeld(refused);
     await sidebar(/^Routes/);
-    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.confirm') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('editor.leave.saving.confirm') }));
     await user.click(await main().findByRole('link', { name: 'other' }));
     await main().findByRole('heading', { level: 1, name: 'other' });
     await user.click(tab('JSON'));
@@ -849,7 +849,10 @@ describe('a save in flight', () => {
   it('stored while the question about leaving is open: nothing is unsaved any more, so the page goes where the user was going', async () => {
     const { held, sidebar } = await saveHeld();
     await sidebar(/^Services/);
-    await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    // Until then it does not say that they haven't been saved, nor offer to discard them (EXPLORE-9): they may be stored by now.
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.saving.title') });
+    expect(question).toHaveTextContent(t('editor.leave.saving.body', { name: 'web' }));
+    expect(within(question).queryByRole('button', { name: t('editor.leave.confirm') })).not.toBeInTheDocument();
     expect(window.location.hash).toBe('#/routes/r1');
     held.open();
     await waitFor(() => expect(window.location.hash).toBe('#/services'));
@@ -860,9 +863,10 @@ describe('a save in flight', () => {
   it('refused while the question about leaving is open: it still asks, and staying keeps the draft', async () => {
     const { user, held, sidebar } = await saveHeld(() => json(400, { error_msg: 'nope' }));
     await sidebar(/^Services/);
-    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await screen.findByRole('alertdialog', { name: t('editor.leave.saving.title') });
     held.open();
     await answered();
+    const question = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
     await user.click(within(question).getByRole('button', { name: t('ui.cancel') }));
     expect(window.location.hash).toBe('#/routes/r1');
     expect(main().getByRole('textbox', { name: 'URI' })).toHaveValue('/b');

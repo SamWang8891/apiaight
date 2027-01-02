@@ -59,6 +59,11 @@ func newUpstream(t *testing.T) *upstream {
 	t.Helper()
 	u := &upstream{}
 	u.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/apisix/admin/cutoff" { // the connection breaks in the middle of the request
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
+			return
+		}
 		body, _ := io.ReadAll(r.Body)
 		u.mu.Lock()
 		u.reqs = append(u.reqs, seen{r.Method, r.RequestURI, r.Host, r.Header.Clone(), string(body), len(body)})
@@ -79,6 +84,18 @@ func newUpstream(t *testing.T) *upstream {
 			_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"total\"")
 			_ = buf.Flush()
 			_ = conn.Close()
+			return
+		}
+		switch r.URL.Path {
+		case "/apisix/admin/hangup", "/apisix/admin/goodbye": // the connection breaks before an answer
+			if r.URL.Path == "/apisix/admin/goodbye" { // and no other is taken
+				_ = u.Listener.Close()
+			}
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close()
+			return
+		case "/apisix/admin/stuck": // no answer, until the proxy gives up
+			<-r.Context().Done()
 			return
 		}
 		var code int
@@ -264,10 +281,15 @@ func TestProxyNeverForwardsTheBrowsersAddress(t *testing.T) {
 	h, _ := server(t, testConfig(t, up.URL, nil))
 	r := appRequest("GET", "/apisix/admin/routes", nil)
 	r.Header.Set("X-API-KEY", "client-key")
-	names := []string{"X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded"}
+	names := []string{
+		"X-Real-IP", "X-Client-IP", "True-Client-IP", "CF-Connecting-IP", "CF-Connecting-IPv6", "CF-Pseudo-IPv4",
+		"X-Azure-ClientIP", "X-Azure-SocketIP", "X-Envoy-External-Address", "CloudFront-Viewer-Address", "X-Remote-Addr",
+		"X-Original-Forwarded-For", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded",
+	}
 	for _, name := range names {
 		r.Header.Set(name, "203.0.113.9")
 	}
+	r.Header.Set("Traceparent", "00-1-1-01")
 	serve(h, r)
 	got := up.last(t).Header
 	for _, name := range names {
@@ -275,8 +297,8 @@ func TestProxyNeverForwardsTheBrowsersAddress(t *testing.T) {
 			t.Errorf("APISIX saw %s: %s", name, got.Get(name))
 		}
 	}
-	if got.Get("X-API-KEY") != "client-key" {
-		t.Errorf("APISIX saw X-API-KEY %q, want the client's", got.Get("X-API-KEY"))
+	if got.Get("X-API-KEY") != "client-key" || got.Get("Traceparent") != "00-1-1-01" {
+		t.Errorf("APISIX saw X-API-KEY %q and Traceparent %q, want the client's", got.Get("X-API-KEY"), got.Get("Traceparent"))
 	}
 }
 
@@ -311,6 +333,73 @@ func TestProxyRefusesOtherMethods(t *testing.T) {
 	}
 	if n := up.count(); n != 0 {
 		t.Errorf("%d of those reached APISIX", n)
+	}
+}
+
+// mayHaveChanged ends the answer to a write that APISIX may have carried out.
+const mayHaveChanged = "; a change may have been made all the same"
+
+// bodyFor is the body the app sends with method: none with a read or a delete.
+func bodyFor(method string) io.Reader {
+	if method == "GET" || method == "DELETE" {
+		return nil
+	}
+	return strings.NewReader(`{"uri":"/a"}`)
+}
+
+func errorMsg(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct {
+		ErrorMsg string `json:"error_msg"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q is not JSON: %v", w.Body, err)
+	}
+	return body.ErrorMsg
+}
+
+// A write that was sent and got no answer may have been carried out: "cannot reach APISIX" would say
+// that nothing happened.
+func TestProxyTellsARequestWithoutAnAnswerFromOneNeverSent(t *testing.T) {
+	up := newUpstream(t)
+	h, logs := server(t, testConfig(t, up.URL, nil))
+	h.(*handler).proxy.(*httputil.ReverseProxy).Transport.(adminTransport).ResponseHeaderTimeout = time.Second
+	host := up.Listener.Addr().String()
+	for _, tc := range []struct{ method, path, want string }{
+		{"PUT", "hangup", "apiaight: the connection to the APISIX Admin API at " + host + " broke before APISIX answered: EOF" + mayHaveChanged},
+		{"DELETE", "hangup", "apiaight: the connection to the APISIX Admin API at " + host + " broke before APISIX answered: EOF" + mayHaveChanged},
+		{"GET", "hangup", "apiaight: the connection to the APISIX Admin API at " + host + " broke before APISIX answered: EOF"},
+		{"POST", "stuck", "apiaight: the APISIX Admin API at " + host + " did not answer within 1 s" + mayHaveChanged},
+		{"GET", "stuck", "apiaight: the APISIX Admin API at " + host + " did not answer within 1 s"},
+	} {
+		n := up.count()
+		w := serve(h, appRequest(tc.method, "/apisix/admin/"+tc.path+"?api_key=query-secret", bodyFor(tc.method)))
+		if got := errorMsg(t, w); w.Code != 502 || got != tc.want {
+			t.Errorf("%s %s: %d\n got %q\nwant %q", tc.method, tc.path, w.Code, got, tc.want)
+		}
+		if got := w.Header().Get("X-Apiaight-Refusal"); got != "upstream" {
+			t.Errorf("%s %s: X-Apiaight-Refusal = %q, want upstream", tc.method, tc.path, got)
+		}
+		if got := up.count() - n; got != 1 {
+			t.Errorf("%s %s reached APISIX %d times, want once", tc.method, tc.path, got)
+		}
+	}
+	for _, tc := range []struct {
+		what, method, path string
+		body               io.Reader
+	}{
+		{"a write that broke off in the middle", "PUT", "cutoff", strings.NewReader(strings.Repeat("x", 9<<20))},
+		{"a read that Go repeats on another connection, and gets none", "GET", "goodbye", nil},
+		{"a write that was never sent", "PUT", "routes/r1", bodyFor("PUT")},
+	} {
+		serve(h, appRequest("GET", "/apisix/admin/routes", nil)) // leaves a connection for the next, while APISIX is there
+		w := serve(h, appRequest(tc.method, "/apisix/admin/"+tc.path, tc.body))
+		if got := errorMsg(t, w); w.Code != 502 || !strings.HasPrefix(got, "apiaight: cannot reach the APISIX Admin API at "+host+": ") || strings.Contains(got, mayHaveChanged) {
+			t.Errorf("%s: %d %q", tc.what, w.Code, got)
+		}
+	}
+	if strings.Contains(logs.String(), "query-secret") {
+		t.Errorf("the log holds the query:\n%s", logs)
 	}
 }
 
@@ -469,7 +558,7 @@ func TestProxyTransportHasNoEnvironmentProxy(t *testing.T) {
 	if !ok {
 		t.Fatal("newProxy is not a *httputil.ReverseProxy")
 	}
-	if tr, ok := rp.Transport.(*http.Transport); !ok || tr.Proxy != nil {
+	if tr, ok := rp.Transport.(adminTransport); !ok || tr.Proxy != nil {
 		t.Errorf("the Admin API transport has a Proxy function: requests could go to HTTP_PROXY")
 	}
 }
@@ -478,7 +567,7 @@ func TestProxyTransportHasNoEnvironmentProxy(t *testing.T) {
 // instant, but not a save, which would fail.
 func TestProxyDropsIdleConnectionsBeforeAPISIXDoes(t *testing.T) {
 	rp := newProxy(testConfig(t, adminURL, nil), nil, slog.New(slog.DiscardHandler)).(*httputil.ReverseProxy)
-	if got := rp.Transport.(*http.Transport).IdleConnTimeout; got <= 0 || got > 45*time.Second {
+	if got := rp.Transport.(adminTransport).IdleConnTimeout; got <= 0 || got > 45*time.Second {
 		t.Errorf("idle connections are kept for %v, want well under 60 s", got)
 	}
 }
@@ -788,5 +877,58 @@ func TestProxyTunnelFailureIsTheUpstreamRefusal(t *testing.T) {
 	}
 	if n := up.count(); n != 0 {
 		t.Errorf("the Admin API saw %d requests, want none", n)
+	}
+}
+
+// The SSH machine lost power, or the network forgot the connection, while an HTTP connection through it
+// waits for the next request: that request must not wait for the next of the periodic keepalives.
+func TestProxyOnAKeptConnectionWhoseTunnelFellSilent(t *testing.T) {
+	up := newUpstream(t)
+	for _, method := range []string{"GET", "PUT"} {
+		s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+		cfg := sshProxyConfig(t, s, s.HostKey(), up.URL)
+		tun, _ := openTunnel(t, cfg.SSH)
+		tun.keepaliveTimeout = time.Second // the interval stays 30 s
+		h, _ := serverThrough(t, cfg, tun.DialContext)
+		if w := serve(h, appRequest("GET", "/apisix/admin/routes", nil)); w.Code != 200 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		s.Silence()
+		n, start := up.count(), time.Now()
+		w := serve(h, appRequest(method, "/apisix/admin/routes/r1", bodyFor(method)))
+		if d := time.Since(start); d > 20*time.Second { // ample: a busy machine can lose a few seconds
+			t.Errorf("%s was answered after %v, want about 1 s", method, d)
+		}
+		if method == "GET" { // repeated on a new connection
+			if w.Code != 200 || up.count()-n != 1 {
+				t.Errorf("GET: %d %s, and reached APISIX %d times; want 200 and once", w.Code, w.Body, up.count()-n)
+			}
+			continue
+		}
+		want := "apiaight: the connection to the APISIX Admin API at " + cfg.AdminURL.Host + " broke before APISIX answered: through SSH to deploy@" + s.Addr +
+			": the SSH connection was lost: the SSH server did not answer a keepalive within 1 s" + mayHaveChanged
+		if got := errorMsg(t, w); w.Code != 502 || got != want {
+			t.Errorf("PUT: %d\n got %q\nwant %q", w.Code, got, want)
+		}
+		if got := up.count() - n; got != 0 {
+			t.Errorf("PUT reached APISIX %d times, want never: a write is not sent again", got)
+		}
+	}
+}
+
+// The SSH server is restarted, or the network resets the connection, while a save is on its way.
+func TestProxyNamesTheTunnelThatBrokeUnderARequest(t *testing.T) {
+	up := newUpstream(t)
+	s := startTestSSHServer(t, testSSHOptions{Password: "pw"})
+	cfg := sshProxyConfig(t, s, s.HostKey(), up.URL)
+	tun, _ := openTunnel(t, cfg.SSH)
+	h, _ := serverThrough(t, cfg, tun.DialContext)
+	answer := make(chan *httptest.ResponseRecorder)
+	go func() { answer <- serve(h, appRequest("PUT", "/apisix/admin/stuck", strings.NewReader("{}"))) }()
+	waitFor(t, "the save to reach APISIX", func() bool { return up.count() == 1 })
+	s.DropAll()
+	got := errorMsg(t, <-answer)
+	if want := "apiaight: the connection to the APISIX Admin API at " + cfg.AdminURL.Host + " broke before APISIX answered: through SSH to deploy@" + s.Addr + ": the SSH connection was lost: "; !strings.HasPrefix(got, want) || !strings.HasSuffix(got, mayHaveChanged) {
+		t.Errorf("got %q\nwant it to start with %q and to end with %q", got, want, mayHaveChanged)
 	}
 }

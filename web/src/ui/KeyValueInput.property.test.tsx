@@ -10,12 +10,15 @@ import { KeyValueInput, PendingProvider, type PendingEntry } from './index';
 
 type Map = Record<string, string>;
 const KEYS = ['', 'a', 'b', 'team', 'env'] as const;
+/** A key that is not the map's to take: a row that comes to it is held like a repeated key. */
+const REFUSED = 'own';
+const refuseKey = (key: string) => (key === REFUSED ? 'own has a field of its own' : undefined);
 const VALUES = ['', 'x', 'core', 'dev'] as const;
 
 interface Shown {
   key: string;
   value: string;
-  /** The key field is flagged (used twice, a value without a key, carried over an outside change). */
+  /** The key field is flagged (used twice, refused, a value without a key, carried over an outside change). */
   flagged: boolean;
 }
 
@@ -36,6 +39,7 @@ function mount(initial: Map) {
       <PendingProvider onChange={(entries) => (held = entries)}>
         <KeyValueInput
           label="Labels"
+          refuseKey={refuseKey}
           value={value}
           onChange={(next) => {
             current = next;
@@ -72,15 +76,19 @@ const usedTwice = (message: string) => message.startsWith(TWICE_START) && messag
 
 describe('KeyValueInput sends what its rows show (property, seeded)', () => {
   const SEEDS = 300;
-  it(`${SEEDS} sequences of 8 steps over 2–4 rows: edits, and values from outside`, () => {
+  /** As many more, in which the refused key is typed too. */
+  const WITH_REFUSED = 150;
+  it(`${SEEDS} sequences of 8 steps over 2–4 rows: edits, and values from outside; ${WITH_REFUSED} more with a refused key`, () => {
     let steps = 0;
     let heldSteps = 0;
     let twiceSteps = 0;
+    let refusedSteps = 0;
     let outsideSteps = 0;
     let carriedSteps = 0;
     let restoredSteps = 0;
-    for (let seed = 1; seed <= SEEDS; seed += 1) {
+    for (let seed = 1; seed <= SEEDS + WITH_REFUSED; seed += 1) {
       const r = prng(seed);
+      const typed = seed > SEEDS ? [...KEYS, REFUSED] : KEYS;
       const keys = ['a', 'b', 'team', 'env'];
       const count = 2 + r.int(3);
       const initial: Map = {};
@@ -104,7 +112,7 @@ describe('KeyValueInput sends what its rows show (property, seeded)', () => {
         const op = r.int(7);
         const [keyBox, valueBox] = ui.inputs(ui.rows()[i] as HTMLElement);
         if (op === 0 || op === 1) {
-          const k = r.pick(KEYS);
+          const k = r.pick(typed);
           log.push(`key ${i + 1} = "${k}"`);
           fireEvent.change(keyBox, { target: { value: k } });
           carried.delete(ids[i] as number);
@@ -246,6 +254,12 @@ describe('KeyValueInput sends what its rows show (property, seeded)', () => {
         const allowed = new Set([...shown.map((row) => row.key), ...[...committed.values()].map((e) => e.key)]);
         for (const k of Object.keys(ui.current())) expect(allowed.has(k), `${where}: key "${k}"`).toBe(true);
         expect(Object.keys(ui.current()).length, where).toBeLessThanOrEqual(shown.length);
+        // A refused key reaches the map only as an entry that came from outside.
+        shown.forEach((row, j) => {
+          if (row.key !== REFUSED || committed.get(ids[j] as number)?.key === REFUSED) return;
+          refusedSteps += 1;
+          expect(row.flagged, `${where}: refused key in row ${j + 1} not flagged`).toBe(true);
+        });
         // "Used twice" only while the keys shown are not unique.
         if (ui.held().flatMap((m) => m.split('; ')).some(usedTwice)) {
           twiceSteps += 1;
@@ -256,10 +270,11 @@ describe('KeyValueInput sends what its rows show (property, seeded)', () => {
       }
       cleanup();
     }
-    expect(steps).toBe(SEEDS * 8);
+    expect(steps).toBe((SEEDS + WITH_REFUSED) * 8);
     // The sequences reach the cases that matter: held rows, keys used twice, outside changes, carried rows.
     expect(heldSteps).toBeGreaterThan(SEEDS);
     expect(twiceSteps).toBeGreaterThan(SEEDS / 4);
+    expect(refusedSteps).toBeGreaterThan(WITH_REFUSED / 4);
     expect(outsideSteps).toBeGreaterThan(SEEDS);
     expect(carriedSteps).toBeGreaterThan(SEEDS / 4);
     expect(restoredSteps).toBeGreaterThan(SEEDS / 20);

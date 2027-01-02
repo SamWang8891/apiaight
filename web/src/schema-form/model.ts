@@ -7,7 +7,7 @@ import { schemaGaps, validatorFor } from '../schema/ajv';
 import { holdsPrivateKey } from '../schema/secrets';
 import { DECIMAL_TEXT, exactly } from '../ui/decimal';
 import { hasLineBreak } from '../ui/lineBreaks';
-import { isObj } from '../schema/refs';
+import { isObj, ownValue } from '../schema/refs';
 import { ANY_SCHEMA, jsonType, type MapNode, type Node, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
 
 export type Key = string | number;
@@ -20,7 +20,7 @@ export function isEmpty(v: unknown): boolean {
 /** A copy of `obj` with `key` set, or removed when `value` is undefined. Key order is kept. */
 export function setKey(obj: Obj, key: string, value: unknown): Obj {
   if (value === undefined) {
-    if (!(key in obj)) return obj;
+    if (!Object.hasOwn(obj, key)) return obj;
     const copy = { ...obj };
     delete copy[key];
     return copy;
@@ -135,7 +135,7 @@ export function switchOption(node: VariantNode, from: number, to: number, value:
   const next: Obj = Object.fromEntries([...back, ...Object.entries(at).filter(([k]) => both.has(k))]);
   if (target.discriminant) {
     const { key, value: first } = target.discriminant;
-    return { ...next, [key]: left?.[key] ?? first };
+    return { ...next, [key]: (left && ownValue(left, key)) ?? first };
   }
   return left || Object.keys(next).length > 0 ? next : undefined;
 }
@@ -293,7 +293,7 @@ function schemaKeys(node: ObjectNode): Set<string> {
 }
 
 function activeSet(sets: string[][], value: Obj): string[] {
-  const has = (k: string) => value[k] !== undefined;
+  const has = (k: string) => ownValue(value, k) !== undefined;
   return sets.find((s) => s.length > 0 && s.every(has)) ?? sets.find((s) => s.some(has)) ?? sets[0] ?? [];
 }
 
@@ -316,7 +316,7 @@ export function objectView(node: ObjectNode, value: unknown): ObjectView {
         hints.push(t(alt.mode === 'oneOf' ? 'sf.oneOf' : 'sf.anyOf', { sets }));
       }
     }
-    for (const [key, deps] of Object.entries(part.dependents)) if (v[key] !== undefined) deps.forEach((k) => required.add(k));
+    for (const [key, deps] of Object.entries(part.dependents)) if (ownValue(v, key) !== undefined) deps.forEach((k) => required.add(k));
     for (const cond of part.conditionals) {
       const result = holds(cond.when, effective);
       if (result === 'unknown') {

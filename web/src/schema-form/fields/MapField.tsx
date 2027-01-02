@@ -5,11 +5,12 @@ import { t } from '../../i18n';
 import { isObj, testPattern } from '../../schema/refs';
 import { isSecretEntry } from '../../schema/secrets';
 import { Button, Input, KeyValueInput, PendingScope, useEditingState, useLocked, usePending, type PendingEntry } from '../../ui';
+import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { changedEntry, commitEntry, entriesOf, entryHeld, entryRefusals, keepHeldRows, removeRow, type EntryRow, type EntryRules } from '../../ui/entryRows';
 import type { MapNode } from '../analyze';
 import { RowNameContext, useFieldError, useFieldId, useFieldName, useLatest } from '../context';
 import { blankOf, isEmpty, joinPath, mapMode, mapModeFits, secretForm, type Key, type MapMode } from '../model';
-import { ErrorLine, FieldLabel, RequiredMark } from './chrome';
+import { ErrorLine, FieldLabel, GroupHelp, RequiredMark } from './chrome';
 import { keepFocus } from './focus';
 import { useFieldHelp } from './help';
 import { JsonField } from './JsonField';
@@ -61,7 +62,7 @@ const toMap = (node: MapNode, rows: Row[]): Obj => entriesOf(rows, rulesOf(node)
 const rowsFor = (node: MapNode, map: Obj, rows: Row[]): Row[] => keepHeldRows(toRows(map), rows, rulesOf(node));
 
 /** An entry's text from the key/value editor as the map holds it, when it does (a number stays a number); else the text. */
-const typedAt = (map: Obj, key: string, text: string): unknown => (map[key] !== undefined && textOf(map[key]) === text ? map[key] : text);
+const typedAt = (map: Obj, key: string, text: string): unknown => (Object.hasOwn(map, key) && textOf(map[key]) === text ? map[key] : text);
 
 /**
  * The key/value editor's rows as rows of this renderer, each as it was (its key, its value, the entry it
@@ -130,7 +131,8 @@ function RowValue({ row, ...field }: Omit<FieldProps, 'name' | 'value'> & { row:
  * outside replaces them. Taking over from the key/value editor (`from`: its rows), they start as that
  * editor's rows.
  */
-function MapRows({ node, value, path, emit, label, labelId, help, error, from, onTaken }: {
+function MapRows({ id, node, value, path, emit, label, labelId, help, error, from, onTaken }: {
+  id: string;
   node: MapNode;
   value: Obj;
   path: string;
@@ -144,6 +146,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   onTaken: () => void;
 }) {
   const locked = useLocked();
+  const { describedBy } = useFieldIds(id, { help, error });
   // Rows being typed belong to the editing session (the locked view shows them): Save and Discard
   // start them over from the value.
   const [rows, setRows] = useEditingState(() => (from ? rowsFromEditor(value, from) : toRows(value)));
@@ -198,20 +201,27 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   usePending(locked ? undefined : heldRows(rows, refused, rules, fieldName));
 
   return (
-    <div className="sf-map" role="group" aria-labelledby={labelId}>
+    <div className="sf-map" role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
       <div className="sf-list__head">
         {label}
         {!locked && (
           <span className="sf-list__action">
-            <Button ref={addRef} variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
+            <Button
+              ref={addRef}
+              variant="ghost"
+              size="sm"
+              icon={<Plus size={13} />}
+              aria-describedby={error !== undefined ? errorId(id) : undefined}
+              onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}
+            >
               {t('sf.map.add')}
             </Button>
           </span>
         )}
       </div>
-      {help !== undefined && <p className="sf-help">{help}</p>}
-      {error !== undefined && <ErrorLine message={error} />}
-      {locked && rows.length === 0 && <span className="sf-map__empty">{t('ui.empty')}</span>}
+      {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
+      {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
+      {locked && rows.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {rows.length > 0 && (
         <div className="sf-map__rows" ref={rowsRef}>
           {rows.map((row, i) => {
@@ -415,7 +425,7 @@ export function MapField(props: FieldProps<MapNode>) {
   if (mode === 'rows') {
     return (
       <PendingScope onChange={track}>
-        <MapRows node={node} value={map} path={path} emit={emit} label={label} labelId={labelId} help={help} error={error} from={taken} onTaken={onTaken} />
+        <MapRows id={id} node={node} value={map} path={path} emit={emit} label={label} labelId={labelId} help={help} error={error} from={taken} onTaken={onTaken} />
       </PendingScope>
     );
   }
@@ -437,11 +447,7 @@ export function MapField(props: FieldProps<MapNode>) {
           onRows={onRows}
           secret={isSecret}
           value={text}
-          onChange={(next) => {
-            // Entries left as they were keep their stored type (a number stays a number).
-            const typed = Object.fromEntries(Object.entries(next).map(([k, s]) => [k, map[k] !== undefined && textOf(map[k]) === s ? map[k] : s]));
-            emit(typed);
-          }}
+          onChange={(next) => emit(Object.fromEntries(Object.entries(next).map(([k, s]) => [k, typedAt(map, k, s)])))}
         />
       </PendingScope>
     </div>

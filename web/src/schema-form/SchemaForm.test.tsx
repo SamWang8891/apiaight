@@ -38,6 +38,20 @@ function changeOneField(container: HTMLElement, emitted: () => number): boolean 
   return false;
 }
 
+/** One stored configuration of ten plugins, of every kind of field. */
+const SAMPLES: [string, string, Obj][] = [
+  ['limit-count', 'schema', { count: 2, time_window: 60, rejected_code: 429, policy: 'redis', redis_host: '127.0.0.1', show_limit_quota_header: false }],
+  ['proxy-rewrite', 'schema', { uri: '/v2/get', headers: { set: { 'X-Api-Version': 'v1' }, remove: ['X-Unused'] }, method: 'GET' }],
+  ['cors', 'schema', { allow_origins: 'https://a.example', allow_methods: 'GET,POST', max_age: 3600, allow_credential: true }],
+  ['ip-restriction', 'schema', { whitelist: ['127.0.0.1', '10.0.0.0/8'], message: 'Blocked' }],
+  ['openid-connect', 'schema', { client_id: 'c', client_secret: 's', discovery: 'https://idp/.well-known', bearer_only: true, session: { secret: 'x'.repeat(16) } }],
+  ['kafka-logger', 'schema', { brokers: [{ host: '127.0.0.1', port: 9092 }], kafka_topic: 'logs', batch_max_size: 1, log_format: { host: '$host' } }],
+  ['response-rewrite', 'schema', { status_code: 200, body: '{"ok":true}', headers: { set: { 'X-A': '1' } }, vars: [['status', '==', 500]] }],
+  ['traffic-split', 'schema', { rules: [{ match: [{ vars: [['arg_name', '==', 'jack']] }], weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: { '127.0.0.1:1980': 1 } }, weight: 3 }, { weight: 1 }] }] }],
+  ['key-auth', 'consumer_schema', { key: 'secret-key' }],
+  ['prometheus', 'metadata_schema', { disabled_labels: { http_status: ['route', 'node'] } }],
+];
+
 describe('SchemaForm: every plugin schema in the fixture', () => {
   const all = everySchema().map((s) => [s.label, s.schema] as const);
 
@@ -197,6 +211,12 @@ describe('SchemaForm: values', () => {
   // An empty group can be the setting itself: kafka-logger turns TLS on by `if conf.tls` (kafka-logger.lua
   // 285), and a health check probes nothing while its `healthy` is absent (resty/healthcheck.lua 1510).
   describe('a group of fields', () => {
+    it("in a map's row is titled with its key", () => {
+      const schema: Obj = { type: 'object', properties: { hosts: { type: 'object', additionalProperties: { type: 'object', properties: { port: { type: 'integer' } } } } } };
+      renderSchemaForm(schema, { hosts: { 'a.test': { port: 1 } } });
+      expect(screen.getByRole('button', { name: `${t('sf.map.valueOf', { key: 'a.test' })} (${t('ui.required')})` })).toHaveAttribute('aria-expanded', 'true');
+    });
+
     const schema: Obj = {
       type: 'object',
       required: ['must'],
@@ -773,6 +793,24 @@ describe('SchemaForm: secrets and stored entries (review fix round 1)', () => {
   });
 });
 
+describe('SchemaForm: a character typed in a box and taken back', () => {
+  it.each(SAMPLES)('%s (%s): leaves the value as it was, whatever the box', (plugin, kind, value) => {
+    const form = renderSchemaForm(schemaOf(plugin, kind as 'schema'), value, { idPrefix: 't' });
+    const boxes = [...form.container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="checkbox"]), textarea')].filter((el) => !el.closest('.cm-editor'));
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const box of boxes) {
+      const text = box.value;
+      fireEvent.focus(box);
+      fireEvent.change(box, { target: { value: `${text}Z` } });
+      expect(box.isConnected, box.id).toBe(true);
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.blur(box);
+      expect(JSON.stringify(form.value()), box.id).toBe(JSON.stringify(value));
+    }
+    expect(form.held()).toEqual([]);
+  });
+});
+
 // An edit that takes the focused control off the page, or disables it, hands the keyboard on: otherwise
 // the next Tab starts at the top of the page.
 describe('SchemaForm: focus after an edit', () => {
@@ -872,23 +910,58 @@ describe('SchemaForm: errors', () => {
     expect(root).toHaveTextContent('about nope');
     expect(root).toHaveTextContent('about the whole');
   });
+
+  describe('a list, rows and a group refer to theirs, as a text field does', () => {
+    const at = (path: string) => ({ errors: [{ path, message: 'is wrong' }] });
+
+    it('a list: its group and its Add button; without an error the group refers to its help', () => {
+      const conf = { brokers: [{ host: 'a', port: 9092 }], kafka_topic: 't' };
+      const form = renderSchemaForm(schemaOf('kafka-logger'), conf, at('brokers'));
+      const list = screen.getByRole('group', { name: /^brokers/ });
+      expect(list).toHaveAccessibleDescription('is wrong');
+      expect(screen.getByRole('button', { name: 'Add to brokers' })).toHaveAccessibleDescription('is wrong');
+      form.unmount();
+
+      const described: Obj = { type: 'object', properties: { rules: { type: 'array', description: 'Tried in turn.', items: { type: 'object', properties: { id: { type: 'string' } } } } } };
+      renderSchemaForm(described, {});
+      expect(screen.getByRole('group', { name: 'rules' })).toHaveAccessibleDescription('Tried in turn.');
+      expect(screen.getByRole('button', { name: 'Add to rules' })).not.toHaveAccessibleDescription();
+    });
+
+    it('an item of a list', () => {
+      renderSchemaForm(schemaOf('kafka-logger'), { brokers: [{ host: 'a', port: 1 }, { host: 'b' }], kafka_topic: 't' }, at('brokers.1'));
+      expect(screen.getByRole('group', { name: 'Item 2' })).toHaveAccessibleDescription('is wrong');
+      expect(screen.getByRole('group', { name: 'Item 1' })).not.toHaveAccessibleDescription();
+    });
+
+    it('a map shown as rows', () => {
+      renderSchemaForm(schemaOf('proxy-rewrite'), { headers: { set: { 'X-A': ['a'] } } }, at('headers.set'));
+      const rows = screen.getByRole('group', { name: /^set/ });
+      expect(rows).toHaveAccessibleDescription('is wrong');
+      expect(within(rows).getByRole('button', { name: t('sf.map.add') })).toHaveAccessibleDescription('is wrong');
+    });
+
+    it('a group of fields: its toggle; without an error, its help', () => {
+      const described: Obj = { type: 'object', properties: { tls: { type: 'object', description: 'To the broker.', properties: { verify: { type: 'boolean' } } } } };
+      const form = renderSchemaForm(described, { tls: {} }, at('tls'));
+      expect(screen.getByRole('button', { name: 'tls' })).toHaveAccessibleDescription('is wrong');
+      form.update({});
+      expect(screen.getByRole('button', { name: 'tls' })).toHaveAccessibleDescription('To the broker.');
+    });
+  });
+
+  it.each<[string, Obj, unknown]>([
+    ['a map', { type: 'object', additionalProperties: { type: 'string' } }, { a: 'x' }],
+    ['a map in rows', { type: 'object', additionalProperties: { type: 'integer' } }, { a: 1 }],
+    ['one of several forms', { oneOf: [{ type: 'object', properties: { a: { type: 'string' } }, required: ['a'] }, { type: 'object', properties: { b: { type: 'string' } }, required: ['b'] }] }, { a: 'x' }],
+  ])('on an item of a list that is %s shows once', (_kind, items, item) => {
+    renderSchemaForm({ type: 'object', properties: { rules: { type: 'array', items } } }, { rules: [item] }, { errors: [{ path: 'rules.0', message: 'is wrong' }] });
+    expect(screen.getAllByText('is wrong')).toHaveLength(1);
+  });
 });
 
 describe('SchemaForm: locked', () => {
-  const samples: [string, string, Obj][] = [
-    ['limit-count', 'schema', { count: 2, time_window: 60, rejected_code: 429, policy: 'redis', redis_host: '127.0.0.1', show_limit_quota_header: false }],
-    ['proxy-rewrite', 'schema', { uri: '/v2/get', headers: { set: { 'X-Api-Version': 'v1' }, remove: ['X-Unused'] }, method: 'GET' }],
-    ['cors', 'schema', { allow_origins: 'https://a.example', allow_methods: 'GET,POST', max_age: 3600, allow_credential: true }],
-    ['ip-restriction', 'schema', { whitelist: ['127.0.0.1', '10.0.0.0/8'], message: 'Blocked' }],
-    ['openid-connect', 'schema', { client_id: 'c', client_secret: 's', discovery: 'https://idp/.well-known', bearer_only: true, session: { secret: 'x'.repeat(16) } }],
-    ['kafka-logger', 'schema', { brokers: [{ host: '127.0.0.1', port: 9092 }], kafka_topic: 'logs', batch_max_size: 1, log_format: { host: '$host' } }],
-    ['response-rewrite', 'schema', { status_code: 200, body: '{"ok":true}', headers: { set: { 'X-A': '1' } }, vars: [['status', '==', 500]] }],
-    ['traffic-split', 'schema', { rules: [{ match: [{ vars: [['arg_name', '==', 'jack']] }], weighted_upstreams: [{ upstream: { type: 'roundrobin', nodes: { '127.0.0.1:1980': 1 } }, weight: 3 }, { weight: 1 }] }] }],
-    ['key-auth', 'consumer_schema', { key: 'secret-key' }],
-    ['prometheus', 'metadata_schema', { disabled_labels: { http_status: ['route', 'node'] } }],
-  ];
-
-  it.each(samples)('%s (%s) renders no control a value could be typed into', (plugin, kind, value) => {
+  it.each(SAMPLES)('%s (%s) renders no control a value could be typed into', (plugin, kind, value) => {
     const form = renderSchemaForm(schemaOf(plugin, kind as 'schema'), value, { locked: true });
     expect(editableControls(form.container)).toEqual([]);
     expect(form.container.textContent).not.toBe('');
@@ -898,6 +971,14 @@ describe('SchemaForm: locked', () => {
     renderSchemaForm(schemaOf('key-auth', 'consumer_schema'), { key: 'secret-key' }, { locked: true });
     expect(screen.queryByText('secret-key')).toBeNull();
     expect(screen.getByRole('button', { name: 'Show value' })).toBeInTheDocument();
+  });
+
+  it.each([undefined, []])('a list of objects that is %j reads as empty, as any other field', (list) => {
+    const schema: Obj = { type: 'object', properties: { list: { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } } } };
+    const form = renderSchemaForm(schema, { list }, { locked: true });
+    expect(screen.getByRole('group', { name: 'list' })).toHaveTextContent(`list${t('ui.empty')}`);
+    form.update({ locked: false });
+    expect(screen.queryByText(t('ui.empty'))).toBeNull();
   });
 
   it('hides Add, Remove, Move and Reset', () => {

@@ -5,6 +5,9 @@ import type { Obj } from '../api/types';
 
 export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** What `obj` itself holds at `key`, never what every object has (`constructor`): for a name that a user typed or a plugin's schema chose. */
+export const ownValue = (obj: Obj, key: string): unknown => (Object.hasOwn(obj, key) ? obj[key] : undefined);
+
 /** The target of a local `#/…` JSON pointer in `root`; undefined for remote refs, missing targets and bad escapes. */
 export function resolveRef(root: Obj, ref: string): Obj | undefined {
   if (!ref.startsWith('#')) return undefined;

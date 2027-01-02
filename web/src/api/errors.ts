@@ -6,7 +6,7 @@ import { t } from '../i18n';
  * - blocked: a 401/403 made before the Admin API looked at the key: the address is not in allow_admin
  *   (APISIX's nginx refuses it with an HTML page, cli/ngx_tpl.lua 785-792), or a proxy in front refused
  * - network: no response at all (offline, refused, blocked by CORS, or none in time: `timedOut`), or
- *   apiaight's server's 502 saying it could not reach APISIX (`refusal.reason` upstream)
+ *   apiaight's server's 502 saying it could not reach APISIX or got no answer (`refusal.reason` upstream)
  * - http: any other error status with a JSON body
  * - parse: the response is not the JSON the Admin API sends (e.g. an HTML error page)
  * - refused: never sent, as the id would not stay one path segment (api/segments.ts; status 404), or

@@ -65,7 +65,7 @@ export function RequiredMark() {
   );
 }
 
-/** An error line for chrome that is not a kit Field (groups, lists, the form as a whole). */
+/** An error line for chrome that is not a kit Field (groups, lists, the form as a whole). What it is about refers to it by `id` (ui/fieldIds.ts). */
 export function ErrorLine({ message, id }: { message: string; id?: string }) {
   return (
     <p className="sf-error" id={id}>
@@ -75,8 +75,8 @@ export function ErrorLine({ message, id }: { message: string; id?: string }) {
   );
 }
 
-/** The help of chrome that is not a kit Field (groups, lists). */
-export function GroupHelp({ id, children }: { id?: string; children: ReactNode }) {
+/** The help of chrome that is not a kit Field (lists, maps), which refers to it by `id`. */
+export function GroupHelp({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p className="sf-help" id={id}>
       {children}
