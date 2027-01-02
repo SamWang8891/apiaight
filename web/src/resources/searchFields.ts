@@ -21,6 +21,8 @@ import {
   resolveRef,
   routeHosts,
   streamEffectivePlugins,
+  upstreamSummary,
+  type Subsystem,
 } from './resolve';
 import { certainChips, oneOrMany, pluginChips } from './routes/columns';
 import { inheritMissing } from './routes/inherit';
@@ -85,22 +87,18 @@ interface UsedUpstream {
   missing?: Missing;
 }
 
-/** The upstream an object proxies to: its own, else its service's, by upstreamSummary's rules (resolve.ts). */
-function usedUpstream(value: Obj, ctx: Ctx, subsystem: 'http' | 'stream'): UsedUpstream {
-  const upstreamIn = (holder: Obj, inlineFirst = false): UsedUpstream | undefined => {
-    const summary = ownUpstream(holder, ctx, inlineFirst);
-    if (!summary) return undefined;
-    if (summary.source === 'inline') return { upstream: holder.upstream as Obj };
-    const item = resolveRef('upstreams', summary.refId, ctx)?.item;
-    return { id: summary.refId, upstream: item?.value, missing: item ? undefined : missingList('upstreams', ctx) };
-  };
-  const obj = subsystem === 'stream' ? asStreamRoute(value) : value;
-  const mine = upstreamIn(obj);
-  if (mine) return mine;
-  const service = resolveRef('services', obj.service_id, ctx);
-  if (!service) return {};
-  if (!service.item) return { missing: missingList('services', ctx) };
-  return { ...upstreamIn(service.item.value, subsystem === 'stream'), service: service.id };
+/** The upstream an object proxies to, as its Upstream column tells it (upstreamSummary, resolve.ts). */
+function usedUpstream(value: Obj, ctx: Ctx, subsystem: Subsystem): UsedUpstream {
+  const summary = upstreamSummary(value, ctx, subsystem);
+  // Taken from its service: the summary names the service, whose own upstream it is.
+  const service = summary.source === 'service' ? resolveRef('services', summary.refId, ctx)?.item : undefined;
+  const { source, refId } = (service && ownUpstream(service.value, ctx, subsystem === 'stream')) ?? summary;
+  if (source === 'inline') return { upstream: (service?.value ?? value).upstream as Obj, service: service?.id };
+  if (source === 'none' || source === 'missing_service') return {};
+  // Its service is not known, and with it its upstream.
+  if (refId === undefined) return { missing: missingList('services', ctx) };
+  const item = resolveRef('upstreams', refId, ctx)?.item;
+  return { id: refId, upstream: item?.value, service: service?.id, missing: item ? undefined : missingList('upstreams', ctx) };
 }
 
 /** `host:port` per node, or `consul:billing` for a discovery upstream. */
@@ -109,7 +107,7 @@ function nodeValues(upstream: Obj): string[] {
   return discovery === undefined ? nodesOf(upstream) : [discovery];
 }
 
-const upstreamFields = (subsystem: 'http' | 'stream' = 'http'): SearchField[] => [
+const upstreamFields = (subsystem: Subsystem = 'http'): SearchField[] => [
   field('upstream', 'field.upstream', (item, ctx) => {
     const used = usedUpstream(item.value, ctx, subsystem);
     if (used.id !== undefined) return refValues('upstreams', used.id, ctx);
