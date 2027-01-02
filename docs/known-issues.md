@@ -29,6 +29,8 @@ masked), or by reloading the page, which reads everything from APISIX again.
   rest of what it shows is yours, overwrite it. For a new object, open the one that has the ID.
 - The other way round, when someone else stores exactly what a save of yours with a lost answer had sent,
   the dashboard takes it for that save, and your next save overwrites it without asking.
+- Text copied out of View JSON with the quotes around it is not found by a list's search when it holds
+  both a quote (`\"`) and a line break (`\n`), as a script can. Copy it without the outer quotes.
 
 ### Private keys
 
@@ -144,10 +146,10 @@ known gaps:
 ### Keyboard and screen readers
 
 - A toast that comes back from waiting is shown first but comes last in Tab order.
-- The header's Search button, a plugin card's head and a collapsible section's head show more text
-  than their accessible name, which is only "Search", the plugin's name or the section's title (the
-  shortcut, the plugin's summary and category, or the section's summary come as a description or a
-  keyboard shortcut). With speech input, say just that name.
+- The header's Search button, a plugin card's head, a plugin in the list of Add plugin and a collapsible
+  section's head show more text than their accessible name, which is only "Search", the plugin's name or
+  the section's title (the shortcut, the plugin's summary and category, or the section's summary come as a
+  description or a keyboard shortcut). With speech input, say just that name.
 
 ### The Docker server
 
