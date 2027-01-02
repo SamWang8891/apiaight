@@ -735,3 +735,27 @@
   inset: -13px -6px;
   content: '';
 }
+
+/* A line of its own under the switch, which needs all of its own height. */
+:root[data-layout='phone'] .sf-bool__reset {
+  top: auto;
+  right: auto;
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+}
+
+:root[data-layout='phone'] .sf-bool__reset::after {
+  inset: 0 -6px;
+}
+
+/* As large as the kit's own (collection.css). */
+:root[data-layout='phone'] .sf-row__actions svg,
+:root[data-layout='phone'] .sf-map__row > button svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .sf-map__add > button {
+  width: 100%;
+}

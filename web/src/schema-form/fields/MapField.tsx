@@ -251,7 +251,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
           })}
         </div>
       )}
-      {!locked && phone && <div>{add}</div>}
+      {!locked && phone && <div className="sf-map__add">{add}</div>}
     </div>
   );
 }

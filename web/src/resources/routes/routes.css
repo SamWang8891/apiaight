@@ -275,6 +275,11 @@
   margin-right: calc(-1 * var(--s3));
 }
 
+:root[data-layout='phone'] .rt-vars__tools svg {
+  width: 18px;
+  height: 18px;
+}
+
 :root[data-layout='phone'] .rt-vars__tools + .rt-vars__field {
   grid-row: 1;
 }

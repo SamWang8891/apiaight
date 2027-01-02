@@ -437,6 +437,11 @@
   margin-right: calc(-1 * var(--s3));
 }
 
+:root[data-layout='phone'] .up-table__actions svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* The last line, as high as a finger needs to ask what the share means. */
 :root[data-layout='phone'] .up-table .up-table__share {
   display: flex;
