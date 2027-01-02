@@ -995,6 +995,14 @@ describe('SchemaForm: locked', () => {
     expect(screen.getByRole('button', { name: 'Show value' })).toBeInTheDocument();
   });
 
+  it.each([undefined, []])('a list of objects that is %j reads as empty, as any other field', (list) => {
+    const schema: Obj = { type: 'object', properties: { list: { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } } } };
+    const form = renderSchemaForm(schema, { list }, { locked: true });
+    expect(screen.getByRole('group', { name: 'list' })).toHaveTextContent(`list${t('ui.empty')}`);
+    form.update({ locked: false });
+    expect(screen.queryByText(t('ui.empty'))).toBeNull();
+  });
+
   it('hides Add, Remove, Move and Reset', () => {
     const schema: Obj = { type: 'object', properties: { list: { type: 'array', items: { type: 'object', properties: { a: { type: 'string' } } } }, flag: { type: 'boolean' } } };
     renderSchemaForm(schema, { list: [{ a: 'x' }, { a: 'y' }], flag: true }, { locked: true });

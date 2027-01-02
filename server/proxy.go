@@ -9,11 +9,13 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"net/url"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -143,6 +145,27 @@ func sameOrigin(origin, host string) bool {
 	return port == originPort
 }
 
+// adminTransport tells an error that came once the whole request was sent, when APISIX may have carried
+// it out (unanswered), from one that came before.
+type adminTransport struct{ *http.Transport }
+
+func (t adminTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	var sent atomic.Bool
+	ctx := httptrace.WithClientTrace(r.Context(), &httptrace.ClientTrace{
+		GetConn:      func(string) { sent.Store(false) }, // once more when Go repeats a read on another connection
+		WroteRequest: func(info httptrace.WroteRequestInfo) { sent.Store(info.Err == nil) },
+	})
+	res, err := t.Transport.RoundTrip(r.WithContext(ctx))
+	if err != nil && sent.Load() {
+		err = unanswered{err}
+	}
+	return res, err
+}
+
+type unanswered struct{ error }
+
+func (e unanswered) Unwrap() error { return e.error }
+
 // newProxy forwards to the Admin API: same method, path, query and body. It never forwards the
 // browser's Authorization (Basic auth), cookies or address; with a server key, that key replaces any
 // the browser sent. APISIX's CORS headers are dropped: the app and the proxy share an origin.
@@ -162,7 +185,7 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 	// that instant fails, since Go repeats only reads.
 	transport.IdleConnTimeout = 30 * time.Second
 	return &httputil.ReverseProxy{
-		Transport: transport,
+		Transport: adminTransport{transport},
 		// Its own messages (such as a broken answer from APISIX) hold errors, never header values.
 		ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -171,10 +194,7 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 			out.Del("Authorization")
 			out.Del("Cookie")
 			out.Del("X-Apiaight-Request")
-			// Where a proxy in front puts the browser's address: X-Real-IP, CF-Connecting-IP, True-Client-IP
-			// (X-Forwarded-For is already gone). On a connection from 127.0.0.1, as through an SSH tunnel,
-			// APISIX believes the one its real_ip_header names and would check allow_admin against it.
-			maps.DeleteFunc(out, func(name string, _ []string) bool { return strings.HasSuffix(name, "-Ip") })
+			maps.DeleteFunc(out, func(name string, _ []string) bool { return holdsAddress(name) })
 			if cfg.AdminKey != "" {
 				out.Set("X-API-KEY", cfg.AdminKey)
 				// APISIX reads ?api_key= before the header (apisix/admin/init.lua, check_token).
@@ -209,17 +229,50 @@ func newProxy(cfg Config, dial dialFunc, logger *slog.Logger) http.Handler {
 				refuse(w, true, http.StatusBadRequest, "request", unreadableBody)
 				return
 			}
+			var sent unanswered
+			wasSent := errors.As(err, &sent)
 			// Transport errors name the address, never the request's URL; unwrap one that would.
 			var urlErr *url.Error
 			if errors.As(err, &urlErr) {
 				err = urlErr.Err
 			}
-			if !errors.Is(err, context.Canceled) {
-				logger.Warn("cannot reach the APISIX Admin API", "admin", target.Host, "error", err.Error())
+			event := "cannot reach the APISIX Admin API"
+			message := fmt.Sprintf("%s at %s: %v", event, target.Host, err)
+			if wasSent {
+				event, message = "no answer from the APISIX Admin API", noAnswer(r.Method, target.Host, err, transport.ResponseHeaderTimeout)
 			}
-			refuse(w, true, http.StatusBadGateway, "upstream", fmt.Sprintf("apiaight: cannot reach the APISIX Admin API at %s: %v", target.Host, err))
+			if !errors.Is(err, context.Canceled) {
+				logger.Warn(event, "admin", target.Host, "error", err.Error())
+			}
+			refuse(w, true, http.StatusBadGateway, "upstream", "apiaight: "+message)
 		},
 	}
+}
+
+// holdsAddress reports whether a proxy in front may put the browser's address in the header name:
+// X-Real-IP, CF-Connecting-IPv6, X-Azure-ClientIP, X-Envoy-External-Address, X-Original-Forwarded-For …
+// (X-Forwarded-For itself is already gone). On a connection from 127.0.0.1, as through an SSH tunnel,
+// APISIX believes the one its real_ip_header names and would check allow_admin against it. The Admin
+// API reads no header with such a name.
+func holdsAddress(name string) bool {
+	name = strings.ToLower(name)
+	return slices.ContainsFunc([]string{"ip", "ipv4", "ipv6", "addr", "address", "forwarded-for"}, func(end string) bool {
+		return strings.HasSuffix(name, end)
+	})
+}
+
+// noAnswer is the sentence about a request that was sent and not answered. A write may have been
+// carried out all the same, and is never sent again.
+func noAnswer(method, host string, err error, limit time.Duration) string {
+	message := fmt.Sprintf("the connection to the APISIX Admin API at %s broke before APISIX answered: %v", host, err)
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		message = fmt.Sprintf("the APISIX Admin API at %s did not answer within %d s", host, int(limit/time.Second))
+	}
+	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+		return message
+	}
+	return message + "; a change may have been made all the same"
 }
 
 // withoutAPIKey drops every api_key argument (any case, as nginx matches $arg_api_key) and keeps

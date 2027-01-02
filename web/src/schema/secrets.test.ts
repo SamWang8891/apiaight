@@ -7,7 +7,7 @@ import { encryptOf } from '../plugins/secrets';
 import { SCHEMAS, SECRET_FIELDS } from '../resources/secrets/schemas';
 import { everySchema, schemaOf } from '../test/pluginFixture';
 import { deref, isObj } from './refs';
-import { hideNeverShown, isSecretEntry, isSecretTextName, MASK, redactSecrets } from './secrets';
+import { hideNeverShown, isSecretEntry, isSecretTextName, keyMaterialIn, MASK, redactSecrets } from './secrets';
 
 const shown = (value: unknown, schema?: Obj) => redactSecrets(value, '', [], schema).value;
 
@@ -42,10 +42,12 @@ describe('a secret by its name', () => {
     ['max_tokens', 1024, false, false],
     ['llm_prompt_tokens', ['route_id'], false, false],
     ['max_completion_tokens', 1024, false, false],
-    ['maxOutputTokens', 1024, false, false],
+    ['max_new_tokens', 1024, false, false],
     // Not every plural is a count, and a count beside a secret word saves nothing.
     ['tokens', ['x'], true, true],
     ['api_tokens', ['x'], true, true],
+    ['admin_tokens', ['x'], true, true],
+    ['new_tokens', ['x'], true, true],
     ['max_tokens_secret', 'x', true, true],
   ])('%s: %j', (key, value, field, entry) => {
     expect({ field: isSecretEntry(key, value, true), entry: isSecretEntry(key, value, false) }).toEqual({ field, entry });
@@ -55,6 +57,18 @@ describe('a secret by its name', () => {
     const log_format = { cookie: '$http_cookie', authorization: '${http_authorization}', api_key: 'sk-1', host: '$host' };
     expect(shown({ log_format }, schemaOf('http-logger'))).toEqual({ log_format: { ...log_format, api_key: MASK } });
   });
+});
+
+describe('key material in a PEM box (the SSL editor and the upstream form)', () => {
+  it.each<[text: string, material: ReturnType<typeof keyMaterialIn>]>([
+    ['-----BEGIN PRIVATE KEY-----\nMII', 'key'],
+    ['-----BEGIN ENCRYPTED PRIVATE KEY-----\nMII', 'key'],
+    // The end of a key alone: enough of an RSA one to work out the rest.
+    ['abc=\n-----END RSA PRIVATE KEY-----', 'key'],
+    ['-----BEGIN CERTIFICATE-----\nMII\n-----END CERTIFICATE-----', undefined],
+    ['-----BEGIN PUBLIC KEY-----\nMII\n-----END PUBLIC KEY-----', undefined],
+    [`${MASK}\n-----BEGIN PRIVATE KEY-----`, 'marker'],
+  ])('%j: %s', (text, material) => expect(keyMaterialIn(text)).toBe(material));
 });
 
 describe('numbers of LLM tokens are no secrets', () => {
