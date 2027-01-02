@@ -22,8 +22,10 @@ on:
   workflow_dispatch:
 
 # A newer push to a branch or pull request cancels the run it supersedes. On main a run in progress
-# is left to finish, and runs go one at a time, so two pushes in a row never race for the same tag; of
-# the runs that wait, GitHub keeps the newest, which holds the others' changes.
+# is left to finish, and runs go one at a time, so two pushes in a row never race for the same tag. Of
+# the runs that wait, GitHub keeps only the one queued last: normally the newest push's, which holds
+# the others' changes. A re-run of an older run queues last too, and so cancels a newer one that
+# waits: re-run that one then.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
