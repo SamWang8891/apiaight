@@ -5,13 +5,14 @@
 // host field keeps focus while the node appears. A map-shaped list stays a map through edits (see
 // NodesTable and nodes.ts). Locked, it is a plain table.
 import { Copy, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
 import { HOST } from '../resources/ip';
+import { keepFocus } from '../schema-form/fields/focus';
 import { Button, composing, Input, NumberInput, Tooltip, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { focusLabelled } from '../ui/blockLabel';
 import { isSecondTouch } from '../ui/doubleTap';
@@ -362,13 +363,25 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
     write(keepBoth(value, i, judged(h)));
   }
 
-  /** Removing a row discards what it held, with it. */
-  function remove(i: number) {
+  /**
+   * Removing a row discards what it held, with it. Focus goes on to the Remove that came in its place, else the
+   * last one; with no node left to the field that adds one, but for a key only: a finger's keyboard would come up.
+   */
+  function remove(i: number, { currentTarget, detail }: MouseEvent<HTMLButtonElement>) {
+    const body = currentTarget.closest('tbody');
     const id = idOf(i);
-    setHeld((prev) => without(prev, id));
-    start.current = without(start.current, id);
-    setIds((prev) => withoutId(prev, i));
-    write(removeNode(value, i));
+    keepFocus(
+      () => {
+        setHeld((prev) => without(prev, id));
+        start.current = without(start.current, id);
+        setIds((prev) => withoutId(prev, i));
+        write(removeNode(value, i));
+      },
+      () => {
+        const left = [...(body?.querySelectorAll<HTMLElement>('.up-table__actions > button:last-child') ?? [])];
+        return left[i] ?? left.at(-1) ?? (detail === 0 ? body?.querySelector('input') : undefined);
+      },
+    );
   }
 
   function duplicate(i: number) {
@@ -594,7 +607,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
         ) : (
           copy
         )}
-        <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={(e) => !isSecondTouch(e) && remove(i)} />
+        <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={(e) => !isSecondTouch(e) && remove(i, e)} />
       </td>
     );
     return (
