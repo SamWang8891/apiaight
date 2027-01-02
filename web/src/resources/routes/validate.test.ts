@@ -216,8 +216,12 @@ describe('routeIssues', () => {
   });
 });
 
-// EXPLORE-33 and 35. Asked at a 3.20 gateway: each of these values was answered with 404, its correction with 200.
+// EXPLORE-33 and 35, LISTS-1. Asked at 3.20 gateways, with each HTTP router.
 describe('notes on values APISIX takes that do not do what they look like', () => {
+  const star = (uri: string, same: string) => t('rt.match.note.star', { uri, same });
+  const query = (uri: string, path: string) => t('rt.match.note.query', { uri, path });
+  const encoded = (uri: string, path: string) => t('rt.match.note.encoded', { uri, path });
+
   it('a host is compared without its port', () => {
     const port = (host: string, bare: string) => t('rt.match.note.port', { host, bare });
     expect(hostNotes(['a.test:9080', '*.b.test:80', '[::1]:9080'])).toEqual([port('a.test:9080', 'a.test'), port('*.b.test:80', '*.b.test'), port('[::1]:9080', '[::1]')]);
@@ -225,16 +229,44 @@ describe('notes on values APISIX takes that do not do what they look like', () =
   });
 
   it('a path is compared decoded, and without its query', () => {
-    expect(uriNotes(['/a%20b'])).toEqual([t('rt.match.note.encoded', { uri: '/a%20b', path: '/a b' })]);
-    expect(uriNotes(['/x?x=1'])).toEqual([t('rt.match.note.query', { uri: '/x?x=1', path: '/x' })]);
-    expect(uriNotes(['/a%20b/*?x=1'])).toEqual([t('rt.match.note.query', { uri: '/a%20b/*?x=1', path: '/a b/*' })]);
+    expect(uriNotes(['/a%20b'])).toEqual([encoded('/a%20b', '/a b')]);
+    expect(uriNotes(['/x?x=1'])).toEqual([query('/x?x=1', '/x')]);
+    expect(uriNotes(['/a%20b/*?x=1'])).toEqual([query('/a%20b/*?x=1', '/a b/*')]);
     // Plain text, and a % that encodes nothing.
     expect(uriNotes(['/a b', '/é', '/100%', '/50%off', '/%zz', '/%ff'])).toEqual([]);
   });
 
-  it('/* beside other URIs already matches every path', () => {
-    expect(uriNotes(['/*', '/a'])).toEqual([t('rt.match.note.all', { uri: '/*' })]);
-    expect(uriNotes(['/a', '*'])).toEqual([t('rt.match.note.all', { uri: '*' })]);
+  it('text right after a * is not compared', () => {
+    for (const [uri, same] of [
+      ['/static/*.js', '/static/*'],
+      ['/foo*bar', '/foo*'],
+      // Where no part of the path starts with a *, all that follows the first one.
+      ['/foo*bar/c', '/foo*'],
+      ['/foo*/c', '/foo*'],
+      // Where one does, only what stands between it and the next /.
+      ['/x/*b/c', '/x/*/c'],
+      ['/x/*.js/*', '/x/*/*'],
+      // Not taken as typed, but it may be stored.
+      ['*.php', '*'],
+    ] as const) {
+      expect(uriNotes([uri]), uri).toEqual([star(uri, same)]);
+    }
+    // After a part that starts with : the text is compared, as a regular expression.
+    for (const uri of ['/*', '*', '/a/*', '/a*', '/a/*/b', '*/edit', '/a/:id/*', '/a/:id/b*c']) expect(uriNotes([uri]), uri).toEqual([]);
+  });
+
+  it('after a *, an encoded character is not compared either, and a query makes no difference', () => {
+    expect(uriNotes(['/a/*%20b'])).toEqual([star('/a/*%20b', '/a/*')]);
+    expect(uriNotes(['/a%20b/*.js'])).toEqual([star('/a%20b/*.js', '/a%20b/*'), encoded('/a%20b/*.js', '/a b/*')]);
+    expect(uriNotes(['/a/*?x=1'])).toEqual([query('/a/*?x=1', '/a/*')]);
+    expect(uriNotes(['/a/*.js?x=1'])).toEqual([star('/a/*.js?x=1', '/a/*'), query('/a/*.js?x=1', '/a/*')]);
+  });
+
+  it('a URI that matches every path, beside others', () => {
+    const all = (uri: string) => t('rt.match.note.all', { uri });
+    expect(uriNotes(['/*', '/a'])).toEqual([all('/*')]);
+    expect(uriNotes(['/a', '*'])).toEqual([all('*')]);
+    expect(uriNotes(['/a', '/*.js'])).toEqual([all('/*.js'), star('/*.js', '/*')]);
     for (const uris of [['/*'], ['*'], ['/a/*', '/b'], ['*/edit', '/b'], []]) expect(uriNotes(uris), uris.join()).toEqual([]);
   });
 });

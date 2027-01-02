@@ -1400,6 +1400,7 @@ export const en: Record<string, string> = {
   'rt.match.uris': 'URIs',
   'rt.match.urisHelp': '/api matches that path only; /api/* matches every path under /api/.',
   'rt.match.note.all': '"{uri}" already matches every path. Remove it if this route is only for the other URIs.',
+  'rt.match.note.star': '"{uri}" matches the same paths as "{same}": APISIX ignores the text right after a *. To match less, add a condition on uri.',
   'rt.match.note.encoded': 'APISIX compares the decoded path, so "{uri}" does not match a request for it. Enter "{path}".',
   'rt.match.note.query': 'APISIX compares the path without its query, so "{uri}" never matches. Enter "{path}", and the query as a condition, such as arg_<name>.',
   'rt.match.note.port': 'APISIX compares the host without its port, so "{host}" never matches. Enter "{bare}".',
