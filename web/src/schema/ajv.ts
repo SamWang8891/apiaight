@@ -355,13 +355,6 @@ function replaceAt(value: unknown, keys: string[], next: unknown): unknown {
   return { ...value, [key]: replaceAt(value[key], rest, next) };
 }
 
-/** How many empty tables (`[]`, `{}`) `value` holds, itself included, at any depth. */
-function emptyTables(value: unknown): number {
-  if (!Array.isArray(value) && !isObj(value)) return 0;
-  const items: unknown[] = Array.isArray(value) ? value : Object.values(value);
-  return items.length === 0 ? 1 : items.reduce((n: number, item) => n + emptyTables(item), 0);
-}
-
 /** Keywords whose subschema applies or not depending on the value: an error inside one can go away when another place is read anew. */
 const WEIGHING = new Set(['anyOf', 'oneOf', 'not', 'if', 'then', 'else', 'contains']);
 /** Keywords whose next schemaPath segment is a name (a property's, a definition's), never a keyword. */
@@ -392,16 +385,16 @@ function weighed(schemaPath: string): boolean {
  * and contains, however many (Codex final pass, X4: the 16 rounds of one place each stopped at the
  * 17th); a place whose error lies inside one is turned only in a round with no place of the first kind,
  * and then alone, so that the schema is read again before it is judged (fix round 1, Y3; final pass
- * 2b, V4: an `if` decided anew). A place is an empty table of `value` and turning one leaves an empty
- * table, so there are no more rounds than empty tables, and one that finds none.
+ * 2b, V4: an `if` decided anew). An object read from `[]` gets its defaults, as APISIX gives it them,
+ * which can hold an empty table in their turn (datadog's constant_tags). Every round turns a place, and
+ * the value has no more of them than its tables and the schema's defaults make: the rounds come to an end.
  */
 function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
   let current = withDefaults(schema, value);
   const turned = new Set<string>();
-  const places = emptyTables(current);
-  for (let round = 0; round <= places; round += 1) {
+  for (;;) {
     const errors = (schemaErrors(schema, current, opts) ?? []).filter((e) => !turned.has(e.instancePath) && emptyTableTypeError(e, current));
-    if (errors.length === 0) break;
+    if (errors.length === 0) return current;
     const plain = errors.filter((e) => !weighed(e.schemaPath));
     for (const error of plain.length > 0 ? plain : errors.slice(0, 1)) {
       if (turned.has(error.instancePath)) continue;
@@ -411,8 +404,8 @@ function asLuaTables(schema: Obj, value: unknown, opts: CheckOptions): unknown {
       const read = Array.isArray(at) ? (wanted.includes('object') ? {} : at) : wanted.includes('array') ? [] : at;
       current = replaceAt(current, pointerKeys(error.instancePath), read);
     }
+    current = withDefaults(schema, current);
   }
-  return current;
 }
 
 /**
