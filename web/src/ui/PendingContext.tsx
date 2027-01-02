@@ -30,13 +30,18 @@ function Registry({ onChange, parent, children }: { onChange: (entries: PendingE
   });
   const report = () => latest.current([...entries.current].map(([id, entry]) => ({ id, ...entry })));
   // Children register before this runs on mount (theirs are deeper), so it reports what they hold
-  // then. An unmounting provider tells no one: its owner is going too, or remounting it on purpose.
+  // then. A part (PendingScope) that unmounts holds nothing from then on, which its owner, mostly still
+  // there, is told: it would refuse or ask for input that is gone. An unmounting provider tells no one: its
+  // owner is going too, or remounting it on purpose.
   useLayoutEffect(() => {
+    const held = entries.current;
     alive.current = true;
-    if (entries.current.size > 0) report();
+    if (held.size > 0) report();
     return () => {
       alive.current = false;
+      if (parent && held.size > 0) latest.current([]);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a provider keeps its parent
   }, []);
   const registry = useMemo<PendingRegistry>(
     () => ({
@@ -72,7 +77,8 @@ export const PendingProvider: FC<{ onChange: (entries: PendingEntry[]) => void; 
 /**
  * A part of a form that can hide or swap its fields (a collapsible card or group, a Form/JSON
  * switch): what the fields inside hold still reaches the provider above, and `onChange` tells the
- * part, so it can refuse to hide them rather than drop it (see useHeld).
+ * part, so it can refuse to hide them rather than drop it (see useHeld); hidden all the same (its
+ * Remove), they hold nothing, and it is told that too.
  */
 export const PendingScope: FC<{ onChange: (entries: PendingEntry[]) => void; children: ReactNode }> = ({ onChange, children }) => {
   const parent = use(PendingContext);

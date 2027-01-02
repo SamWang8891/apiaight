@@ -120,3 +120,64 @@ it('a field of a schema that takes a number or text is masked by its name too', 
   open({ type: 'object', encrypt_fields: ['pin'], properties: { password: { type: ['string', 'integer'] }, pin: { oneOf: [{ type: 'string' }, { type: 'integer' }] } } }, { password: 'pw-1', pin: 4242 });
   expect(readable('pw-1') || readable('4242')).toBe(false);
 });
+
+// The field is swapped for a masked one as its key becomes a credential's name; not while it holds input,
+// which would go with it, and its hold on Save too.
+describe('a row whose key becomes such a name while its value holds input', () => {
+  const DIGITS = '12345678901234567890';
+  const limits: Obj = { type: 'object', properties: { limits: { type: 'object', additionalProperties: { type: ['integer', 'string'] } } } };
+  const lists: Obj = { type: 'object', properties: { lists: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string', pattern: '^[a-z]+$' } } } } };
+  const keyBox = (n: number) => screen.getByRole('textbox', { name: t('sf.map.keyOf', { n }) });
+  const valueBox = (key: string) => screen.getByLabelText<HTMLInputElement>(t('sf.map.valueOf', { key }));
+
+  it('the field stays, held, until the input is fixed; then it is masked', async () => {
+    const form = open(limits, { limits: { 'X-Lines': 'a\nb', 'X-Api': 5 } });
+    const box = valueBox('X-Api');
+    await form.user.clear(box);
+    await form.user.type(box, DIGITS);
+    expect(form.held()).toHaveLength(1);
+    await form.user.type(keyBox(2), '-Key');
+    expect(valueBox('X-Api-Key')).toBe(box);
+    expect(box).toHaveValue(DIGITS);
+    expect(form.held()).toEqual([t('ui.pending.inexact', { field: 'limits.X-Api-Key', text: DIGITS })]);
+
+    await form.user.clear(box);
+    await form.user.type(box, '77');
+    expect(box).toHaveFocus();
+    await form.user.tab();
+    expect(form.held()).toEqual([]);
+    expect(form.value()).toEqual({ limits: { 'X-Lines': 'a\nb', 'X-Api-Key': 77 } });
+    expect(readable('77')).toBe(false);
+    expect(valueBox('X-Api-Key')).toHaveAttribute('type', 'password');
+  });
+
+  it('a new row filled from its value', async () => {
+    const form = open(limits, { limits: { 'X-Lines': 'a\nb' } });
+    await form.user.click(screen.getByRole('button', { name: t('sf.map.add') }));
+    await form.user.type(screen.getByLabelText(t('sf.map.valueOfEntry', { n: 2 })), DIGITS);
+    await form.user.type(keyBox(2), 'X-Api-Key');
+    expect(valueBox('X-Api-Key')).toHaveValue(DIGITS);
+    expect(form.held()).toContainEqual(expect.stringContaining(DIGITS));
+  });
+
+  it('text a list refused', async () => {
+    const form = open(lists, { lists: { 'X-To': ['a', 'b'] } });
+    await form.user.type(valueBox('X-To'), 'C3');
+    await form.user.type(keyBox(1), 'ken');
+    expect(valueBox('X-Token')).toHaveValue('C3');
+    expect(form.held()).toHaveLength(1);
+    await form.user.clear(valueBox('X-Token'));
+    await form.user.type(valueBox('X-Token'), 'c');
+    await form.user.tab();
+    expect(form.held()).toEqual([]);
+    expect(form.value()).toEqual({ lists: { 'X-Token': ['a', 'b', 'c'] } });
+    expect(screen.getByLabelText(t('sf.list.item', { n: 3 }))).toHaveAttribute('type', 'password');
+  });
+
+  it('with nothing held it is masked as the key is typed', async () => {
+    const form = open(limits, { limits: { 'X-Lines': 'a\nb', 'X-Api': 'k-1' } });
+    await form.user.type(keyBox(2), '-Key');
+    expect(valueBox('X-Api-Key')).toHaveAttribute('type', 'password');
+    expect(readable('k-1')).toBe(false);
+  });
+});

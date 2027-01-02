@@ -107,6 +107,24 @@ describe('allowService={false} (a service)', () => {
     expect(h.value()).toEqual({ name: 'svc' });
   });
 
+  it('asks for input held in the inline form, and not again once that is discarded', async () => {
+    const h = service({ name: 'svc', upstream_id: 'u1' });
+    await h.user.click(radio('inline'));
+    await h.user.type(await screen.findByRole('textbox', { name: t('up.nodes.new') }), '10.0.0.1:80{Enter}');
+    const weight = screen.getAllByRole('spinbutton', { name: /weight/i })[0]!;
+    await h.user.clear(weight);
+    await h.user.type(weight, '-');
+    await h.user.click(radio('existing'));
+    const ask = screen.getByRole('alertdialog');
+    await h.user.click(within(ask).getByRole('button', { name: t('rt.up.discard.confirm') }));
+    expect(radio('existing')).toBeChecked();
+    await h.user.click(radio('inline'));
+    expect(await screen.findByRole('textbox', { name: t('up.nodes.new') })).toHaveValue('');
+    await h.user.click(radio('existing'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(radio('existing')).toBeChecked();
+  });
+
   it('an inline upstream resolves to its nodes', () => {
     service({ upstream: { nodes: [{ host: '10.0.1.20', port: 3000, weight: 1 }] } }, { locked: true });
     expect(screen.getByRole('group', { name: t('rt.up.resolves') })).toHaveTextContent('10.0.1.20:3000');
