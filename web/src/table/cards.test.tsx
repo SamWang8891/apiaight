@@ -262,6 +262,42 @@ describe('a double tap', () => {
     expect(pressed()).toBe(true);
   });
 
+  // The list moves as soon as the switch is pressed: here the row leaves, as with a filter on the status.
+  it.each(['phone', 'desktop'])('on a switch whose row leaves changes that one only, however often it is pressed; %s', async (layout) => {
+    root.dataset.layout = layout;
+    let show: (items: Item[]) => void = () => {};
+    function Live() {
+      const [items, setItems] = useState(ITEMS);
+      show = (next) => act(() => setItems(next));
+      return <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={items} bulkActions={[NOOP]} />;
+    }
+    const user = userEvent.setup();
+    const { admin } = renderWithProviders(<Live />, { path: '/routes', objects: { routes: [] } });
+    const toggle = (name: string) => screen.getByRole('switch', { name: t('table.status.toggle', { name }) });
+    const written = () => admin.requests.filter(({ method }) => method === 'PATCH').map(({ url }) => url.pathname.split('/').pop());
+    await tap(user, toggle('web'), 900);
+    show(ITEMS.slice(1));
+    await tap(user, toggle('api'), 900);
+    await tap(user, toggle('api'), 900);
+    expect(written()).toEqual(['r1']);
+    // In another place it is for what is there.
+    await tap(user, toggle('api'), 940);
+    expect(written()).toEqual(['r1', 'r2']);
+  });
+
+  it('on a card that was built anew in between, as by going back to the list, is for it both times', async () => {
+    const place = () => (card('web').getBoundingClientRect = () => new DOMRect(1000, 100, 400, 200));
+    const box = () => within(card('web')).getByRole('checkbox');
+    const { user, unmount } = renderList({ bulkActions: [NOOP] });
+    place();
+    await tap(user, box(), 1100);
+    expect(box()).toBeChecked();
+    unmount();
+    renderList({ bulkActions: [NOOP] });
+    await tap(user, box(), 1200);
+    expect(box()).toBeChecked();
+  });
+
   it('on a card’s own checkbox selects and deselects it: both were meant for it', async () => {
     const { user } = renderList({ bulkActions: [NOOP] });
     const box = within(card('web')).getByRole('checkbox');

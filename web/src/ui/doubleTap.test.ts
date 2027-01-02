@@ -1,13 +1,13 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { followTaps, isSecondTap, isSecondTouch } from './doubleTap';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { firstPressed, followTaps, isSecondTap, isSecondTouch } from './doubleTap';
 
 beforeAll(followTaps);
 
 /** Presses at a place and a time (ms), as a pointer of that kind. */
-function press(pointerType: string, at: number, x = 300, y = 200): void {
+function press(pointerType: string, at: number, x = 300, y = 200, on: Element = document.body): void {
   const e = new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y });
   Object.defineProperties(e, { pointerType: { value: pointerType }, timeStamp: { value: at } });
-  document.body.dispatchEvent(e);
+  on.dispatchEvent(e);
 }
 
 describe('isSecondTouch: a finger’s second tap, for what may be clicked several times in a row', () => {
@@ -44,5 +44,117 @@ describe('isSecondTouch: a finger’s second tap, for what may be clicked severa
     press('touch', 12000);
     press('touch', 12100);
     expect(isSecondTouch({ detail: 0 })).toBe(false);
+  });
+});
+
+describe('firstPressed: what the first of a quick row of presses was on', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  /** Rows of 40px under each other, each with a switch, and a button below them. */
+  function list(...names: string[]) {
+    document.body.innerHTML = `<div class="tbl">${names.map((name) => `<div data-row="${name}"><button></button></div>`).join('')}<button class="below"></button></div>`;
+    const all = [...document.querySelectorAll<HTMLElement>('[data-row], .below')];
+    const place = () => all.filter((el) => el.isConnected).forEach((el, i) => (el.getBoundingClientRect = () => new DOMRect(0, i * 40, 800, 40)));
+    place();
+    return {
+      row: (name: string) => all.find((el) => el.dataset.row === name)!,
+      below: all.at(-1)!,
+      /** What a press on the n-th of them is on: its switch. */
+      at: (n: number) => all.filter((el) => el.isConnected)[n]!.querySelector('button') ?? all.at(-1)!,
+      leaves: (name: string) => {
+        all.find((el) => el.dataset.row === name)!.remove();
+        place();
+      },
+    };
+  }
+  const CLICK = { detail: 1 };
+  let now = 20_000;
+  const later = (ms: number) => (now += ms);
+
+  it.each(['mouse', 'touch'])('a row that has left since: of each press that follows soon, by a %s', (pointer) => {
+    const { row, at, leaves } = list('a', 'b', 'c');
+    press(pointer, later(1000), 300, 20, at(0));
+    expect(firstPressed(CLICK)).toBeNull();
+    leaves('a');
+    for (let i = 0; i < 3; i++) {
+      press(pointer, later(400), 303, 22, at(0));
+      expect(firstPressed(CLICK)).toBe(row('a'));
+    }
+    press(pointer, later(600), 303, 22, at(0));
+    expect(firstPressed(CLICK)).toBeNull();
+  });
+
+  it('anywhere in what was its place, as a mouse may move on meanwhile', () => {
+    const { row, at, leaves } = list('a', 'b', 'c');
+    press('mouse', later(1000), 300, 20, at(0));
+    leaves('a');
+    press('mouse', later(200), 700, 5, at(0));
+    expect(firstPressed(CLICK)).toBe(row('a'));
+  });
+
+  it('none for presses in different places, however quick: each row has its own', () => {
+    const { at } = list('a', 'b', 'c');
+    for (const pointer of ['mouse', 'touch']) {
+      later(1000);
+      for (const n of [0, 1, 2]) {
+        press(pointer, later(60), 300, n * 40 + 20, at(n));
+        expect(firstPressed(CLICK), `${pointer}, row ${n}`).toBeNull();
+      }
+    }
+    // By a mouse also where two rows meet.
+    press('mouse', later(1000), 300, 38, at(0));
+    press('mouse', later(60), 300, 42, at(1));
+    expect(firstPressed(CLICK)).toBeNull();
+  });
+
+  it('the row itself while it stays', () => {
+    const { row, at } = list('a', 'b');
+    press('mouse', later(1000), 300, 20, at(0));
+    press('mouse', later(200), 300, 20, at(0));
+    expect(firstPressed(CLICK)).toBe(row('a'));
+  });
+
+  it('a button around the rows, which goes as they are changed', () => {
+    const { below, at } = list('a', 'b');
+    press('mouse', later(1000), 300, 100, below);
+    press('mouse', later(200), 300, 100, at(1));
+    expect(firstPressed(CLICK)).toBe(below);
+  });
+
+  it('a dialog or the page beside it, for a second press in the same place only; not the layer under an open menu', () => {
+    const { at } = list('a', 'b');
+    for (const [html, found] of [
+      ['<div class="ui-overlay"><div role="alertdialog"><button></button></div></div>', true],
+      ['<div class="shell-scrim"></div>', true],
+      ['<div class="ui-shield"></div>', false],
+    ] as const) {
+      document.body.insertAdjacentHTML('beforeend', html);
+      const over = document.body.lastElementChild!;
+      over.getBoundingClientRect = () => new DOMRect(0, 0, 800, 800);
+      const pressed = over.querySelector('button') ?? over;
+      press('touch', later(1000), 300, 20, pressed);
+      over.remove();
+      press('touch', later(200), 304, 22, at(0));
+      expect(firstPressed(CLICK) !== null, html).toBe(found);
+      press('touch', later(1000), 300, 20, pressed);
+      press('touch', later(200), 300, 60, at(1));
+      expect(firstPressed(CLICK), html).toBeNull();
+    }
+  });
+
+  it('also of a double click that the system allows more time', () => {
+    const { row, at, leaves } = list('a', 'b', 'c');
+    press('mouse', later(1000), 300, 20, at(0));
+    leaves('a');
+    press('mouse', later(800), 300, 20, at(0));
+    at(0).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail: 2 }));
+    expect(firstPressed({ detail: 2 })).toBe(row('a'));
+  });
+
+  it('none for a key', () => {
+    const { at } = list('a', 'b');
+    press('mouse', later(1000), 300, 20, at(0));
+    press('mouse', later(100), 300, 20, at(0));
+    expect(firstPressed({ detail: 0 })).toBeNull();
   });
 });
