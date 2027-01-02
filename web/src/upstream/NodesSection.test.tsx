@@ -316,7 +316,7 @@ describe('host:port typed by hand', () => {
     await h.user.tab();
     await h.user.type(newHost(), '[[::1]:9000');
     await h.user.tab();
-    expect(h.value().nodes).toEqual({ 'a:80': 1, 'fe80::1:8080': 1, '[::1]:9000': 1 });
+    expect(h.value().nodes).toEqual({ 'a:80': 1, '[fe80::1:8080]': 1, '[::1]:9000': 1 });
     expect(host(2)).toHaveValue('fe80::1:8080');
     expect(h.held()).toEqual([]);
   });
@@ -562,6 +562,41 @@ describe('map-shaped nodes stay a map through edits', () => {
     await h.user.paste('10.0.0.4:80 10.0.0.5:81');
     expect(h.value().nodes).toEqual({ '10.0.0.1:80': 1, '10.0.0.2:80': 2, '10.0.0.4:80': 1, '10.0.0.5:81': 1 });
     expect(host(1)).toHaveValue('10.0.0.1');
+  });
+});
+
+describe('a map: hosts that cannot work', () => {
+  it('a newly typed IPv6 address without a port is stored in brackets and shown as typed; one stored without them stays', async () => {
+    const h = renderUpstream({ nodes: { '::1': 2 } }, { section: 'nodes' });
+    await h.user.type(newHost(), 'fe80::1{Enter}');
+    expect(h.value().nodes).toEqual({ '::1': 2, '[fe80::1]': 1 });
+    expect(host(2)).toHaveValue('fe80::1');
+    await h.user.type(newHost(), '[[fe80::2]{Enter}');
+    await h.user.click(newHost());
+    await h.user.paste('fe80::3, fe80::4');
+    expect(Object.keys(h.value().nodes as Obj)).toEqual(['::1', '[fe80::1]', '[fe80::2]', '[fe80::3]', '[fe80::4]']);
+  });
+
+  it.each([
+    ['a space after it', '172.27.0.4 :24600', '172.27.0.4 ', 'up.nodes.hostNoName'],
+    ['a port after a space', '10.0.0.5 80', '10.0.0.5 80', 'up.nodes.hostNoName'],
+    ['a path', 'web/a:80', 'web/a', 'up.nodes.hostNoName'],
+    ['a service name as port', 'web:http', 'web:http', 'up.nodes.hostColon'],
+  ])('%s: said at the host, and nothing is blocked', (_, key, shown, why) => {
+    const up = { nodes: { 'a:80': 1, [key]: 1 } };
+    renderUpstream(up, { section: 'nodes' });
+    expect(host(2)).toHaveValue(shown);
+    expect(host(2)).toHaveAccessibleDescription(t(why));
+    expect(host(1)).not.toHaveAccessibleDescription();
+    expect(upstreamIssues(up)).toEqual([]);
+  });
+
+  it('not while a new node is being typed; once it is left', async () => {
+    const h = renderUpstream({ nodes: { 'a:80': 1 } }, { section: 'nodes' });
+    await h.user.type(newHost(), 'b c');
+    expect(host(2)).not.toHaveAccessibleDescription();
+    await h.user.tab();
+    expect(host(2)).toHaveAccessibleDescription(t('up.nodes.hostNoName'));
   });
 });
 

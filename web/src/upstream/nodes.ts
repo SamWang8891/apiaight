@@ -47,9 +47,12 @@ export function parseAddr(addr: string): { host: string; port?: number } {
   return /^\d+$/.test(port) ? { host: addr.slice(0, at), port: Number(port) } : { host: addr };
 }
 
-/** The map key of a host and port; a bare IPv6 host gets brackets before its port. */
+/**
+ * The map key of a host and port; a bare IPv6 host gets brackets, without a port too: APISIX puts the scheme's
+ * port after a key as it stands, and `::1:80` is no address (502).
+ */
 export function addrOf(host: string, port: number | undefined): string {
-  if (port === undefined) return host;
+  if (port === undefined) return isIpv6(host) && !host.startsWith('[') ? `[${host}]` : host;
   return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`;
 }
 

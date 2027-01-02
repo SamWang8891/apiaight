@@ -32,7 +32,10 @@ describe('parseAddr / addrOf (as core.utils.parse_addr reads a map key)', () => 
     expect(parseAddr(addr)).toEqual(row);
   });
 
-  it('writes a port after a bare IPv6 address in brackets', () => {
+  // Live: the key "::1" gets every request a 502 (set_current_peer "::1:80": invalid port), "[::1]" connects to port 80.
+  it('writes an IPv6 address in brackets, with a port and without one', () => {
+    expect(addrOf('::1', undefined)).toBe('[::1]');
+    expect(addrOf('[::1]', undefined)).toBe('[::1]');
     expect(addrOf('::1', 80)).toBe('[::1]:80');
     expect(addrOf('[::1]', 80)).toBe('[::1]:80');
     expect(addrOf('a.example', undefined)).toBe('a.example');

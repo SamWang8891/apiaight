@@ -11,6 +11,7 @@ import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
+import { HOST } from '../resources/ip';
 import { Button, composing, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
@@ -493,12 +494,14 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * An array node whose host holds a stray colon: APISIX takes it (the host pattern allows ':' for
    * IPv6, schema_def.lua 57 host_def_pat, 346) but looks the whole text up as a name, so it gets a
    * hint, which disables nothing; a new node's only once it is left, as its port may be next, and goes to
-   * Port then. A map row can't hold one (it is held: heldMessage), but it can be without a host.
+   * Port then. A map row typed here can't hold one (it is held: heldMessage), but a stored key can, and it can
+   * be without a host, or have one no name or address is written like (a space in it): APISIX checks no key.
    */
   const hostHint = (row: NodeRow, i: number): string | undefined => {
     if (hostless(row, i)) return t('up.nodes.needsHost');
-    if (map || isNew(i)) return undefined;
+    if (isNew(i)) return undefined;
     const host = hostText(i);
+    if (map && !HOST.test(host)) return t('up.nodes.hostNoName');
     const port = portInHost(host);
     return port !== undefined ? t('up.nodes.hostHasPort', { port }) : strayColon(host) ? t('up.nodes.hostColon') : undefined;
   };

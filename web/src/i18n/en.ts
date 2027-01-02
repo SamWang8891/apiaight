@@ -1051,6 +1051,7 @@ export const en: Record<string, string> = {
   'up.nodes.dupOf': 'Same address as node {n}. Change it, or keep both.',
   'up.nodes.hostHasPort': 'Holds a port ({port}): APISIX would look the whole text up as a host name.',
   'up.nodes.hostColon': 'Holds ":": APISIX would look the whole text up as a host name.',
+  'up.nodes.hostNoName': 'No host name or address: APISIX stores it, but reaches nothing there. Look for a space or another stray character.',
   'up.nodes.colonHeld': 'Not in the list yet: a host here can hold ":" only as an IPv6 address.',
   'up.nodes.heldNotYet': 'Not in the list yet: press Enter to add it.',
   'up.nodes.heldReplace': 'Not in the list yet: press Enter to give this node this address.',
