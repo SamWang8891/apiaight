@@ -1,25 +1,59 @@
 /** So soon after a tap (ms), and so near to it (px), another one is the second of a double tap. */
-const SOON = 500;
+export const SOON = 500;
 const NEAR = 24;
+
+/** What a press was on: the row of a list, or a button around one. And where that was. */
+interface Start {
+  on: Element | null;
+  box: DOMRect | undefined;
+}
 
 let before: PointerEvent | undefined;
 let last: PointerEvent | undefined;
+/** The first of the presses that came quickly one after the other in one place, the one of those before them, and how many they are. */
+let start: Start | undefined;
+let startBefore: Start | undefined;
+let run = 0;
 let presses = 0;
 let touched = false;
+
+function startOf(target: EventTarget | null): Start {
+  const on = target instanceof Element ? (target.closest('[data-row]') ?? target.closest('.tbl button')) : null;
+  return { on, box: on?.getBoundingClientRect() };
+}
+
+/** Whether a press goes on with the ones before it: soon after the last one, where a finger was, or where what the first was on was then. */
+function goesOn(e: PointerEvent): boolean {
+  if (!last || e.timeStamp - last.timeStamp >= SOON) return false;
+  if (e.pointerType === 'touch' && last.pointerType === 'touch' && Math.hypot(e.clientX - last.clientX, e.clientY - last.clientY) < NEAR) return true;
+  const box = start?.box;
+  return !!box && e.clientX >= box.left && e.clientX < box.right && e.clientY >= box.top && e.clientY < box.bottom;
+}
 
 /** Called once, as the app starts (main.tsx): keeps when, where and with what the page was pressed. */
 export function followTaps(): void {
   const onPress = (e: PointerEvent) => {
+    const on = goesOn(e);
+    startBefore = start;
+    if (!on) start = startOf(e.target);
+    run = on ? run + 1 : 1;
     before = last;
     last = e;
     presses++;
     touched = e.pointerType !== 'mouse';
+  };
+  // The system may allow a mouse more time for a double click than half a second.
+  const onMouse = (e: MouseEvent) => {
+    if (e.detail < 2 || run > 1) return;
+    start = startBefore;
+    run = 2;
   };
   // What is typed between two taps sets them apart, however quick.
   const onInput = () => {
     last = undefined;
   };
   document.addEventListener('pointerdown', onPress, true);
+  document.addEventListener('mousedown', onMouse, true);
   document.addEventListener('input', onInput, true);
   document.addEventListener('keydown', () => (touched = false), true);
 }
@@ -43,6 +77,15 @@ export function isSecondTap(click: { detail: number }): boolean {
  */
 export function isSecondTouch(click: { detail: number }): boolean {
   return last?.pointerType === 'touch' && !!before && last.timeStamp - before.timeStamp < SOON && isSecondTap(click);
+}
+
+/**
+ * For a click that is not the first of a quick row of them in one place: what the first one was on, a row of a
+ * list or a button around one. Rows move as soon as one of them is changed, and the next one comes up under the
+ * pointer. A key's click is never one of these.
+ */
+export function firstPressed(click: { detail: number }): Element | null {
+  return click.detail !== 0 && run > 1 ? (start?.on ?? null) : null;
 }
 
 /** How often the page has been pressed so far. What comes up keeps it, for `isStrayTap`. */

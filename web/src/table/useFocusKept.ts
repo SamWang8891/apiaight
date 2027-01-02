@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type FocusEvent } from 'react';
+import { useLayoutEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
+import { SOON } from '../ui/doubleTap';
 import { usePhone } from '../ui/phone';
 import { rowIn } from './rows';
 
@@ -42,6 +43,8 @@ export function useFocusKept() {
   const held = useRef<Element>(null);
   const phone = usePhone();
   const was = useRef(phone);
+  /** When the focus last went to something else here (ms). */
+  const moved = useRef(-SOON);
   // After every render. React reports no blur for what it removes itself, so an element that had the focus
   // and has left the document lost it that way; focus the user has taken elsewhere stays there.
   useLayoutEffect(() => {
@@ -50,7 +53,10 @@ export function useFocusKept() {
     const lost = held.current;
     if (!lost || lost.isConnected) return;
     held.current = null;
-    if (root.current && document.activeElement === document.body) (turned ? sameIn(root.current, lost) : next(root.current))?.focus({ preventScroll: true });
+    if (root.current && document.activeElement === document.body) {
+      (turned ? sameIn(root.current, lost) : next(root.current))?.focus({ preventScroll: true });
+      if (!turned) moved.current = performance.now();
+    }
   });
   return {
     ref: root,
@@ -60,6 +66,13 @@ export function useFocusKept() {
     },
     onBlur: () => {
       held.current = null;
+    },
+    // A key pressed twice on what then goes, as Space on the switch of a row that a filter takes away: the second
+    // one was not for "Select all". (A key's click has no count.)
+    onClickCapture: (e: MouseEvent) => {
+      if (e.detail !== 0 || performance.now() - moved.current >= SOON) return;
+      e.preventDefault();
+      e.stopPropagation();
     },
   };
 }
