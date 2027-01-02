@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../../i18n';
 import { EC_PAIR, EC_RENEWED, RSA_PAIR } from '../../test/pairs';
+import { OTHER_P224, RENEWED } from '../../test/renewed';
 import { keyStates, keyWarnings, mainKeyStale, withKeyEntered, withPairAdded, withPairRemoved } from './pairKeys';
 
 const STORED = { snis: ['a.test'], cert: 'C0', certs: ['C1', 'C2'] };
@@ -50,6 +51,13 @@ describe('the main certificate changed without its key', () => {
   ])('%s', (_what, draft, stale) => {
     expect(mainKeyStale(draft, stored)).toBe(stale);
     expect(keyWarnings(draft, stored)).toEqual(stale ? [{ path: 'key', message: t('ssl.key.stale') }] : []);
+  });
+
+  // Kinds of key that no private key is compared with here (keyMatch.ts): two certificates can be.
+  it.each(Object.entries(RENEWED))('one renewed for the same %s key: nothing is said; one for another key is stale', (_kind, { before, after }) => {
+    const of = { snis: ['a.test'], cert: before, certs: [before] };
+    expect(keyWarnings({ ...of, cert: after, certs: [after] }, of)).toEqual([]);
+    expect(keyWarnings({ ...of, cert: OTHER_P224, certs: [OTHER_P224] }, of).map((w) => w.path)).toEqual(['key', 'keys.0']);
   });
 
   it('a new object has no stored key', () => {
