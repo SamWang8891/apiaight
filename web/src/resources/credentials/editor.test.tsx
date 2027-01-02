@@ -325,6 +325,25 @@ describe('an auth plugin of a credential signs in whatever "off" says (consumer.
     expect(card.textContent).not.toContain(t('pl.card.unchecked', { first: 'key: Required' }));
   });
 
+  it('jwe-decrypt that is on with a secret of the wrong length, which APISIX stores: says it decrypts nothing, never "always on", and Save takes it', async () => {
+    const SHORT: Obj = { id: 'c7', name: 'short', plugins: { 'jwe-decrypt': { key: 'jo-jwe', secret: 'short' } } };
+    const { user, admin } = await openEditor('#/consumers/jo/credentials/c7?tab=plugins', { objects: { consumers: CONSUMERS }, credentials: { jo: [SHORT] }, replies: pluginReplies() });
+    await main().findByRole('heading', { level: 1, name: 'short' });
+    await settled();
+    const card = await main().findByRole('group', { name: 'jwe-decrypt' });
+    expect(within(card).getByText(t('pl.card.signIn.decryptsNothing'))).toBeInTheDocument();
+    expect(within(card).queryByText(t('pl.card.signIn.always'))).toBeNull();
+    await user.click(within(card).getByRole('button', { name: 'jwe-decrypt' }));
+    expect(within(card).getAllByRole('note').map((n) => n.textContent)).toEqual([t('pl.card.signIn.unusable.notKeyLength')]);
+
+    await user.keyboard('e');
+    await user.click(tab(t('cr.tab.general')));
+    await user.type(main().getByRole('textbox', { name: t('cr.general.desc') }), 'x');
+    await save(user);
+    await waitFor(() => expect(writesOf(admin)).toHaveLength(1));
+    expect(writesOf(admin)[0]?.body).toEqual(loadedWith(SHORT, { desc: 'x' }));
+  });
+
   it('a custom auth plugin stored off: "off ignored", and nothing said about whom it signs in', async () => {
     const CUSTOM: Obj = { id: 'c4', plugins: { 'my-auth': { token: 't', _meta: { disable: true } } } };
     const replies = { ...pluginReplies(), plugins: () => json(200, { ...pluginFixture().http, 'my-auth': MY_AUTH }) };

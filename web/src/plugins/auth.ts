@@ -129,12 +129,14 @@ function base64Bytes(text: string, alphabet: RegExp): number | undefined {
 }
 
 /**
- * Why no request passes the check against the verifier (verifierOf) a config does have. Only an entry
- * marked off can hold such a one, as APISIX then stores it unchecked: an empty basic-auth password is
- * refused (basic-auth.lua 153–161); a jwt-auth secret that `base64_secret` says is base64 and isn't
- * gives no key (jwt-auth.lua 268–276: it answers 500); jwe-decrypt's has to be 32 bytes, as text or
- * as is_base64_encoded's base64url (get_secret, and resty.aes takes no other length). An empty jwt-auth
- * secret does sign in. Nothing is said of a `$secret://` or `$env://` reference.
+ * Why no request passes the check against the verifier (verifierOf) a config does have: an empty
+ * basic-auth password is refused (basic-auth.lua 153–161); a jwt-auth secret that `base64_secret` says
+ * is base64 and isn't gives no key (jwt-auth.lua 268–276: it answers 500); jwe-decrypt's has to be 32
+ * bytes, as text or as is_base64_encoded's base64url (get_secret, and resty.aes takes no other length).
+ * An entry marked off can hold any of them, as APISIX stores it unchecked; one that is on can hold the
+ * last, whose length APISIX doesn't check while it encrypts secrets in etcd (the default:
+ * jwe-decrypt.lua 80–101). An empty jwt-auth secret does sign in. Nothing is said of a `$secret://` or
+ * `$env://` reference.
  */
 function unusable(name: string, conf: Obj, verifier: string): SignIn['unusable'] {
   const value = conf[verifier];
@@ -150,9 +152,9 @@ function unusable(name: string, conf: Obj, verifier: string): SignIn['unusable']
 export interface SignIn {
   /**
    * 'on': not marked off. Marked off (which APISIX ignores here): 'stillSignsIn' (for jwe-decrypt:
-   * still used) with the fields it is found by and checked against; 'signsNobodyIn' without one of
-   * them (`missing`), or with one nothing matches (`unusable`); 'offIgnored' when the plugin's lookup
-   * field is not known (a custom plugin).
+   * still used) with the fields it is found by and checked against, 'signsNobodyIn' without one of them
+   * (`missing`); 'offIgnored' when the plugin's lookup field is not known (a custom plugin). On or
+   * marked off: 'signsNobodyIn' with one nothing matches (`unusable`).
    */
   state: 'on' | 'stillSignsIn' | 'signsNobodyIn' | 'offIgnored';
   /** The field the entry is looked up by (SIGN_IN_FIELD), when known: the one to change to revoke it. */
@@ -163,6 +165,8 @@ export interface SignIn {
   missing?: string;
   /** For 'signsNobodyIn' with both fields: what is wrong with the one a found entry is checked against. */
   unusable?: 'empty' | 'notBase64' | 'notKeyLength';
+  /** With `unusable`: marked off as well. */
+  off?: true;
 }
 
 /** signIn facts for the auth plugin `name` configured as `conf`. */
@@ -172,11 +176,13 @@ export function signInOf(name: string, conf: unknown): SignIn {
   const config = isObj(conf) ? conf : {};
   const verifier = verifierOf(name, config);
   const used = { field, ...(verifier && { checked: verifier }) };
-  if (!isDisabled(conf)) return { state: 'on', ...used };
+  const off = isDisabled(conf);
   const missing = config[field] === undefined ? field : verifier !== undefined && config[verifier] === undefined ? verifier : undefined;
-  if (missing) return { state: 'signsNobodyIn', field, missing };
+  // One that is on is not stored without them: the card's schema check says what is missing.
+  if (missing) return off ? { state: 'signsNobodyIn', field, missing } : { state: 'on', ...used };
   const wrong = verifier && unusable(name, config, verifier);
-  return wrong ? { state: 'signsNobodyIn', field, unusable: wrong } : { state: 'stillSignsIn', ...used };
+  if (wrong) return { state: 'signsNobodyIn', field, unusable: wrong, ...(off && { off }) };
+  return { state: off ? 'stillSignsIn' : 'on', ...used };
 }
 
 /** The lookup fields (SIGN_IN_FIELD) a copy's `plugins` still hold: the same as the original's, so they must change. */

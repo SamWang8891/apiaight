@@ -134,13 +134,30 @@ describe('sign-in plugins of consumers and credentials', () => {
       expect(stateOf(name, conf).state).toBe('stillSignsIn');
     });
 
-    it('the note says what is wrong with it, and the badge that it signs nobody in', () => {
+    it('the note says what is wrong with it and that the mark changes nothing, and the badge that it signs nobody in', () => {
+      const note = (why: string) => `${t(`pl.card.signIn.unusable.${why}`)} ${t('pl.card.signIn.markedOff')}`;
       const basic = stateOf('basic-auth', { username: 'u', password: '' });
       expect(signInBadge('basic-auth', basic.state).label).toBe(t('pl.card.signIn.signsNobodyIn'));
-      expect(signInNote('basic-auth', basic)).toBe(t('pl.card.signIn.unusable.empty'));
-      expect(signInNote('jwt-auth', stateOf('jwt-auth', { key: 'k', secret: '!', base64_secret: true }))).toBe(t('pl.card.signIn.unusable.notBase64'));
-      expect(signInNote('jwe-decrypt', stateOf('jwe-decrypt', { key: 'k', secret: 'short' }))).toBe(t('pl.card.signIn.unusable.notKeyLength'));
+      expect(signInNote('basic-auth', basic)).toBe(note('empty'));
+      expect(signInNote('jwt-auth', stateOf('jwt-auth', { key: 'k', secret: '!', base64_secret: true }))).toBe(note('notBase64'));
+      expect(signInNote('jwe-decrypt', stateOf('jwe-decrypt', { key: 'k', secret: 'short' }))).toBe(note('notKeyLength'));
     });
+  });
+
+  // While it encrypts secrets in etcd (the default), APISIX stores a jwe-decrypt secret of any length (jwe-decrypt.lua 80–101):
+  // 201 on 3.20, and then 400 for every token.
+  it('signInOf: on, with a secret no token can match, it decrypts nothing either; the note speaks of no mark', () => {
+    for (const conf of [{ key: 'k', secret: 'short' }, { key: 'k', secret: 'not base64url!', is_base64_encoded: true }]) {
+      const on = signInOf('jwe-decrypt', conf);
+      expect(on).toEqual({ state: 'signsNobodyIn', field: 'key', unusable: 'notKeyLength' });
+      expect(signInBadge('jwe-decrypt', on.state).label).toBe(t('pl.card.signIn.decryptsNothing'));
+      expect(signInNote('jwe-decrypt', on)).toBe(t('pl.card.signIn.unusable.notKeyLength'));
+    }
+    expect(signInNote('jwe-decrypt', signInOf('jwe-decrypt', { key: 'k', secret: 'short' }))).not.toMatch(/marked off/);
+    expect(signInOf('jwe-decrypt', { key: 'k', secret: 'a'.repeat(32) })).toEqual({ state: 'on', field: 'key', checked: 'secret' });
+    expect(signInOf('jwe-decrypt', { key: 'k', secret: '$env://JWE' }).state).toBe('on');
+    // Without a field APISIX stores none that is on: the card's schema check says what is missing.
+    expect(signInOf('jwe-decrypt', { key: 'k' }).state).toBe('on');
   });
 
   it('sharedSignInFields: the lookup fields a copy still holds', () => {
