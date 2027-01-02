@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
@@ -260,6 +260,18 @@ describe('host:port typed by hand', () => {
     await h.user.click(host(2));
     await h.user.keyboard('{Enter}');
     expect(h.changes.mock.calls.length).toBe(writes);
+  });
+
+  it('Enter that belongs to an input method (it accepts the text as typed) commits nothing', async () => {
+    const map = renderUpstream({ type: 'roundrobin', nodes: { 'a:80': 2 } }, { section: 'nodes' });
+    await map.user.type(newHost(), '10:9090');
+    fireEvent.keyDown(newHost(), { key: 'Enter', isComposing: true });
+    expect(newHost()).toHaveValue('10:9090');
+    expect(map.value().nodes).toEqual({ 'a:80': 2 });
+    map.unmount();
+    const list = renderUpstream({ nodes: [{ host: '10.0.0.5:8080', port: 80, weight: 1 }] }, { section: 'nodes' });
+    fireEvent.keyDown(host(1), { key: 'Enter', isComposing: true });
+    expect(list.changes).not.toHaveBeenCalled();
   });
 
   // Final wave F7 (this test's expectation changed): one pasted address goes in as typed, then Enter commits it.
