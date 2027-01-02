@@ -154,8 +154,11 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const mounted = useMounted();
   /** Set at once by a save that writes: a second request in the same tick (Cmd/Ctrl-S twice) sees it before `saving` renders. */
   const inFlight = useRef(false);
-  /** Saves of this edit whose answer was lost: what they left stored is the user's own, not someone else's (saveResource). */
-  const lostSaves = useRef<{ id?: string; draft: Obj }[]>([]);
+  /**
+   * Saves of this edit whose answer was lost: what they left stored is the user's own, not someone else's
+   * (saveResource). While there is one, what is stored may not be what the page was loaded with.
+   */
+  const [lostSaves, setLostSaves] = useState<{ id?: string; draft: Obj }[]>([]);
   /** Set by a refused save until the task ends: two presses in one task are one refusal (one count, one toast). */
   const refusedNow = useRef(false);
 
@@ -222,8 +225,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   // So does a field that holds input and has an issue: it shows one of the two (PendingEntry). Never 0 while one holds:
   // what it was given may be APISIX's refusal, which is no issue.
   const problems = Math.max(issues.length + (idCounted ? 1 : 0) + pending.filter((entry) => !entry.doubled).length, pending.length);
-  // A typed ID and input a field holds (JSON text that doesn't parse, …) are unsaved work too.
-  const unsaved = dirty || (isNew && newId !== '') || pending.length > 0;
+  // A typed ID and input a field holds (JSON text that doesn't parse, …) are unsaved work too. So is a draft
+  // put back as it was loaded, while a save whose answer was lost may have stored something else.
+  const unsaved = dirty || lostSaves.length > 0 || (isNew && newId !== '') || pending.length > 0;
   // Leaving the page asks while there is unsaved work; a tab change through the URL (Back, a link
   // to ?tab=) asks, as a chosen tab does, while the active tab holds input. Either is judged once
   // the field being typed in is left.
@@ -238,7 +242,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   /** Locks the page; `remount` (Discard) throws away what the fields hold, by remounting them. */
   function lock(remount: boolean) {
     stopEdits();
-    lostSaves.current = [];
+    setLostSaves([]);
     focusNext.current = 'edit';
     setLocked(true);
     setSession((n) => n + 1);
@@ -369,7 +373,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
-    if (!isNew && !dirty) {
+    if (!isNew && !unsaved) {
       endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
@@ -386,7 +390,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
     setFailure(undefined);
     // Through the write path, which sends nothing once the key is known read-only (api/write.ts);
     // saveResource never throws, so that refusal is the only failure the wrapper reports.
-    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed, lost: lostSaves.current }), { silent: true });
+    const sent = await write((c) => saveResource(c, { kind, id: isNew ? createId : id, isNew, draft, original, parent, agreed, lost: lostSaves }), { silent: true });
     inFlight.current = false;
     setSaving(false);
     if (!sent.ok) {
@@ -464,7 +468,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       if (!mounted.current) tellAfterLeaving(refusal);
       // What the page and the lists hold may be out of date now.
       if (!result.read && maybeStored(error)) {
-        lostSaves.current.push({ id: isNew ? createId : id, draft });
+        setLostSaves([...lostSaves, { id: isNew ? createId : id, draft }]);
         void invalidate(kind, parent);
       }
       goToField(refusal.path);

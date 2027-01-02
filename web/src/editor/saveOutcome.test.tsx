@@ -116,6 +116,29 @@ describe('a write that was carried out although its answer was lost', () => {
     expect(await main().findByText('/a/mine')).toBeInTheDocument();
   });
 
+  it('an edit that is put back: that is a change too, which leaving asks about and Save stores', async () => {
+    const { lost, replies } = losing('PUT', 'routes/r1');
+    const { user, admin } = await edited({ replies });
+    lost.by(admin, 'routes', 'r1');
+    await user.click(button(t('editor.save')));
+    await main().findByText(t('editor.unreachable'));
+    const uri = await main().findByRole('textbox', { name: 'URI' });
+    await user.clear(uri);
+    await user.type(uri, '/a');
+    expect(main().getByText(t('editor.unsaved'))).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: /^Upstreams/ }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('ui.cancel') }));
+    expect(admin.stored('routes')[0]?.uri).toBe('/a/mine');
+
+    await user.click(button(t('editor.save')));
+    expect(await main().findByRole('button', { name: t('editor.edit') })).toBeInTheDocument();
+    expect(admin.stored('routes')[0]?.uri).toBe('/a');
+    // Settled: nothing is left to ask about.
+    expect(main().queryByText(t('editor.unsaved'))).toBeNull();
+    await user.click(screen.getByRole('link', { name: /^Upstreams/ }));
+    await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
+  });
+
   it('is forgotten once the edit ends: the same content, stored by someone else later, is asked about', async () => {
     const { lost, replies } = losing('PUT', 'routes/r1');
     const { user, admin } = await edited({ replies });
