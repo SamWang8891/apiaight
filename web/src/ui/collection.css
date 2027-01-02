@@ -140,15 +140,10 @@
 
 /* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
 
-/* A chip shows all of its text, on as many lines as that takes. */
 :root[data-layout='phone'] .ui-chip {
-  height: auto;
   min-height: 28px;
   padding: 2px var(--s2);
   border-radius: 5px;
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
 }
 
 :root[data-layout='phone'] .ui-chip:has(.ui-chip__remove) {
@@ -231,7 +226,8 @@
   line-height: var(--lh-s);
 }
 
-:root[data-layout='phone'] .ui-kv__row > :is(.ui-input, .ui-input + .ui-kv__name) {
+/* A masked value is a field of its own, with the button that shows it. */
+:root[data-layout='phone'] .ui-kv__row > :is(.ui-input, .ui-field, .ui-input + .ui-kv__name) {
   grid-column: 1 / -1;
 }
 
