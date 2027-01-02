@@ -33,7 +33,7 @@
 //     one action; only that action puts the certificates in the certificate box and gives the key to
 //     the key box, each through its own path (so 1–9 hold for both). Not for the CA box.
 import { t } from '../../i18n';
-import { keyMaterialIn } from '../../schema/secrets';
+import { holdsKeyPart, keyMaterialIn } from '../../schema/secrets';
 import { certProblem, keyProblem, laidOut } from './pem';
 
 export type BoxKind = 'cert' | 'key';
@@ -53,8 +53,6 @@ const REF = /^(?:\$secret:\/\/|\$[Ee][Nn][Vv]:\/\/)\S+$/;
 export const isReference = (text: string): boolean => REF.test(text.trim());
 
 const KEY_BEGIN = /-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----/g;
-/** The first or last line of a private key: text with either holds a key, or a part of one. */
-const KEY_LINE = /-----(?:BEGIN|END) [A-Z0-9 ]*PRIVATE KEY-----/;
 /** The first or last line of any PEM block. */
 const PEM_LINE = /-----(BEGIN|END) ([A-Z0-9 ]+)-----/g;
 /** A certificate block of any label (CERTIFICATE, TRUSTED CERTIFICATE, CERTIFICATE REQUEST). */
@@ -112,7 +110,7 @@ function keyEnds(text: string, blocks: KeyBlock[]): { start: number; end: number
 }
 
 /** `text` with each private-key block, and each end of one (keyEnds), a marker line; the rest as it was. */
-function masked(text: string): string {
+export function masked(text: string): string {
   const blocks = keyBlocks(text);
   let out = '';
   let at = 0;
@@ -139,8 +137,9 @@ function keyWhy(text: string): string | undefined {
 export function heldWhy(kind: BoxKind, text: string): string | undefined {
   const trimmed = text.trim();
   if (trimmed === '') return undefined;
-  if (keyMaterialIn(text) === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
-  if (kind === 'cert' && KEY_LINE.test(text)) return t('ssl.pem.hasKey');
+  const material = keyMaterialIn(text);
+  if (material === 'marker') return t(kind === 'cert' ? 'ssl.pem.markerCert' : 'ssl.pem.markerKey');
+  if (kind === 'cert' && material === 'key') return t('ssl.pem.hasKey');
   if (REF_START.test(trimmed)) return t('ssl.pem.refUnfinished');
   if (LIKE_REF.test(trimmed)) return REF.test(trimmed) ? undefined : t('ssl.pem.refNotAlone');
   return kind === 'cert' ? certProblem(text) : keyWhy(text);
@@ -243,7 +242,7 @@ const bareOf = (problem: string): string => t(BARE.find(([key]) => t(key) === pr
 
 /** Why a file's text is refused by a box of this kind (rule 5), or undefined: it is put in the box (a certificate) or taken (a key). */
 export function fileRefusal(kind: BoxKind, text: string): FileReason | undefined {
-  if (kind === 'cert' && KEY_LINE.test(text)) return { full: t('ssl.pem.fileHasKey'), bare: t('ssl.pem.bare.hasKey') };
+  if (kind === 'cert' && holdsKeyPart(text)) return { full: t('ssl.pem.fileHasKey'), bare: t('ssl.pem.bare.hasKey') };
   const why = text.trim() === '' ? t(kind === 'cert' ? 'ssl.pem.noCertLabel' : 'ssl.pem.noKeyLabel') : heldWhy(kind, text);
   return why === undefined ? undefined : { full: t('ssl.pem.fileRefused', { problem: why }), bare: bareOf(why) };
 }

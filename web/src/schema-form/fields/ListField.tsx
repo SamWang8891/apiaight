@@ -233,6 +233,7 @@ export function ListField({ node, value, name, path, onChange, prop, required, a
       </div>
       {help !== undefined && <GroupHelp id={helpId(id)}>{help}</GroupHelp>}
       {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
+      {locked && items.length === 0 && <span className="sf-empty">{t('ui.empty')}</span>}
       {items.length > 0 && (
         <div className="sf-list__items" ref={itemsRef} onClick={phone ? focusLabelled : undefined}>
           {items.map((item, i) => (

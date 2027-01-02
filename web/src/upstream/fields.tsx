@@ -4,8 +4,8 @@
 import { CircleAlert, Upload } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
-import { leftOutBefore, takenValue } from '../resources/ssls/pemBox';
-import { holdsPrivateKey, keyMaterialIn, withoutPrivateKeys } from '../schema/secrets';
+import { leftOutBefore, masked, takenValue } from '../resources/ssls/pemBox';
+import { holdsKeyPart, keyMaterialIn } from '../schema/secrets';
 import { Button, Field, Input, NumberInput, Select, Switch, TagInput, Textarea, toast, useEditingState, useLocked, usePending, type InputProps, type NumberInputProps } from '../ui';
 import { ReadOnlyValue } from '../ui/ReadOnly';
 import { certLine } from './values';
@@ -223,7 +223,7 @@ function UploadButton({ label, onFile }: { label: string; onFile: (file: File) =
 
 /**
  * Why a certificate field doesn't take `text` (keyMaterialIn, the rule every PEM box follows, in the
- * SSL boxes' words): the marker left where a key was masked, or a private key itself.
+ * SSL boxes' words): the marker left where a key was masked, or a private key or a part of one.
  */
 function keyWhy(text: string): string | undefined {
   const material = keyMaterialIn(text);
@@ -310,9 +310,9 @@ export function PemField({
   // was masked, is not taken: the box holds it (Save refused, naming the field) while the value stays
   // as it was, and its key blocks are masked when the box is left; a file holding some changes nothing,
   // and says why until the box next changes. Editing state: they end with the editing session.
-  const hidden = !secret && holdsPrivateKey(value);
+  const hidden = !secret && holdsKeyPart(value);
   /** A stored certificate value the box can't show: an emptied box puts it back (the PEM box rule's point 4). */
-  const hiddenStored = !secret && holdsPrivateKey(stored) ? stored : undefined;
+  const hiddenStored = !secret && holdsKeyPart(stored) ? stored : undefined;
   const [held, setHeld] = useEditingState<string | undefined>(undefined);
   const [fileWhy, setFileWhy] = useEditingState<string | undefined>(undefined);
   const heldWhy = held === undefined ? undefined : keyWhy(held);
@@ -337,7 +337,7 @@ export function PemField({
       .text()
       .then((text) => {
         if (!fresh()) return;
-        if (!secret && holdsPrivateKey(text)) {
+        if (!secret && holdsKeyPart(text)) {
           setFileWhy(t('ssl.pem.fileHasKey'));
           return;
         }
@@ -468,7 +468,7 @@ export function PemField({
           placeholder="-----BEGIN …-----"
           onChange={typeCert}
           // Leaving masks the key blocks of text that was not taken (the SSL boxes' marker line); it stays held.
-          onBlur={() => held !== undefined && setHeld(withoutPrivateKeys(held, t('ssl.pem.marker')))}
+          onBlur={() => held !== undefined && setHeld(masked(held))}
         />
         <span className="up-pem__bar">
           {upload}
