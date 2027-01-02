@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
-import { schemaOf } from '../test/pluginFixture';
+import { everySchema, schemaOf } from '../test/pluginFixture';
 import { fieldErrors, keptByValidators, schemaErrors, schemaGaps, skippedFormats, specificErrors, validatorFor, withDefaults } from './ajv';
 
 describe('validatorFor', () => {
@@ -340,6 +340,13 @@ describe('fieldErrors with luaTables (as APISIX validates: an empty table is a l
     expect(fieldErrors(last, { a: {}, b: {} }, { luaTables: true })).toEqual([]);
     // What the branch that applies refuses is still refused.
     expect(fieldErrors(first, { a: {}, b: [1] }, { luaTables: true })).toEqual([{ path: 'b', message: 'must be object' }]);
+  });
+
+  // APISIX fills the defaults in after it took [] for an object, and some defaults hold a {} for a list.
+  it('a whole config of [] is {}, defaults and all, whatever the plugin', () => {
+    for (const { schema, label } of everySchema()) {
+      expect({ label, errors: fieldErrors(schema, [], { luaTables: true }) }).toEqual({ label, errors: fieldErrors(schema, {}, { luaTables: true }) });
+    }
   });
 });
 

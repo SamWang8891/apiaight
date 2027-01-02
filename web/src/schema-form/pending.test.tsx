@@ -138,6 +138,14 @@ describe('schema-form fields hold what they do not emit', () => {
   });
 });
 
+it('JSON for a type that is none of JSON (a Lua "table", in a plugin of your own) is left to APISIX', async () => {
+  const form = renderSchemaForm({ type: 'object', properties: { opts: { type: 'table' } } }, {});
+  await form.user.click(await screen.findByRole('textbox', { name: t('sf.json.label', { key: 'opts' }) }));
+  await form.user.paste('{"a": 1}');
+  expect(form.held()).toEqual([]);
+  expect(form.value()).toEqual({ opts: { a: 1 } });
+});
+
 describe('a part that would hide a field holding input stays as it is', () => {
   it('a group does not collapse while a field in it holds input; the toast names it', async () => {
     const schema: Obj = { type: 'object', properties: { redis: { type: 'object', properties: { port: { type: 'integer' } } } } };

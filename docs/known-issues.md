@@ -102,6 +102,13 @@ known gaps:
 - In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
   is stored reads as not set. Where empty text does something of its own (`body` in
   `response-rewrite` empties the response), set it in the plugin's JSON view.
+- Up to version 1.2.0, a plugin's form saved two kinds of settings in another type than was meant: an
+  ID made of digits as a number (`proto_id` in `grpc-transcode`, which then does nothing; the IDs in
+  `traffic-split`), and the options under `override.request_body` in `ai-proxy` and `ai-proxy-multi`
+  as text, which an LLM's API may refuse. What is stored stays as it is until you correct it: the
+  form says so beside the setting, but no list shows which objects have one.
+- A plugin of your own whose schema combines defaults with `dependencies` can be judged otherwise by
+  the form than by APISIX. Save anyway lets APISIX decide.
 
 ### Upstreams
 

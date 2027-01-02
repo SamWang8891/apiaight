@@ -8,7 +8,7 @@ import { holdsPrivateKey } from '../schema/secrets';
 import { DECIMAL_TEXT, exactly } from '../ui/decimal';
 import { hasLineBreak } from '../ui/lineBreaks';
 import { isObj, ownValue } from '../schema/refs';
-import { ANY_SCHEMA, jsonType, type MapNode, type Node, type NumberNode, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
+import { ANY_SCHEMA, isLimit, jsonType, type MapNode, type Node, type NumberNode, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
 
 export type Key = string | number;
 
@@ -36,6 +36,8 @@ export function blankOf(node: Node): unknown {
       return {};
     case 'string':
       return '';
+    case 'number':
+      return node.mayBeEmpty ? '' : undefined;
     case 'variant':
       return node.options[0] ? blankOf(node.options[0].node) : {};
     case 'array-scalar':
@@ -52,13 +54,6 @@ export const INEXACT: unique symbol = Symbol('inexact');
 /** Whether APISIX writes the number `n` as the text `s`: it keeps 14 digits, and gives a long or a small one an exponent (Lua's %.14g). */
 const readsBack = (s: string, n: number): boolean =>
   String(n) === s && Math.abs(n) < 1e14 && Number(n.toPrecision(14)) === n && (n === 0 || Math.abs(n) >= 1e-4);
-
-/**
- * Whether a field that takes a number or text is a limit (limit-count's count): a whole number the schema
- * bounds. APISIX reads its text (a variable) as a number too, but only when a request comes, and answers
- * each with a 500 when that is none it takes.
- */
-export const isLimit = (node: NumberNode): boolean => node.orText === true && node.integer && !node.id && (node.min !== undefined || node.max !== undefined);
 
 /**
  * What text typed into a number's field, or as a tag of a list of numbers, stands for; '' is undefined.
