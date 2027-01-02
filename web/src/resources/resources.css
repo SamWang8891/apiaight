@@ -586,7 +586,7 @@
 }
 
 /* Nothing chosen, nothing to open: the line is the select's. */
-:root[data-layout='phone'] .res-picker__select:last-child {
+:root[data-layout='phone'] .res-picker > :only-child {
   grid-column: 1 / -1;
 }
 
