@@ -170,6 +170,32 @@ describe('KeyValueInput', () => {
     expect(screen.queryByRole('textbox', { name: t('ui.kv.keyN', { n: 2 }) })).toBeNull();
   });
 
+  it('removing an entry kept over a change from outside gives back the newer one first, and the button keeps focus', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const at = (value: Record<string, string>) => <KeyValueInput label="Labels" value={value} onChange={onChange} />;
+    const { rerender } = render(at({ env: 'prod', team: 'core' }));
+    await user.clear(keyInput(1));
+    await user.type(keyInput(1), 'team');
+    rerender(at({ env: 'prod', team: 'theirs' }));
+    const remove = screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) });
+    await user.click(remove);
+    expect(keyInput(1)).toHaveValue('env');
+    expect(valueInput(1)).toHaveValue('prod');
+    expect(screen.getByRole('button', { name: t('ui.kv.remove', { n: 1 }) })).toHaveFocus();
+  });
+
+  it('a masked value has its name too, and is typed as it is', async () => {
+    const user = userEvent.setup();
+    render(<KeyValueInput label="Headers" value={{ Authorization: 'Bearer abc' }} onChange={() => {}} secret={(key) => key === 'Authorization'} />);
+    const field = screen.getByLabelText(t('ui.kv.valueN', { n: 1 }));
+    expect(field).toHaveAttribute('type', 'password');
+    expect(field).not.toHaveAttribute('placeholder');
+    expect(field).toHaveAttribute('autocapitalize', 'none');
+    await user.click(screen.getByText(t('ui.kv.value'), { selector: 'label' }));
+    expect(field).toHaveFocus();
+  });
+
   it('turning the phone keeps the field being typed in, its text and its focus', async () => {
     const turn = phoneToTurn();
     const user = userEvent.setup();

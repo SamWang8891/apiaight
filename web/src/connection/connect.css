@@ -257,7 +257,8 @@
   overflow-wrap: anywhere;
 }
 
-:root[data-layout='phone'] .connect-form {
+/* As weak as the rule it changes: in a dialog the form has no padding here either. */
+:where(:root[data-layout='phone']) .connect-form {
   padding: var(--s4);
 }
 

@@ -3,9 +3,10 @@
 import { ChevronLeft, Menu as MenuIcon, Search, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useRef, useState, type MouseEvent } from 'react';
-import { Link, useLocation, useNavigate, type Location } from 'react-router';
+import { useLocation, useNavigate, type Location } from 'react-router';
 import { useSupportsAll } from '../api/hooks';
 import { t } from '../i18n';
+import { BackLink } from '../router/BackLink';
 import { kindFromSegment, pathFor } from '../router/paths';
 import { Button } from '../ui';
 import { ConnectionSwitcher, ThemeToggle } from './Header';
@@ -38,10 +39,10 @@ function Where() {
       {second === undefined ? (
         <span aria-current="page">{name}</span>
       ) : (
-        <Link className="shell-bar__back" to={list}>
+        <BackLink className="shell-bar__back" to={list}>
           <ChevronLeft size={20} aria-hidden="true" />
           {name}
-        </Link>
+        </BackLink>
       )}
     </nav>
   );
