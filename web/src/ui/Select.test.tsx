@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -147,6 +147,30 @@ describe('Select', () => {
     await user.type(screen.getByRole('textbox', { name: t('ui.select.search') }), 'zzz');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
     expect(screen.getByText(t('ui.select.noMatches'))).toBeInTheDocument();
+  });
+
+  // A browser passes a label's click on to the control and gives that the focus: Chromium first, WebKit (not Safari on a
+  // Mac) after it. The focus then left the list just opened, which closed it. Chromium's order: e2e/route-editor.spec.ts.
+  it.each([true, false])('a click on its label opens it, with the focus as from its button, and a second one closes it (searchable: %s)', async (searchable) => {
+    const { trigger } = setup({ searchable });
+    const label = screen.getByText<HTMLLabelElement>('Balancer', { selector: 'label' });
+    const click = () => {
+      fireEvent.pointerDown(label);
+      if (fireEvent.click(label)) act(() => label.control?.focus());
+    };
+    click();
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    expect(searchable ? screen.getByRole('textbox', { name: t('ui.select.search') }) : screen.getByRole('listbox')).toHaveFocus();
+    click();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('a click on the label of a disabled one opens nothing', () => {
+    const { trigger } = setup({ disabled: true });
+    fireEvent.click(screen.getByText('Balancer', { selector: 'label' }));
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(trigger).not.toHaveFocus();
   });
 
   it('with clearable, emits undefined from the clear button', async () => {

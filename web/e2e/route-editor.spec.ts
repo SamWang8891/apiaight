@@ -236,6 +236,23 @@ test.describe('create', () => {
 });
 
 test.describe('the upstream a route proxies to', () => {
+  // The browser passes the click on to the button, just after the press beside the open list has closed it.
+  test('a click on the label of its service opens the list, and a second one closes it', async ({ page, admin }) => {
+    const { id } = await storedRoute(admin);
+    await openEditor(page, `routes/${id}?tab=upstream`);
+    await unlock(page);
+    const panel = page.getByRole('tabpanel');
+    const label = panel.getByText(t('rt.up.service'), { exact: true });
+    const list = page.getByRole('listbox', { name: t('rt.up.service') });
+    await label.click();
+    await expect(list).toBeVisible();
+    await expect(page.getByRole('textbox', { name: t('ui.select.search') })).toBeFocused();
+    await label.click();
+    await afterFrames(page);
+    await expect(list).toHaveCount(0);
+    await expect(panel.getByRole('combobox', { name: t('rt.up.service') })).toBeFocused();
+  });
+
   test('switch from an inline upstream to an existing one, then to a service’s: stored, and the gateway follows', async ({ page, admin }) => {
     const upstream = `${PREFIX}up-${uid()}`;
     const service = `${PREFIX}svc-${uid()}`;

@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { t } from '../i18n';
 import { composing, keepWhileComposing } from './composing';
 import { Field, type FieldProps } from './Field';
@@ -85,6 +85,20 @@ export function Select({
     setOpen(true);
   }
 
+  const toggle = () => (open ? setOpen(false) : show());
+
+  /**
+   * Not left to the browser, which passes the click on to the trigger. WebKit focuses that after the click (Safari on a
+   * Mac does not): the focus leaves the open list, which closes it. And where the press beside the open list has just
+   * closed it, the click passed on opens it again.
+   */
+  function onLabelClick(e: MouseEvent) {
+    e.preventDefault();
+    if (disabled) return;
+    triggerRef.current?.focus();
+    toggle();
+  }
+
   function choose(option: Option | undefined) {
     if (!option) return;
     onChange(option.value);
@@ -134,7 +148,7 @@ export function Select({
   const classes = ['ui-select', error && 'ui-select--error', disabled && 'ui-select--disabled', className].filter(Boolean).join(' ');
 
   return (
-    <Field {...field}>
+    <Field {...field} onLabelClick={onLabelClick}>
       <Popover.Root open={open} onOpenChange={(next) => (next ? show() : setOpen(false))}>
         <Popover.Anchor asChild>
           <div className={classes}>
@@ -152,7 +166,7 @@ export function Select({
               aria-describedby={ids.describedBy}
               disabled={disabled}
               className="ui-select__trigger"
-              onClick={() => (open ? setOpen(false) : show())}
+              onClick={toggle}
               onKeyDown={onTriggerKey}
             >
               <span className={['ui-select__value', display === undefined && 'ui-select__value--placeholder', mono && display !== undefined && 'mono'].filter(Boolean).join(' ')}>
