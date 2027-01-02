@@ -223,8 +223,13 @@
 .ed-banner__text {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   min-width: 0;
+}
+
+.ed-banner__text > button {
+  margin-top: 6px;
 }
 
 .ed-banner__title {

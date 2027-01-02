@@ -11,7 +11,7 @@ import type { Obj } from '../api/types';
 import { deepEqual } from '../editor/draft';
 import { issueAt } from '../editor/issues';
 import { t } from '../i18n';
-import { Button, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
+import { Button, composing, Input, NumberInput, useEditingState, useLocked, usePending, type InputProps } from '../ui';
 import { IssueLine } from './fields';
 import { freshIds, useRowIds, withNewIds, withoutId } from './rowIds';
 import { portByScheme } from './meta';
@@ -407,7 +407,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * its fields show them (or the port Enter moved off the text).
    */
   const enterCommits = (i: number) => (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return;
+    if (e.key !== 'Enter' || composing(e)) return;
     const h = held[idOf(i)];
     setBegun(undefined);
     if (portInHost(hostText(i)) !== undefined) movePort(i);
@@ -643,7 +643,7 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           // Enter adds what the field holds, `host:port` read as an address; leaving it adds `host:port` only.
           onKeyDown={(e) => {
             const text = held[idOf(fresh)]?.host;
-            if (e.key !== 'Enter' || text === undefined) return;
+            if (e.key !== 'Enter' || composing(e) || text === undefined) return;
             e.preventDefault();
             editNew(text, true);
           }}

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { useBlocker, useLocation, type BlockerFunction, type Location } from 'react-router';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NavigationType, useBlocker, useLocation, type BlockerFunction, type Location } from 'react-router';
+import type { ConnectState } from '../connection/ConnectPage';
 
 export interface LeaveGuard {
   /**
@@ -23,6 +24,11 @@ export interface LeaveGuardOptions {
   settle?: () => void;
   /** For a change of `?tab=` only: whether that tab change must ask first (the active tab holds input). */
   holdsTab?: (tab: string | null) => boolean;
+  /**
+   * A read found the key rejected, for which the app leaves for Connect by itself (App.tsx). With unsaved work
+   * the page stays, and nobody is asked, as nobody asked to leave: it is told APISIX's reason instead.
+   */
+  onKeyRejected?: (reason: string) => void;
 }
 
 const param = (location: Location, name: string): string | null => new URLSearchParams(location.search).get(name);
@@ -43,23 +49,35 @@ const isLeaving = (from: Location, to: Location): boolean => from.pathname !== t
  * held only when `holdsTab` says so. Before any of these is judged, `settle` lets the field being typed
  * in commit what it holds.
  */
-export function useLeaveGuard(dirty: boolean, { editing = false, settle, holdsTab }: LeaveGuardOptions = {}): LeaveGuard {
+export function useLeaveGuard(dirty: boolean, { editing = false, settle, holdsTab, onKeyRejected }: LeaveGuardOptions = {}): LeaveGuard {
   const free = useRef(false);
   // Read when a navigation is judged, after `settle` re-rendered: the values of that render.
-  const latest = useRef({ dirty, settle, holdsTab });
+  const latest = useRef({ dirty, settle, holdsTab, onKeyRejected });
   useLayoutEffect(() => {
-    latest.current = { dirty, settle, holdsTab };
+    latest.current = { dirty, settle, holdsTab, onKeyRejected };
   });
-  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation }) => {
+  /** Why the key was rejected, when the navigation last judged was the app's own for that. */
+  const [rejected, setRejected] = useState<string>();
+  const shouldBlock = useCallback<BlockerFunction>(({ currentLocation, nextLocation, historyAction }) => {
     if (free.current) return false;
     const leaving = isLeaving(currentLocation, nextLocation);
     const tab = param(nextLocation, 'tab');
     if (!leaving && tab === param(currentLocation, 'tab')) return false;
-    latest.current.settle?.();
+    // App.tsx replaces the page. Back to an earlier visit to Connect, whose state has a reason too, is the user's.
+    const reason = historyAction === NavigationType.Replace ? (nextLocation.state as ConnectState | null)?.reason : undefined;
+    setRejected(reason);
+    // The user may be typing when a read fails: the field is left for that only if nothing else is unsaved.
+    if (reason === undefined || !latest.current.dirty) latest.current.settle?.();
     return leaving ? latest.current.dirty : (latest.current.holdsTab?.(tab) ?? false);
   }, []);
   const blocker = useBlocker(shouldBlock);
   const location = useLocation();
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked' || rejected === undefined) return;
+    blocker.reset();
+    latest.current.onKeyRejected?.(rejected);
+  }, [blocker, rejected]);
 
   // The save that was out when the user left is stored meanwhile: there is nothing to ask about any more.
   useEffect(() => {
@@ -82,7 +100,7 @@ export function useLeaveGuard(dirty: boolean, { editing = false, settle, holdsTa
   }, []);
 
   return {
-    blocked: blocker.state === 'blocked' ? (isLeaving(location, blocker.location) ? 'leave' : 'tab') : undefined,
+    blocked: blocker.state === 'blocked' && rejected === undefined ? (isLeaving(location, blocker.location) ? 'leave' : 'tab') : undefined,
     leave: () => blocker.proceed?.(),
     stay: () => blocker.reset?.(),
     leaveFreely,
