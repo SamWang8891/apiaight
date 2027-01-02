@@ -260,6 +260,11 @@
   margin-top: 0;
 }
 
+/* Beside the host or on a line of its own: the heading's gap sets it apart. */
+:root[data-layout='phone'] .cell-group__cert {
+  margin-left: 0;
+}
+
 :root[data-layout='phone'] .cell-chips {
   gap: 4px 6px;
 }

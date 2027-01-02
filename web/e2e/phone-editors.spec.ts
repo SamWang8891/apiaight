@@ -288,6 +288,30 @@ test.describe('a save that is refused fits', () => {
   });
 });
 
+test.describe('a save that fails', () => {
+  test.use({ allowConsole: /^500 (PUT|PATCH) .*\/apisix\/admin\/routes\// });
+
+  test('says why where one sees it, however far down the page one saves; what was typed is still there', async ({ page }) => {
+    await page.setViewportSize(NARROWEST);
+    await openEditor(page, `routes/${id('route')}?tab=matching`);
+    await unlock(page);
+    await page.route(`**/apisix/admin/routes/${id('route')}*`, (r) => (r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, json: { error_msg: 'etcd has no leader' } })));
+    const value = main(page).getByRole('textbox', { name: t('rt.vars.valueN', { n: 1 }) });
+    const why = main(page).getByRole('alert').filter({ hasText: 'etcd has no leader' });
+    for (const typed of ['first', 'second']) {
+      await value.fill(typed);
+      await value.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await button(page, t('editor.save')).tap();
+      await expect(why).toBeInViewport({ ratio: 1 });
+      const [head, reason] = [(await bar(page).boundingBox())!, (await why.boundingBox())!];
+      expect(reason.y, 'below the bar').toBeGreaterThanOrEqual(head.y + head.height);
+      await expect(value).toHaveValue(typed);
+      // Two taps on one place within half a second are a double tap, whose second one Save leaves out (EditorHeader.tsx).
+      await page.waitForTimeout(600);
+    }
+  });
+});
+
 test('the field on another tab that a refused Save goes to is clear of the bar above it and of the toast below', async ({ page, admin }) => {
   await page.setViewportSize(NARROWEST);
   const { id: route } = await storedRoute(admin, PREFIX, { plugins: { 'limit-count': { count: 1, time_window: 60 } } });
@@ -295,9 +319,9 @@ test('the field on another tab that a refused Save goes to is clear of the bar a
   await unlock(page);
   const field = (await openCard(page, 'limit-count')).getByRole('textbox', { name: /^time_window\b/ });
   await field.fill('');
-  const [top, bottom] = await field.evaluate((el) => [el.getBoundingClientRect().top + window.scrollY, el.getBoundingClientRect().bottom + window.scrollY]);
+  const [top, bottom] = await field.evaluate((el) => [el.getBoundingClientRect().top + window.scrollY, el.getBoundingClientRect().bottom + window.scrollY] as const);
   // Where the page is scrolled to as the tab comes: the field would be at its lower edge, and behind the bar.
-  for (const [place, y] of [['at the lower edge', bottom! - NARROWEST.height + 4], ['behind the bar', top! - 20]] as const) {
+  for (const [place, y] of [['at the lower edge', bottom - NARROWEST.height + 4], ['behind the bar', top - 20]] as const) {
     await openTab(page, t('rt.tab.general'));
     await main.evaluate((el) => (el.style.minHeight = '3000px'));
     await page.evaluate((to) => window.scrollTo(0, to), y);
@@ -447,6 +471,9 @@ test.describe('by touch', () => {
     expect(await bar(page).evaluate((el) => [4, 26, 48].every((y) => [20, 160, 300].every((x) => el.contains(document.elementFromPoint(x, y)))))).toBe(true);
     await button(page, t('editor.edit')).tap();
     await expect(button(page, t('editor.save'))).toBeInViewport();
+    // With the keyboard up, iOS shows a lower part of the window; what it says of that is stood in for (ui/keyboard.ts).
+    await page.evaluate(() => document.documentElement.style.setProperty('--seen-top', '180px'));
+    expect(await bar(page).evaluate((el) => el.getBoundingClientRect().top)).toBe(180);
   });
 
   test('a tap opens what the desktop tells in a tooltip: what Locked means, and what a node’s share is', async ({ page }) => {

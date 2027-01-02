@@ -645,7 +645,9 @@
  * tells of the object, which scrolls away.
  */
 
+/* At the top of what one sees: with its keyboard up, iOS moves that down within the window (ui/keyboard.ts). */
 :root[data-layout='phone'] .ed-head {
+  top: var(--seen-top, 0px);
   z-index: 4;
   align-items: center;
   gap: 0;
@@ -818,6 +820,12 @@
 }
 
 /* What stands between the facts and the tabs, apart from them. */
+:root[data-layout='phone'] .ed-json__warn {
+  font-size: var(--fs-m);
+  line-height: var(--lh-m);
+  overflow-wrap: anywhere;
+}
+
 :root[data-layout='phone'] .ed-banner,
 :root[data-layout='phone'] .ed-copynote,
 :root[data-layout='phone'] .ed-anyway,
@@ -830,6 +838,10 @@
 }
 
 /* A link alone on its line: as large as a finger needs. */
+:root[data-layout='phone'] .ed-banner {
+  scroll-margin-top: var(--covered-top);
+}
+
 :root[data-layout='phone'] .ed-banner__link,
 :root[data-layout='phone'] .ed-newid__taken {
   position: relative;

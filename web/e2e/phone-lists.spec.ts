@@ -403,8 +403,7 @@ test.describe('pages', () => {
     await expectAsLeft(page, main, left);
   });
 
-  // Until EditorHeader.tsx and TopBar.tsx take BackLink (router/BackLink.tsx), where the three branches are joined.
-  test.fixme('the links on an object’s page back to its list lead to the same card; unsaved changes are asked about first', async ({ page }) => {
+  test('the links on an object’s page back to its list lead to the same card; unsaved changes are asked about first', async ({ page }) => {
     const links: [string, () => Locator][] = [
       ['the arrow', () => page.getByRole('main').getByRole('link', { name: t('editor.back', { plural: t('kind.routes.plural') }), exact: true })],
       ['the bar’s', () => page.getByRole('navigation', { name: t('shell.breadcrumb') }).getByRole('link', { name: t('kind.routes.plural'), exact: true })],
