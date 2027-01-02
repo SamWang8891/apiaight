@@ -121,7 +121,7 @@ describe('the menu', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/upstreams'));
     expect(menu()).toBeNull();
     expect(menuButton()).toHaveFocus();
-    expect(bar().getByText('Upstreams')).toBeInTheDocument();
+    expect(await bar().findByText('Upstreams')).toBeInTheDocument();
 
     const entries = window.history.length;
     await user.click(menuButton());

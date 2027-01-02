@@ -5,6 +5,7 @@ import { Field, type FieldProps } from './Field';
 import { nameOfField, useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
 import { usePending } from './PendingContext';
+import { usePhone } from './phone';
 import { holdsPrivateKey, withoutPrivateKeys } from './privateKeys';
 import { ReadOnlyValue } from './ReadOnly';
 import './input.css';
@@ -53,6 +54,7 @@ export function NumberInput({
   label, help, error, required, htmlFor, mono, id, value, onChange, min, max, step = 1, integer, fieldName, className, onKeyDown, onBlur, ...native
 }: NumberInputProps) {
   const locked = useLocked();
+  const phone = usePhone();
   // The text being edited, which may be mid-way ("-", "1.") or invalid ("abc").
   const [draft, setDraft] = useState(() => format(value));
   // The value `draft` was last reconciled with; a different incoming value replaces the draft.
@@ -116,7 +118,8 @@ export function NumberInput({
         id={ids.id}
         type="text"
         role="spinbutton"
-        inputMode={integer ? 'numeric' : 'decimal'}
+        // An iPhone's keypads have no minus: where one may be needed, a phone gets the keyboard that has all the signs.
+        inputMode={phone && (min === undefined || min < 0) ? 'text' : integer ? 'numeric' : 'decimal'}
         autoComplete="off"
         spellCheck={false}
         value={draft}

@@ -219,3 +219,73 @@
   text-underline-offset: 3px;
   cursor: not-allowed;
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+:root[data-layout='phone'] .ui-switch {
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+}
+
+:root[data-layout='phone'] .ui-switch__thumb {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-layout='phone'] .ui-switch[data-state='checked'] .ui-switch__thumb {
+  transform: translateX(20px);
+}
+
+:root[data-layout='phone'] .ui-switch__busy {
+  width: 14px;
+  height: 14px;
+}
+
+:root[data-layout='phone'] .ui-checkbox {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+:root[data-layout='phone'] .ui-checkbox__indicator > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A finger's size around the two, 44px: the inset counts from inside their border. */
+:root[data-layout='phone'] :is(.ui-switch, .ui-checkbox)::before {
+  position: absolute;
+  inset: -12px;
+  content: '';
+}
+
+:root[data-layout='phone'] .ui-switch::before {
+  inset: -11px -2px;
+}
+
+:root[data-layout='phone'] .ui-checkbox__label {
+  padding: var(--s2) 0;
+}
+
+/* As wide as the fields around it, in equal parts as far as the words allow; they wrap in their part. */
+:root[data-layout='phone'] .ui-segmented {
+  display: flex;
+  align-self: stretch;
+}
+
+:root[data-layout='phone'] .ui-segmented__option {
+  position: relative;
+  flex: 1 1 auto;
+  padding: var(--s1) var(--s2);
+  border-radius: var(--s1);
+  line-height: var(--lh-l);
+  white-space: normal;
+}
+
+:root[data-layout='phone'] .ui-segmented__option::before {
+  position: absolute;
+  inset: -3px 0;
+  content: '';
+}

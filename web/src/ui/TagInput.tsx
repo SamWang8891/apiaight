@@ -5,6 +5,7 @@ import { Field, type FieldProps } from './Field';
 import { nameOfField, useFieldIds } from './fieldIds';
 import { useEditingState, useLocked } from './LockContext';
 import { usePending } from './PendingContext';
+import { AS_TYPED, usePhone } from './phone';
 import { holdsPrivateKey, withoutPrivateKeys } from './privateKeys';
 import { ReadOnlyValue } from './ReadOnly';
 import { LabelTip } from './Tooltip';
@@ -48,6 +49,7 @@ export function TagInput({
   label, help, error, required, htmlFor, id, value, onChange, validate, mono, placeholder, className, disabled, onBlur, fieldName, ...native
 }: TagInputProps) {
   const locked = useLocked();
+  const phone = usePhone();
   const [draft, setDraft] = useEditingState('');
   const [rejected, setRejected] = useEditingState<string | undefined>(undefined);
   /** Editing state: the box holds several parts of a paste, left after a refused one: committed, they are split again (O1). */
@@ -117,10 +119,10 @@ export function TagInput({
   }
 
   /** Adds what the box holds; returns the text left in it ('' when all was taken). */
-  function commit(): string {
-    if (!draft.trim()) return '';
-    if (parts) return addParts(draft);
-    const left = add([draft]);
+  function commit(text = draft): string {
+    if (!text.trim()) return '';
+    if (parts) return addParts(text);
+    const left = add([text]);
     setDraft(left);
     return left;
   }
@@ -181,6 +183,8 @@ export function TagInput({
           </span>
         ))}
         <input
+          // Enter, not "Next": some keyboards would go on to the next field instead of adding the tag.
+          {...(phone ? { ...AS_TYPED, enterKeyHint: 'enter' } : undefined)}
           {...native}
           ref={inputRef}
           id={ids.id}
@@ -194,6 +198,11 @@ export function TagInput({
           spellCheck={mono ? false : native.spellCheck}
           className={mono ? 'ui-tags__input mono' : 'ui-tags__input'}
           onChange={(e) => {
+            // Android's keyboards send no key for a character, only the text with it: there the comma that adds a tag arrives here.
+            if (phone && e.target.value.endsWith(',')) {
+              commit(e.target.value.slice(0, -1));
+              return;
+            }
             setDraft(e.target.value);
             setRejected(undefined);
             // Emptied, or typed over as a whole (fix round 1, F4), the box holds no part of a paste any more: what is typed is one tag.

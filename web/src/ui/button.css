@@ -125,3 +125,20 @@
     animation-duration: 2.4s;
   }
 }
+
+/* --- Phone (ui/phone.ts) ---------------------------------------------------------------------- */
+
+/*
+ * A finger leaves no pointer behind: the look a tap brought would stay, and read as pressed or disabled.
+ * At the weight of the rules it takes back (:where), so a button's own look for "pressed" still wins.
+ */
+@media (hover: none) {
+  :where(:root[data-layout='phone']) .ui-btn--secondary:hover:not(:disabled, [aria-disabled='true'], :active) {
+    border-color: var(--border-strong);
+    background: var(--bg-raised);
+  }
+
+  :where(:root[data-layout='phone']) .ui-btn--ghost:hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true'], :active) {
+    background: transparent;
+  }
+}
