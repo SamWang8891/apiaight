@@ -62,8 +62,8 @@ function ConnectScreen({ reason, connId, to }: ConnectState) {
   // Whose key this page asks for: first the rejected connection's, or the active one's when this tab has
   // no key for it; nobody's after "Use another connection"; then that of the one chosen from the list.
   const [asking, setAsking] = useState<'first' | 'nobody' | 'chosen'>('first');
-  // The rejected one may be this tab's alone by now: another tab removed it from the list.
-  const rejected = asking === 'first' && connId !== undefined ? [...list, active].find((c) => c?.id === connId) : undefined;
+  // This tab's own first: another tab may have removed it from the list, or something else changed its address there.
+  const rejected = asking === 'first' && connId !== undefined ? [active, ...list].find((c) => c?.id === connId) : undefined;
   const target = serverManaged || asking === 'nobody' ? undefined : (rejected ?? (active && needsKey(active) ? active : undefined));
   const backTo = !serverManaged && !target && active && !needsKey(active) ? active : undefined;
 
@@ -93,7 +93,8 @@ function ConnectScreen({ reason, connId, to }: ConnectState) {
           </Alert>
         )}
         <ConnectForm
-          key={target?.id ?? 'new'}
+          // Anew for another address too: a key typed for the one that was shown must not go there.
+          key={target ? `${target.id} ${target.baseUrl}` : 'new'}
           target={target}
           onConnect={(conn, remember) => {
             add(conn, remember, target);

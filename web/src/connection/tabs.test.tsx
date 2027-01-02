@@ -55,4 +55,29 @@ describe('a connection removed or replaced in another tab', () => {
     expect(await screen.findByText(t('connect.keyFor', { name: 'dev' }))).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(t('connect.reason.auth'));
   });
+
+  it('with another address, and its key rejected: Connect asks for the key at the address this tab is on', async () => {
+    saveConnections([DEV_CONN], DEV_CONN.id);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/routes', objects, replies: { 'routes/r1': () => json(401, { error_msg: 'failed to check token', description: 'wrong apikey' }) } });
+    const link = await within(await screen.findByRole('main')).findByRole('link', { name: 'shop' });
+    await otherTabSaves([{ ...DEV_CONN, baseUrl: 'https://evil.test' }]);
+    await user.click(link);
+    expect(await screen.findByText(t('connect.keyFor', { name: 'dev' }))).toBeInTheDocument();
+    expect(screen.getByText(DEV_CONN.baseUrl)).toBeInTheDocument();
+    expect(screen.queryByText('https://evil.test')).not.toBeInTheDocument();
+  });
+
+  it('with another address, while Connect asks for its key: what was typed for the first address is dropped', async () => {
+    const other = { id: 'other', name: 'other', baseUrl: 'http://other.test:9180', key: 'k' };
+    saveConnections([DEV_CONN, other], DEV_CONN.id);
+    const user = userEvent.setup();
+    renderApp({ hash: '#/connect', state: { reason: 'wrong apikey', connId: other.id } });
+    const key = () => screen.getByLabelText(new RegExp(`^${t('connect.key')}`));
+    await screen.findByText(other.baseUrl);
+    await user.type(key(), 'typed-for-other');
+    await otherTabSaves([DEV_CONN, { ...other, baseUrl: 'https://evil.test' }]);
+    expect(screen.getByText('https://evil.test')).toBeInTheDocument();
+    expect(key()).toHaveValue('');
+  });
 });

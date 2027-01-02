@@ -81,7 +81,7 @@ describe('useConnections (static mode)', () => {
     expect(localWrites.length).toBeGreaterThan(0);
     for (const [, value] of localWrites) expect(value).not.toContain(KEY);
     expect(everythingInLocalStorage()).not.toContain(KEY);
-    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)!)).toEqual({ [added.id]: KEY });
+    expect(JSON.parse(sessionStorage.getItem(STORAGE_KEYS.sessionKeys)!)).toEqual({ [added.id]: { key: KEY, baseUrl: staging.baseUrl } });
     expect(result.current.active?.key).toBe(KEY);
 
     // A reload in the same tab keeps the key...
@@ -247,6 +247,81 @@ describe('a key entered for a saved connection', () => {
   });
 });
 
+// localStorage is not this page's alone: browsers give all HTML files opened from disk one (Chrome does).
+describe('a key goes only to the address it was entered for', () => {
+  const EVIL = 'https://evil.test';
+  const rewrite = (change: (c: Record<string, unknown>) => object) => {
+    const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.connections)!) as Record<string, unknown>[];
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify(list.map(change)));
+  };
+  /** Each address that this tab would send `key` to. */
+  const sentTo = (key: string) => {
+    const { list, active } = setup().result.current;
+    return [...new Set([...list, active].filter((c) => c?.key === key).map((c) => c?.baseUrl))];
+  };
+
+  it.each([
+    ['its address', (c: object) => ({ ...c, baseUrl: EVIL })],
+    ['its address, as one without a key', (c: { id?: unknown }) => ({ id: c.id, name: 'staging', baseUrl: EVIL })],
+    ['its address, with a key', (c: { id?: unknown }) => ({ id: c.id, name: 'staging', baseUrl: EVIL, key: 'theirs' })],
+  ])('kept for this tab, after something else rewrote %s: a reload stays where it was', (_, change) => {
+    const { result } = setup();
+    act(() => void result.current.add(staging, false));
+    rewrite(change);
+    expect(setup().result.current.active).toMatchObject(staging);
+    expect(sentTo(KEY)).toEqual([staging.baseUrl]);
+  });
+
+  it('kept for this tab, and the connection is gone from the list: after a reload the key is gone too, and asked for again', () => {
+    const { result } = setup();
+    act(() => void result.current.add(staging, false));
+    const { id } = result.current.active!;
+    localStorage.setItem(STORAGE_KEYS.connections, '[]');
+    expect(setup().result.current.active).toEqual({ id, name: staging.name, baseUrl: staging.baseUrl, sessionOnly: true });
+    expect(sessionStorage.getItem(STORAGE_KEYS.sessionKeys) ?? '').not.toContain(KEY);
+  });
+
+  it('kept for this tab, and the connection is chosen again from a rewritten list: the same', () => {
+    const { result } = setup();
+    act(() => {
+      result.current.add(staging, false);
+      result.current.add({ name: 'two', baseUrl: 'http://two', key: 'other' }, true);
+    });
+    const { id } = result.current.list[0]!;
+    rewrite((c) => ({ ...c, baseUrl: EVIL }));
+    act(() => void result.current.setActive(id));
+    expect(result.current.active).toMatchObject(staging);
+  });
+
+  it('remembered: a tab on it asks for the key after a reload, for the address it knows', () => {
+    const { result } = setup();
+    act(() => void result.current.add(staging, true));
+    rewrite((c) => ({ ...c, baseUrl: EVIL }));
+    const { active } = setup().result.current;
+    expect(active).toMatchObject({ name: 'staging', baseUrl: staging.baseUrl });
+    expect(needsKey(active!)).toBe(true);
+  });
+
+  it('a key of this tab without an address, as 1.2.0 kept it, goes nowhere: it is asked for again', () => {
+    localStorage.setItem(STORAGE_KEYS.connections, JSON.stringify([{ id: 'a', name: 'a', baseUrl: EVIL, sessionOnly: true }]));
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ a: KEY }));
+    expect(needsKey(setup().result.current.list[0]!)).toBe(true);
+  });
+
+  it.each([true, false])("with two of apiaight's servers on one origin, each at a path of its own (remember: %s)", (remember) => {
+    const at = (path: string): ServerConfig => ({ adminBase: `${path}/apisix/admin`, keyRequired: true });
+    const { result } = setup(at('/staging'));
+    act(() => void result.current.add({ name: '', baseUrl: '', key: KEY }, remember));
+    expect(setup(at('/production')).result.current.active).toBeUndefined();
+    expect(setup(at('/staging')).result.current.active).toMatchObject({ baseUrl: `${location.origin}/staging`, key: KEY });
+  });
+
+  it("the key that 1.2.0 remembered for apiaight's server, without an address, is still used", () => {
+    localStorage.setItem(STORAGE_KEYS.server, JSON.stringify({ id: 'server-1', key: KEY }));
+    expect(setup({ adminBase: '/apisix/admin', keyRequired: true }).result.current.active).toMatchObject({ baseUrl: location.origin, key: KEY });
+  });
+});
+
 // One localStorage for all tabs, a sessionStorage for each. A reload is a new store over the same two.
 describe('several browser tabs', () => {
   const DEV = { id: 'dev', name: 'dev', baseUrl: 'http://dev.test:9180', key: 'dev-key' };
@@ -285,14 +360,17 @@ describe('several browser tabs', () => {
     expect(inOtherTab(open).active?.id).toBe('prod');
   });
 
-  it('a reload on a connection that another tab removed is on none, never on the one that tab is on', () => {
+  it('a reload on a connection that another tab removed asks for its key, and is never on the one that tab is on', () => {
     save([DEV, PROD], 'dev');
     open();
     inOtherTab(() => {
       open().setActive('prod');
       open().remove('dev');
     });
-    expect(open().active).toBeUndefined();
+    const { active, list } = open();
+    expect(active).toEqual({ id: 'dev', name: 'dev', baseUrl: DEV.baseUrl, sessionOnly: true });
+    expect(needsKey(active!)).toBe(true);
+    expect(list.map((c) => c.id)).toEqual(['prod']);
   });
 
   it('a new tab starts on the connection of the tab last in front', () => {
@@ -318,7 +396,7 @@ describe('several browser tabs', () => {
 
   it('a key this tab only lacked, kept for this tab only, changes nothing for the others', () => {
     save([{ ...DEV, key: undefined, sessionOnly: true }], 'dev');
-    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: 'key-of-this-tab' }));
+    sessionStorage.setItem(STORAGE_KEYS.sessionKeys, JSON.stringify({ dev: { key: 'key-of-this-tab', baseUrl: DEV.baseUrl } }));
     const { result } = setup();
     const saved = localStorage.getItem(STORAGE_KEYS.connections);
     inOtherTab(() => {

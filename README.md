@@ -502,7 +502,8 @@ the client's data.
   browser.
 - **Opened from disk, apiaight does not remember the key unless you tick the box.** Browsers can give
   all local HTML files one local storage (Chrome does), so any other HTML file you open from disk,
-  such as an attachment or a download, could read a remembered key and use it.
+  such as an attachment or a download, could read a remembered key and use it. A key kept for the
+  current tab is safe from such a file, unless you open the file in that same tab.
 - **The server-key mode without Basic auth gives full Admin API access to anyone who can open the
   page.** Keep the port on `127.0.0.1` (as `compose.yaml` does), or set `BASIC_AUTH_*`.
 - **A viewer key gives a read-only UI.** APISIX refuses its writes; apiaight notices at the first
