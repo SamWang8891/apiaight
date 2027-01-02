@@ -4,6 +4,7 @@ import type { ComponentType } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
+import { DraftPluginsTab } from '../../plugins/PluginsTab';
 import { ctxOf, itemOf } from '../../test/ctx';
 import { json } from '../../test/fakeAdmin';
 import { editableControls } from '../../test/schemaForm';
@@ -151,6 +152,23 @@ describe('Upstream', () => {
     const group = screen.getByRole('radiogroup', { name: t('rt.up.source') });
     expect(within(group).getAllByRole('radio')).toHaveLength(2);
     expect(screen.queryByRole('combobox', { name: t('rt.up.service') })).not.toBeInTheDocument();
+  });
+});
+
+describe('Plugins', () => {
+  const Plugins = (p: TabProps) => <DraftPluginsTab {...p} scope="service" />;
+
+  it.each([true, false])('a service that stores a script says, above the cards, that its HTTP routes run it instead of these (locked: %s)', async (locked) => {
+    const { container } = tab(Plugins, { ...WEB, script: 'local _M = {} return _M' }, { locked });
+    const note = screen.getByText(t('pl.serviceScript'));
+    expect(note.compareDocumentPosition(await screen.findByRole('group', { name: 'gzip' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll('.pl-note--warn')).toHaveLength(1);
+  });
+
+  it('one without a script says nothing of it', async () => {
+    tab(Plugins, WEB, { locked: true });
+    expect(await screen.findByRole('group', { name: 'gzip' })).toBeInTheDocument();
+    expect(screen.queryByText(t('pl.serviceScript'))).not.toBeInTheDocument();
   });
 });
 

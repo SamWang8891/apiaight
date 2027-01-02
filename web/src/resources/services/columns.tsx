@@ -7,6 +7,7 @@ import { HostsCell, IdCell, LabelChips, NameDescCell, PluginChips, TimeCell, Ups
 import type { Ctx } from '../ctx';
 import type { ColumnDef } from '../registry';
 import { entryEffect } from '../../plugins/entryEffect';
+import { runsOnStream } from '../../plugins/stream';
 import { labelPairs, nameOfValue, referenceUse, upstreamSortText, upstreamSummary } from '../resolve';
 
 const time = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
@@ -27,6 +28,17 @@ export function servicePlugins(service: Obj): PluginChip[] {
       return effect === 'noEffect' ? { name, noEffect: true } : { name, disabled: effect === 'off' };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The same for a service's own row. Its HTTP routes inherit a script it stores and run that instead of
+ * every plugin (resolve.ts routeScript); a stream route loads none, and still runs what the stream
+ * subsystem can. One APISIX runs for the whole instance is not stopped by a script.
+ */
+export function serviceChips(service: Obj): PluginChip[] {
+  const plugins = servicePlugins(service);
+  if (service.script === undefined) return plugins;
+  return plugins.map((p) => (p.noEffect ? p : { ...p, notRun: runsOnStream(p.name) ? 'http' : 'service' }));
 }
 
 /**
@@ -78,7 +90,7 @@ export const serviceColumns: ColumnDef[] = [
       return t('column.plugins');
     },
     accessor: (item) => servicePlugins(item.value).map((p) => p.name),
-    cell: (item) => <PluginChips plugins={servicePlugins(item.value)} />,
+    cell: (item) => <PluginChips plugins={serviceChips(item.value)} />,
     defaultVisible: true,
     width: 170,
   },
