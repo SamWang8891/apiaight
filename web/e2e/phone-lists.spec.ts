@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { Admin, KINDS, type Json } from './admin';
 import { scan, still } from './axe';
-import { ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
+import { afterFrames, ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
 import { doubleTap, expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
 test.use(PHONE);
@@ -513,6 +513,32 @@ test('turning it, and a wider window: what was typed, selected and focused stays
   await expect(main.getByRole('table')).toHaveCount(0);
   await expect(searchBox(main)).toHaveValue('apiaight');
   await expect(dock(main, 1)).toBeVisible();
+});
+
+// Upright it has the phone's layout, on its side the desktop's.
+const SMALL_TABLET = { width: 744, height: 1133 } as const;
+const TABLET_ON_ITS_SIDE = { width: 1133, height: 744 } as const;
+
+test.describe('a small tablet, turned', () => {
+  test.beforeEach(({ page }) => page.setViewportSize(SMALL_TABLET));
+  const turned = async (page: Page, main: Locator, upright: boolean) => {
+    await page.setViewportSize(upright ? SMALL_TABLET : TABLET_ON_ITS_SIDE);
+    await expect(main.getByRole('table')).toHaveCount(upright ? 0 : 1);
+    await afterFrames(page);
+  };
+
+  test('the focus stays on its row’s checkbox, and Space takes that row only', async ({ page }) => {
+    const main = await openCards(page, 'routes');
+    await select(main, 'api-v2').focus();
+    for (const upright of [false, true]) {
+      await turned(page, main, upright);
+      await expect(select(main, 'api-v2')).toBeFocused();
+      await page.keyboard.press('Space');
+      // Taken on its side, and given back upright. "Select all" is half ticked meanwhile, which is not ticked.
+      await expect(main.getByRole('checkbox', { checked: true })).toHaveCount(upright ? 0 : 1);
+      await expect(select(main, 'api-v2')).toBeChecked({ checked: !upright });
+    }
+  });
 });
 
 for (const scheme of ['light', 'dark'] as const) {

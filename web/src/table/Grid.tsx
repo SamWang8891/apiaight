@@ -59,7 +59,7 @@ export function Grid(props: GridProps) {
     const isSelected = selected.has(item.id);
     const actions = props.rowActions(item);
     return (
-      <tr key={row.key} className={isSelected ? 'tbl-row tbl-row--selected' : 'tbl-row'}>
+      <tr key={row.key} data-row={row.key} className={isSelected ? 'tbl-row tbl-row--selected' : 'tbl-row'}>
         {selectable && (
           <td className="tbl-cell-check">
             <SelectBox checked={isSelected} onChange={(on) => props.onSelect(item.id, on)} label={t('table.selectRow', { name: nameOf(item) })} />
@@ -94,7 +94,7 @@ export function Grid(props: GridProps) {
         </>
       );
     return (
-      <tr key={row.key} className="tbl-group">
+      <tr key={row.key} data-row={row.key} className="tbl-group">
         <th scope="rowgroup" role="rowheader" colSpan={span}>
           <div className="tbl-group__inner">{content}</div>
         </th>

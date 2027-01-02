@@ -7,9 +7,9 @@ import { t } from '../i18n';
 import { registry, type ColumnDef } from '../resources/registry';
 import { pathFor } from '../router/paths';
 import { ctxOf, itemOf } from '../test/ctx';
+import { onPhone } from '../test/phone';
 import { renderWithProviders } from '../test/providers';
 import { followTaps } from '../ui/doubleTap';
-import { followLayout } from '../ui/phone';
 import { titleColumn } from './columns';
 import { DataTable, type DataTableProps } from './DataTable';
 import type { FilterDef } from './filter';
@@ -344,15 +344,7 @@ describe('the pager', () => {
 
 describe('turning the phone', () => {
   it('swaps cards and table and loses nothing: what was typed and its focus, the page, the selection', async () => {
-    const turned = new Set<() => void>();
-    const query = { matches: true, addEventListener: (_: string, listener: () => void) => turned.add(listener) };
-    vi.stubGlobal('matchMedia', () => query);
-    followLayout();
-    const turn = (phone: boolean) =>
-      act(() => {
-        query.matches = phone;
-        for (const listener of turned) listener();
-      });
+    const turn = onPhone();
     const { user } = renderList({ bulkActions: [NOOP], items: Array.from({ length: 120 }, (_, i) => itemOf(`r${i + 1}`, { name: `route-${i + 1}` })) });
     const box = screen.getByRole('searchbox');
     await user.type(box, 'route');
@@ -370,5 +362,77 @@ describe('turning the phone', () => {
     turn(true);
     expect(names()[0]).toBe('route-51');
     expect(screen.getByRole('group', { name: t('table.selected', { count: 1 }) })).toBeInTheDocument();
+  });
+
+  const inRow = (row: HTMLElement | undefined, role: string, name: string) => within(row as HTMLElement).getByRole(role, { name });
+  const selectRow = (name: string) => t('table.selectRow', { name });
+
+  it('leaves the focus on the same control of the same row, there and back', () => {
+    const turn = onPhone();
+    renderList({ bulkActions: [NOOP] });
+    for (const [role, name] of [
+      ['checkbox', selectRow('api')],
+      ['link', 'api'],
+      ['button', t('table.actionsFor', { name: 'api' })],
+      ['switch', t('table.status.toggle', { name: 'api' })],
+    ] as const) {
+      for (const phone of [true, false, true]) {
+        turn(phone);
+        if (document.activeElement === document.body) screen.getByRole(role, { name }).focus();
+        expect(screen.getByRole(role, { name }), `${role}, ${phone ? 'cards' : 'table'}`).toHaveFocus();
+      }
+      act(() => (document.activeElement as HTMLElement).blur());
+    }
+  });
+
+  it('knows a row that is in two groups by its group', () => {
+    const turn = onPhone();
+    renderList({ bulkActions: [NOOP], groupBy: (item) => (item.value.hosts as string[] | undefined) ?? [] });
+    inRow(screen.getByRole('region', { name: /^b\.test/ }), 'checkbox', selectRow('web')).focus();
+    turn(false);
+    const group = screen.getByRole('rowheader', { name: /^b\.test/ }).closest('tbody') ?? undefined;
+    expect(inRow(group, 'checkbox', selectRow('web'))).toHaveFocus();
+  });
+
+  it('leaves the focus on the same button of the selection’s bar, and on "Select all" if it was there', async () => {
+    const turn = onPhone();
+    const { user } = renderList({ bulkActions: [NOOP] });
+    const all = { name: t('table.selectAll', { count: 3 }) };
+    screen.getByRole('checkbox', all).focus();
+    turn(false);
+    expect(screen.getByRole('checkbox', all)).toHaveFocus();
+    await user.click(screen.getByRole('checkbox', { name: selectRow('api') }));
+    button('Noop').focus();
+    turn(true);
+    expect(button('Noop')).toHaveFocus();
+  });
+
+  // Space there would select every row, where the key was meant for one of them.
+  it('never brings the focus to "Select all" from elsewhere: not from a control, nor a row, that the other layout has not', () => {
+    const turn = onPhone();
+    let without: (items: Item[]) => void = () => {};
+    function Live() {
+      const [items, setItems] = useState(ITEMS);
+      without = setItems;
+      return <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={items} bulkActions={[NOOP]} />;
+    }
+    renderWithProviders(
+      <main tabIndex={-1}>
+        <h1 tabIndex={-1}>Routes</h1>
+        <Live />
+      </main>,
+      { path: '/routes', counts: {} },
+    );
+    const title = screen.getByRole('heading', { level: 1 });
+    button(t('table.sort')).focus();
+    turn(false);
+    expect(title).toHaveFocus();
+    screen.getByRole('checkbox', { name: selectRow('old') }).focus();
+    act(() => {
+      without(ITEMS.slice(0, 2));
+      turn(true);
+    });
+    expect(screen.queryByRole('link', { name: 'old' })).not.toBeInTheDocument();
+    expect(title).toHaveFocus();
   });
 });
