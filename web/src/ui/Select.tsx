@@ -5,7 +5,7 @@ import { t } from '../i18n';
 import { composing, keepWhileComposing } from './composing';
 import { Field, type FieldProps } from './Field';
 import { escapeFallback } from './escape';
-import { useFieldIds } from './fieldIds';
+import { labelId, useFieldIds } from './fieldIds';
 import { useLocked } from './LockContext';
 import { AS_TYPED, usePhone } from './phone';
 import { ReadOnlyValue } from './ReadOnly';
@@ -122,6 +122,8 @@ export function Select({
 
   // An empty string that no option has is no selection: the placeholder, not an empty trigger.
   const display = selected?.label ?? (value === '' ? undefined : value);
+  /** A label that is no plain text names the list by its element. */
+  const labelledBy = label !== undefined && typeof label !== 'string' ? labelId(ids.id) : undefined;
   const classes = ['ui-select', error && 'ui-select--error', disabled && 'ui-select--disabled', className].filter(Boolean).join(' ');
 
   return (
@@ -176,6 +178,8 @@ export function Select({
             align="start"
             sideOffset={4}
             collisionPadding={8}
+            aria-label={typeof label === 'string' ? label : ariaLabel}
+            aria-labelledby={labelledBy}
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               (filterFirst ? searchRef.current : listRef.current)?.focus();
@@ -225,6 +229,7 @@ export function Select({
             )}
             <ul
               ref={listRef}
+              aria-labelledby={labelledBy}
               id={listId}
               role="listbox"
               aria-label={typeof label === 'string' ? label : ariaLabel}

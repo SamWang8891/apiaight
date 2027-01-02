@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { queryKeys, scopedKey, useAllPlugins, useClient, useInvalidate } from '../api/hooks';
 import { stripTimestamps } from '../api/sanitize';
 import type { Item, Kind, Obj, Parent } from '../api/types';
-import { isAbsent, mayNotWrite, type ApiError } from '../api/errors';
+import { isAbsent, maybeStored, mayNotWrite, type ApiError } from '../api/errors';
 import { useMarkReadOnly, useReadOnlyKey, useWrite, writeRefused } from '../api/write';
 import type { ConnectState } from '../connection/ConnectPage';
 import { t } from '../i18n';
@@ -21,7 +21,7 @@ import { backOf, ownerPath } from './back';
 import { EditorDialogs } from './EditorDialogs';
 import { useDraft } from './draft';
 import { EditorHeader } from './EditorHeader';
-import { keyFailure, maybeStored, saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
+import { keyFailure, saveFailure, takenFailure, uncheckedFailure, type Failure } from './failure';
 import { CopyNotice } from './CopyNotice';
 import { FailureBanner } from './FailureBanner';
 import { useHeaderStatus } from './headerStatus';
@@ -221,7 +221,9 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
   const { active, pending, goTab } = tabState;
   // An id that is a body field (a username) counts once: as the kind's own issue there, if it has one.
   const idCounted = (idMissing || idRefused !== undefined) && !(def.idField !== undefined && issues.some((issue) => issue.path === def.idField));
-  const problems = issues.length + (idCounted ? 1 : 0) + pending.length;
+  // So does a field that holds input and has an issue: it shows one of the two (PendingEntry). Never 0 while one holds:
+  // what it was given may be APISIX's refusal, which is no issue.
+  const problems = Math.max(issues.length + (idCounted ? 1 : 0) + pending.filter((entry) => !entry.doubled).length, pending.length);
   // A typed ID and input a field holds (JSON text that doesn't parse, …) are unsaved work too.
   const unsaved = dirty || (isNew && newId !== '') || pending.length > 0;
   // Leaving the page asks while there is unsaved work; a tab change through the URL (Back, a link
@@ -373,7 +375,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       else refocusNext.current = { left, place, pressed, anyway, toProblem: true };
       return;
     }
-    if (!isNew && !dirty && !agreed) {
+    if (!isNew && !dirty) {
       endEdit(false);
       toast.info(t('editor.nothingToSave'));
       return;
@@ -656,6 +658,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
           setConflict(undefined);
         }}
         onDeleted={() => {
+          if (!mounted.current) return;
           guard.leaveFreely();
           void navigate(listPath);
         }}

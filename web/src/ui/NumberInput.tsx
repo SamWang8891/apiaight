@@ -48,7 +48,11 @@ const HELD: Record<Problem, string> = { invalid: 'ui.pending.notNumber', whole: 
 
 const format = (n: number | undefined): string => (n === undefined ? '' : String(n));
 
-const decimals = (n: number): number => (String(n).split('.')[1] ?? '').length;
+/** The decimals of a number as it is written, 1e-7 included; no more than toFixed takes. */
+function decimals(n: number): number {
+  const [digits = '', exponent = '0'] = String(n).split('e');
+  return Math.min(100, Math.max(0, (digits.split('.')[1] ?? '').length - Number(exponent)));
+}
 
 export function NumberInput({
   label, help, error, required, htmlFor, mono, id, value, onChange, min, max, step = 1, integer, fieldName, className, onKeyDown, onBlur, ...native
@@ -70,7 +74,7 @@ export function NumberInput({
   // Text that is not a number is shown but not emitted: Save waits until it is one, or is cleared. The
   // message never quotes a private key (fix round 1, Y2): its words stand in for it, as once the box is left.
   const named = nameOfField(fieldName, label, native['aria-label']);
-  usePending(locked || parsed.ok ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }));
+  usePending(locked || parsed.ok ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }), error);
   const rangeError =
     parsed.ok && parsed.value !== undefined
       ? min !== undefined && parsed.value < min
@@ -107,7 +111,8 @@ export function NumberInput({
     let next = Number((base + (e.key === 'ArrowUp' ? step : -step)).toFixed(Math.max(decimals(step), decimals(base))));
     if (min !== undefined) next = Math.max(min, next);
     if (max !== undefined) next = Math.min(max, next);
-    setDraft(format(next));
+    // Not the same text again: React would put that back over the next value from outside.
+    if (format(next) !== draft) setDraft(format(next));
     onChange(next);
   }
 

@@ -18,10 +18,15 @@ masked), or by reloading the page, which reads everything from APISIX again.
 - APISIX keeps 14 significant digits of a number: it stores 123456789012345 as 1.2345678901234e+14,
   in any field. The dashboard refuses only a number it can't send exactly itself (from 16 or 17
   digits on), so a shorter one is saved as you wrote it and comes back rounded. Keep numbers to 14
-  digits.
+  digits. A plugin's field that takes text too (a header's value, a limit) is not affected when you
+  type in its form: a longer number is sent there as text, which APISIX keeps.
 - After Duplicate, a copied multi-line secret (a secret manager's key, a plugin's key) reads "A new
   value was entered, not shown", and a copied upstream TLS client key reads "A new private key was
   entered, not shown". It is the copied value.
+- When the answer to a save with a new private key is lost (a network error, a proxy's timeout), the next
+  save may say that someone else changed the object, or that the ID of a new one is taken. The change may
+  be your own: APISIX never shows a stored key as it was sent, so the dashboard can't tell. If the
+  rest of what it shows is yours, overwrite it. For a new object, open the one that has the ID.
 
 ### Private keys
 
@@ -55,12 +60,19 @@ known gaps:
 - A PGP private key (`-----BEGIN PGP PRIVATE KEY BLOCK-----`) is not recognised as one: it is shown
   and copied like any other text, unless its field is a secret one, which is masked until you press
   Show secrets.
+- A private key inside the text of a certificate is refused when you save: in an SSL's certificates and
+  in the client and CA certificates of an upstream, one inside a route, a service or a stream route
+  included, also from the JSON tab and without Save anyway. APISIX would store it unencrypted and return
+  it to everyone who can read the Admin API. One that another client stored there stays until you replace
+  that text, and every other change still saves: the form says so; replace the text, and the key with it.
+- That check does not reach an upstream inside a plugin (`traffic-split`), where APISIX stores and
+  returns even the upstream's `client_key` unencrypted. Use an upstream object and its id there.
 - The last lines of a private key without its first line are recognised only in the certificates of an
-  SSL's form tabs and of the upstream form, which refuse and hide them, and when you save an SSL. Every
-  other place, the JSON views and Copy included, shows them as text, so an SSL or an upstream that
-  another client stored with them shows them in its JSON. An RSA key can be worked out from them, and
-  everyone who can read the Admin API can read them: take them out of the certificate and replace the
-  key.
+  SSL's form tabs and of the upstream form, which refuse and hide them, and when you save an SSL or an
+  upstream. Every other place, the JSON views and Copy included, shows them as text, so an SSL or an
+  upstream that another client stored with them shows them in its JSON. An RSA key can be worked out from
+  them, and everyone who can read the Admin API can read them: take them out of the certificate and
+  replace the key.
 - In a JSON view whose text has an unmatched quote somewhere before the key, a key whose dashes are
   written as `\u002d` escapes stays visible after you leave the view. Fix the quote, or use Discard.
 - In a plugin form, a private key that is cut short (a BEGIN line but no END line) is taken as it
@@ -93,6 +105,8 @@ known gaps:
   longer text is shown like the rest of it: a header written as one line (`Authorization: Basic …`
   among an active check's request headers), a password or key in a URL, a value inside an external
   plugin's configuration or a script.
+- The lists, and At a glance on a route, show a plugin that this APISIX has not loaded like one that
+  runs. The object's Plugins tab says which ones are not loaded.
 - In a plugin's form, an optional text box that you clear removes the setting, and an empty text that
   is stored reads as not set. Where empty text does something of its own (`body` in
   `response-rewrite` empties the response), set it in the plugin's JSON view.
@@ -186,6 +200,9 @@ Paths are relative to the repository root.
   another client stored under such an id is listed, but its page says that it was not found.
 - The client does not read `X-API-VERSION`; it recognises the v2 format from the response's shape
   (`isV2Format`, `web/src/api/client.ts`), since a proxy can drop headers.
+- The client has five reads out at a time (`READS_AT_ONCE`, `web/src/api/client.ts`), but a browser
+  shares its six connections to a host among all tabs. While several tabs load long lists on a slow
+  line, a request can still wait in the browser, where its 60 seconds run.
 
 **Kit, schema form, plugin forms**
 - `web/src/ui/codemirror/CodeEditorImpl.tsx` rebuilds the JSON language support, schema lint and

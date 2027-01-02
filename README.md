@@ -43,7 +43,10 @@ the same Admin API, built to fix those things.
   many objects at once all work there by touch. A window up to 768 px wide on a computer gets the
   same layout.
 - **Several APISIX instances:** save connections (for example staging and production) and switch
-  between them. A key can be kept for one browser tab only.
+  between them. Each browser tab keeps its own: switching in one tab leaves the others where they
+  are, and a link opened in a new tab goes to the instance it came from. A connection that you
+  remove in one tab goes on working in the tabs that are on it, until you close or reload them. A
+  key can be kept for one tab only.
 - **A viewer key gives a read-only UI.**
 
 ## Screenshots
@@ -512,7 +515,8 @@ the client's data.
 - **The server-key mode without Basic auth gives full Admin API access to anyone who can open the
   page.** Keep the port on `127.0.0.1` (as `compose.yaml` does), or set `BASIC_AUTH_*`.
 - **A viewer key gives a read-only UI.** APISIX refuses its writes; apiaight notices at the first
-  refused write and shows the connection as read-only until the page is reloaded.
+  refused write and shows the connection as read-only until the page is reloaded or another key is
+  entered.
 - **Other web pages cannot use the proxy.** It requires a custom header that a page on another
   origin cannot send without permission the server never gives, and it refuses requests whose
   `Origin` names another host or port, or whose `Sec-Fetch-Site` is `cross-site` or `same-site`

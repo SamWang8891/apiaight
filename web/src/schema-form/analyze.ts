@@ -64,7 +64,7 @@ function analyzeSchema(s: Obj, ctx: Ctx): Node {
       return stringNode(s, ctx);
     case 'integer':
     case 'number':
-      return numberNode(s, real[0] === 'integer', false, ctx);
+      return numberNode(s, real[0] === 'integer', undefined, ctx);
     case 'boolean':
       return { kind: 'boolean' };
     case 'object':

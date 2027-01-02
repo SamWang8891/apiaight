@@ -75,7 +75,7 @@ export interface PemInputProps {
 
 export function PemInput({ label, value, onChange, problem, help, error, onBlur, inputRef, changes, onFile, onUnreadable, fileReason, onGone, autoFocus, rows = 6 }: PemInputProps) {
   const locked = useLocked();
-  usePending(locked || problem === undefined ? undefined : t('ui.pending.problem', { field: label, problem }));
+  usePending(locked || problem === undefined ? undefined : t('ui.pending.problem', { field: label, problem }), error);
   const fileRef = useRef<HTMLInputElement>(null);
   /** View state: a file is being dragged over the box. */
   const [over, setOver] = useState(false);

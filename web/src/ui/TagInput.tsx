@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
-import { useCallback, useMemo, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent } from 'react';
+import { useCallback, useMemo, useRef, type ClipboardEvent, type ComponentProps, type KeyboardEvent, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { t } from '../i18n';
 import { composing } from './composing';
 import { Field, type FieldProps } from './Field';
@@ -46,6 +47,20 @@ const LINES = { separator: /[\r\n↵]+/, between: ' ↵ ' };
 const TAKEN_OUT = '••••••••';
 
 /**
+ * Takes a tag out by its ✕. Its button goes with it, so focus that was on it goes to the one in its place, else
+ * the last one, else the text box. A press puts none there (onMouseDown): Enter would then remove that tag too.
+ */
+function removeTag({ currentTarget }: MouseEvent, remove: () => void, input: HTMLInputElement | null): void {
+  const box = currentTarget.closest('.ui-tags');
+  const crosses = () => [...(box?.querySelectorAll<HTMLElement>('.ui-chip__remove') ?? [])];
+  const at = crosses().findIndex((cross) => cross === document.activeElement);
+  flushSync(remove);
+  if (at === -1) return;
+  const left = crosses();
+  (left[at] ?? left.at(-1) ?? input)?.focus();
+}
+
+/**
  * A list of short strings. Enter, comma, Tab or leaving the box adds what was typed; a paste replaces
  * the selection (or goes in at the caret) and the box's text is then split on whitespace and commas
  * (final wave O2), or only at line ends, a comma being text like any other, in a list of `freeText`;
@@ -79,6 +94,7 @@ export function TagInput({
     locked || rejected === undefined || text === ''
       ? undefined
       : t('ui.pending.tag', { field: nameOfField(fieldName, label, native['aria-label']), text: withoutPrivateKeys(text, t('ssl.pem.marker')), reason: rejected }),
+    error,
   );
   const inputRef = useRef<HTMLInputElement>(null);
   // React has no event of its own for this one, which says it before the change, whatever makes it.
@@ -102,7 +118,13 @@ export function TagInput({
           {tag}
           {!locked && !disabled && (
             <LabelTip label={t('ui.tags.remove', { tag })}>
-              <button type="button" className="ui-chip__remove" aria-label={t('ui.tags.remove', { tag })} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+              <button
+                type="button"
+                className="ui-chip__remove"
+                aria-label={t('ui.tags.remove', { tag })}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => removeTag(e, () => onChange(value.filter((_, j) => j !== i)), inputRef.current)}
+              >
                 <X aria-hidden="true" size={12} strokeWidth={2.5} />
               </button>
             </LabelTip>

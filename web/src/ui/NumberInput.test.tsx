@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n';
 import { NumberInput, type NumberInputProps } from './index';
@@ -79,6 +79,33 @@ describe('NumberInput', () => {
     expect(onChange).toHaveBeenLastCalledWith(0.2);
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(onChange).toHaveBeenLastCalledWith(0);
+  });
+
+  it.each([
+    [1e-7, 1, 1.0000001],
+    [2.5e-7, 1e-7, 3.5e-7],
+    [1e21, 1, 1e21],
+  ])('a step from %d by %d gives %d', async (initial, step, next) => {
+    const { onChange, user, input } = setup({ initial, step });
+    await user.click(input);
+    await user.keyboard('{ArrowUp}');
+    expect(onChange).toHaveBeenLastCalledWith(next);
+  });
+
+  it('a step that changes nothing (at its least) hides no value that comes from outside after it', async () => {
+    const user = userEvent.setup();
+    let reload: (value: number) => void = () => {};
+    function Parent() {
+      const [value, setValue] = useState<number | undefined>(1);
+      useEffect(() => void (reload = setValue), []);
+      return <NumberInput label="Port" min={1} value={value} onChange={setValue} />;
+    }
+    render(<Parent />);
+    const input = screen.getByRole('spinbutton', { name: 'Port' });
+    await user.click(input);
+    await user.keyboard('{ArrowDown}');
+    act(() => reload(5));
+    expect(input).toHaveValue('5');
   });
 
   it('follows a new value from the parent', () => {

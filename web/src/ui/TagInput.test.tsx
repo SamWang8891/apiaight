@@ -283,6 +283,46 @@ describe('TagInput', () => {
   });
 
   // SSL-2: a pattern split at its comma is two other patterns, and was saved as such.
+  describe('focus after a tag is removed', () => {
+    const cross = (tag: string) => screen.getByRole('button', { name: t('ui.tags.remove', { tag }) });
+
+    it('from the keyboard: to the ✕ that takes its place, then the last one, then the text box', async () => {
+      const { onChange, user, input } = setup({ initial: ['a', 'b', 'c'] });
+      cross('b').focus();
+      await user.keyboard('{Enter}');
+      expect(onChange).toHaveBeenLastCalledWith(['a', 'c']);
+      expect(cross('c')).toHaveFocus();
+      await user.keyboard('{Enter}');
+      expect(cross('a')).toHaveFocus();
+      await user.keyboard(' ');
+      expect(onChange).toHaveBeenLastCalledWith([]);
+      expect(input).toHaveFocus();
+    });
+
+    // On the next tag's ✕, Enter for the text typed on would remove that tag; in the box, a phone's keyboard would open.
+    it('by a press: where it was, so one can type on', async () => {
+      const { onChange, user, input } = setup({ initial: ['a', 'b', 'c'] });
+      await user.type(input, 'd.exa');
+      await user.click(cross('b'));
+      expect(onChange.mock.calls).toEqual([[['a', 'c']]]);
+      expect(input).toHaveFocus();
+      await user.keyboard('mple{Enter}');
+      expect(onChange).toHaveBeenLastCalledWith(['a', 'c', 'd.example']);
+
+      input.blur();
+      for (const tag of ['a', 'c', 'd.example']) await user.click(cross(tag));
+      expect(onChange).toHaveBeenLastCalledWith([]);
+      expect(document.body).toHaveFocus();
+    });
+
+    it('by a press on another tag than the one whose ✕ has it: it stays in the field', async () => {
+      const { user } = setup({ initial: ['a', 'b', 'c'] });
+      cross('c').focus();
+      await user.click(cross('a'));
+      expect(cross('c')).toHaveFocus();
+    });
+  });
+
   describe('of free text (patterns, user agents, sentences)', () => {
     it('a comma and a space typed are part of the tag; Enter, Tab or leaving the box adds it', async () => {
       const { onChange, user, input } = setup({ freeText: true });

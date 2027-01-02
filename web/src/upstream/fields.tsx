@@ -316,7 +316,7 @@ export function PemField({
   const [held, setHeld] = useEditingState<string | undefined>(undefined);
   const [fileWhy, setFileWhy] = useEditingState<string | undefined>(undefined);
   const heldWhy = held === undefined ? undefined : keyWhy(held);
-  usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }));
+  usePending(locked || heldWhy === undefined ? undefined : t('ui.pending.problem', { field: label, problem: heldWhy }), error);
   /** The key box shows; else what stands for a key that is set. */
   const open = secret && (!value || replacing);
   /** A key's text: whole, or all there is of it (`file`), it closes the box; else the box stays open for the rest. */
@@ -465,7 +465,8 @@ export function PemField({
           mono
           rows={4}
           value={certText}
-          placeholder="-----BEGIN …-----"
+          // An error takes the help's place: the empty box itself says what it stands over.
+          placeholder={hidden ? t('up.tls.keyInCert') : '-----BEGIN …-----'}
           onChange={typeCert}
           // Leaving masks the key blocks of text that was not taken (the SSL boxes' marker line); it stays held.
           onBlur={() => held !== undefined && setHeld(masked(held))}

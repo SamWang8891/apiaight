@@ -45,10 +45,10 @@ describe('upstreamFilters', () => {
   });
 
   it('health: checks APISIX does not run in full are found as incomplete, never as active', () => {
-    const items = [itemOf('h1', { name: 'saved bare', checks: { active: { http_path: '/h' } } }), itemOf('h2', { name: 'passive bare', checks: { active: BOTH, passive: {} } }), ...UPSTREAMS];
+    const items = [itemOf('h1', { name: 'saved bare', checks: { active: { http_path: '/h' } } }), itemOf('h2', { name: 'passive bare', checks: { active: BOTH, passive: {} } }), itemOf('h3', { name: 'out of range', checks: { active: { concurrency: -1, ...BOTH } } }), itemOf('h4', { name: 'empty table', checks: { active: [] } }), ...UPSTREAMS];
     const found = (state: string) => applyFilters(items, '', upstreamFilters, { health: [state] }, CTX).map((i) => i.value.name);
     expect(filter('health').options(items, CTX).map((o) => o.label)).toEqual([t('up.health.active'), t('up.health.both'), t('up.health.incomplete'), t('ui.off')]);
-    expect(found('incomplete')).toEqual(['saved bare', 'passive bare']);
+    expect(found('incomplete')).toEqual(['saved bare', 'passive bare', 'out of range', 'empty table']);
     expect(found('active')).toEqual(['one']);
     expect(found('both')).toEqual(['two']);
   });

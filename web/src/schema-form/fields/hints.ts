@@ -15,6 +15,7 @@ function range(min: number | undefined, max: number | undefined, exclusiveMin?: 
 }
 
 function numberHints(node: NumberNode): string[] {
+  if (node.id) return []; // Text, whatever the number's bounds say.
   const out: string[] = [];
   const r = range(node.min, node.max, node.exclusiveMin, node.exclusiveMax);
   if (r) out.push(r);

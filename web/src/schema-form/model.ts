@@ -8,7 +8,7 @@ import { holdsPrivateKey } from '../schema/secrets';
 import { DECIMAL_TEXT, exactly } from '../ui/decimal';
 import { hasLineBreak } from '../ui/lineBreaks';
 import { isObj, ownValue } from '../schema/refs';
-import { ANY_SCHEMA, jsonType, type MapNode, type Node, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
+import { ANY_SCHEMA, jsonType, type MapNode, type Node, type NumberNode, type ObjectNode, type ObjectPart, type Prop, type VariantNode } from './analyze';
 
 export type Key = string | number;
 
@@ -46,21 +46,30 @@ export function blankOf(node: Node): unknown {
   }
 }
 
-/** Numeric text a double would round (ui/decimal.ts): held where it is typed, never sent (final wave D4). */
+/** Numeric text that can't be sent as it is typed (typedNumber): held where it is typed, never sent rounded (final wave D4). */
 export const INEXACT: unique symbol = Symbol('inexact');
 
+/** Whether APISIX writes the number `n` as the text `s`: it keeps 14 digits, and gives a long or a small one an exponent (Lua's %.14g). */
+const readsBack = (s: string, n: number): boolean =>
+  String(n) === s && Math.abs(n) < 1e14 && Number(n.toPrecision(14)) === n && (n === 0 || Math.abs(n) >= 1e-4);
+
 /**
- * Text typed where a number or text goes (a number-or-text field, a numeric tag): a number when it
- * reads as one (whole, if `integer`) that a double holds exactly; INEXACT when it reads as one a
- * double would round; else the text; '' is undefined.
+ * What text typed into a number's field, or as a tag of a list of numbers, stands for; '' is undefined.
+ * - Where only a number goes: the number, INEXACT when a double would round it, or the text when it is none.
+ * - Where text goes too: a number only when it reads back as it was typed, else the text, so that a header
+ *   keeps its "1.10", "007" or "1e3". A secret and an object's ID are always text. Where the number is a
+ *   whole one (a limit), digits past 2^53 - 1 are INEXACT: APISIX takes them as text, and then answers
+ *   every request with a 500.
  */
-export function parseNumberOrText(text: string, integer: boolean): number | string | undefined | typeof INEXACT {
+export function typedNumber(node: NumberNode, text: string): number | string | undefined | typeof INEXACT {
   if (text === '') return undefined;
+  if (node.secret || node.id) return text;
   const s = text.trim();
-  if (!DECIMAL_TEXT.test(s)) return text;
   const n = Number(s);
-  if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) return text;
-  return exactly(s, n) ? n : INEXACT;
+  if (!DECIMAL_TEXT.test(s) || !Number.isFinite(n) || (node.integer && !Number.isInteger(n))) return text;
+  if (!node.orText) return exactly(s, n) ? n : INEXACT;
+  if (node.integer && !Number.isSafeInteger(n)) return INEXACT;
+  return readsBack(s, n) ? n : text;
 }
 
 // --- Fit -------------------------------------------------------------------------------------

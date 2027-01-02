@@ -4,8 +4,9 @@ import { holdsPrivateKey } from '../../schema/secrets';
 import { Input, NumberInput, Textarea, useEditingState, useLocked, useManyLines, usePending, type FieldProps as KitFieldProps } from '../../ui';
 import type { NumberNode } from '../analyze';
 import { useFieldError, useFieldId, useFieldName, useStoredAt, useStoredKnown } from '../context';
-import { INEXACT, parseNumberOrText } from '../model';
+import { INEXACT, typedNumber } from '../model';
 import { FieldLabel } from './chrome';
+import { keepFocus } from './focus';
 import { SecretText } from './SecretText';
 import { useFieldHelp } from './help';
 import { placeholderOf } from './hints';
@@ -13,8 +14,10 @@ import type { FieldProps } from './types';
 
 /**
  * A number (bounds checked as typed; exclusive bounds of integers become inclusive ones). One that
- * also takes text (`["string","integer"]`, limit-count's count) is a text box that emits numbers
- * for numeric text and strings otherwise.
+ * also takes text (`["string","integer"]`, limit-count's count) is a text box that emits a number for
+ * text that reads as one and is written the same, and text otherwise; for an object's ID
+ * (grpc-transcode's proto_id) always the text (model.ts typedNumber). A number stored as an ID stays what
+ * it is until someone changes it, with a note and a button that makes it text.
  */
 export function NumberField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<NumberNode>) {
   const locked = useLocked();
@@ -26,15 +29,21 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
   const common = { id, label, help, error, required, placeholder: placeholderOf(prop), 'aria-label': label ? undefined : ariaLabel };
 
   if (node.orText) {
+    const called = prop?.key ?? ariaLabel ?? '';
+    const numericId = node.id === true && typeof value === 'number' && (
+      <>
+        <NumericId name={called} onText={() => keepFocus(() => onChange(name, String(value)), () => document.getElementById(id))} />
+        {help}
+      </>
+    );
     return (
       <NumberOrText
-        common={common}
+        common={numericId ? { ...common, help: numericId } : common}
         fieldName={fieldName}
         path={path}
-        name={prop?.key ?? ariaLabel ?? ''}
+        name={called}
+        node={node}
         value={value}
-        integer={node.integer}
-        secret={node.secret === true}
         locked={locked}
         onChange={(v) => onChange(name, v)}
       />
@@ -56,28 +65,45 @@ export function NumberField({ node, value, name, path, onChange, prop, required,
   );
 }
 
+/** What is wrong with an object's ID stored as a number, and while editing a button that makes it text. */
+function NumericId({ name, onText }: { name: string; onText: () => void }) {
+  const locked = useLocked();
+  return (
+    <span className="sf-note-line">
+      {t('sf.id.number')}
+      {!locked && (
+        <>
+          {' '}
+          <button type="button" className="sf-link" onClick={onText}>
+            {t('sf.id.toText', { key: name })}
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
 const textOf = (value: unknown): string => (typeof value === 'number' || typeof value === 'string' ? String(value) : '');
 
 /**
- * The text box of a number that also takes text. It shows what was typed while that reads as the
- * value ("1." is 1, on the way to "1.5"; "2.0" is 2), else the value; locked, always the value.
- * Numeric text a double would round (9007199254740993) is not emitted: it stays as typed, flagged,
- * and holds Save (as the kit NumberInput does), the value keeping its last good number meanwhile.
+ * The text box of a number that also takes text. It shows what was typed while that stands for the
+ * value (" 5" is 5), else the value; locked, always the value. A limit with more digits than can be sent
+ * (9007199254740993: typedNumber) is not emitted: it stays as typed, flagged, and holds Save (as the kit
+ * NumberInput does), the value staying the last one that could be sent meanwhile.
  * Text that holds a PEM private key, stored or entered, is never shown, as in a plain text field
  * (StringField, SecretText): a key typed or pasted into the box shows until the box is left (Codex
  * final pass, X1). Text with line breaks gets a text area, which keeps them (ui/lineBreaks.ts). A secret
  * (a header's value under Authorization) is masked like any other, and stays the text it is typed as: an
  * API key of digits only is no number.
  */
-function NumberOrText({ common, fieldName, path, name, value, integer, secret, locked, onChange }: {
+function NumberOrText({ common, fieldName, path, name, node, value, locked, onChange }: {
   common: KitFieldProps & { id: string; placeholder?: string; 'aria-label'?: string };
   fieldName: string;
   path: string;
   /** The property's name, for SecretText's buttons. */
   name: string;
+  node: NumberNode;
   value: unknown;
-  integer: boolean;
-  secret: boolean;
   locked: boolean;
   onChange: (v: number | string | undefined) => void;
 }) {
@@ -87,14 +113,14 @@ function NumberOrText({ common, fieldName, path, name, value, integer, secret, l
   const [typed, setTyped] = useEditingState<string | undefined>(undefined);
   /** Focus is in the box: a key being typed or pasted there shows until the box is left. */
   const [typing, setTyping] = useState(false);
-  const read = (text: string) => (secret ? text || undefined : parseNumberOrText(text, integer));
-  const parsed = typed === undefined ? undefined : read(typed);
+  const secret = node.secret === true;
+  const parsed = typed === undefined ? undefined : typedNumber(node, typed);
   const inexact = !locked && typed !== undefined && parsed === INEXACT;
-  usePending(inexact ? t('ui.pending.inexact', { field: fieldName, text: typed.trim() }) : undefined);
+  usePending(inexact ? t('ui.pending.inexact', { field: fieldName, text: typed.trim() }) : undefined, common.error);
   const error = common.error ?? (inexact ? t('ui.number.inexact') : undefined);
   const take = (next: string) => {
     setTyped(next);
-    const v = read(next);
+    const v = typedNumber(node, next);
     if (v !== INEXACT) onChange(v);
   };
   const storedText = textOf(stored) === '' ? undefined : textOf(stored);
