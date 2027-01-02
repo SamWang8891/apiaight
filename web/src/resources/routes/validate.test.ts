@@ -216,7 +216,7 @@ describe('routeIssues', () => {
   });
 });
 
-// EXPLORE-33 and 35, LISTS-1. Asked at 3.20 gateways, with each HTTP router.
+// EXPLORE-33 and 35, LISTS-1, 2 and 12. Asked at 3.20 gateways, with each HTTP router and with match_uri_encoded_slash.
 describe('notes on values APISIX takes that do not do what they look like', () => {
   const star = (uri: string, same: string) => t('rt.match.note.star', { uri, same });
   const query = (uri: string, path: string) => t('rt.match.note.query', { uri, path });
@@ -268,6 +268,16 @@ describe('notes on values APISIX takes that do not do what they look like', () =
     expect(uriNotes(['/a', '*'])).toEqual([all('*')]);
     expect(uriNotes(['/a', '/*.js'])).toEqual([all('/*.js'), star('/*.js', '/*')]);
     for (const uris of [['/*'], ['*'], ['/a/*', '/b'], ['*/edit', '/b'], []]) expect(uriNotes(uris), uris.join()).toEqual([]);
+  });
+
+  // The router radixtree_uri can match a host with its port; match_uri_encoded_slash: true keeps %2F.
+  it('what depends on the configuration of APISIX is said of its defaults', () => {
+    for (const [note] of [hostNotes(['a.test:9080']), uriNotes(['/a%2Fb'])]) expect(note).toMatch(/^By default, /);
+  });
+
+  // /a/*?x=1 matches a request for it, as every other one under /a/; /x?x=1 a request for /x%3Fx=1.
+  it('the note on a query does not say that the URI never matches', () => {
+    for (const [note] of [uriNotes(['/a/*?x=1']), uriNotes(['/x?x=1'])]) expect(note).not.toMatch(/never|does not match/);
   });
 });
 
