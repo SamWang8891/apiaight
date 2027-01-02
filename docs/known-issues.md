@@ -59,11 +59,6 @@ known gaps:
 - Text that only quotes the first line of a private key (`-----BEGIN PRIVATE KEY-----`), in
   instructions for example, is treated as a key from that line to its end: it is not shown, and the
   JSON views mask it from that line on.
-- In a JSON view, a private key pasted without quotes and without its END line takes the rest of the
-  text with it when you leave the view: everything after it becomes part of its "•••••••• private
-  key …, not shown" line. That text cannot be saved, and Undo does not bring the rest back. Use
-  Discard and paste the key again, inside quotes; repairing the text around that line would save the
-  rest as part of the key.
 
 ### Routes
 
@@ -273,12 +268,10 @@ Paths are relative to the repository root.
   `web/src/resources/routes/vars.ts`, quotes the value; its JSON view keeps text that does not parse,
   under the parser's message) and `JsonValue` in `web/src/plugins/MetaForm.tsx`, unlike the PEM
   fields and the JSON views, which mask key material when they are left.
-- `veilTypedText` (`web/src/schema/keyNotes.ts`), in its last pass over the raw text: a block
-  between strings with no END line runs to the end of the text, so an unquoted half key takes the
-  rest of a broken text into its note. End such a block before the next `"` (a PEM never holds one).
-- The same pass tests the raw text only: a BEGIN line whose dashes are `\u` escapes, in a string
-  the lenient reader (`literalsOf`) misread after an unbalanced quote, is not veiled. Match a BEGIN
-  line whose characters may be written as `\u00XX` there.
+- `veilTypedText` (`web/src/schema/keyNotes.ts`), in its last pass over the raw text, tests that text
+  only: a BEGIN line whose dashes are `\u` escapes, in a string the lenient reader (`literalsOf`)
+  misread after an unbalanced quote, is not veiled. Match a BEGIN line whose characters may be written
+  as `\u00XX` there.
 - `veilTypedText` rewrites a string that held a key as `JSON.stringify` of its lenient decoding, so
   other text in that string changes too: an invalid escape (`"C:\xyz <key>"`) becomes an escaped
   backslash.
@@ -289,7 +282,7 @@ Paths are relative to the repository root.
 - `veilValue` reuses a note only at the path it was made at, so after a reorder of list elements
   holding keys the JSON tab's Format turns on once and mints new notes for the moved keys; nothing
   sent changes.
-- `web/src/schema/keyNotes.ts` is 428 lines; the leave veil (`literalsOf`, `decode`,
+- `web/src/schema/keyNotes.ts` is 439 lines; the leave veil (`literalsOf`, `decode`,
   `veilTypedText`) could move to a module of its own (for example `web/src/schema/typedKeys.ts`).
 
 **Duplicated code**
