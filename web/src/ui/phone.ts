@@ -8,8 +8,11 @@ import { followKeyboard } from './keyboard';
  */
 const NARROW = '(max-width: 768px)';
 const LOW = '(max-height: 500px) and (pointer: coarse)';
-/** A tablet is as low while its on-screen keyboard is up, and would change its layout with each field. iOS does not turn `screen` with the phone. */
-const smallScreen = (): boolean => Math.min(screen.width, screen.height) <= 500;
+/**
+ * A tablet is as low while its on-screen keyboard is up, and would change its layout with each field. 600 is
+ * Android's own line between the two. iOS does not turn `screen` with the phone.
+ */
+const smallScreen = (): boolean => Math.min(screen.width, screen.height) < 600;
 
 const listeners = new Set<() => void>();
 

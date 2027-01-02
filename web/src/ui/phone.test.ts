@@ -44,6 +44,7 @@ describe('the phone layout', () => {
     ['on a phone', [390, 844], { touch: true }],
     ['on a phone on its side', [956, 440], { touch: true }],
     ['on a phone on its side whose screen does not turn with it (iOS)', [956, 440], { screen: [440, 956], touch: true }],
+    ['on a large phone set to small text, on its side', [1138, 432], { screen: [1138, 512], touch: true }],
   ])('is on %s', (_where, size, on) => {
     mockWindow(size, on);
     followLayout();
@@ -55,6 +56,7 @@ describe('the phone layout', () => {
     ['in a wider window', [769, 900], { screen: [1920, 1080] }],
     ['in a low one on a computer', [1280, 400], { screen: [1920, 1080] }],
     ['on a tablet on its side', [1280, 740], { screen: [1280, 800], touch: true }],
+    ['on a small tablet on its side with its keyboard up', [960, 300], { screen: [960, 600], touch: true }],
   ])('is off %s', (_where, size, on) => {
     mockWindow(size, on);
     followLayout();
