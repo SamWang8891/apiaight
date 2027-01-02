@@ -32,6 +32,11 @@ describe('which routes send requests to an upstream', () => {
     expect(of({ globalRules: [itemOf('g', split('u1'))], streamRoutes: [itemOf('sr', { upstream: up, ...split('u1') })] })).toBe('both');
   });
 
+  it("a service's traffic-split rule that names it: the service's routes run it", () => {
+    const streamRoutes = [itemOf('sr', { upstream_id: 'u1' })];
+    expect(of({ streamRoutes, services: [itemOf('s1', { upstream: up, ...split('u1') })], routes: [itemOf('r', { service_id: 's1' })] })).toBe('both');
+  });
+
   it("a service with both: its routes take the upstream it names, its stream routes its own", () => {
     const lists = { services: [itemOf('s1', { upstream_id: 'u1', upstream: up })], routes: [itemOf('r', { service_id: 's1' })], streamRoutes: [itemOf('sr', { service_id: 's1' })] };
     expect(of(lists)).toBe('http');
@@ -50,8 +55,8 @@ describe('which routes send requests to an upstream', () => {
     const streamRoutes = [itemOf('sr', { upstream_id: 'u1' }), itemOf('sr2', { service_id: 's1' })];
     const services = [itemOf('s1', { upstream: up })];
     for (const list of ['routes', 'services', 'streamRoutes', 'upstreams', 'pluginConfigs', 'globalRules'] as const) expect(of({ streamRoutes, services, loaded: { [list]: false } }), list).toBe('unknown');
-    for (const list of ['routes', 'services', 'streamRoutes', 'upstreams'] as const) expect(of({ streamRoutes, services, loaded: { [list]: false }, failed: { [list]: true } }, { kind: 'services', id: 's1' }), list).toBe('unknown');
+    for (const list of ['routes', 'services', 'streamRoutes'] as const) expect(of({ streamRoutes, services, loaded: { [list]: false }, failed: { [list]: true } }, { kind: 'services', id: 's1' }), list).toBe('unknown');
     // A list that can't name it is not waited for.
-    expect(of({ streamRoutes, services, loaded: { ssls: false, consumers: false } }, { kind: 'services', id: 's1' })).toBe('stream');
+    expect(of({ streamRoutes, services, loaded: { upstreams: false, consumers: false } }, { kind: 'services', id: 's1' })).toBe('stream');
   });
 });

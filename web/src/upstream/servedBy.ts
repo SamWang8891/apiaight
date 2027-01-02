@@ -16,7 +16,7 @@ export interface UpstreamOwner {
  * name it has loaded: "stream routes only" would be a guess before.
  */
 export function servedBy({ kind, id }: UpstreamOwner, ctx: Ctx): { http: boolean; stream: boolean } | undefined {
-  if (![...referenceLists(kind), 'services' as const, 'upstreams' as const].every((list) => ctx.loaded[list])) return undefined;
+  if (![...referenceLists(kind), kind].every((list) => ctx.loaded[list])) return undefined;
   const inherits = (value: Obj, subsystem: Subsystem): boolean => {
     const { source, refId } = upstreamSummary(value, ctx, subsystem);
     if (source !== 'service' || (kind === 'services' && refId !== id)) return false;
@@ -24,9 +24,11 @@ export function servedBy({ kind, id }: UpstreamOwner, ctx: Ctx): { http: boolean
     const own = service && ownUpstream(service.value, ctx, subsystem === 'stream');
     return kind === 'services' ? own?.source === 'inline' : own?.source === 'upstream' && own.refId === id;
   };
-  const named = kind === 'upstreams' ? referencesTo('upstreams', id, ctx).map((ref) => ref.kind) : [];
+  const named = kind === 'upstreams' ? referencesTo('upstreams', id, ctx) : [];
+  // A service names it as its upstream (inherits), or in a traffic-split rule, which its routes run.
+  const inRule = (service: string): boolean => String(resolveRef('services', service, ctx)?.item?.value.upstream_id) !== id;
   return {
-    http: named.some((from) => from !== 'services' && from !== 'stream_routes') || ctx.routes.some((route) => inherits(route.value, 'http')),
-    stream: named.includes('stream_routes') || ctx.streamRoutes.some((route) => inherits(route.value, 'stream')),
+    http: named.some((ref) => (ref.kind === 'services' ? inRule(ref.id) : ref.kind !== 'stream_routes')) || ctx.routes.some((route) => inherits(route.value, 'http')),
+    stream: named.some((ref) => ref.kind === 'stream_routes') || ctx.streamRoutes.some((route) => inherits(route.value, 'stream')),
   };
 }
