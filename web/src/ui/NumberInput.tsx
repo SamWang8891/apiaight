@@ -67,14 +67,15 @@ export function NumberInput({
     setShown(value);
     const parsed = parse(draft, integer);
     // Text that holds Save stays as typed: a value from outside never replaces it behind the user's back.
-    if (parsed.ok && !Object.is(parsed.value, value)) setDraft(format(value));
+    if (parsed.ok ? !Object.is(parsed.value, value) : draft === format(shown)) setDraft(format(value));
   }
 
   const parsed = parse(draft, integer);
-  // Text that is not a number is shown but not emitted: Save waits until it is one, or is cleared. The
+  // Text that is not a number is shown but not emitted: Save waits until it is one, or is cleared. Not when it is
+  // how the value itself reads (a fraction APISIX stored in a switched-off plugin): nobody typed that. The
   // message never quotes a private key (fix round 1, Y2): its words stand in for it, as once the box is left.
   const named = nameOfField(fieldName, label, native['aria-label']);
-  usePending(locked || parsed.ok ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }), error);
+  usePending(locked || parsed.ok || draft === format(value) ? undefined : t(HELD[parsed.problem], { field: named, text: withoutPrivateKeys(draft, t('ssl.pem.marker')).trim() }), error);
   const rangeError =
     parsed.ok && parsed.value !== undefined
       ? min !== undefined && parsed.value < min
@@ -109,6 +110,7 @@ export function NumberInput({
     e.preventDefault();
     const base = parsed.ok ? (parsed.value ?? 0) : (value ?? 0);
     let next = Number((base + (e.key === 'ArrowUp' ? step : -step)).toFixed(Math.max(decimals(step), decimals(base))));
+    if (integer) next = e.key === 'ArrowUp' ? Math.floor(next) : Math.ceil(next);
     if (min !== undefined) next = Math.max(min, next);
     if (max !== undefined) next = Math.min(max, next);
     // Not the same text again: React would put that back over the next value from outside.

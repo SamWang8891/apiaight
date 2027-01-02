@@ -207,6 +207,14 @@ function parseDer(der: Uint8Array): CertInfo {
  */
 export const CERT_LABEL = '(?:X509 |TRUSTED )?CERTIFICATE';
 
+const CERT_BEGINS = new RegExp(`-----BEGIN ${CERT_LABEL}-----`, 'g');
+
+/**
+ * Whether APISIX leaves a certificate of this text out without a word: OpenSSL reads the TRUSTED label on
+ * the first one alone, so a later one is neither served in the chain nor a CA for clients (checked live).
+ */
+export const leavesOutTrusted = (pem: string): boolean => (pem.match(CERT_BEGINS) ?? []).slice(1).some((line) => line.includes('TRUSTED'));
+
 const PEM_BLOCK = new RegExp(`-----BEGIN (${CERT_LABEL})-----([^-]*)-----END \\1-----`);
 
 /**

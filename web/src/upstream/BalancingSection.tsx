@@ -10,9 +10,9 @@ import { useId } from 'react';
 import { setPath, setPathRaw } from '../editor/draft';
 import { t } from '../i18n';
 import { useLocked } from '../ui';
-import { ChoiceSelect, IssueLine, NumberField, StreamNote, SwitchBlock, TextField } from './fields';
+import { ChoiceSelect, IssueLine, KafkaNote, NumberField, StreamNote, SwitchBlock, TextField } from './fields';
 import { bind, byDefault, num, obj, str, type SectionProps } from './values';
-import { BALANCERS, balancerLabel, DEFAULT_TYPE } from './meta';
+import { BALANCERS, balancerLabel, DEFAULT_TYPE, isKafka, servesStream } from './meta';
 import { useRemoved } from './useRemoved';
 
 const HASH_ON = ['vars', 'header', 'cookie', 'consumer', 'vars_combinations'];
@@ -47,7 +47,7 @@ export function BalancingSection(p: SectionProps) {
   const effective = type ?? DEFAULT_TYPE;
   const hashOn = str(value.hash_on) ?? 'vars';
   const warmOn = value.warm_up_conf !== undefined;
-  const stream = p.subsystem === 'stream';
+  const stream = servesStream(value.scheme, p.subsystem);
   const hashChoices = stream ? STREAM_HASH_ON : HASH_ON;
   const { remove, putBack } = useRemoved('balancing');
 
@@ -63,6 +63,7 @@ export function BalancingSection(p: SectionProps) {
 
   return (
     <div className="ed-stack">
+      {isKafka(value.scheme, p.subsystem) && <KafkaNote />}
       <div className="ed-grid">
         <ChoiceSelect
           label={t('up.balance.type')}

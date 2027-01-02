@@ -9,7 +9,7 @@
 import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { removeAt, setPath, setPathRaw } from '../editor/draft';
-import { HOST } from '../resources/ip';
+import { HOST, IPV4 } from '../resources/ip';
 
 export interface NodeRow {
   host?: string;
@@ -47,9 +47,12 @@ export function parseAddr(addr: string): { host: string; port?: number } {
   return /^\d+$/.test(port) ? { host: addr.slice(0, at), port: Number(port) } : { host: addr };
 }
 
-/** The map key of a host and port; a bare IPv6 host gets brackets before its port. */
+/**
+ * The map key of a host and port; a bare IPv6 host gets brackets, without a port too: APISIX puts the scheme's
+ * port after a key as it stands, and `::1:80` is no address (502).
+ */
 export function addrOf(host: string, port: number | undefined): string {
-  if (port === undefined) return host;
+  if (port === undefined) return isIpv6(host) && !host.startsWith('[') ? `[${host}]` : host;
   return host.includes(':') && !host.startsWith('[') ? `[${host}]:${port}` : `${host}:${port}`;
 }
 
@@ -217,6 +220,12 @@ export function addNodes(up: Obj, added: NodeRow[]): { up: Obj; skipped: string[
   return { up: skipped.length === added.length ? up : writeMap(up, entries), skipped };
 }
 
+/** What makes two nodes of a list one to the balancer: priority and address, an empty port being `port`, what it stands for. */
+const placeOf = (row: NodeRow, port: number | undefined): string => `${row.priority ?? 0} ${addrOf(row.host ?? '', row.port ?? port)}`;
+
+/** Whether the list has a node at this address and priority already (`port`: what an empty one stands for). */
+export const hasNode = (up: Obj, row: NodeRow, port?: number): boolean => rowsOf(up.nodes).some((other) => placeOf(other, port) === placeOf(row, port));
+
 /** Removes node `index`; the emptied list stays as an empty list of its shape while it is edited. */
 export function removeNode(up: Obj, index: number): Obj {
   if (isObj(up.nodes)) {
@@ -267,10 +276,10 @@ export interface PastedNode extends Address {
 }
 
 /**
- * The nodes pasted text lists: on each line addresses, each with its weight after its port if it has one
- * (`10.0.0.5:8080 2`). Of a line that holds anything else nothing is taken, and it is returned in `bad`: in
- * `server 10.0.0.1:80 weight=5;` a word reads as a host by chance, and a number after a host without a
- * port may be its port as well as its weight.
+ * The nodes pasted text lists: on each line addresses, `host:port` or `host port`, each with its weight after
+ * its port if it has one. Commas separate them, or spaces where each has a port or is an IP address. Of a
+ * line that holds anything else nothing is taken, and it is returned in `bad`: nearly every word reads as a
+ * host by chance, in `server web1 10.0.0.1:80 check` as in the header of a table.
  */
 export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
   const nodes: PastedNode[] = [];
@@ -283,18 +292,40 @@ export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[]
   return { nodes, bad };
 }
 
+/** Whether a pasted word can be a node's host: no lone sign (`-`, `*`), stray colon, or number such as `-1`, `1.5` or `1.`. */
+const isHostWord = (host: string): boolean =>
+  HOST.test(host) && /[0-9a-z]/i.test(host) && !strayColon(host) && (!/^[-.\d]+$/.test(host) || /^\d+$/.test(host) || IPV4.test(host));
+
+/** Gives a node read from a line the number after it: its port while it has none, then its weight. False when it can be neither. */
+function takeNumber(node: PastedNode, text: string): boolean {
+  const n = Number(text);
+  if (node.port === undefined) {
+    if (n < 1 || n > 65535 || /^\d+$/.test(node.host)) return false;
+    node.port = n;
+    node.text += ` ${text}`;
+    return true;
+  }
+  if (node.weight !== undefined) return false;
+  node.weight = n;
+  return true;
+}
+
 function readNodeLine(line: string): PastedNode[] | undefined {
   const nodes: PastedNode[] = [];
-  for (const word of wordsOf(line)) {
-    const last = nodes.at(-1);
-    if (last && /^\d+$/.test(word)) {
-      if (last.port === undefined || last.weight !== undefined) return undefined;
-      last.weight = Number(word);
-      continue;
+  for (const part of line.split(',')) {
+    const from = nodes.length;
+    for (const word of wordsOf(part)) {
+      const last = nodes.at(-1);
+      if (last && /^\d+$/.test(word)) {
+        if (!takeNumber(last, word)) return undefined;
+        continue;
+      }
+      const at = committed({ host: word, port: undefined });
+      if (!isHostWord(at.host)) return undefined;
+      nodes.push({ ...at, text: word });
     }
-    const at = committed({ host: word, port: undefined });
-    if (!HOST.test(at.host) || strayColon(at.host)) return undefined;
-    nodes.push({ ...at, text: word });
+    const beside = nodes.slice(from);
+    if (beside.length > 1 && !beside.every((node) => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host))) return undefined;
   }
   return nodes;
 }
@@ -316,7 +347,7 @@ export function sharesOf(rows: NodeRow[], type: string | undefined, port?: numbe
   if (rows.filter((row) => row.host).length <= 1) return rows.map((row) => (row.host && row.weight !== undefined ? 1 : undefined));
   const tier = (row: NodeRow) => row.priority ?? 0;
   const weightOf = (row: NodeRow) => (row.weight !== undefined && row.weight > 0 ? row.weight : 0);
-  const addresses = rows.map((row) => `${tier(row)} ${addrOf(row.host ?? '', row.port ?? port)}`);
+  const addresses = rows.map((row) => placeOf(row, port));
   const last = new Map(addresses.map((address, i) => [address, i]));
   const repeated = (i: number) => last.get(addresses[i] ?? '') !== i;
   const taken = rows.filter((row, i) => row.host && !repeated(i) && !(type === 'chash' && row.weight === 0));

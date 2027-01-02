@@ -189,6 +189,20 @@ export function redactSecrets(value: unknown, path: string, encrypt: string[], s
   return { value: out, redacted: JSON.stringify(out) !== JSON.stringify(value) };
 }
 
+/** The certificate texts of an object, each at its path (an SSL's: resources/ssls/validate.ts; an upstream's: upstream/validate.ts). */
+export type CertTexts = [path: string, text: unknown][];
+
+/**
+ * The paths of the certificate texts that also hold a private key, or a part of one, and that `there`, the
+ * object as loaded or as stored now, has nowhere: a save would put that key where every reader of the Admin
+ * API sees it, again if someone took it out meanwhile (an Overwrite, editor/save.ts). A text that is there
+ * already stops no other change.
+ */
+export function addedKeyTexts(texts: CertTexts, there: CertTexts): string[] {
+  const known = there.map(([, text]) => text);
+  return texts.filter(([, text]) => holdsKeyPart(text) && !known.includes(text)).map(([path]) => path);
+}
+
 /**
  * Private-key material in a box's text, as every PEM box judges it (the SSL editor's, resources/ssls/
  * pemBox.ts heldWhy; the upstream form's certificate fields, upstream/fields.tsx), in this order: the

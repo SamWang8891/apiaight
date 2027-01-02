@@ -14,7 +14,7 @@ import type { Obj } from '../api/types';
 import { getPath, type Path } from '../editor/draft';
 import { t } from '../i18n';
 import type { Subsystem } from '../resources/resolve';
-import { servesStream } from './meta';
+import { isKafka, servesStream } from './meta';
 
 export type CheckBlock = 'active' | 'passive';
 export type CheckPart = 'healthy' | 'unhealthy';
@@ -72,6 +72,8 @@ export function blockOf(up: Obj, which: CheckBlock): Obj | undefined {
 export function gapOf(up: Obj, which: CheckBlock, subsystem?: Subsystem): string | undefined {
   const block = blockOf(up, which);
   if (!block) return undefined;
+  // A Kafka upstream's checks, the passive ones too, are never read: said once.
+  if (isKafka(up.scheme, subsystem)) return which === 'active' ? t('up.hc.gap.active.kafka') : undefined;
   if (which === 'active' && outOfRange(block).length > 0) return t('up.hc.gap.active.range');
   const lack = lackOf(which, block, checksRunIn(up, subsystem));
   return lack && t(`up.hc.gap.${which}.${lack}`);

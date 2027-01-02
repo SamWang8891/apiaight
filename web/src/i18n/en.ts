@@ -572,6 +572,8 @@ export const en: Record<string, string> = {
   'editor.conflict.keepsCerts':
     'Overwriting leaves their certificates and private keys in place: APISIX never returns a private key, so your version has none to go with the certificates you loaded.',
   'editor.conflict.keepsCa': 'Overwriting leaves their client CA certificate in place, as you did not change yours.',
+  'editor.conflict.keepsUpstreamCerts':
+    "Overwriting leaves the upstream's certificates as they have them: the ones you loaded hold a private key, which was taken out in the meantime.",
   'editor.conflict.keyBack':
     'This certificate text also holds a private key that APISIX no longer has in it: your version would store the key again, where everyone who can read the Admin API sees it. Put the certificate alone in its place, then save again.',
   'editor.conflict.needKey':
@@ -832,7 +834,9 @@ export const en: Record<string, string> = {
   'sf.map.duplicate': 'Key "{key}" is used twice: change or remove one',
   'sf.map.noKey': 'Enter a key for the value, or remove the entry',
   'sf.map.noValue': 'Enter a value, or remove the entry',
+  'sf.map.text': 'Values are saved as text. For a number, true or false, edit this as JSON.',
   'sf.json.label': '{key} as JSON',
+  'sf.json.asText': 'Saved as text: {keys}. For a number, true or false, leave out the quotes.',
   'sf.json.invalid': 'Not valid JSON: {error}',
   'sf.json.type': 'Must be a JSON {type}',
   'sf.when': 'When {key} is {values}',
@@ -1058,6 +1062,8 @@ export const en: Record<string, string> = {
   'up.nodes.noHost': 'A node without a host gets no requests: APISIX leaves it out.',
   'up.nodes.needsPort': 'Needs a port',
   'up.nodes.noPort': 'Nothing reaches a node without a port: APISIX fills one in (80 or 443) for HTTP, gRPC and WebSocket schemes only.',
+  'up.kafka.noEffect': 'APISIX reads none of these settings for a Kafka upstream, only the scheme, the hosts and ports of the nodes, and TLS.',
+  'up.kafka.tls': 'For a Kafka upstream APISIX reads only Verify here. Any setting here turns TLS on.',
   'up.stream.noEffect': 'No effect on stream routes: APISIX ignores this setting there. It is kept as stored until you remove it.',
   'up.nodes.emptyNote': 'No nodes yet. APISIX stores an upstream without nodes, but requests to it fail until a node is added.',
   'up.nodes.strayService':
@@ -1067,6 +1073,7 @@ export const en: Record<string, string> = {
   'up.nodes.dupOf': 'Same address as node {n}. Change it, or keep both.',
   'up.nodes.hostHasPort': 'Holds a port ({port}): APISIX would look the whole text up as a host name.',
   'up.nodes.hostColon': 'Holds ":": APISIX would look the whole text up as a host name.',
+  'up.nodes.hostNoName': 'No host name or address: APISIX stores it, but reaches nothing there. Look for a space or another stray character.',
   'up.nodes.colonHeld': 'Not in the list yet: a host here can hold ":" only as an IPv6 address.',
   'up.nodes.heldNotYet': 'Not in the list yet: press Enter to add it.',
   'up.nodes.heldReplace': 'Not in the list yet: press Enter to give this node this address.',
@@ -1083,7 +1090,7 @@ export const en: Record<string, string> = {
   'up.pending.unsaved': '{node}: "{addr}" is not in the upstream yet',
   'up.pending.noHost': '{node} needs a host',
   'up.nodes.skipped': 'Already in the list, not added again: {list}',
-  'up.nodes.skippedBad': 'Not added: {list}. A line takes addresses such as 10.0.0.5:8080, each with its weight after it if it has one.',
+  'up.nodes.skippedBad': 'Not added: {list}. Put each address on a line of its own, such as 10.0.0.5:8080, with nothing but its weight after it.',
   'up.nodes.skippedMore': 'and {count} more',
   'up.nodes.duplicateTaken': 'Another row is waiting for its host at the same port: fill that in first',
 
@@ -1141,6 +1148,7 @@ export const en: Record<string, string> = {
   'up.hc.gap.active.healthy': 'healthy nodes are not probed',
   'up.hc.gap.active.unhealthy': 'nodes that are down are not probed',
   'up.hc.gap.active.range': 'never started: a number is out of range',
+  'up.hc.gap.active.kafka': 'APISIX checks no Kafka broker',
   'up.hc.gap.passive.both': 'responses are not counted',
   'up.hc.gap.passive.healthy': 'good responses are not counted',
   'up.hc.gap.passive.unhealthy': 'error responses are not counted',
@@ -1212,6 +1220,7 @@ export const en: Record<string, string> = {
 
   'up.conn.scheme': 'Scheme',
   'up.conn.timeouts': 'Timeouts',
+  'up.conn.sendWs': 'Not read for ws and wss.',
   'up.conn.timeoutsHelp': 'Seconds. APISIX needs all three: filling one fills the others with 60.',
   'up.conn.timeoutsHelpStream': 'Seconds. APISIX needs all three: filling one fills the others with their defaults. On a stream route, send and read are one limit, the longer of the two: a connection without traffic for that long is closed.',
   'up.conn.connect': 'Connect timeout',
@@ -1868,6 +1877,8 @@ export const en: Record<string, string> = {
   'ssl.issue.reenterKeys': 'The additional certificates changed: enter the private key of each again. APISIX keeps the stored keys until they are sent, and needs one per certificate.',
   'ssl.issue.needKeys': 'Each additional certificate needs its private key: enter them below.',
   'ssl.issue.caRequired': 'mTLS needs the CA certificate that signs the client certificates.',
+  'ssl.issue.trustedLater':
+    'APISIX reads a block labelled TRUSTED CERTIFICATE only when it is the first certificate in the text, and leaves out a later one. Write CERTIFICATE in its BEGIN and END lines.',
   'ssl.issue.caLength': 'A CA certificate is PEM text of 128 to 65536 characters.',
   'ssl.issue.depth': 'Depth is a whole number, 0 or more.',
   'ssl.issue.skipEmpty': 'Give at least one URI pattern, or remove the list.',

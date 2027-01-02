@@ -17,8 +17,9 @@ import { Section } from '../resources/Section';
 import { Switch } from '../ui';
 import { ActionWarning } from './ActionWarning';
 import { checksRunIn, hasPart, lackOf, MAX_NUMBER, outOfRange, withParts, type CheckBlock, type CheckPart } from './checkParts';
-import { ChoiceSelect, IssueLine, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
+import { ChoiceSelect, IssueLine, KafkaNote, LinesInput, NumberField, StatusesInput, SwitchBlock, TextField } from './fields';
 import { healthySummary, passiveHealthySummary, passiveUnhealthySummary, probeSummary, unhealthySummary } from './hcSummary';
+import { isKafka } from './meta';
 import { hostUnused, rewrittenHost } from './probeHost';
 import { useRemoved } from './useRemoved';
 import { byDefault, num, obj, str, type SectionProps } from './values';
@@ -73,6 +74,7 @@ function Part({ title, summary, issues, open, three, children }: { title: string
 
 export function HealthChecks({ value, onChange, issues, subsystem: serves }: SectionProps) {
   const subsystem = checksRunIn(value, serves);
+  const kafka = isKafka(value.scheme, serves);
   const checks = obj(value.checks);
   const active = checks.active === undefined ? undefined : obj(checks.active);
   const activeType = str(active?.type) ?? 'http';
@@ -108,7 +110,7 @@ export function HealthChecks({ value, onChange, issues, subsystem: serves }: Sec
       /** `text` when APISIX does not run the part, as it is not stored: what then stands for the default of a value in it. */
       off: (part: CheckPart, text: string) => (lack === 'both' || lack === part ? text : undefined),
       /** What APISIX does not do for the block, as it lacks a part. */
-      lacking: lack && (
+      lacking: !kafka && lack && (
         <ActionWarning text={t(`up.hc.warn.${which}.${lack}`)} action={t(`up.hc.turnOn.${which}`)} onAct={() => write(withParts(conf))} within=".up-block" focus='[role="switch"]' />
       ),
     };
@@ -163,6 +165,7 @@ export function HealthChecks({ value, onChange, issues, subsystem: serves }: Sec
 
   return (
     <div className="ed-stack up-hc">
+      {kafka && <KafkaNote />}
       <SwitchBlock
         title={t('up.hc.active')}
         checked={active !== undefined}
@@ -171,7 +174,7 @@ export function HealthChecks({ value, onChange, issues, subsystem: serves }: Sec
         onToggle={(on) => (on ? turnOn('active') : onChange(remove(value, 'active', [['checks', 'active'], ['checks', 'passive']])))}
       >
         <IssueLine message={issueAt(issues, 'checks') ?? issueAt(issues, 'checks.active')} />
-        {unstartable.length > 0 && <p className="up-warn">{t('up.hc.warn.active.range', { fields: unstartable.join(', ') })}</p>}
+        {unstartable.length > 0 && !kafka && <p className="up-warn">{t('up.hc.warn.active.range', { fields: unstartable.join(', ') })}</p>}
         {active !== undefined && a.lacking}
         {active !== undefined && (
           <div className="up-sections">
