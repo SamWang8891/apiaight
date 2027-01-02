@@ -553,7 +553,8 @@
 /* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
  * Two columns only where each field has 300px; an outline's steps are narrower; what is cut off
  * elsewhere, with the whole in a tooltip, is shown whole. An entry of a map or a list is a block:
- * each field under its name (its data-label), its tools at the right.
+ * each field under its name (its data-label), the tools at its top right. A map's is as the kit's
+ * (collection.css), an item of a list as the cards of other lists.
  */
 
 :root[data-layout='phone'] .sf-grid {
@@ -626,14 +627,6 @@
   padding: var(--s3);
 }
 
-:root[data-layout='phone'] .sf-row,
-:root[data-layout='phone'] .sf-map__row {
-  padding: var(--s3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--bg-raised);
-}
-
 :root[data-layout='phone'] .sf-row__field::before,
 :root[data-layout='phone'] .sf-map__cell::before {
   display: block;
@@ -646,44 +639,80 @@
 }
 
 /* Fields that can be edited have names of their own (aria-label): the label is for the eye. */
-:root[data-layout='phone'] .sf-row__field:not(:last-child)::before,
-:root[data-layout='phone'] .sf-map__row:has(> button) > .sf-map__cell::before {
+:root[data-layout='phone'] .sf-row__actions + .sf-row__field::before,
+:root[data-layout='phone'] .sf-map__row > button ~ .sf-map__cell::before {
   content: attr(data-label) / '';
 }
 
 :root[data-layout='phone'] .sf-row {
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+
+:root[data-layout='phone'] .sf-row > * {
+  grid-area: 1 / 1;
 }
 
 :root[data-layout='phone'] .sf-row > .sf-row__actions {
-  align-self: flex-end;
-  margin: 0 calc(-1 * var(--s2)) calc(-1 * var(--s2)) 0;
+  align-self: start;
+  justify-self: end;
+  z-index: 1;
   padding: 0;
 }
 
+:root[data-layout='phone'] .sf-row__field {
+  padding: 0 var(--s3) var(--s3);
+}
+
+:root[data-layout='phone'] .sf-row__field::before {
+  margin: 0 calc(-1 * var(--s3)) var(--s3);
+  padding: 5px var(--s3);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--bg-sunken);
+  color: var(--text);
+}
+
+/* As high as the tools on it. */
+:root[data-layout='phone'] .sf-row__actions + .sf-row__field::before {
+  padding-block: 0;
+  line-height: 44px;
+}
+
 :root[data-layout='phone'] .sf-map__rows {
-  gap: var(--s3);
+  gap: 0;
 }
 
 :root[data-layout='phone'] .sf-map__row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s2) var(--s1);
+  display: block;
+  position: relative;
+  padding: var(--s2) 0 var(--s3);
+}
+
+:root[data-layout='phone'] .sf-map__row + .sf-map__row {
+  border-top: 1px solid var(--border);
+}
+
+:root[data-layout='phone'] .sf-map__row > button {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+:root[data-layout='phone'] .sf-map__row > button + .sf-map__cell {
+  padding-top: 18px;
 }
 
 :root[data-layout='phone'] .sf-map__cell {
   display: block;
-  grid-column: 1 / -1;
   min-width: 0;
 }
 
-/* The value, and the button that removes the entry, on the value's line: below its name and the gap. */
-:root[data-layout='phone'] .sf-map__cell--value:not(:last-child) {
-  grid-column: 1;
-}
-
-:root[data-layout='phone'] .sf-map__row > button {
-  margin: calc(var(--lh-s) + 5px) calc(-1 * var(--s2)) 0 0;
+:root[data-layout='phone'] .sf-map__cell + .sf-map__cell {
+  margin-top: var(--s2);
 }
 
 :root[data-layout='phone'] .sf-map__key {

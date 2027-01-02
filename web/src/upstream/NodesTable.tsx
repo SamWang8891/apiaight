@@ -509,9 +509,24 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
         onClick={() => duplicate(i)}
       />
     );
+    const tools = (
+      <td className="up-table__actions">
+        {phone && !copyable ? (
+          <Tooltip tap content={t('up.nodes.duplicateTaken')}>
+            <span className="ed-tipwrap">{copy}</span>
+          </Tooltip>
+        ) : (
+          copy
+        )}
+        <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={() => remove(i)} />
+      </td>
+    );
     return (
       <tr key={idOf(i)}>
-        {/* data-label: the cell's name on a phone, where a node is a block and the header row is not shown (upstream.css). */}
+        {/* On a phone a node is a block, its tools at the top right, and read first. The fields keep their places
+            here, so they are the same elements in both layouts. data-label: the cell's name there, where the
+            header row is not shown (upstream.css). */}
+        {phone && tools}
         <td className="up-table__host" data-label={t('up.nodes.hostN', { n })}>
           <HostInput
             aria-label={t('up.nodes.hostN', { n })}
@@ -572,16 +587,7 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
             <ShareCell share={shares[i]} />
           </td>
         )}
-        <td className="up-table__actions">
-          {phone && !copyable ? (
-            <Tooltip tap content={t('up.nodes.duplicateTaken')}>
-              <span className="ed-tipwrap">{copy}</span>
-            </Tooltip>
-          ) : (
-            copy
-          )}
-          <Button variant="ghost" size="sm" icon={<X size={15} />} aria-label={t('up.nodes.removeN', { n })} onClick={() => remove(i)} />
-        </td>
+        {!phone && tools}
       </tr>
     );
   };
@@ -590,6 +596,8 @@ export function NodesTable({ value, onChange, issues }: SectionProps) {
   // place, so the field keeps focus. It spans host, port and weight; the cells after stay empty.
   const newRow = (
     <tr key={idOf(fresh)} className="up-table__new">
+      {/* Where a node has its tools on a phone: the field keeps its place, and with it focus, as it becomes one. */}
+      {null}
       <td className="up-table__host" colSpan={3} data-label={t('up.nodes.add')}>
         <HostInput
           aria-label={t('up.nodes.new')}

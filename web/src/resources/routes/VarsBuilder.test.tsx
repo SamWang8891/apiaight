@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../i18n';
+import { onPhone } from '../../test/phone';
 import { LockProvider, PendingProvider, TooltipProvider, type PendingEntry } from '../../ui';
 import { VarsBuilder } from './VarsBuilder';
 
@@ -350,6 +351,7 @@ describe('on a phone, where a condition is a block', () => {
     document.documentElement.dataset.layout = 'phone';
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     delete document.documentElement.dataset.layout;
   });
 
@@ -365,5 +367,19 @@ describe('on a phone, where a condition is a block', () => {
     expect(valueBox(1)).toHaveFocus();
     await user.click(valuesBox(2).closest('[data-label]')!);
     expect(valuesBox(2)).toHaveFocus();
+  });
+
+  it('turning the phone moves only the tools, which come first on a phone; the field in use keeps its text and focus', async () => {
+    const turn = onPhone();
+    const { user, container } = renderVars([['arg_a', '==', 'x']]);
+    const box = variable(1);
+    await user.type(box, 'bc');
+    const toolsFirst = () => container.querySelector('[data-row]')!.firstElementChild!.contains(screen.getByRole('button', { name: t('rt.vars.removeN', { n: 1 }) }));
+    expect(toolsFirst()).toBe(true);
+    turn(false);
+    expect(toolsFirst()).toBe(false);
+    expect(variable(1)).toBe(box);
+    expect(box).toHaveValue('arg_abc');
+    expect(box).toHaveFocus();
   });
 });

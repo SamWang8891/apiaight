@@ -132,9 +132,19 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
         const problem = result.kind === 'held' ? result : undefined;
         const list = LISTS.has(row.op);
         const messageId = `${listId}-${row.id}-problem`;
+        const tools = (
+          <span className="rt-vars__tools">
+            <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} disabled={i === 0} onClick={() => move(i, i - 1)} />
+            <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} disabled={i === rows.length - 1} onClick={() => move(i, i + 1)} />
+            <Button variant="ghost" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={() => update(rows.filter((r) => r.id !== row.id))} />
+          </span>
+        );
         return (
-          // data-label: a field's name on a phone, where a condition is a block and the head row is not shown (routes.css).
+          // On a phone a condition is a block, its tools at the top right, and read first; the fields keep their
+          // places here, so they are the same elements in both layouts. data-label: a field's name there, where
+          // the head row is not shown (routes.css).
           <div key={row.id} className="rt-vars__row" data-row={row.id}>
+            {phone && tools}
             <span className="rt-vars__field" data-label={t('rt.vars.variableN', { n })}>
               <input
                 className="ui-input mono rt-vars__variable"
@@ -183,11 +193,7 @@ function Rows({ value, onChange, onJson }: { value: unknown; onChange: (v: unkno
                 />
               </span>
             )}
-            <span className="rt-vars__tools">
-              <Button variant="ghost" icon={<ArrowUp size={14} />} aria-label={t('rt.vars.upN', { n })} disabled={i === 0} onClick={() => move(i, i - 1)} />
-              <Button variant="ghost" icon={<ArrowDown size={14} />} aria-label={t('rt.vars.downN', { n })} disabled={i === rows.length - 1} onClick={() => move(i, i + 1)} />
-              <Button variant="ghost" icon={<X size={15} />} aria-label={t('rt.vars.removeN', { n })} onClick={() => update(rows.filter((r) => r.id !== row.id))} />
-            </span>
+            {!phone && tools}
             {problem && !(list && problem.on === 'value') && (
               <p className="rt-vars__problem" id={messageId}>
                 {problem.message}

@@ -1,12 +1,12 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
 import { resetApp } from '../test/app';
 import { GENERAL_TAB, main, openEditor, overrideDef } from '../test/editor';
 import { json } from '../test/fakeAdmin';
-import { followLayout } from '../ui/phone';
+import { onPhone } from '../test/phone';
 
 // An object's page on a phone: a bar that stays (back, the name, the actions), and under it what tells of
 // the object. How it looks is measured in e2e/phone-editors.spec.ts.
@@ -113,18 +113,12 @@ describe('the header', () => {
 });
 
 it('turning the phone swaps the header; the field typed in, its text and its focus stay', async () => {
-  const listeners = new Set<() => void>();
-  const query = { matches: true, addEventListener: (_: string, listener: () => void) => listeners.add(listener), removeEventListener: () => {} };
-  vi.stubGlobal('matchMedia', () => query);
-  followLayout();
+  const turn = onPhone();
   const { user } = await openRoute();
   await user.click(button(t('editor.edit')));
   const uri = main().getByRole('textbox', { name: 'URI' });
   await user.type(uri, 'more');
-  act(() => {
-    query.matches = false;
-    for (const listener of listeners) listener();
-  });
+  turn(false);
   expect(document.querySelector('.ed-facts')).toBeNull();
   expect(within(bar()).getByText(t('editor.unsaved'))).toBeInTheDocument();
   expect(main().getByRole('textbox', { name: 'URI' })).toBe(uri);

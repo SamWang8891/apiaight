@@ -227,7 +227,7 @@
 
 /* --- Phone (ui/phone.ts) ----------------------------------------------------------------------
  * A condition is a block: each field under its name (its data-label, for the head row, which is not
- * shown; the operator's says what the operator means), its tools on the last line.
+ * shown; the operator's says what the operator means), its tools at the top right.
  */
 
 :root[data-layout='phone'] .rt-vars__head {
@@ -241,7 +241,7 @@
 :root[data-layout='phone'] .rt-vars__row {
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--s2) var(--s3);
-  padding: var(--s3) var(--s3) var(--s1);
+  padding: 0 var(--s3) var(--s3);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
@@ -265,6 +265,25 @@
   line-height: var(--lh-s);
 }
 
+/* The block's first line: the variable's label, and beside it the tools, in the block's corner. */
+:root[data-layout='phone'] .rt-vars__tools {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: start;
+  justify-self: end;
+  z-index: 1;
+  margin-right: calc(-1 * var(--s3));
+}
+
+:root[data-layout='phone'] .rt-vars__tools + .rt-vars__field {
+  grid-row: 1;
+}
+
+:root[data-layout='phone'] .rt-vars__tools + .rt-vars__field::before {
+  margin: 0;
+  line-height: 44px;
+}
+
 /* "not", then the operator it turns round, on one line. */
 :root[data-layout='phone'] .rt-vars__not {
   align-self: end;
@@ -272,16 +291,6 @@
 
 :root[data-layout='phone'] .rt-vars__not + .rt-vars__cell {
   grid-column: 2;
-}
-
-:root[data-layout='phone'] .rt-vars__tools {
-  grid-column: 1 / -1;
-  justify-self: end;
-  margin-right: calc(-1 * var(--s2));
-}
-
-:root[data-layout='phone'] .rt-vars__problem {
-  padding-bottom: var(--s2);
 }
 
 :root[data-layout='phone'] .rt-vars__foot {

@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { onPhone } from '../test/phone';
 import { renderUpstream } from '../test/upstream';
 
 // The node list on a phone, where a node is a block: the header row is not shown, and each cell says what it is.
@@ -11,6 +12,7 @@ beforeEach(() => {
   document.documentElement.dataset.layout = 'phone';
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   delete document.documentElement.dataset.layout;
 });
 
@@ -36,6 +38,31 @@ describe('a node as a block', () => {
     expect(host(2)).toHaveFocus();
     await tap(h.user, screen.getByRole('spinbutton', { name: t('up.nodes.weightN', { n: 1 }) }).closest('td')!);
     expect(screen.getByRole('spinbutton', { name: t('up.nodes.weightN', { n: 1 }) })).toHaveFocus();
+  });
+
+  it('its tools come first, at the top of the block; a host typed as a new node stays the same field', async () => {
+    const h = renderUpstream({ nodes: [] }, { section: 'nodes' });
+    const typed = screen.getByRole('textbox', { name: t('up.nodes.new') });
+    await h.user.type(typed, 'web.internal');
+    expect(typed).toHaveFocus();
+    expect(host(1)).toBe(typed);
+    const [row] = h.container.querySelectorAll('tbody tr');
+    expect(row!.firstElementChild).toContainElement(screen.getByRole('button', { name: t('up.nodes.removeN', { n: 1 }) }));
+  });
+
+  it('turning the phone keeps every field: the one in use, its text and its focus', async () => {
+    const turn = onPhone();
+    const h = renderUpstream(NODES, { section: 'nodes' });
+    const fields = () => [...h.container.querySelectorAll('input')];
+    const before = fields();
+    await h.user.type(host(2), 'x');
+    for (const phone of [false, true]) {
+      turn(phone);
+      expect(fields()).toEqual(before);
+      expect(fields().every((field, i) => field === before[i])).toBe(true);
+      expect(host(2)).toHaveFocus();
+      expect(host(2)).toHaveValue('10.0.0.2x');
+    }
   });
 
   it('on the desktop a click beside a field stays what it was', async () => {

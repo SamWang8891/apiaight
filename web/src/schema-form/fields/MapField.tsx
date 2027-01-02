@@ -165,17 +165,17 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
   const outerRow = use(RowNameContext);
   usePending(locked ? undefined : heldRows(rows, refused, rules, fieldName));
 
+  const add = (
+    <Button variant={phone ? 'secondary' : 'ghost'} size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
+      {t('sf.map.add')}
+    </Button>
+  );
+
   return (
     <div className="sf-map" role="group" aria-labelledby={labelId}>
       <div className="sf-list__head">
         {label}
-        {!locked && (
-          <span className="sf-list__action">
-            <Button variant="ghost" size="sm" icon={<Plus size={13} />} onClick={() => update([...latestRef.current.rows, { id: ++lastRow, key: '', value: blankOf(node.value) }])}>
-              {t('sf.map.add')}
-            </Button>
-          </span>
-        )}
+        {!locked && !phone && <span className="sf-list__action">{add}</span>}
       </div>
       {help !== undefined && <p className="sf-help">{help}</p>}
       {error !== undefined && <ErrorLine message={error} />}
@@ -201,9 +201,20 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                       ? undefined
                       : t('sf.map.noValue')
                     : (refusal ?? (unchanged ? badKey(node, row.key) : undefined));
+            const remove = !locked && (
+              <Button
+                variant="ghost"
+                icon={<X size={15} />}
+                aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
+                onClick={() => update(latestRef.current.rows.filter((r) => r.id !== row.id))}
+              />
+            );
             return (
               <div className="sf-map__row" key={row.id} onBlur={() => commit(row.id)}>
-                {/* data-label: a field's name on a phone, where an entry is a block (schema-form.css). */}
+                {/* On a phone an entry is a block as the kit's (KeyValueInput), with Remove at its top; the fields keep
+                    their places here, so they are the same elements in both layouts. data-label: a field's name
+                    there (schema-form.css). */}
+                {phone && remove}
                 <div className="sf-map__cell" data-label={t('sf.map.key')}>
                   {locked ? (
                     <span className="sf-map__key mono">{row.key}</span>
@@ -213,7 +224,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                       mono
                       spellCheck={false}
                       autoComplete="off"
-                      placeholder={t('sf.map.key')}
+                      placeholder={phone ? undefined : t('sf.map.key')}
                       value={row.key}
                       error={keyError}
                       onChange={(e) => update(latestRef.current.rows.map((r) => (r.id === row.id ? changedEntry({ ...r, key: e.target.value }, rules) : r)))}
@@ -222,7 +233,7 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                 </div>
                 {/* A row without a key is named by its place in messages, never by its internal path; a keyed one, as around it. */}
                 <RowNameContext value={row.key === '' ? { at: joinPath(path, `~${row.id}`), name: t('sf.map.rowName', { field: fieldName, n }) } : outerRow}>
-                  <div className="sf-map__cell sf-map__cell--value" data-label={t('sf.map.value')}>
+                  <div className="sf-map__cell" data-label={t('sf.map.value')}>
                     <NodeField
                       node={node.value}
                       value={row.value}
@@ -234,19 +245,13 @@ function MapRows({ node, value, path, emit, label, labelId, help, error, from, o
                     />
                   </div>
                 </RowNameContext>
-                {!locked && (
-                  <Button
-                    variant="ghost"
-                    icon={<X size={15} />}
-                    aria-label={t('sf.map.remove', { key: row.key === '' ? n : row.key })}
-                    onClick={() => update(latestRef.current.rows.filter((r) => r.id !== row.id))}
-                  />
-                )}
+                {!phone && remove}
               </div>
             );
           })}
         </div>
       )}
+      {!locked && phone && <div>{add}</div>}
     </div>
   );
 }

@@ -71,6 +71,7 @@ interface RowProps {
 
 const Row = memo(function Row({ item, value, index, count, path, onItem, onMove, onRemove }: RowProps) {
   const locked = useLocked();
+  const phone = usePhone();
   const error = useFieldError(path);
   const n = index + 1;
   const emitObject = useCallback((next: Obj) => onItem(index, next), [onItem, index]);
@@ -95,11 +96,13 @@ const Row = memo(function Row({ item, value, index, count, path, onItem, onMove,
   if (item.kind === 'string') {
     return (
       <div className="sf-row">
-        {/* data-label: its name on a phone, where an item is a block (schema-form.css). */}
+        {/* On a phone an item looks as a card does, its tools first; the field keeps its place here, so it is the
+            same element in both layouts. data-label: the item's name there (schema-form.css). */}
+        {phone && actions}
         <div className="sf-row__field" data-label={label}>
           <NodeField node={item} value={value} name={index} path={path} onChange={onItem} required ariaLabel={label} />
         </div>
-        {actions}
+        {!phone && actions}
       </div>
     );
   }

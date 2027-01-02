@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
+import { onPhone } from '../test/phone';
 import { renderSchemaForm } from '../test/schemaForm';
 
 // An entry of a map or a list on a phone is a block: each field under its name, and a tap on the name goes to it.
@@ -10,6 +11,7 @@ beforeEach(() => {
   document.documentElement.dataset.layout = 'phone';
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   delete document.documentElement.dataset.layout;
 });
 
@@ -32,4 +34,28 @@ it('a list’s text items: their number', () => {
   const h = renderSchemaForm(schema, { functions: ['return 1', 'return 2'] });
   const rows = [...h.container.querySelectorAll('.sf-row')];
   expect(rows.map((row) => labels(row)[0])).toEqual([t('sf.list.item', { n: 1 }), t('sf.list.item', { n: 2 })]);
+});
+
+it('turning the phone moves only the tools: to the top on a phone, before the fields; the fields stay', async () => {
+  const turn = onPhone();
+  const schema: Obj = {
+    type: 'object',
+    properties: {
+      weights: { type: 'object', patternProperties: { '.*': { type: 'integer', minimum: 0 } } },
+      functions: { type: 'array', items: { type: 'string', maxLength: 4096, minLength: 1, format: 'lua' } },
+    },
+  };
+  const h = renderSchemaForm(schema, { weights: { 'a:80': 1 }, functions: ['return 1'] });
+  const fields = () => [...h.container.querySelectorAll('input, textarea')];
+  const before = fields();
+  expect(before.length).toBeGreaterThan(2);
+  const key = screen.getByRole('textbox', { name: t('sf.map.keyOf', { n: 1 }) });
+  const remove = [t('sf.map.remove', { key: 'a:80' }), t('sf.list.remove', { n: 1 })].map((name) => () => screen.getByRole('button', { name }));
+  const toolsFirst = () => remove.map((button) => button().closest('.sf-map__row, .sf-row')!.firstElementChild!.contains(button()));
+  await h.user.click(key);
+  expect(toolsFirst()).toEqual([true, true]);
+  turn(false);
+  expect(toolsFirst()).toEqual([false, false]);
+  expect(fields().map((field, i) => field === before[i])).toEqual(before.map(() => true));
+  expect(key).toHaveFocus();
 });
