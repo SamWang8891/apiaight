@@ -33,7 +33,7 @@ export const noEffectNote = (name: string): string => t(name === 'multi-auth' ? 
 /** The card's note: what the entry is used for, and what revokes it. `custom` as for signInBadge. */
 export function signInNote(name: string, { state, field, checked, missing, unusable, off }: SignIn, custom = false): string {
   const decrypts = decryptsOnly(name);
-  if (unusable) return [t(`pl.card.signIn.unusable.${unusable}`), ...(off ? [t('pl.card.signIn.markedOff')] : [])].join(' ');
+  if (unusable) return [t(`pl.card.signIn.unusable.${unusable.why}`, { field: unusable.field }), ...(off ? [t('pl.card.signIn.markedOff')] : [])].join(' ');
   if (state === 'signsNobodyIn') return t(decrypts ? 'pl.card.signIn.incompleteNoteDecrypt' : 'pl.card.signIn.incompleteNote', { missing: missing ?? '' });
   if (custom) return t(state === 'on' ? 'pl.card.signIn.noteCustom' : 'pl.card.signIn.offNoteCustom');
   if (field === undefined) return t(state === 'on' ? 'pl.card.signIn.noteNeutral' : 'pl.card.signIn.offIgnoredNote');

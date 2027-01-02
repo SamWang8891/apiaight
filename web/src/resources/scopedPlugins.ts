@@ -30,7 +30,7 @@ export function scopedPlugins(value: Obj, owner: PluginOwner, all?: Record<strin
     const { state } = signInOf(p.name, confs[p.name]);
     if (state === 'stillSignsIn') return { name: p.name, stillSignsIn: true };
     if (state === 'offIgnored') return { name: p.name, offIgnored: true };
-    // On, or off without what it is found by or checked against: then it signs nobody in, and "off" is what it is.
+    // On, or off and able to sign nobody in ('signsNobodyIn'): then "off" is what it is.
     return p;
   });
 }

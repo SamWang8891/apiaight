@@ -128,24 +128,58 @@ function base64Bytes(text: string, alphabet: RegExp): number | undefined {
   return alphabet.test(data) && data.length % 4 !== 1 ? Math.floor((data.length * 3) / 4) : undefined;
 }
 
+/** What nginx's `\s` takes: ASCII's white space only. */
+const WHITE_SPACE = /[ \t\n\v\f\r]/;
+
+/** A field of an auth plugin's config that no request can match or pass the check against, and why (said by signInText.ts). */
+interface Unusable {
+  field: string;
+  why: 'empty' | 'whiteSpace' | 'colon' | 'notText' | 'unknownAlgorithm' | 'notBase64' | 'notKeyLength';
+}
+
 /**
- * Why no request passes the check against the verifier (verifierOf) a config does have: an empty
- * basic-auth password is refused (basic-auth.lua 153–161); a jwt-auth secret that `base64_secret` says
- * is base64 and isn't gives no key (jwt-auth.lua 268–276: it answers 500); jwe-decrypt's has to be 32
- * bytes, as text or as is_base64_encoded's base64url (get_secret, and resty.aes takes no other length).
- * An entry marked off can hold any of them, as APISIX stores it unchecked; one that is on can hold the
- * last, whose length APISIX doesn't check while it encrypts secrets in etcd (the default:
- * jwe-decrypt.lua 80–101). An empty jwt-auth secret does sign in. Nothing is said of a `$secret://` or
- * `$env://` reference.
+ * Why no request signs in with a config that has both its fields (SIGN_IN_FIELD, verifierOf):
+ * - key-auth compares its key with text, or with `true` for a query parameter without a value;
+ * - basic-auth takes white space out of the user name and the password a request sends, not out of
+ *   these, and ends its user name at the first colon; an empty password is refused (basic-auth.lua
+ *   101–110, 153–165);
+ * - jwt-auth knows three HS algorithms (jwt-auth/parser.lua 121–130); a secret that `base64_secret`
+ *   says is base64 and isn't gives no key (jwt-auth.lua 268–276: it answers 500), an empty one does;
+ * - jwe-decrypt's secret has to be 32 bytes, as text or as is_base64_encoded's base64url (get_secret,
+ *   and resty.aes takes no other length).
+ * An entry marked off can hold any of them, as APISIX stores it unchecked. One that is on can too: white
+ * space or a colon in basic-auth, whose schema takes any text, and a jwe-decrypt secret of another
+ * length, which APISIX doesn't check while it encrypts secrets in etcd (the default: jwe-decrypt.lua
+ * 80–101). Nothing is said of a `$secret://` or `$env://` reference.
  */
-function unusable(name: string, conf: Obj, verifier: string): SignIn['unusable'] {
-  const value = conf[verifier];
-  if (typeof value !== 'string' || isSecretRef(value)) return undefined;
-  if (name === 'basic-auth') return value === '' ? 'empty' : undefined;
-  if (name === 'jwt-auth') return verifier === 'secret' && conf.base64_secret === true && base64Bytes(value, /^[A-Za-z\d+/]*$/) === undefined ? 'notBase64' : undefined;
-  if (name !== 'jwe-decrypt') return undefined;
-  const bytes = conf.is_base64_encoded === true ? base64Bytes(value, /^[\w-]*$/) : new TextEncoder().encode(value).length;
-  return bytes === 32 ? undefined : 'notKeyLength';
+function unusable(name: string, conf: Obj): Unusable | undefined {
+  const known = (value: unknown): value is string => typeof value === 'string' && !isSecretRef(value);
+  switch (name) {
+    case 'key-auth':
+      return typeof conf.key === 'string' || conf.key === true ? undefined : { field: 'key', why: 'notText' };
+    case 'basic-auth':
+      for (const field of ['username', 'password']) {
+        const value = conf[field];
+        if (typeof value !== 'string') return { field, why: 'notText' };
+        if (!known(value)) continue;
+        if (WHITE_SPACE.test(value)) return { field, why: 'whiteSpace' };
+        if (field === 'username' && value.includes(':')) return { field, why: 'colon' };
+        if (field === 'password' && value === '') return { field, why: 'empty' };
+      }
+      return undefined;
+    case 'jwt-auth':
+      if (typeof conf.algorithm === 'string' && /^HS(?!(?:256|384|512)$)/.test(conf.algorithm)) return { field: 'algorithm', why: 'unknownAlgorithm' };
+      return verifierOf(name, conf) === 'secret' && conf.base64_secret === true && known(conf.secret) && base64Bytes(conf.secret, /^[A-Za-z\d+/]*$/) === undefined
+        ? { field: 'secret', why: 'notBase64' }
+        : undefined;
+    case 'jwe-decrypt': {
+      if (!known(conf.secret)) return undefined;
+      const bytes = conf.is_base64_encoded === true ? base64Bytes(conf.secret, /^[\w-]*$/) : new TextEncoder().encode(conf.secret).length;
+      return bytes === 32 ? undefined : { field: 'secret', why: 'notKeyLength' };
+    }
+    default:
+      return undefined;
+  }
 }
 
 /** What a consumer's or credential's auth plugin (signInRole 'signIn') does, for its badge and notes. */
@@ -163,8 +197,8 @@ export interface SignIn {
   checked?: string;
   /** For 'signsNobodyIn': the field it lacks (the lookup field, or the one a found entry is checked against). */
   missing?: string;
-  /** For 'signsNobodyIn' with both fields: what is wrong with the one a found entry is checked against. */
-  unusable?: 'empty' | 'notBase64' | 'notKeyLength';
+  /** For 'signsNobodyIn' with both fields: what is wrong with one of them, or with what goes with them. */
+  unusable?: Unusable;
   /** With `unusable`: marked off as well. */
   off?: true;
 }
@@ -180,7 +214,7 @@ export function signInOf(name: string, conf: unknown): SignIn {
   const missing = config[field] === undefined ? field : verifier !== undefined && config[verifier] === undefined ? verifier : undefined;
   // One that is on is not stored without them: the card's schema check says what is missing.
   if (missing) return off ? { state: 'signsNobodyIn', field, missing } : { state: 'on', ...used };
-  const wrong = verifier && unusable(name, config, verifier);
+  const wrong = unusable(name, config);
   if (wrong) return { state: 'signsNobodyIn', field, unusable: wrong, ...(off && { off }) };
   return { state: off ? 'stillSignsIn' : 'on', ...used };
 }
