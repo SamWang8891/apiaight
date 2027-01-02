@@ -74,6 +74,46 @@ describe('the page a list was left at', () => {
     pageIs(1, 3);
   });
 
+  // As it always was within a list: only the last page turned to counts, and only where the same is listed.
+  it('is given up once a page was turned in another search; one only looked at leaves it', async () => {
+    const { user } = open();
+    const box = screen.getByRole('searchbox');
+    await press(user, 'table.page.next');
+    await press(user, 'table.page.next');
+    pageIs(3);
+    await user.type(box, 'route');
+    pageIs(1);
+    await user.clear(box);
+    pageIs(3);
+    await user.type(box, 'route');
+    await press(user, 'table.page.next');
+    pageIs(2);
+    await user.clear(box);
+    pageIs(1);
+  });
+
+  it('is given up once a page was turned in another order, too; one only looked at leaves it', async () => {
+    const { user } = open();
+    const sort = async (times: number) => {
+      for (let i = 0; i < times; i++) await user.click(screen.getByRole('button', { name: /^Name/ }));
+    };
+    const sorted = (how: string) => expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', how);
+    await press(user, 'table.page.next');
+    await press(user, 'table.page.next');
+    await sort(1);
+    sorted('ascending');
+    pageIs(1);
+    await sort(2);
+    sorted('none');
+    pageIs(3);
+    await sort(1);
+    await press(user, 'table.page.next');
+    pageIs(2);
+    await sort(2);
+    sorted('none');
+    pageIs(1);
+  });
+
   it('is the one last shown: back on the first page, the first', async () => {
     const { user, router } = open();
     await press(user, 'table.page.last');
@@ -95,6 +135,17 @@ describe('the page a list was left at', () => {
     pageIs(5);
     await act(() => router.navigate(-1));
     pageIs(2);
+    await act(() => router.navigate(1));
+    pageIs(5);
+  });
+
+  it('is the first for an entry left at it, where the next one shows the same list further on', async () => {
+    const { user, router } = open();
+    await act(() => router.navigate('/routes'));
+    await press(user, 'table.page.last');
+    pageIs(5);
+    await act(() => router.navigate(-1));
+    pageIs(1);
     await act(() => router.navigate(1));
     pageIs(5);
   });
@@ -135,7 +186,7 @@ describe('the page a list was left at', () => {
       pageIs(1);
     });
 
-    it.each(['{', '{"a":1}', '[["x"],[1,2],["y",-1],["z","2"],null]'])('is the first when what was kept is no such thing: %s', (text) => {
+    it.each(['{', '{"a":1}', '[["x"],[1,"l",2],["y","l",-1],["z","l","2"],null]'])('is the first when what was kept is no such thing: %s', (text) => {
       document.documentElement.dataset.layout = 'phone';
       sessionStorage.setItem('apiaight.pages', text);
       open();

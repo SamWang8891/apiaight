@@ -83,6 +83,14 @@ describe('numbers of LLM tokens are no secrets', () => {
   });
 });
 
+describe('a number in a map whose name says secret is judged by its type under any key', () => {
+  const schema: Obj = { type: 'object', properties: { token_limits: { type: 'object', properties: {}, additionalProperties: { type: 'integer' } } } };
+  it.each(['x', 'constructor', '__proto__'])('%s', (key) => {
+    const value = { token_limits: Object.fromEntries([[key, 5]]) };
+    expect(JSON.stringify(redactSecrets(value, '', [], schema))).toBe(JSON.stringify({ value, redacted: false }));
+  });
+});
+
 describe('an empty secret', () => {
   it('reads as empty, not as one that is set: by its name, by its path, in a list and a map', () => {
     const conf = { password: '', tokens: ['', 'x'], auth: { header: { 'X-A': '' } } };

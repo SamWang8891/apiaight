@@ -104,7 +104,8 @@ function objectPart(s: Obj, ctx: Ctx, known: Set<string>): ObjectPart {
     if (isObj(piece.dependencies)) {
       for (const [key, dep] of Object.entries(piece.dependencies)) {
         const set = Array.isArray(dep) ? strings(dep) : requiredSet(dep, ctx.root);
-        if (set) part.dependents[key] = [...(part.dependents[key] ?? []), ...set];
+        const before = Object.hasOwn(part.dependents, key) ? part.dependents[key] : undefined;
+        if (set) part.dependents[key] = [...(before ?? []), ...set];
         else if (!constrainsOnly(dep, keys, ctx.root)) {
           const d = deref(ctx.root, dep);
           if (d) part.conditionals.push({ when: { required: [key] }, then: objectPart(d, ctx, keys) });

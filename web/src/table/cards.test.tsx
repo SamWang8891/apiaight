@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Item, Kind } from '../api/types';
 import { t } from '../i18n';
@@ -246,6 +247,45 @@ describe('a selection', () => {
     expect(button(t('table.clearSelection'))).toHaveAttribute('aria-disabled', 'true');
     finish();
     await waitFor(() => expect(screen.queryByText(t('table.bulk.progress', { done: 1, total: 3 }))).not.toBeInTheDocument());
+  });
+});
+
+// useFocusKept.ts, as for the table: a screen reader's place on a phone is where the focus is.
+describe('when what had the focus goes, it is', () => {
+  const selectAll = (count: number) => screen.getByRole('checkbox', { name: count === 1 ? t('table.selectAllOne') : t('table.selectAll', { count }) });
+
+  it('on "Select all" after the selection was cleared, and after the filters were', async () => {
+    const { user } = renderList({ bulkActions: [NOOP] });
+    await user.click(screen.getByRole('checkbox', { name: t('table.selectRow', { name: 'web' }) }));
+    await user.click(button(t('table.clearSelection')));
+    expect(selectAll(3)).toHaveFocus();
+    await user.type(screen.getByRole('searchbox'), 'nothing like it');
+    await user.click(button(t('table.clearFilters')));
+    expect(selectAll(3)).toHaveFocus();
+  });
+
+  it('on the first card’s menu in a list without a selection', async () => {
+    const { user } = renderList();
+    await user.type(screen.getByRole('searchbox'), 'nothing like it');
+    await user.click(button(t('table.clearFilters')));
+    expect(button(t('table.actionsFor', { name: 'web' }))).toHaveFocus();
+  });
+
+  it('where it was while its card stays, whichever card comes first when the list reloads', () => {
+    let reload: (items: Item[]) => void = () => {};
+    function Live() {
+      const [items, setItems] = useState(ITEMS.slice(1));
+      reload = (next) => act(() => setItems(next));
+      return <DataTable kind="routes" columns={COLUMNS} ctx={ctxOf()} rowActions={() => []} items={items} bulkActions={[NOOP]} />;
+    }
+    renderWithProviders(<Live />, { path: '/routes', counts: {} });
+    const box = screen.getByRole('checkbox', { name: t('table.selectRow', { name: 'old' }) });
+    box.focus();
+    reload(ITEMS);
+    expect(names()).toEqual(['web', 'api', 'old']);
+    expect(box).toHaveFocus();
+    reload(ITEMS.slice(0, 1));
+    expect(selectAll(1)).toHaveFocus();
   });
 });
 

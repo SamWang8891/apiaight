@@ -1,8 +1,8 @@
 // The lists on a phone, with real touch: cards in the table's place, the controls above and below them, and
 // whole tasks done with a finger. The frame around them is in phone-shell.spec.ts.
-import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { Admin, KINDS, type Json } from './admin';
+import { scan, still } from './axe';
 import { ECHO, echoRoute, expect, expectNoCredentials, goto, settled, t, test, toast, uid, unlock } from './fixtures';
 import { expectFits, NARROWEST, ON_ITS_SIDE, PHONE } from './phone';
 
@@ -88,11 +88,6 @@ const searchBox = (main: Locator) => main.getByRole('searchbox');
 const dock = (main: Locator, count: number) => main.getByRole('group', { name: t('table.selected', { count }), exact: true });
 const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
-/** Waits for what is sliding in. */
-async function still(page: Page): Promise<void> {
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
-}
-
 /** A tap on the screen where an element is, on whatever takes it there: a card's link lies over its values. */
 async function tapAt(page: Page, where: Locator): Promise<void> {
   await where.evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -135,6 +130,15 @@ test.describe('every list fits', () => {
       }
     });
   }
+
+  // At 320 and 390px phone-editors.spec.ts measures them, with the other tabs.
+  test('inside an object’s page too', async ({ page }) => {
+    await page.setViewportSize(ON_ITS_SIDE);
+    for (const path of ['consumers/alice?tab=credentials', 'services/web?tab=routes', 'consumer_groups/partners?tab=members', 'plugin_configs/common-headers?tab=used_by']) {
+      await openCards(page, path);
+      await expectFits(page, `${path}, on its side`);
+    }
+  });
 
   test('with every column shown, grouped, and nothing found', async ({ page }) => {
     await page.setViewportSize(NARROWEST);
@@ -403,39 +407,42 @@ test.describe('pages', () => {
     await expectAsLeft(page, main, left);
   });
 
-  // Until EditorHeader.tsx and TopBar.tsx take BackLink (router/BackLink.tsx), where the three branches are joined.
-  test.fixme('the links on an object’s page back to its list lead to the same card; unsaved changes are asked about first', async ({ page }) => {
-    const links: [string, () => Locator][] = [
-      ['the arrow', () => page.getByRole('main').getByRole('link', { name: t('editor.back', { plural: t('kind.routes.plural') }), exact: true })],
-      ['the bar’s', () => page.getByRole('navigation', { name: t('shell.breadcrumb') }).getByRole('link', { name: t('kind.routes.plural'), exact: true })],
-    ];
-    const main = await openCards(page, `routes?q=${PREFIX}`);
-    const left = await onPageTwo(page, main);
-    const entry = () => page.evaluate(() => window.navigation.currentEntry?.index);
-    const list = await entry();
-    for (const [which, link] of links) {
+  const WAYS_BACK = [
+    ['the bar’s link', (page: Page) => page.getByRole('navigation', { name: t('shell.breadcrumb') }).getByRole('link', { name: t('kind.routes.plural'), exact: true })],
+    ['the arrow', (page: Page) => page.getByRole('main').getByRole('link', { name: t('editor.back', { plural: t('kind.routes.plural') }), exact: true })],
+  ] as const;
+  for (const [which, linkOn] of WAYS_BACK) {
+    const title = `${which} on an object’s page leads back to the same card; unsaved changes are asked about first`;
+    const body = async ({ page }: { page: Page }) => {
+      const link = linkOn(page);
+      // Opened by its address, an object has no list to go back to: the link leads to the whole of it.
+      await goto(page, `routes/${MANY[0]}`);
+      await expectObject(page, MANY[0]!);
+      await link.tap();
+      await expect(page).toHaveURL(/#\/routes$/);
+
+      const main = await openCards(page, `routes?q=${PREFIX}`);
+      const left = await onPageTwo(page, main);
+      const entry = () => page.evaluate(() => window.navigation.currentEntry?.index);
+      const list = await entry();
       await main.getByRole('link', { name: left.name, exact: true }).tap();
       await unlock(page);
       await main.getByRole('textbox', { name: t('rt.general.desc') }).fill('typed on a phone');
       await page.evaluate(() => window.scrollTo(0, 0));
       const [object, at] = [page.url(), await entry()];
-      await link().tap();
+      await link.tap();
       const question = page.getByRole('alertdialog', { name: t('editor.leave.title') });
       await question.getByRole('button', { name: t('ui.cancel'), exact: true }).tap();
       await expect(question).toHaveCount(0);
-      expect([page.url(), await entry()], `${which}: Cancel leaves the address and the history as they were`).toEqual([object, at]);
+      expect([page.url(), await entry()], 'Cancel leaves the address and the history as they were').toEqual([object, at]);
       await expect(main.getByRole('textbox', { name: t('rt.general.desc') })).toHaveValue('typed on a phone');
-      await link().tap();
+      await link.tap();
       await question.getByRole('button', { name: t('editor.leave.confirm'), exact: true }).tap();
       await expectAsLeft(page, main, left);
-      expect(await entry(), `${which}: no second entry for the list`).toBe(list);
-    }
-    // Opened by its address, an object has no list to go back to: the link leads to the whole of it.
-    await page.goto(`/#/routes/${MANY[0]}`);
-    await expectObject(page, MANY[0]!);
-    await links[0]![1]().tap();
-    await expect(page).toHaveURL(/#\/routes$/);
-  });
+      expect(await entry(), 'no second entry for the list').toBe(list);
+    };
+    test(title, body);
+  }
 });
 
 test('turning it, and a wider window: what was typed, selected and focused stays', async ({ page }) => {
@@ -466,14 +473,6 @@ test('turning it, and a wider window: what was typed, selected and focused stays
 for (const scheme of ['light', 'dark'] as const) {
   test.describe(`accessibility, ${scheme}`, () => {
     test.use({ colorScheme: scheme });
-
-    async function scan(page: Page, what: string): Promise<void> {
-      await settled(page);
-      await still(page);
-      const { violations } = await new AxeBuilder({ page }).analyze();
-      const failing = violations.filter((v) => v.id === 'color-contrast' || v.impact === 'serious' || v.impact === 'critical');
-      expect.soft(failing.flatMap((v) => v.nodes.map((n) => `${v.id} (${v.impact}): ${n.target.join(' ')}`)), `axe on ${what}`).toEqual([]);
-    }
 
     test('the cards, grouped and selected, and all that opens over them', async ({ page }) => {
       for (const kind of ['upstreams', 'ssls', 'consumers', 'plugin_metadata']) {

@@ -291,11 +291,13 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
       return !at || at === document.body || at === next.pressed || at.tagName === 'MAIN';
     };
     const back = () => returnFocus(next.left, next.place, next.pressed, next.anyway ? anywayRef.current : undefined, saveRef.current);
-    if (!lost()) return;
     if (!next.toProblem) {
-      back();
+      if (lost()) back();
+      // On a phone one mostly saves from far below the banner that says why nothing was stored: the page goes up to it.
+      if (phone) bodyRef.current?.querySelector('.ed-banner')?.scrollIntoView?.({ block: 'nearest' });
       return;
     }
+    if (!lost()) return;
     // A local refusal showed the tab with the first problem (F1): its first flagged control takes focus
     // once it is there. The tab may still be loading (LazyPanel's busy status), and a card may open for
     // the refusal a render later; while that lasts it is waited for, then where the user was.
@@ -601,6 +603,7 @@ export function Editor({ kind, id, parent, item, start, copyOf, notice, onStored
         draft={draft}
         plugins={streamKind ? streamSet : plugins}
         guard={guard}
+        saving={saving}
         tabState={tabState}
         pending={pending}
         dialog={dialog}

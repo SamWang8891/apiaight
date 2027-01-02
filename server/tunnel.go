@@ -314,7 +314,7 @@ func (t *tunnel) dial() (*tunnelConn, error) {
 			return t.checkHostKey(key)
 		},
 		AuthCallback: func(c *ssh.ClientAuthContext) (ssh.AuthMethod, error) {
-			in.accepted, in.partly = c.AllowedMethods, len(c.PartialSuccessMethods) > 0
+			in.accepted, in.taken, in.failed = c.AllowedMethods, c.PartialSuccessMethods, c.TriedMethods
 			return nil, nil // go on with the next of Auth that the SSH server accepts
 		},
 	}
@@ -380,7 +380,8 @@ func (t *tunnel) authMethods(in *signIn) []ssh.AuthMethod {
 type signIn struct {
 	tried    []string // the ways used, as SSHConfig.Methods names them
 	accepted []string // the SSH methods the server last said it accepts; none before it said so
-	partly   bool     // the server took a way to sign in, and asks for another besides
+	taken    []string // the SSH methods it took, when it asks for another besides
+	failed   []string // the SSH methods it did not take
 }
 
 func (in *signIn) try(way string) {
@@ -411,8 +412,14 @@ func (in *signIn) outcome(configured []string, err error) string {
 	case brokeOff:
 		_, said, _ = strings.Cut(said, ": ") // after the reason's number
 		parts = append(parts, "the SSH server broke off: "+said)
-	case in.partly:
-		parts = append(parts, "the SSH server also asks for: "+accepted)
+	case len(in.taken) > 0:
+		// Unless it asks for the key or password it just refused, which is among the tried. What it asks for
+		// by keyboard-interactive may be something other than the password it got there.
+		if !slices.ContainsFunc(in.accepted, func(method string) bool {
+			return method != "keyboard-interactive" && slices.Contains(in.failed, method) && !slices.Contains(in.taken, method)
+		}) {
+			parts = append(parts, "the SSH server also asks for: "+accepted)
+		}
 	case len(in.tried) < len(configured):
 		parts = append(parts, "the SSH server accepts only: "+accepted)
 	}

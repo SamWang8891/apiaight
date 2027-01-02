@@ -296,6 +296,8 @@ docker run --rm -p 127.0.0.1:8080:8080 --read-only --cap-drop ALL \
   readable by UID 65532, like the secret files above (`chmod 0444`, or `chown 65532` and keep
   `0400`). A PKCS#8 key with a passphrase (`BEGIN ENCRYPTED PRIVATE KEY`) cannot be read:
   `ssh-keygen -p -f <key file>` saves it in OpenSSH's form, with the same passphrase or a new one.
+  For an ed25519 key, do that on Linux: macOS's own `ssh-keygen` cannot read it, and calls the right
+  passphrase incorrect.
 - **`SSH_HOST`** is `host` or `host:port` (port 22 by default). Setting it turns the tunnel on, and
   then `SSH_USER`, a way to sign in, and the host key are all required.
 
@@ -323,8 +325,9 @@ accepts an unknown key and never trusts the first one it sees. To get the key:
 
 Lines are as `ssh-keyscan` prints them, with or without the host name in front, and host names may
 be plain or hashed. Only keys for `SSH_HOST` count (for a port other than 22, the line names
-`[host]:port`). A key marked `@revoked` is refused. `@cert-authority` lines and host patterns
-(`*`, `?`, `!`) are not supported, and apiaight stops at start with a message saying so.
+`[host]:port`); a line for other hosts is skipped, whatever it holds. A key marked `@revoked` is
+refused. Of the lines for `SSH_HOST`, those with `@cert-authority`, a host pattern (`*`, `?`, `!`) or
+a type of key that apiaight cannot read are not supported: it stops at start with a message saying so.
 
 #### What the SSH server must allow
 
