@@ -283,9 +283,10 @@ export interface PastedNode extends Address {
 
 /**
  * The nodes pasted text lists: on each line addresses, `host:port` or `host port`, each with its weight after
- * its port if it has one. Commas separate them, or spaces where each has a port or is an IP address. Of a
- * line that holds anything else nothing is taken, and it is returned in `bad`: nearly every word reads as a
- * host by chance, in `server web1 10.0.0.1:80 check` as in the header of a table.
+ * its port if it has one. Either each of a line has a port or is an IP address, or all are names without a
+ * port, which only commas separate. Of a line that holds anything else nothing is taken, and it is returned in
+ * `bad`: nearly every word reads as a host by chance, in `server web1 10.0.0.1:80 check` and the CSV row
+ * `web1,10.0.0.1,80` as in the header of a table.
  */
 export function readNodeList(text: string): { nodes: PastedNode[]; bad: string[] } {
   const nodes: PastedNode[] = [];
@@ -316,6 +317,9 @@ function takeNumber(node: PastedNode, text: string): boolean {
   return true;
 }
 
+/** Whether a node read from a line is surely meant as one: it has a port, or is an IP address. */
+const isSure = (node: PastedNode): boolean => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host);
+
 function readNodeLine(line: string): PastedNode[] | undefined {
   const nodes: PastedNode[] = [];
   for (const part of line.split(',')) {
@@ -331,9 +335,9 @@ function readNodeLine(line: string): PastedNode[] | undefined {
       nodes.push({ ...at, text: word });
     }
     const beside = nodes.slice(from);
-    if (beside.length > 1 && !beside.every((node) => node.port !== undefined || IPV4.test(node.host) || isIpv6(node.host))) return undefined;
+    if (beside.length > 1 && !beside.every(isSure)) return undefined;
   }
-  return nodes;
+  return nodes.every(isSure) || !nodes.some(isSure) ? nodes : undefined;
 }
 
 /** A node's part of the requests: a fraction of 1; standing by for a higher priority; or not counted, its address being listed again below. */
