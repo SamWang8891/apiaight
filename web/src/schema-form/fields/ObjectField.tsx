@@ -4,6 +4,7 @@ import type { Obj } from '../../api/types';
 import { t } from '../../i18n';
 import { isObj } from '../../schema/refs';
 import { Button, PendingScope, refuseHeld, useHeld, useLocked, type PendingEntry } from '../../ui';
+import { errorId, helpId, useFieldIds } from '../../ui/fieldIds';
 import { isWide, type ObjectNode } from '../analyze';
 import { useErrorBelow, useFieldError, useFieldId, useLatest } from '../context';
 import { completeEmpty, isEmpty, joinPath, objectView, setKey, type Block, type Key, type ObjectView, type Shown } from '../model';
@@ -197,6 +198,7 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
   const id = useFieldId(path);
   const error = useFieldError(path);
   const errorBelow = useErrorBelow(path);
+  const { describedBy } = useFieldIds(id, { help: prop?.description, error });
   const obj = isObj(value) ? value : undefined;
   const [open, setOpen] = useState(() => required || !isEmpty(obj) || errorBelow);
   const [sawError, setSawError] = useState(errorBelow);
@@ -228,6 +230,7 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
           className="sf-group__toggle"
           aria-expanded={open}
           aria-controls={open ? bodyId : undefined}
+          aria-describedby={describedBy}
           onClick={() => {
             if (!(open && held.refuse(bodyRef.current))) setOpen((o) => !o);
           }}
@@ -240,11 +243,11 @@ export function ObjectField({ node, value, name, path, onChange, prop, required 
         {obj && !required && !locked && <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} aria-label={t('sf.group.remove', { key })} onClick={remove} />}
       </div>
       {prop?.description !== undefined && (
-        <p className="sf-group__help">
+        <p className="sf-group__help" id={helpId(id)}>
           <HelpText text={prop.description} />
         </p>
       )}
-      {error !== undefined && <ErrorLine message={error} />}
+      {error !== undefined && <ErrorLine id={errorId(id)} message={error} />}
       {open && (
         <div className="sf-group__body" id={bodyId} ref={bodyRef}>
           <PendingScope onChange={held.track}>

@@ -17,7 +17,7 @@ const labelOf = (v: unknown): string => (typeof v === 'string' ? v : keyOf(v));
  * Text that holds a PEM private key, stored or in the value (APISIX takes `$env://…` text where the
  * schema gives no type, gzip's http_version), is never shown, as in a plain text field (SecretText);
  * text typed in its box is the member it names, else text (Codex final pass, X1); the stored value's own
- * text (Keep, an emptied box) is the stored value itself, `null` included (final pass 2b, V5).
+ * text (Keep, an emptied box) is the stored value itself, `null` and empty text included (final pass 2b, V5).
  */
 export function EnumField({ node, value, name, path, onChange, prop, required, ariaLabel }: FieldProps<Extract<Node, { kind: 'enum' }>>) {
   const id = useFieldId(path);
@@ -28,11 +28,11 @@ export function EnumField({ node, value, name, path, onChange, prop, required, a
   const label = prop ? <FieldLabel name={prop.key} title={prop.title} /> : undefined;
   const options = node.values.map((v) => ({ value: keyOf(v), label: labelOf(v) }));
   if (holdsPrivateKey(stored) || holdsPrivateKey(value)) {
-    const storedText = stored === undefined || stored === '' ? undefined : labelOf(stored);
+    const storedText = stored === undefined ? undefined : labelOf(stored);
     /** The value text from SecretText's box stands for: the stored value, a member (found by index: `null` is one), or the text. */
     const valueOf = (text: string): unknown => {
-      if (text === '') return undefined;
       if (text === storedText) return stored;
+      if (text === '') return undefined;
       const at = node.values.findIndex((v) => labelOf(v) === text);
       return at >= 0 ? node.values[at] : text;
     };

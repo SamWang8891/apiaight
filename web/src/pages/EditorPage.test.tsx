@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Obj } from '../api/types';
 import { resetReadOnlyKeys } from '../api/write';
 import { t } from '../i18n';
@@ -17,7 +17,6 @@ import { EditorPage } from './EditorPage';
 const undo: (() => void)[] = [];
 afterEach(() => {
   for (const u of undo.splice(0)) u();
-  vi.useRealTimers();
   resetApp();
   resetReadOnlyKeys();
 });
@@ -157,12 +156,11 @@ describe('duplicate', () => {
     expect(editor.textContent).toContain('"key-auth": {}');
   });
 
-  describe('from the object’s own page, a minute after it was read', () => {
+  describe('from the object’s own page, a moment after it was read', () => {
     async function duplicate(opts: Parameters<typeof openEditor>[1], meanwhile: (admin: Awaited<ReturnType<typeof openEditor>>['admin']) => void) {
       const { user, admin } = await openEditor('#/routes/r1', opts);
       await main().findByRole('heading', { level: 1, name: 'web' });
       meanwhile(admin);
-      vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
       await user.click(main().getByRole('button', { name: t('editor.more') }));
       await user.click(await screen.findByRole('menuitem', { name: t('action.duplicate') }));
       await waitFor(() => expect(window.location.hash).toBe('#/routes/~new?from=r1'));

@@ -406,7 +406,7 @@ describe('save', () => {
       const user = userEvent.setup();
       renderApp({ hash: '#/connect', state: { reason: REASON, connId: DEV_CONN.id, to: '/routes/r1' }, counts: {}, objects: { routes: [ROUTE] } });
       await user.type(await screen.findByLabelText(new RegExp(`^${t('connect.key')}`)), 'admin-key{Enter}');
-      await main().findByRole('heading', { level: 1, name: 'web' });
+      await screen.findByRole('heading', { level: 1, name: 'web' });
       await unlockAndSetUri(user, '/b');
       act(() => window.history.back());
       expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeInTheDocument();
