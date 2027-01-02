@@ -4,7 +4,7 @@ import { isObj } from '../api/sanitize';
 import type { Obj } from '../api/types';
 import { t } from '../i18n';
 import type { Subsystem } from '../resources/resolve';
-import { gapOf, type CheckBlock } from './checkParts';
+import { blockOf, gapOf, type CheckBlock } from './checkParts';
 import { addrOf, rowsOf, usesDiscovery } from './nodes';
 import { balancerLabel, DEFAULT_TYPE, type SectionId } from './meta';
 
@@ -42,17 +42,16 @@ export function balancingSummary(up: Obj): string {
  * run: `Active: TCP (no node is probed)` (checkParts.ts).
  */
 export function healthSummary(up: Obj, subsystem?: Subsystem): string {
-  const checks = obj(up.checks);
-  const said = (text: string, which: CheckBlock, block: Obj) => {
-    const gap = gapOf(which, block, subsystem);
+  const said = (text: string, which: CheckBlock) => {
+    const gap = gapOf(up, which, subsystem);
     return gap === undefined ? text : t('up.sum.gap', { text, gap });
   };
-  const passive = isObj(checks.passive) ? said(t('up.sum.passive'), 'passive', checks.passive) : undefined;
-  if (!isObj(checks.active)) return passive ?? t('ui.off');
-  const active = checks.active;
+  const passive = blockOf(up, 'passive') && said(t('up.sum.passive'), 'passive');
+  const active = blockOf(up, 'active');
+  if (!active) return passive ?? t('ui.off');
   const type = str(active.type) ?? 'http';
   const probe = type === 'tcp' ? 'TCP' : `${type.toUpperCase()} ${str(active.http_method) ?? 'GET'} ${str(active.http_path) ?? '/'}`;
-  const text = said(t('up.sum.active', { probe }), 'active', active);
+  const text = said(t('up.sum.active', { probe }), 'active');
   return passive === undefined ? text : `${text}; ${passive}`;
 }
 

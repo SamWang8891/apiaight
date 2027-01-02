@@ -339,6 +339,11 @@ describe('health checks', () => {
       expect(screen.getByText(t('up.hc.warn.active.both'))).toBeInTheDocument();
       expect(screen.queryByText(t('up.hc.warn.passive.both'))).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: t('up.hc.passiveHealthy') })).toHaveAccessibleDescription(t('up.hc.sum.defaults'));
+      cleanup();
+      // Nor are those of an upstream object with an L4 scheme, which only stream routes can use.
+      renderUpstream({ scheme: 'tcp', checks: { active: BOTH, passive: {} } }, { section: 'health' });
+      expect(screen.queryByText(t('up.hc.warn.passive.both'))).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: t('up.hc.passiveHealthy') })).toHaveAccessibleDescription(t('up.hc.sum.defaults'));
     });
   });
 
