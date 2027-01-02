@@ -61,7 +61,7 @@ export interface Condition {
 export interface Query {
   /** Each phrase's text among them. */
   words: string[];
-  /** Quoted text with a space in it (`"my route"`): one word. Any other quote is a character of its word. */
+  /** Quoted text (`"my route"`): one word, and never a condition. A quote that text is joined to (JSON) is a character of its word. */
   phrases: ConditionValue[];
   conditions: Condition[];
   /** What reads like a condition on a field this kind doesn't have (`hots=a` → `hots`): searched as a word. */
@@ -128,9 +128,10 @@ export function parseQuery(text: string, fields: readonly SearchField[]): Query 
       continue;
     }
     const phrase = rest.startsWith('"') ? readQuoted(text, i) : undefined;
-    if (phrase && SPACE.test(phrase.text) && SPACE.test(text[phrase.to] ?? ' ')) {
+    if (phrase && SPACE.test(text[phrase.to] ?? ' ')) {
       query.phrases.push(phrase);
-      query.words.push(phrase.text);
+      // With nothing in them yet, the quotes themselves are the word.
+      query.words.push(phrase.text || text.slice(i, phrase.to));
       i = phrase.to;
       continue;
     }
@@ -163,7 +164,10 @@ export function evaluate(condition: Condition, { values, missing }: FieldValues)
   return condition.not ? 'yes' : 'no';
 }
 
+/** Text as it is written in quotes: readQuoted reads it back. */
+export const inQuotes = (text: string): string => `"${text.replace(/[\\"]/g, '\\$&')}"`;
+
 /** A value as it is written in a condition: quoted when it has to be. */
 export function writeValue(value: string): string {
-  return value === '' || /[\s,"]/.test(value) ? `"${value.replace(/[\\"]/g, '\\$&')}"` : value;
+  return value === '' || /[\s,"]/.test(value) ? inQuotes(value) : value;
 }

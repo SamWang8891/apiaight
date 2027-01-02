@@ -55,6 +55,15 @@ describe('matchesQuery', () => {
     expect(named.filter((item) => matchesQuery(item, wordsOf('bulk route 1')))).toHaveLength(4);
     expect(matchesQuery(itemOf('r', { desc: 'the "old shop" one' }), wordsOf('"the \\"old shop\\""'))).toBe(true);
   });
+
+  it('finds one word in quotes as it is, wherever it stands (LISTS-3)', () => {
+    const items = [itemOf('r1', { name: 'billing-api', uri: '/v2/orders/*' }), itemOf('r2', { name: 'billing' }), itemOf('r3', { name: 'other' })];
+    const found = (query: string) => items.filter((item) => matchesQuery(item, wordsOf(query))).map((i) => i.id);
+    expect(found('"billing"')).toEqual(['r1', 'r2']);
+    expect(found('"v2/orders"')).toEqual(['r1']);
+    // Text joined to a quote is JSON: the whole value.
+    expect(found('"name":"billing"')).toEqual(['r2']);
+  });
 });
 
 describe('applyFilters', () => {
