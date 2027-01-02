@@ -315,11 +315,11 @@ describe('TagInput', () => {
       expect(document.body).toHaveFocus();
     });
 
-    it('by a press on another tag than the one whose ✕ has it: it stays in the field', async () => {
+    it.each([['c', 'a'], ['b', 'a'], ['b', 'c'], ['a', 'c']])('by a press on another tag than the one whose ✕ has it: it stays on %s when %s goes', async (focused, pressed) => {
       const { user } = setup({ initial: ['a', 'b', 'c'] });
-      cross('c').focus();
-      await user.click(cross('a'));
-      expect(cross('c')).toHaveFocus();
+      cross(focused).focus();
+      await user.click(cross(pressed));
+      expect(cross(focused)).toHaveFocus();
     });
   });
 
