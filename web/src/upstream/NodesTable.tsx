@@ -23,6 +23,7 @@ import {
   canDuplicate,
   committed,
   duplicateNode,
+  hasNode,
   isIpv6,
   keepBoth,
   NEW_WEIGHT,
@@ -440,8 +441,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
    * judged as typed text; `host:port` into an empty "Add a node" is a whole node, and is read as Enter
    * reads it there. A list (several addresses, or one with its weight: readNodeList) leaves the
    * field as it was and becomes one node each, added at the end in one change, each judged as Enter judges
-   * "Add a node" (`host:port` read as an address, an all-digit host taken). In a map, an address it already
-   * has or that came earlier in the paste is not added, and is named; so is a line that holds anything else.
+   * "Add a node" (`host:port` read as an address, an all-digit host taken). An address the list already has or
+   * that came earlier in the paste is not added, and is named; so is a line that holds anything else.
    */
   function paste(i: number, e: ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData('text');
@@ -450,7 +451,8 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
       const [word = ''] = words;
       if (i === fresh && hostText(i) === '' && portInHost(word) !== undefined) {
         e.preventDefault();
-        editNew(word, true);
+        if (!map && hasNode(value, committed({ host: word, port: undefined }), schemePort)) setSkipped({ dup: [word], bad: [] });
+        else editNew(word, true);
         return;
       }
       if (word === text) return;
@@ -471,6 +473,9 @@ export function NodesTable({ value, onChange, issues, subsystem }: SectionProps)
           continue;
         }
         up = edit.up;
+      } else if (hasNode(up, { host: node.host, port: node.port }, schemePort)) {
+        left.dup.push(node.text);
+        continue;
       } else {
         up = addNodes(up, [{ host: node.host, port: node.port, weight: node.weight ?? NEW_WEIGHT }]).up;
       }

@@ -617,6 +617,36 @@ describe('pasted lines that hold more than an address', () => {
     expect(notAdded('"NAME ENDPOINTS AGE", "- 10.0.0.1:80"')).toBeInTheDocument();
   });
 
+  // Counted live: one of 7/1/1 listed again with weight 1 takes the requests from 477/62/61 to 200/199/201.
+  it('an array: an address it has, or that came earlier in the paste, is left out and named, as in a map', async () => {
+    const up = { scheme: 'https', nodes: [{ host: '10.0.0.1', port: 80, weight: 7 }, { host: '::1', port: 81, weight: 1 }, { host: 'b.example', weight: 1 }] };
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('10.0.0.1:80 2\n[::1]:81\n10.0.0.3:80\n10.0.0.3:80 4\nb.example:443\nb.example:80');
+    expect(h.value().nodes).toEqual([...up.nodes, { host: '10.0.0.3', port: 80, weight: 1 }, { host: 'b.example', port: 80, weight: 1 }]);
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"10.0.0.1:80", "[::1]:81", "10.0.0.3:80", "b.example:443"' }))).toBeInTheDocument();
+  });
+
+  it('an array: the same address at another priority is another node', async () => {
+    const up = { nodes: [{ host: '10.0.0.1', port: 80, weight: 1, priority: -1 }] };
+    const h = renderUpstream(up, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('10.0.0.1:80\n10.0.0.1:80');
+    expect(h.value().nodes).toEqual([...up.nodes, { host: '10.0.0.1', port: 80, weight: 1 }]);
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"10.0.0.1:80"' }))).toBeInTheDocument();
+  });
+
+  it('an array: one address with its port, pasted into "Add a node", too; typed there, it is added as before', async () => {
+    const h = renderUpstream(ARRAY, { section: 'nodes' });
+    await h.user.click(newHost());
+    await h.user.paste('a:80');
+    expect(h.changes).not.toHaveBeenCalled();
+    expect(newHost()).toHaveValue('');
+    expect(screen.getByText(t('up.nodes.skipped', { list: '"a:80"' }))).toBeInTheDocument();
+    await h.user.type(newHost(), 'a:80{Enter}');
+    expect(h.value().nodes).toEqual([...ARRAY.nodes, ...ARRAY.nodes]);
+  });
+
   it('names the first lines, then says how many more there are', async () => {
     const h = renderUpstream(ARRAY, { section: 'nodes' });
     await h.user.click(newHost());

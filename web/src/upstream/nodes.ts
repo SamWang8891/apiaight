@@ -217,6 +217,12 @@ export function addNodes(up: Obj, added: NodeRow[]): { up: Obj; skipped: string[
   return { up: skipped.length === added.length ? up : writeMap(up, entries), skipped };
 }
 
+/** What makes two nodes of a list one to the balancer: priority and address, an empty port being `port`, what it stands for. */
+const placeOf = (row: NodeRow, port: number | undefined): string => `${row.priority ?? 0} ${addrOf(row.host ?? '', row.port ?? port)}`;
+
+/** Whether the list has a node at this address and priority already (`port`: what an empty one stands for). */
+export const hasNode = (up: Obj, row: NodeRow, port?: number): boolean => rowsOf(up.nodes).some((other) => placeOf(other, port) === placeOf(row, port));
+
 /** Removes node `index`; the emptied list stays as an empty list of its shape while it is edited. */
 export function removeNode(up: Obj, index: number): Obj {
   if (isObj(up.nodes)) {
@@ -338,7 +344,7 @@ export function sharesOf(rows: NodeRow[], type: string | undefined, port?: numbe
   if (rows.filter((row) => row.host).length <= 1) return rows.map((row) => (row.host && row.weight !== undefined ? 1 : undefined));
   const tier = (row: NodeRow) => row.priority ?? 0;
   const weightOf = (row: NodeRow) => (row.weight !== undefined && row.weight > 0 ? row.weight : 0);
-  const addresses = rows.map((row) => `${tier(row)} ${addrOf(row.host ?? '', row.port ?? port)}`);
+  const addresses = rows.map((row) => placeOf(row, port));
   const last = new Map(addresses.map((address, i) => [address, i]));
   const repeated = (i: number) => last.get(addresses[i] ?? '') !== i;
   const taken = rows.filter((row, i) => row.host && !repeated(i) && !(type === 'chash' && row.weight === 0));
