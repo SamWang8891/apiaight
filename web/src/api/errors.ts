@@ -64,6 +64,16 @@ export function mayNotWrite(error: ApiError): boolean {
   return error.kind === 'auth' && !/(wrong|missing) apikey/.test(error.errorMsg ?? '');
 }
 
+/**
+ * Whether a write that failed may have been carried out all the same: it got no answer, or one that is
+ * neither the object nor a refusal (a 5xx: a proxy that gave up waiting, or APISIX that got no answer
+ * from etcd; a page with a 2xx).
+ */
+export function maybeStored({ kind, status }: ApiError): boolean {
+  if (kind === 'network') return true;
+  return (kind === 'http' || kind === 'parse') && !(status !== undefined && status >= 400 && status < 500);
+}
+
 /** The heading for a refusal by apiaight's server: sign in again (its Basic auth), else that it refused. */
 export function refusalTitle(refusal: Refusal): string {
   return refusal.reason === 'auth' ? t('api.server.signIn') : t('api.server.refused');
